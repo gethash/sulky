@@ -23,21 +23,15 @@ extension AppModel {
     }
 
     /// Board rows of a project that match the search (ref, title, last
-    /// summary); all of them with `matching` false.
+    /// summary); all of them with `matching` false. In the order of every
+    /// list of workspaces: `main` first, then newest first (`WorkspaceOrder`);
+    /// urgency orders only Needs you.
     func rows(of project: String, matching: Bool = true) -> [BoardRow] {
         let q = matching ? search.trimmingCharacters(in: .whitespaces).lowercased() : ""
-        // Most urgent first, as the inbox orders; your own checkout last.
-        func rank(_ r: BoardRow) -> Int {
-            if r.workspace.isMain && r.session?.isActive != true { return 100 }
-            guard let s = r.session else { return 90 }
-            return Counts.order.firstIndex(of: s.state) ?? 50
-        }
-        return (status?.rows ?? []).filter { row in
+        let rows = (status?.rows ?? []).filter { row in
             row.project.id == project && (q.isEmpty || "\(row.ref) \(row.workspace.title) \(row.session?.lastSummary ?? "")".lowercased().contains(q))
         }
-        .enumerated()
-        .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
-        .map(\.element)
+        return WorkspaceOrder.sorted(rows, isMain: { $0.workspace.isMain }, createdAt: { $0.workspace.createdAt }, ref: { $0.ref })
     }
 
     /// Running, starting and handed-off sessions that do not wait for you:
@@ -194,5 +188,11 @@ extension AppModel {
         selection = .entry(next.workspace)
     }
 
+    /// The projects in the person's layout (`status.projects` arrives in
+    /// it): the ungrouped, then each group's. Every list of projects
+    /// follows this order.
     var projects: [ProjectSummary] { status?.projects ?? [] }
+
+    /// The same projects as sections: the ungrouped and the groups.
+    var sidebarLayout: SidebarLayout { SidebarLayout(projects: projects) }
 }

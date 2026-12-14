@@ -10,7 +10,7 @@ extension AppModel {
     /// while that group is open (never while searching).
     var selectableRows: [SelectableRow] {
         var out: [SelectableRow] = []
-        for p in projects where showsHits ? !rows(of: p.id).isEmpty : !foldedProjects.contains(p.id) {
+        for p in projects where showsHits ? !rows(of: p.id).isEmpty : !foldedProjects.contains(p.id) && !groupFolded(p) {
             out += treeRows(of: p.id).map { .workspace($0.row.ref) }
             if !showsHits, archivedOpen.contains(p.id) { out += (archived[p.id]?.items ?? []).map { .archived($0.id) } }
         }

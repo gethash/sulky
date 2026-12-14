@@ -91,4 +91,13 @@ struct MessageTests {
         #expect(Message(id: "no_editor", args: ["editor": "zed"]).text == "No editor found – install one, or check PATH")
         #expect(Message(id: "planner_archived", args: ["workspace": "shop/plan"]).text == "plan was archived, so its proposal can only be declined")
     }
+
+    /// project.arrange's refusals, and the sidebar's own use of the last two.
+    @Test func arrangeRefusals() {
+        #expect(Message(id: "arrange_unknown_project", args: ["project": "ghost"]).text == "There is no project “ghost”")
+        #expect(Message(id: "arrange_project_twice", args: ["project": "shop"]).text == "“shop” is in the layout twice")
+        #expect(Message(id: "arrange_group_empty").text == "A group needs a name")
+        #expect(Message(id: "arrange_group_too_long", args: ["name": "Long", "max": "64"]).text == "“Long” is longer than 64 characters")
+        #expect(Message(id: "arrange_group_twice", args: ["name": "Work"]).text == "There are two groups named “Work”")
+    }
 }

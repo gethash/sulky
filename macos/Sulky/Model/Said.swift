@@ -68,6 +68,16 @@ extension Message {
             return String(localized: "No editor found – install one, or check PATH", comment: "Open in Editor: the daemon found no editor (also Settings › Daemon, the Editor row)")
         case "planner_archived":
             return String(localized: "\(shortName(arg("workspace"))) was archived, so its proposal can only be declined", comment: "Start of a proposed workspace refused: the proposing workspace was archived")
+        case "arrange_unknown_project":
+            return String(localized: "There is no project “\(arg("project"))”", comment: "Sidebar: the layout named a project the daemon does not know")
+        case "arrange_project_twice":
+            return String(localized: "“\(arg("project"))” is in the layout twice", comment: "Sidebar: the layout listed a project two times")
+        case "arrange_group_empty":
+            return String(localized: "A group needs a name", comment: "Sidebar: a group was named with nothing")
+        case "arrange_group_too_long":
+            return String(localized: "“\(arg("name"))” is longer than \(arg("max")) characters", comment: "Sidebar: a group name is too long; the name, the most characters")
+        case "arrange_group_twice":
+            return String(localized: "There are two groups named “\(arg("name"))”", comment: "Sidebar: two groups would have the same name")
         default:
             return nil
         }

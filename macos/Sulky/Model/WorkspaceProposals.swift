@@ -50,16 +50,17 @@ extension AppModel {
         return all.first { $0.id == selectedEntryID } ?? all.first
     }
 
-    /// The workspaces a workspace's agent started, in the order they were
-    /// started (`Workspace.spawned_by_workspace`).
+    /// The workspaces a workspace's agent started, newest first like every
+    /// list of workspaces (`Workspace.spawned_by_workspace`).
     func startedWorkspaces(by ref: String) -> [BoardRow] {
-        (status?.rows ?? []).filter { $0.workspace.startedBy == ref && $0.ref != ref }
-            .sorted { ($0.workspace.createdAt, $0.ref) < ($1.workspace.createdAt, $1.ref) }
+        WorkspaceOrder.newestFirst((status?.rows ?? []).filter { $0.workspace.startedBy == ref && $0.ref != ref },
+                                   createdAt: { $0.workspace.createdAt }, ref: { $0.ref })
     }
 
     /// The tree's workspaces of a project (ProjectTreeRow README): each
     /// workspace an agent started one level under the one that started
-    /// it, in the order they were started; the rest in the board's order.
+    /// it, newest first; the rest in the workspaces' order (main first, then
+    /// newest first).
     /// A started workspace whose starter is not listed (archived, or not
     /// matching a search) stays at the top level.
     func treeRows(of project: String) -> [(row: BoardRow, nested: Bool)] {
@@ -77,7 +78,7 @@ extension AppModel {
         var out: [(row: BoardRow, nested: Bool)] = []
         for r in rows where parent(r) == nil {
             out.append((r, false))
-            let kids = (children[r.ref] ?? []).sorted { ($0.workspace.createdAt, $0.ref) < ($1.workspace.createdAt, $1.ref) }
+            let kids = WorkspaceOrder.newestFirst(children[r.ref] ?? [], createdAt: { $0.workspace.createdAt }, ref: { $0.ref })
             out += kids.map { ($0, true) }
         }
         return out

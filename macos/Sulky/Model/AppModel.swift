@@ -45,6 +45,8 @@ enum SidebarItem: Hashable {
     case archived(String, project: String)
     /// A project's “Archived · 7” group head.
     case archivedGroup(String)
+    /// A group of projects (its header), by name.
+    case group(String)
 }
 
 /// The outcome of the last action, shown in the result line.
@@ -308,6 +310,14 @@ struct ResultAction {
     var foldedProjects: Set<String> = [] {
         didSet { settings.store.set(Array(foldedProjects).sorted(), forKey: "foldedProjects"); trimMulti() }
     }
+    /// Groups folded in the sidebar, remembered per group name (a rename
+    /// moves the key). The Board, the pickers and the search ignore it.
+    var foldedGroups: Set<String> = [] {
+        didSet { settings.store.set(Array(foldedGroups).sorted(), forKey: "foldedGroups"); trimMulti() }
+    }
+    /// The group whose name is open as a field in the sidebar (a new
+    /// group, Rename…).
+    var renamingGroup: String?
     /// Each project's archived workspaces, newest first: the
     /// first page loads when the project's tree shows, more on “Show 20
     /// more”, again when a workspace leaves or joins the board.
@@ -337,8 +347,15 @@ struct ResultAction {
     /// `onKeyPress(.space)` never saw it (the list's scroll view takes
     /// Space), so the key monitor asks here.
     func spaceFoldsSelectedProject() -> Bool {
-        guard sidebarFocused, settings.singleKeyShortcuts, case .project(let id) = selection else { return false }
-        if foldedProjects.contains(id) { foldedProjects.remove(id) } else { foldedProjects.insert(id) }
+        guard sidebarFocused, settings.singleKeyShortcuts else { return false }
+        switch selection {
+        case .project(let id)?:
+            if foldedProjects.contains(id) { foldedProjects.remove(id) } else { foldedProjects.insert(id) }
+        case .group(let name)?:
+            toggleGroupFold(name)
+        default:
+            return false
+        }
         return true
     }
     /// Whether the composer's field or the transcript has focus: ⇧⇥ and
@@ -452,6 +469,7 @@ struct ResultAction {
         self.view = MainView(rawValue: settings.store.string(forKey: "mainView") ?? "") ?? .inbox
         self.foldedProjects = Set(settings.store.object(forKey: "foldedProjects") as? [String] ?? [])
         self.archivedOpen = Set(settings.store.object(forKey: "archivedOpen") as? [String] ?? [])
+        self.foldedGroups = Set(settings.store.object(forKey: "foldedGroups") as? [String] ?? [])
         session.openTurnDiff = { [weak self] seq in
             if let self, let ref = selectedRef { openDiff(ref: ref, turn: seq) }
         }
@@ -737,6 +755,18 @@ struct ResultAction {
             || sx?.turnFiles != sy?.turnFiles || sx?.turnStartedAt != sy?.turnStartedAt
     }
 
+    /// The board's projects in another order or grouping, before the daemon
+    /// has answered (`arrange`).
+    func showProjects(_ projects: [ProjectSummary]) {
+        status?.projects = projects
+    }
+
+    /// The board again, now (after a `project.arrange` that failed or
+    /// settled).
+    func reloadStatus() async {
+        if let st = try? await client.call(SulkyMethods.status) { apply(st) }
+    }
+
     /// Fetches status and inbox again, at most every 150 ms.
     private func scheduleRefresh() {
         guard refreshTask == nil else { return }
@@ -873,7 +903,7 @@ struct ResultAction {
             if foldedProjects.contains(project) { foldedProjects.remove(project) }
             if !archivedOpen.contains(project) { archivedOpen.insert(project) }
             showHistory(id: id, project: project)
-        case .archivedGroup, nil:
+        case .archivedGroup, .group, nil:
             break
         }
     }
