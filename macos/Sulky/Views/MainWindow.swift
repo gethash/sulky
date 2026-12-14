@@ -30,7 +30,6 @@ struct MainWindow: View {
     @State private var windowWidth: CGFloat = 0
 
     var body: some View {
-        @Bindable var model = model
         split
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
                 windowWidth = w
@@ -41,81 +40,19 @@ struct MainWindow: View {
             .navigationTitle(Text(verbatim: windowTitle))
             .toolbar(removing: .title)
             .frame(minWidth: Layout.windowMinW, minHeight: Layout.windowMinH)
-            // Board, Git and Activity sit beside the sidebar too: only ⌃⌘S, the
-            // split view's own command, hides it. The system's search field: ⌘F,
-            // the cancel button and VoiceOver come from macOS; ↩ opens the
-            // selected transcript hit.
-            .searchable(text: $model.search, placement: .toolbar, prompt: searchPrompt)
-            .searchFocused($searchFocused)
-            .onSubmit(of: .search) { SearchKeys.openSelectedHit(model) }
-            // ⌘F (View › Search Sessions).
-            .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in
-                searchFocused = true
-                SearchKeys.focusFallback()
-            }
-            // The query filters the Inbox and the Board: typing in Git or
-            // Activity shows the Board, in the same scope.
-            .onChange(of: model.search) { _, q in if !q.isEmpty, model.view == .git || model.view == .activity { model.view = .board } }
-            // The scope per window: restored without a step back.
-            .onAppear {
-                guard !flat, model.scope == nil, !savedScope.isEmpty else { return }
-                model.quietly { model.scope = savedScope }
-            }
-            .onChange(of: model.scope) { _, v in if !flat { savedScope = v ?? "" } }
-            .onAppear { if searchKeys == nil { searchKeys = SearchKeys.install(model) } }
-            .onDisappear {
-                if let searchKeys { NSEvent.removeMonitor(searchKeys) }
-                searchKeys = nil
-            }
-            .onAppear {
-                // The gallery stages the selection itself.
-                guard !flat else { return }
-                if !savedRef.isEmpty, model.selection == nil { model.selection = .entry(savedRef) }
-            }
-            .onChange(of: model.selectedRow?.ref) { _, v in if let v { savedRef = v } }
-            .onAppear {
-                guard !flat else { return }
-                // Restoring is not opening: a narrow window keeps its left
-                // sidebar and starts with files closed.
-                let w = windowWidth > 0 ? windowWidth : NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.frame.width ?? 0
-                let narrow = w > 0 && w < FilesLayout.narrowWidth && columns != .detailOnly
-                model.filesSidebarInbox = savedFilesInbox && !narrow
-                model.filesSidebarBoard = savedFilesBoard && !narrow
-                if filesIdeal == nil { filesIdeal = min(FilesLayout.maxWidth, max(FilesLayout.minWidth, CGFloat(savedFilesWidth))) }
-            }
-            .onChange(of: model.filesSidebarInbox) { _, v in if !flat { savedFilesInbox = v } }
-            .onChange(of: model.filesSidebarBoard) { _, v in if !flat { savedFilesBoard = v } }
-            .onChange(of: model.filesSidebarOpen) { _, open in if open { narrow(.files) } }
-            .onChange(of: columns) { _, c in if c != .detailOnly { narrow(.sidebar) } }
+            // One modifier per concern: as one chain of view modifiers the
+            // body took the CI runner's type checker too long.
+            .modifier(MainSearch(prompt: searchPrompt, focused: $searchFocused))
+            .modifier(ScopeRestore(saved: $savedScope))
+            .modifier(SearchKeysMonitor(keys: $searchKeys))
+            .modifier(SelectionRestore(saved: $savedRef))
+            .modifier(FilesSidebarRestore(
+                windowWidth: $windowWidth, columns: columns,
+                savedInbox: $savedFilesInbox, savedBoard: $savedFilesBoard, savedWidth: $savedFilesWidth,
+                ideal: $filesIdeal, narrow: narrow))
         // The gallery has no split view: its toolbar hangs on the window.
         .toolbar { if flat { mainToolbar } }
-        .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
-        .sheet(isPresented: Binding(get: { model.archiveRef != nil }, set: { if !$0 { model.archiveRef = nil } })) {
-            ArchiveSheet(ref: model.archiveRef ?? "")
-        }
-        .sheet(isPresented: $model.showPrune) { PruneSheet() }
-        .modifier(ArchiveSheetHost())
-        .sheet(isPresented: $model.showUninstall) { UninstallSheet() }
-        .sheet(item: $model.hitPeek) { HitPeekSheet(hit: $0) }
-        .sheet(isPresented: Binding(get: { model.commitRef != nil }, set: { if !$0 { model.commitRef = nil } })) {
-            CommitSheet(ref: model.commitRef ?? "")
-        }
-        .sheet(isPresented: Binding(get: { model.pushRef != nil }, set: { if !$0 { model.pushRef = nil } })) {
-            PushSheet(ref: model.pushRef ?? "")
-        }
-        // A confirmation asked from a Diff window shows there.
-        .alert(Text(verbatim: model.pendingConfirm?.title ?? String(localized: "Confirm")),
-               isPresented: Binding(get: { model.pendingConfirm != nil && model.pendingConfirm?.origin == nil },
-                                    set: { if !$0 { model.pendingConfirm = nil } }),
-               presenting: model.pendingConfirm) { pending in
-            Button("Cancel", role: .cancel) {}
-            Button(role: pending.destructive ? .destructive : nil) { Task { await pending.resend() } } label: {
-                Text(verbatim: pending.button ?? String(localized: "Continue"))
-            }
-            .disabled(pending.blocked != nil)
-        } message: { pending in
-            Text(verbatim: [pending.message, pending.blocked].compactMap { $0 }.joined(separator: "\n\n"))
-        }
+        .modifier(MainSheets())
         .animation(.easeOut(duration: 0.2), value: model.result)
         .overlay {
             if model.showHelp {
@@ -453,5 +390,151 @@ struct TrailingWeight: ToolbarContent {
         ToolbarSpacer(.flexible)
         ToolbarSpacer(.flexible)
         ToolbarSpacer(.flexible)
+    }
+}
+
+/// The main window's search: the system's search field and what the query
+/// does to the view.
+private struct MainSearch: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let prompt: Text
+    let focused: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        @Bindable var model = model
+        content
+            // Board, Git and Activity sit beside the sidebar too: only ⌃⌘S, the
+            // split view's own command, hides it. The system's search field: ⌘F,
+            // the cancel button and VoiceOver come from macOS; ↩ opens the
+            // selected transcript hit.
+            .searchable(text: $model.search, placement: .toolbar, prompt: prompt)
+            .searchFocused(focused)
+            .onSubmit(of: .search) { SearchKeys.openSelectedHit(model) }
+            // ⌘F (View › Search Sessions).
+            .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in
+                focused.wrappedValue = true
+                SearchKeys.focusFallback()
+            }
+            // The query filters the Inbox and the Board: typing in Git or
+            // Activity shows the Board, in the same scope.
+            .onChange(of: model.search) { _, q in if !q.isEmpty, model.view == .git || model.view == .activity { model.view = .board } }
+    }
+}
+
+/// The scope per window: restored without a step back.
+private struct ScopeRestore: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.galleryFlat) private var flat
+    @Binding var saved: String
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard !flat, model.scope == nil, !saved.isEmpty else { return }
+                model.quietly { model.scope = saved }
+            }
+            .onChange(of: model.scope) { _, v in if !flat { saved = v ?? "" } }
+    }
+}
+
+/// ↑↓ over transcript hits while the search field has focus: the key
+/// monitor lives as long as the window's content.
+private struct SearchKeysMonitor: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var keys: Any?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if keys == nil { keys = SearchKeys.install(model) } }
+            .onDisappear {
+                if let keys { NSEvent.removeMonitor(keys) }
+                keys = nil
+            }
+    }
+}
+
+/// The selected workspace per window.
+private struct SelectionRestore: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.galleryFlat) private var flat
+    @Binding var saved: String
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                // The gallery stages the selection itself.
+                guard !flat else { return }
+                if !saved.isEmpty, model.selection == nil { model.selection = .entry(saved) }
+            }
+            .onChange(of: model.selectedRow?.ref) { _, v in if let v { saved = v } }
+    }
+}
+
+/// The files sidebar per window (open in the Inbox, on the Board, its
+/// width) and the narrow-window rules when it or the left sidebar opens.
+private struct FilesSidebarRestore: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.galleryFlat) private var flat
+    @Binding var windowWidth: CGFloat
+    let columns: NavigationSplitViewVisibility
+    @Binding var savedInbox: Bool
+    @Binding var savedBoard: Bool
+    @Binding var savedWidth: Double
+    @Binding var ideal: CGFloat?
+    let narrow: (FilesLayout.Change) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard !flat else { return }
+                // Restoring is not opening: a narrow window keeps its left
+                // sidebar and starts with files closed.
+                let w = windowWidth > 0 ? windowWidth : NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.frame.width ?? 0
+                let narrow = w > 0 && w < FilesLayout.narrowWidth && columns != .detailOnly
+                model.filesSidebarInbox = savedInbox && !narrow
+                model.filesSidebarBoard = savedBoard && !narrow
+                if ideal == nil { ideal = min(FilesLayout.maxWidth, max(FilesLayout.minWidth, CGFloat(savedWidth))) }
+            }
+            .onChange(of: model.filesSidebarInbox) { _, v in if !flat { savedInbox = v } }
+            .onChange(of: model.filesSidebarBoard) { _, v in if !flat { savedBoard = v } }
+            .onChange(of: model.filesSidebarOpen) { _, open in if open { narrow(.files) } }
+            .onChange(of: columns) { _, c in if c != .detailOnly { narrow(.sidebar) } }
+    }
+}
+
+/// The main window's sheets and its confirmation alert.
+private struct MainSheets: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        @Bindable var model = model
+        content
+            .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
+            .sheet(isPresented: Binding(get: { model.archiveRef != nil }, set: { if !$0 { model.archiveRef = nil } })) {
+                ArchiveSheet(ref: model.archiveRef ?? "")
+            }
+            .sheet(isPresented: $model.showPrune) { PruneSheet() }
+            .modifier(ArchiveSheetHost())
+            .sheet(isPresented: $model.showUninstall) { UninstallSheet() }
+            .sheet(item: $model.hitPeek) { HitPeekSheet(hit: $0) }
+            .sheet(isPresented: Binding(get: { model.commitRef != nil }, set: { if !$0 { model.commitRef = nil } })) {
+                CommitSheet(ref: model.commitRef ?? "")
+            }
+            .sheet(isPresented: Binding(get: { model.pushRef != nil }, set: { if !$0 { model.pushRef = nil } })) {
+                PushSheet(ref: model.pushRef ?? "")
+            }
+            // A confirmation asked from a Diff window shows there.
+            .alert(Text(verbatim: model.pendingConfirm?.title ?? String(localized: "Confirm")),
+                   isPresented: Binding(get: { model.pendingConfirm != nil && model.pendingConfirm?.origin == nil },
+                                        set: { if !$0 { model.pendingConfirm = nil } }),
+                   presenting: model.pendingConfirm) { pending in
+                Button("Cancel", role: .cancel) {}
+                Button(role: pending.destructive ? .destructive : nil) { Task { await pending.resend() } } label: {
+                    Text(verbatim: pending.button ?? String(localized: "Continue"))
+                }
+                .disabled(pending.blocked != nil)
+            } message: { pending in
+                Text(verbatim: [pending.message, pending.blocked].compactMap { $0 }.joined(separator: "\n\n"))
+            }
     }
 }
