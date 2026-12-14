@@ -81,6 +81,7 @@ func FuzzParseCodexLimits(f *testing.F) {
 	f.Add([]byte(codexLimitsByID))
 	f.Add([]byte(`{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300},"rateLimitReachedType":"x"}}`))
 	f.Add([]byte(`{"rateLimits":{"secondary":{"usedPercent":-1,"windowDurationMins":10080}}}`))
+	f.Add([]byte(`{"rateLimitsByLimitId":{"a":{"limitId":"00","primary":{"usedPercent":1,"windowDurationMins":300}},"00":{"primary":{"usedPercent":2,"windowDurationMins":300}}}}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		ls, err := ParseCodexLimits(b)
 		if err == nil && len(ls) == 0 {

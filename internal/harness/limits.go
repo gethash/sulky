@@ -197,6 +197,9 @@ func ParseCodexLimits(result []byte) ([]PlanLimit, error) {
 	}
 	sort.Strings(rest)
 	ids = append(ids, rest...)
+	// Two keys can name the same limit through limitId, and a key can
+	// repeat in the JSON: each limit counts once, under its first key.
+	done := map[string]bool{}
 	for _, key := range ids {
 		l := r.ByID[key]
 		if l == nil {
@@ -207,9 +210,10 @@ func ParseCodexLimits(result []byte) ([]PlanLimit, error) {
 			id = *l.LimitID
 		}
 		// The main limit comes again under its id; "" is the main one's.
-		if id == "" || (r.RateLimits != nil && (key == main || id == main)) {
+		if id == "" || (r.RateLimits != nil && (key == main || id == main)) || done[id] {
 			continue
 		}
+		done[id] = true
 		name := id
 		if l.LimitName != nil && *l.LimitName != "" {
 			name = *l.LimitName
