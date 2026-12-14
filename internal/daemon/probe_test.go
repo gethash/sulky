@@ -161,11 +161,11 @@ path = %[2]q
 		t.Fatalf("no proposal kid in %+v", e.inboxAll())
 	}
 	e.must(api.MWorkspaceAcceptProposal, api.WorkspaceAcceptProposalParams{Proposal: proposal}, nil)
+	// The shim logs the start warnings after the handshake, so the session
+	// can await input a moment before the fold has stored them.
 	var kid store.Session
-	e.eventually(20*time.Second, "kid's session", func() bool {
-		return e.call(api.MSessionGet, api.Target{Workspace: "web/kid"}, &kid) == nil && kid.State == attention.AwaitingInput
+	e.eventually(20*time.Second, `kid's session with the warning model "zzz" not offered`, func() bool {
+		return e.call(api.MSessionGet, api.Target{Workspace: "web/kid"}, &kid) == nil && kid.State == attention.AwaitingInput &&
+			slices.ContainsFunc(kid.Warnings, func(w string) bool { return strings.Contains(w, `model "zzz" not offered by the agent`) })
 	})
-	if !slices.ContainsFunc(kid.Warnings, func(w string) bool { return strings.Contains(w, `model "zzz" not offered by the agent`) }) {
-		t.Fatalf("kid's start warnings: %v", kid.Warnings)
-	}
 }
