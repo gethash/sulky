@@ -308,6 +308,9 @@ func (m *Model) header() string {
 
 // flashText is the last message, marked as done or failed.
 func (m *Model) flashText() string {
+	if m.flashBusy {
+		return sDim.Render(m.flash)
+	}
 	if m.flashErr {
 		return sErr.Render("! " + m.flash)
 	}
@@ -339,7 +342,11 @@ func (m *Model) footer() string {
 	case m.sidePanel() && m.tl != nil:
 		return truncate(sDim.Render(hints(scopeTimeline, "j", "enter", "y", "t", "l")), m.width)
 	case m.sidePanel():
-		return truncate(sDim.Render(hints(scopeHistory, "j", "enter", "s", "y", "o", "c", "t", "h")), m.width)
+		keys := []string{"j", "enter", "s", "y", "o", "c", "t", "h"}
+		if len(m.histHints(m.hist)) > 0 { // f only while there is something to fetch
+			keys = slices.Insert(keys, len(keys)-1, "f")
+		}
+		return truncate(sDim.Render(hints(scopeHistory, keys...)), m.width)
 	case m.view == viewDiff && m.diffRail != nil:
 		return truncate(sDim.Render(hints(scopeDiff, "]", "t", "j", "space", "g", "h", "l", "esc")), m.width)
 	case m.view == viewDiff:

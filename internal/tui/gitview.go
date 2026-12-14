@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -272,7 +273,7 @@ func gitRows(projectID, project string, wss []store.Workspace, conflicts map[str
 			switch {
 			case len(with) > 0:
 				l.rank = 0
-			case r.BehindOrigin > 0:
+			case r.BehindOrigin > 0 || r.BranchMoved:
 				l.rank = 1
 			case gitWorkLanded(r):
 				l.rank = 3
@@ -436,6 +437,8 @@ func (m *Model) gitKey(g *gitState, key string) (tea.Cmd, bool) {
 			g.selKey = g.selectable()[g.sel].key()
 		}
 		return nil, true
+	case "f":
+		return m.gitFetchKey(g), true
 	case "enter", "d", "P", "w", "C":
 	default:
 		return nil, false
@@ -479,9 +482,12 @@ func (m *Model) gitItem(r gitRow) item {
 func gitFoot(g *gitState) (keys, nav string) {
 	r, ok := g.selected()
 	if !ok {
+		if g.project != "" { // a narrowed view fetches its project without a row
+			return hint(scopeGit, "f"), ""
+		}
 		return "", ""
 	}
-	keys = hints(scopeGit, "enter", "d", "P")
+	keys = hints(scopeGit, "enter", "d", "P", "f")
 	if wsLanded(r.ws) {
 		keys += " · " + hint(scopeGit, "w")
 	}
@@ -631,6 +637,10 @@ func gitStateWords(r gitRow) (string, func(...string) string) {
 		return "overlaps " + gitAndList(r.overlaps), sWarn.Render
 	case rp.PRState == "closed":
 		return "not merged", gitPlain
+	case rp.BranchMoved:
+		// A fact of the branch (an open pull request's branch has commits
+		// the local one lacks), per row; ranked with behind.
+		return "branch moved", gitPlain
 	case rp.BehindOrigin > 0 && rp.Ahead == 0:
 		return "behind", sWarn.Render
 	case rp.Ahead > 0:
@@ -765,7 +775,11 @@ func (m *Model) gitScreen(g *gitState, w, h int) []string {
 				body = append(body, mark(sBold.Render(s.name)+sDim.Render(" · could not be read: "+oneLine(s.failure)), false))
 				continue
 			}
-			body = append(body, mark(sBold.Render(s.name)+sDim.Render(" · "+s.facts()), false))
+			head := " · " + s.facts()
+			if mv := s.moved(); mv != "" {
+				head += " · " + mv
+			}
+			body = append(body, mark(sBold.Render(s.name)+sDim.Render(head), false))
 		}
 		for _, r := range s.rows {
 			l := c.row(r)
@@ -843,6 +857,14 @@ func (m *Model) gitScreen(g *gitState, w, h int) []string {
 func (m *Model) gitFootText(g *gitState) string {
 	var parts []string
 	now := m.now()
+	if g.project != "" {
+		// Narrowed, the project's hint has no section head: it comes first.
+		for _, s := range g.sections {
+			if mv := s.moved(); mv != "" {
+				parts = append(parts, mv)
+			}
+		}
+	}
 	if at := max(g.checkedAt, m.status.GitCheckedAt); at > 0 {
 		parts = append(parts, "git checked "+ago(at, now)+" ago")
 		if g.project != "" && g.interval > 0 {
@@ -874,6 +896,22 @@ func gitDuration(d time.Duration) string {
 		return fmt.Sprintf("%dm", s/60)
 	}
 	return fmt.Sprintf("%dm%ds", s/60, s%60)
+}
+
+// moved is the project's hint that the forge's base branch is ahead of the
+// local origin/<base>: "origin/main moved", each base once, joined with
+// " · ". It stands once per project; the rows keep their plain counts.
+func (s gitSection) moved() string {
+	var parts []string
+	for _, r := range s.rows {
+		if r.orphan != "" || !r.repo.OriginMoved || r.repo.Base == "" {
+			continue
+		}
+		if p := "origin/" + r.repo.Base + " moved"; !slices.Contains(parts, p) {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // hosts are the origin hosts of the section's repos.
@@ -975,4 +1013,101 @@ func gitForgeNotesAcross(sections []gitSection) []string {
 		out = append(out, note+" ("+strings.Join(e.projects, ", ")+")")
 	}
 	return out
+}
+
+// ---- fetch ----
+
+// gitFetchKey is f: fetch the project of the selected row (narrowed, the
+// project shown). Nothing asks first: a fetch moves only remote-tracking
+// refs.
+func (m *Model) gitFetchKey(g *gitState) tea.Cmd {
+	id, name := g.project, g.project
+	if r, ok := g.selected(); ok {
+		id, name = r.projectID, r.project
+	} else if id == "" {
+		return flash("no project here to fetch", true)
+	}
+	for _, s := range g.sections {
+		if s.id == id {
+			name = s.name
+		}
+	}
+	return m.fetchProject(id, name)
+}
+
+// fetchProject runs project.fetch. The status line says "fetching shop…"
+// until the answer comes; a second f for the project meanwhile only says
+// so.
+func (m *Model) fetchProject(id, name string) tea.Cmd {
+	if m.fetching[id] {
+		return flash("already fetching "+name+"…", false)
+	}
+	if m.fetching == nil {
+		m.fetching = map[string]bool{}
+	}
+	m.fetching[id] = true
+	m.flash, m.flashErr, m.flashBusy, m.flashAt = "fetching "+name+"…", false, true, time.Now()
+	return func() tea.Msg {
+		var res api.ProjectFetchResult
+		err := m.call(api.MProjectFetch, api.ProjectFetchParams{Project: id}, &res)
+		text, isErr := fetchSummary(id, res, err)
+		return fetchedMsg{project: id, text: text, err: isErr}
+	}
+}
+
+// fetchedMsg is project.fetch's answer, worded for the status line.
+type fetchedMsg struct {
+	project string
+	text    string
+	err     bool
+}
+
+// fetchGitOutput matches what the daemon puts before the fetch's own words
+// in a failed fetch's text: "git fetch: exit status 128: ".
+var fetchGitOutput = regexp.MustCompile(`^(git fetch: )?(exit status \d+: )?`)
+
+// fetchSummary words a project.fetch answer for the status line: "fetched
+// web, api", "fetched web; api has no origin", "fetch failed in web: could
+// not resolve host github.com", "fetched web; api failed: …". The
+// daemon's messages (fetch_failed, fetch_no_origin) carry no translation
+// here: the TUI reads their English text, as it does for a push.
+func fetchSummary(projectID string, res api.ProjectFetchResult, err error) (string, bool) {
+	repo := func(id string) string { return gitRepoName(id, projectID) }
+	var fetched, skipped []string
+	for _, f := range res.Fetched {
+		fetched = append(fetched, repo(f))
+	}
+	for i, s := range res.Skipped {
+		id, _, _ := strings.Cut(s, ": ")
+		if i < len(res.SkippedMessages) {
+			id = cmp.Or(res.SkippedMessages[i].Args["repo"], id)
+		}
+		skipped = append(skipped, repo(id)+" has no origin")
+	}
+	var failed, detail string
+	if err != nil {
+		id, rest, ok := strings.Cut(err.Error(), ": ")
+		if ok && strings.HasPrefix(id, projectID+"/") {
+			failed, detail = repo(id), oneLine(fetchGitOutput.ReplaceAllString(rest, ""))
+		} else {
+			detail = oneLine(err.Error())
+		}
+	}
+	done := ""
+	if len(fetched) > 0 {
+		done = "fetched " + strings.Join(fetched, ", ")
+	}
+	switch {
+	case err != nil && done != "":
+		return strings.Join(append(append([]string{done}, skipped...), cmp.Or(failed, projectID)+" failed: "+detail), "; "), true
+	case err != nil && failed != "":
+		return strings.Join(append([]string{"fetch failed in " + failed + ": " + detail}, skipped...), "; "), true
+	case err != nil:
+		return "fetch failed: " + detail, true
+	case done != "":
+		return strings.Join(append([]string{done}, skipped...), "; "), false
+	case len(skipped) > 0:
+		return "nothing fetched: " + strings.Join(skipped, "; "), true
+	}
+	return "nothing to fetch in " + projectID, true
 }

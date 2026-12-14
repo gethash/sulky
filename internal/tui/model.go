@@ -228,6 +228,8 @@ type Model struct {
 	confirmAltText string
 	flash          string
 	flashErr       bool
+	flashBusy      bool            // the flash says what is under way, not what is done
+	fetching       map[string]bool // projects with a project.fetch in flight
 	flashAt        time.Time
 	refreshQueue   bool
 	selectRef      string // select this board row once it appears (a new workspace)
@@ -1014,8 +1016,12 @@ func (m *Model) updateWorkspace(msg tea.Msg) (tea.Cmd, bool) {
 // updateFlash shows a flash and lets a confirmation fade.
 func (m *Model) updateFlash(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
+	case fetchedMsg:
+		delete(m.fetching, msg.project)
+		return m.updateFlash(flashMsg{msg.text, msg.err})
+
 	case flashMsg:
-		m.flash, m.flashErr, m.flashAt = msg.text, msg.err, time.Now()
+		m.flash, m.flashErr, m.flashBusy, m.flashAt = msg.text, msg.err, false, time.Now()
 		if !msg.err {
 			// Errors stay until the next key; confirmations fade, so the
 			// footer shows the keys again.

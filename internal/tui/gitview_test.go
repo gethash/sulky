@@ -280,7 +280,7 @@ func TestGitAcross(t *testing.T) {
 	if r, _ := g.selected(); r.ref != "blog/rss-fix" {
 		t.Fatalf("selected %q", r.ref)
 	}
-	if keys, nav := gitFoot(g); keys != "enter open · d diff · P push" || nav != "↑/↓ row" {
+	if keys, nav := gitFoot(g); keys != "enter open · d diff · P push · f fetch" || nav != "↑/↓ row" {
 		t.Fatalf("foot %q %q", keys, nav)
 	}
 }
@@ -526,7 +526,7 @@ func TestGitKeys(t *testing.T) {
 		t.Fatalf("foot offers w: %q", keys)
 	}
 	m, r, g = gitOn(t, "shop/coupon-api")
-	if keys, _ := gitFoot(g); keys != "enter open · d diff · P push · w clean up" {
+	if keys, _ := gitFoot(g); keys != "enter open · d diff · P push · f fetch · w clean up" {
 		t.Fatalf("foot %q", keys)
 	}
 	gitPress(t, m, g, "w")
@@ -555,7 +555,7 @@ func TestGitKeys(t *testing.T) {
 	if cmd, ok := m.gitKey(empty, "d"); !ok || cmd == nil {
 		t.Fatal("d without rows")
 	}
-	if keys, nav := gitFoot(empty); keys != "" || nav != "" {
+	if keys, nav := gitFoot(empty); keys != "f fetch" || nav != "" { // the project shown can still be fetched
 		t.Fatalf("foot without rows %q %q", keys, nav)
 	}
 	lines := checkLines(t, m.gitLines(empty, 100, 5), 100, 5)

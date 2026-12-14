@@ -89,6 +89,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `enter` | open the workspace in the Inbox | Git |
 | `d` | the workspace's diff, as d in the Inbox | Git |
 | `P` | push and open pull requests, after a confirm | Git |
+| `f` | fetch origin of the selected row's project (narrowed: the project shown), no confirm: only remote-tracking refs move, so the Behind counts are exact afterwards | Git |
 | `w` | clean up a landed workspace: archive it, delete the branch sulky made | Git |
 | `C` | commit all changes (Assisted-by trailer, never copy_files) | Git |
 
@@ -127,6 +128,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `o` | open the commit on the forge of the repo's origin | History in the diff |
 | `c` | the commit against the merge-base with the base: all the branch did up to it (an incoming one: what the base gained up to it) | History in the diff |
 | `t` | the workspace of the session that made the commit, its pane in the Inbox (an archived one's under its project); the flash names the turn | History in the diff |
+| `f` | fetch origin of the workspace's project; the footer offers it while the forge says origin or the branch moved (in the diff view itself f is a page down) | History in the diff |
 | `pgup/pgdown` | scroll the right side: a commit's card or patch | History in the diff |
 | `h/esc` | close History (esc first takes a patch off the list below 100 columns) | History in the diff |
 | `l` | the current file's Timeline in History's place | History in the diff |

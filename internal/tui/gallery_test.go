@@ -62,6 +62,8 @@ type galleryConn struct {
 	restores    []api.WorkspaceRestoreParams   // workspace.restore as asked, dry runs too
 	histVariant string                         // workspace.history's staged state: "" (board 109), detached, shallow, empty
 	watches     []api.WorkspaceWatchParams     // workspace.watch as asked
+	fetches     []string                       // project.fetch as asked, by project
+	fetchErr    error                          // what project.fetch answers instead of a fetch
 	events      chan api.Event
 }
 
@@ -182,6 +184,11 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 			}
 		}
 		res = ws
+	case api.MProjectFetch:
+		if g.fetchErr != nil {
+			return g.fetchErr
+		}
+		res = g.fetch(p.Project)
 	case api.MForgeStatus:
 		res = gitHubForge("you")
 	case api.MWorkspaceConflicts:

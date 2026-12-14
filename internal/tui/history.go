@@ -16,6 +16,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
+	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -699,6 +700,8 @@ func (m *Model) historyKey(key string) (tea.Cmd, bool) {
 		return m.histVsBase(), true
 	case "t":
 		return m.histTurn(), true
+	case "f":
+		return m.histFetch(h), true
 	}
 	return nil, true
 }
@@ -1242,6 +1245,9 @@ func (m *Model) histHead(h *histState, w int, narrow bool) []string {
 			out = append(out, sDim.Render(truncate("landed on "+d.Base+" by "+andList(names), w)))
 		}
 	}
+	for _, hint := range m.histHints(h) {
+		out = append(out, sDim.Render(truncate(hint, w)))
+	}
 	if d.State == workspace.LogStateEmpty {
 		return out // nothing to scope
 	}
@@ -1255,6 +1261,55 @@ func (m *Model) histHead(h *histState, w int, narrow bool) []string {
 	}
 	out = append(out, truncate(strings.Join(seg, " ")+sDim.Render("  s scope"), w))
 	return out
+}
+
+// histHints are the forge's word that a fetch is worth it, one dim line
+// each: "origin/main moved" (the base's tip there is newer than the local
+// origin/main) and "origin/<branch> has new commits" (an open pull
+// request's branch has commits the local one lacks). They come from the
+// workspace's repo facts, not from git, and are empty without a forge
+// token and after a fetch.
+func (m *Model) histHints(h *histState) []string {
+	r, ok := m.histRepo(h)
+	if !ok {
+		return nil
+	}
+	var out []string
+	if r.OriginMoved && r.Base != "" {
+		out = append(out, "origin/"+r.Base+" moved")
+	}
+	if r.BranchMoved && r.Branch != "" {
+		out = append(out, "origin/"+r.Branch+" has new commits")
+	}
+	return out
+}
+
+// histRepo is the repo History shows, as the workspace's facts name it;
+// an archived workspace has none.
+func (m *Model) histRepo(h *histState) (store.WorkspaceRepo, bool) {
+	if h.archived {
+		return store.WorkspaceRepo{}, false
+	}
+	it, ok := m.itemByRef(h.ref)
+	if !ok {
+		return store.WorkspaceRepo{}, false
+	}
+	for _, r := range it.ws.Repos {
+		if r.RepoID == h.repo {
+			return r, true
+		}
+	}
+	return store.WorkspaceRepo{}, false
+}
+
+// histFetch is f: fetch the workspace's project. The footer offers it
+// only while a hint is up; it does no harm without one.
+func (m *Model) histFetch(h *histState) tea.Cmd {
+	it, ok := m.itemByRef(h.ref)
+	if !ok {
+		return nil
+	}
+	return m.fetchProject(it.projectID, it.project)
 }
 
 // histPosition: "origin ↑1 ↓0 · main ↑3 ↓1", "no upstream · HEAD is not

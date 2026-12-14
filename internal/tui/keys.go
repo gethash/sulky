@@ -122,6 +122,7 @@ var keyTable = []keyRow{
 	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "open the workspace in the Inbox", foot: "enter open"},
 	{show: "d", keys: []string{"d"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "the workspace's diff, as d in the Inbox", foot: "d diff"},
 	{show: "P", keys: []string{"P"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "push and open pull requests, after a confirm", foot: "P push"},
+	{show: "f", keys: []string{"f"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "fetch origin of the selected row's project (narrowed: the project shown), no confirm: only remote-tracking refs move, so the Behind counts are exact afterwards", foot: "f fetch"},
 	{show: "w", keys: []string{"w"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "clean up a landed workspace: archive it, delete the branch sulky made", foot: "w clean up"},
 	{show: "C", keys: []string{"C"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "commit all changes (Assisted-by trailer, never copy_files)"},
 
@@ -148,6 +149,7 @@ var keyTable = []keyRow{
 	{show: "o", keys: []string{"o"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "open the commit on the forge of the repo's origin", foot: "o remote"},
 	{show: "c", keys: []string{"c"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "the commit against the merge-base with the base: all the branch did up to it (an incoming one: what the base gained up to it)", foot: "c vs base"},
 	{show: "t", keys: []string{"t"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "the workspace of the session that made the commit, its pane in the Inbox (an archived one's under its project); the flash names the turn", foot: "t turn"},
+	{show: "f", keys: []string{"f"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "fetch origin of the workspace's project; the footer offers it while the forge says origin or the branch moved (in the diff view itself f is a page down)", foot: "f fetch"},
 	{show: "pgup/pgdown", keys: []string{"pgup", "pgdown"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "scroll the right side: a commit's card or patch"},
 	{show: "h/esc", keys: []string{"h", "esc"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "close History (esc first takes a patch off the list below 100 columns)", foot: "h/esc close"},
 	{show: "l", keys: []string{"l"}, scopes: []keyScope{scopeHistory}, section: "History (h)", what: "the current file's Timeline in History's place"},

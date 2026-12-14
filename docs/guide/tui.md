@@ -93,14 +93,17 @@ Up to four panes side by side, the most urgent first (as the inbox orders them: 
 
 One row per repo of every workspace with a branch: workspace, repo, `branch → base`, commits ahead and behind, `+`/`−` lines, the pull request with its checks (`#12 open · checks passing`) and a state (`ahead`, `not committed`, `landed`).
 
-Overlapping changes come first, each with the files two workspaces both change, then branches behind origin, then the rest, then what landed (`landed – w cleans up` once the whole workspace has) and, narrowed to a project, orphaned folders.
+Overlapping changes come first, each with the files two workspaces both change, then branches behind origin or whose open pull request has commits the local branch lacks (`branch moved`), then the rest, then what landed (`landed – w cleans up` once the whole workspace has) and, narrowed to a project, orphaned folders.
 
 Under the table: the forge and who its token belongs to (or how to add one: `sulky forge login github`), and narrowed, when the daemon checks git next.
+
+With a forge token sulky also learns, without fetching, that the forge's base branch is ahead of the local `origin/<base>`. A project says so once, as `origin/main moved`: in its head line across every project, first in the foot when narrowed (several bases: `origin/main moved · origin/release moved`). The Behind counts stay as of the last fetch; `f` makes them exact.
 
 Across every project each project gets a section.
 
 - `↑`/`↓` pick a row;
-- `enter` opens its workspace in the Inbox, `d` its diff, `P` pushes and opens pull requests, `w` cleans up, `C` commits, as in the Inbox.
+- `enter` opens its workspace in the Inbox, `d` its diff, `P` pushes and opens pull requests, `w` cleans up, `C` commits, as in the Inbox;
+- `f` fetches origin for the row's project (narrowed: the project shown), without asking: a fetch moves only remote-tracking refs, never a branch or a working tree. The status line says `fetching shop…`, then `fetched web, api` or why it failed (`fetch failed in web: …`).
 
 Narrower than 120 columns, Repo and Behind go first, then the pull request shortens. Room the State column does not need goes to long branch names.
 
@@ -315,6 +318,8 @@ Keys:
 - `t` opens the workspace of the session that made it and names the turn.
 
 `]`/`[` change the file, and History follows its repo.
+
+When the forge says a fetch is worth it, a dim line after the head's facts says so: `origin/main moved`, or `origin/<branch> has new commits` (an open pull request's branch has commits the local one lacks). While one is up the footer offers `f` to fetch the workspace's project; the hints go with the fetch. Without a forge token there are none. (In the diff view without History `f` is still a page down.)
 
 #### Timeline
 
