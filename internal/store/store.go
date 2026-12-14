@@ -750,7 +750,7 @@ func (s *Store) Workspaces(projectID string) ([]Workspace, error) {
 		q += ` AND project_id=?`
 		args = append(args, projectID)
 	}
-	q += ` ORDER BY project_id, kind!='main', name`
+	q += ` ORDER BY project_id, kind!='main', created_at DESC, rowid DESC`
 	return s.workspacesWithRepos(q, args...)
 }
 
