@@ -269,9 +269,10 @@ struct R4bWorkspacesTests {
             let many = ArchiveManyModel(model: model, refs: model.multiWorkspaces.map(\.ref))
             await many.load()
             await many.check()
-            #expect(many.entries.map(\.title) == ["Alpha", "Bravo", "Charlie"])
+            // Newest first, as the tree lists them.
+            #expect(many.entries.map(\.title) == ["Charlie", "Bravo", "Alpha"])
             #expect(many.buttonCount == 2 && many.canArchive)
-            #expect(many.lines(many.entries[0]).first?.text == "agent waits for you – stops when you archive")
+            #expect(many.lines(many.entries[2]).first?.text == "agent waits for you – stops when you archive")
             #expect(many.forceable && many.forceConsequence == "discards uncommitted changes in Charlie")
             #expect(many.stayNote.hasPrefix("Charlie stays: uncommitted changes"))
             #expect(await many.archive())
