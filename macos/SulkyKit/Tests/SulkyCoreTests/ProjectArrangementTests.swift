@@ -141,6 +141,22 @@ struct ProjectArrangementTests {
         #expect(p.groups[0].projects == ["shop", "blog"])
     }
 
+    @Test func dropsMapToMoves() {
+        let a = Self.base
+        #expect(a.dropping(project: "blog", .onto("shop"), newGroupName: "New Group").groups.first?.projects == ["shop", "blog"])
+        #expect(a.dropping(project: "blog", .intoGroup("Private"), newGroupName: "x") == a.moving("blog", intoGroup: "Private"))
+        #expect(a.dropping(project: "infra", .ungroupedEnd, newGroupName: "x") == a.ungrouping("infra"))
+        #expect(a.dropping(project: "shop", .after("blog"), newGroupName: "x").ungrouped == ["blog", "shop", "website"])
+        // A project is never dropped as a group, nor a group onto a project.
+        #expect(a.dropping(project: "shop", .groupBefore("Work"), newGroupName: "x") == a)
+        #expect(a.dropping(group: "Work", .onto("shop")) == a)
+        #expect(a.dropping(group: "Private", .groupBefore("Work")).groups.map(\.name) == ["Private", "Work"])
+        #expect(a.dropping(group: "Work", .groupBefore(nil)).groups.map(\.name) == ["Private", "Work"])
+        // Last group dropped after the last group: nothing moves.
+        #expect(a.dropping(group: "Private", .groupBefore(nil)) == a)
+        #expect(a.isGrouped("api") && !a.isGrouped("shop"))
+    }
+
     @Test func nameValidation() {
         #expect(Self.base.validName(" Work2 ") == "Work2")
         #expect(Self.base.validName("Work") == nil)
