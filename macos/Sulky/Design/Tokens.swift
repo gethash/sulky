@@ -153,6 +153,10 @@ enum Layout {
     static let rowCommit: CGFloat = 40
     static let splitMinH: CGFloat = 120
     static let splitH: CGFloat = 9
+    static let groupRowH: CGFloat = 26
+    static let groupIndent: CGFloat = 12
+    static let dropLine: CGFloat = 2
+    static let dropTarget: CGFloat = 1
 }
 
 /// The foundation's mark `s_` on its dot display (sulky-app-icon.svg):
