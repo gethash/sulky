@@ -15,9 +15,9 @@ final class SidebarUITests: XCTestCase {
     }
 
     /// web: `plan`, `mid` and `kid`, which plan's agent started after mid
-    /// existed (agent_workspaces = start); api: `c`. In the daemon's order
-    /// kid comes after mid, by name before it: only the nesting puts it
-    /// right under plan.
+    /// existed (agent_workspaces = start); api: `c`. Workspaces stand newest
+    /// first, so mid is above plan, and kid, the newest of all, would head
+    /// the list: only the nesting puts it right under plan.
     @MainActor
     private func staged() async throws -> UITestApp {
         var o = DaemonFixture.Options()

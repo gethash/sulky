@@ -8,9 +8,20 @@ Its text never says “session”: it speaks of workspaces, their agent and the 
 
 ### Project
 
-The sidebar lists what needs you, then your projects as a tree: each project with the dot of its most urgent state, its counts (“2 wait · 1 working”), its open pull requests and dev server, and its workspaces below it. A workspace an agent started stands one level in under the workspace whose agent started it, in the order they were started, on a guide line (its tooltip says “started by `<title>`”); one whose starter is not listed stays at the top level.
+The sidebar lists what needs you, then your projects as a tree in your own order: the projects in no group first, then your groups. Each project shows the dot of its most urgent state, its counts (“2 wait · 1 working”), its open pull requests and dev server, and its workspaces below it: `main` first, then the newest first, whatever their state (the Board's cards follow the same order; urgency orders only Needs you, the inbox and notifications). A workspace an agent started stands one level in under the workspace whose agent started it, newest first, on a guide line (its tooltip says “started by `<title>`”); one whose starter is not listed stays at the top level.
 
 A click on a project narrows Board, Git and Activity to it (see [the window](#the-window)).
+
+#### Project order and groups
+
+The order is yours and the same everywhere projects are listed: the sidebar, the Board's columns, the project pop-up and Go › Project (the projects in no group first, then a dim head per group), Settings › Projects (the group names as dim labels, no drag there) and the pickers. It is kept in `config.toml` (`[sidebar]`, see [the configuration](../reference/configuration.md)); a project not listed goes to the end of the ungrouped ones, so a new one needs no edit.
+
+A group is a header with a chevron and its name, nothing else (no dot, no counts: what waits stands in Needs you, which a folded group cannot hide), and its projects one step in. There is one level of groups. A click, ↩, ← → or Space folds a header; the fold is remembered by the app, per group, and the Board ignores it.
+
+- **Drag a project row.** Between two rows it reorders, with a line that shows the level it lands in; onto another project row it makes a group of the two, named “New Group”, the first group, with its name open in the row (↩ keeps what you typed, Esc keeps “New Group”, a click elsewhere keeps what was typed); onto a group header it goes to the end of that group. A group left empty disappears.
+- **Drag a group header** among the groups, or to the end of the ungrouped block (the line above the first header); never onto a project or into a group.
+- **The menus do the same.** A project's menu has Move to Group ▸ (every group with a check on its own, then No Group) and New Group from Project; a group header's menu has Rename… and Ungroup (its projects join the end of the ungrouped ones, with no question). VoiceOver offers Move Up, Move Down, the moves into each group and, on a header, Rename and Ungroup, so a drag is never the only way. There is no shortcut.
+- **Searching** sets the groups aside: the matches stand flat under their projects, in layout order, and dragging is off.
 
 ### Workspace
 
