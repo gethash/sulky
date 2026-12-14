@@ -25,5 +25,12 @@ func New() string {
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 
-// ValidSlug reports whether s is usable as project/workspace name.
+// ValidSlug reports whether s is usable as a workspace, repo or session name.
 func ValidSlug(s string) bool { return slugRe.MatchString(s) }
+
+var projectIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// ValidProjectID reports whether s is usable as a project id. Unlike
+// ValidSlug it has no dot: the id is a bare key in config.toml, where
+// [project.a.b] would be the table b inside the project a.
+func ValidProjectID(s string) bool { return projectIDRe.MatchString(s) }

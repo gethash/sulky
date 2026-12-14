@@ -116,12 +116,9 @@ struct NewProjectSheet: View {
         }
     }
 
-    /// The id: the name in lower case, spaces as “-”, only what a ref
-    /// carries.
-    private var id: String {
-        let lowered = name.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: " ", with: "-")
-        return String(lowered.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII || "-_.".unicodeScalars.contains($0) }.map(Character.init))
-    }
+    /// The id: the name in lower case, spaces and dots as one “-”, only
+    /// what a ref and a config.toml key carry (`ProjectID`).
+    private var id: String { ProjectID.derive(from: name) }
 
     private var idLine: Text {
         let shown = id.isEmpty ? "–" : id

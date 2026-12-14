@@ -839,6 +839,9 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
+	if !ids.ValidProjectID(q.ID) {
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
+	}
 	proj := config.Project{Name: q.Name, Harness: q.Harness, Model: q.Model, Mode: q.Mode, Effort: q.Effort, Stop: q.Stop, Approvals: q.Approvals,
 		Branching: q.Branching, CommitTrailer: q.CommitTrailer}
 	if proj.Name == "" {

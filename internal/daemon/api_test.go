@@ -127,6 +127,14 @@ func TestAPIMethods(t *testing.T) {
 	if err := e.call(api.MProjectAdd, api.ProjectAddParams{ID: "extra", Harness: "fake", Repos: []api.ProjectRepo{{Name: "extra", Path: extra}}}, nil); err == nil {
 		t.Fatal("adding an existing project must fail")
 	}
+	// A dot would turn [project.a.b] into a table inside project a.
+	err := e.call(api.MProjectAdd, api.ProjectAddParams{ID: "site.example", Harness: "fake", Repos: []api.ProjectRepo{{Name: "extra", Path: extra}}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "no dots") {
+		t.Fatalf("a dotted project id must be refused with a reason, got %v", err)
+	}
+	if got := projects(); fmt.Sprint(got) != "[extra web]" {
+		t.Fatalf("after the refused project.add: %v", got)
+	}
 
 	// config.reload and SIGHUP pick up edits; a removed project disappears.
 	cfg, _ := os.ReadFile(e.layout.Config())

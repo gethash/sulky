@@ -1135,8 +1135,8 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.Forge.validate()...)
 	for _, id := range c.ProjectIDs() {
 		p := c.Project[id]
-		if !ids.ValidSlug(id) {
-			errs = append(errs, fmt.Sprintf("project.%s: id must match [a-z0-9][a-z0-9._-]*", id))
+		if !ids.ValidProjectID(id) {
+			errs = append(errs, fmt.Sprintf("project.%s: id must match [a-z0-9][a-z0-9_-]* (no dots)", id))
 		}
 		if _, ok := c.Harness[p.Harness]; !ok {
 			errs = append(errs, fmt.Sprintf("project.%s: unknown harness %q", id, p.Harness))
@@ -1218,8 +1218,8 @@ func (c *Config) Validate() error {
 // AppendProject appends a [project.<id>] block to the config file without
 // touching existing content (comments survive).
 func AppendProject(path, id string, p Project) error {
-	if !ids.ValidSlug(id) {
-		return fmt.Errorf("invalid project id %q", id)
+	if !ids.ValidProjectID(id) {
+		return fmt.Errorf("invalid project id %q: lower-case letters, digits, - and _, no dots", id)
 	}
 	var buf bytes.Buffer
 	fmt.Fprintf(&buf, "\n[project.%s]\n", id)

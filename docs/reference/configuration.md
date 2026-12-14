@@ -163,7 +163,7 @@ The token comes from the keychain (`sulky forge login github`), else from `GH_TO
 
 ## `[project.<id>]`
 
-The id must match `[a-z0-9][a-z0-9._-]*`.
+The id must match `[a-z0-9][a-z0-9_-]*`, at most 63 characters, without dots: it is a bare TOML key, and `[project.a.b]` would be a table inside the project `a`. The app derives it from the name (spaces and dots become one `-`).
 
 | Key | Default | Meaning |
 |---|---|---|
