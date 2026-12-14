@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -495,7 +496,8 @@ func TestBackgroundGitRunsNoRepoCode(t *testing.T) {
 		t.Fatalf("conflict lines: %+v", cs["w"])
 	}
 	Ahead(r)
-	RemoteURL(r) // the forge of every repo in status
+	IsAncestor(r.Path, head, strings.TrimSpace(string(sha))) // the forge's tips against the local ones
+	RemoteURL(r)                                             // the forge of every repo in status
 	// project.branches and the branch a folder has checked out
 	if bs, err := Branches(repo, "trunk", 0); err != nil || len(bs) == 0 {
 		t.Fatalf("branches: %+v %v", bs, err)
@@ -692,6 +694,157 @@ func TestCopyFilesStayInWorktree(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "local.json")); err == nil {
 		t.Fatal("copy wrote through the conf symlink")
+	}
+}
+
+// Fetch moves origin/<base> and nothing else: no local branch, no working
+// tree, no hook (reference-transaction included), no submodule.
+func TestFetch(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	sub := filepath.Join(tmp, "sub")
+	os.MkdirAll(sub, 0o755)
+	gitInit(t, sub)
+	run(t, sub, "config", "receive.denyCurrentBranch", "ignore")
+	site := filepath.Join(tmp, "site")
+	os.MkdirAll(site, 0o755)
+	gitInit(t, site)
+	run(t, site, "config", "protocol.file.allow", "always") // a fetch that recursed could reach the submodule
+	run(t, site, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "mod")
+	os.WriteFile(filepath.Join(site, "a.txt"), []byte("one\n"), 0o644)
+	run(t, site, "add", ".")
+	run(t, site, "commit", "-qm", "base")
+	bare := filepath.Join(tmp, "origin.git")
+	run(t, tmp, "init", "-q", "--bare", bare)
+	run(t, site, "remote", "add", "origin", bare)
+	run(t, site, "push", "-q", "origin", "trunk")
+	wt := filepath.Join(tmp, "wt")
+	run(t, site, "worktree", "add", "-q", "-b", "sulky/x", wt, "trunk")
+	r := store.WorkspaceRepo{RepoID: "p/site", Path: wt, Branch: "sulky/x", Base: "trunk", IsWorktree: true}
+	if err := Fetch(r); err != nil {
+		t.Fatalf("first fetch: %v", err)
+	}
+	if got := strings.TrimSpace(run(t, site, "rev-parse", "origin/trunk")); got != strings.TrimSpace(run(t, site, "rev-parse", "trunk")) {
+		t.Fatalf("origin/trunk after the first fetch: %s", got)
+	}
+
+	// Someone else pushes a commit that also moves the submodule.
+	other := filepath.Join(tmp, "other")
+	run(t, tmp, "-c", "protocol.file.allow=always", "clone", "-q", "--recurse-submodules", "-b", "trunk", bare, other)
+	run(t, other, "config", "protocol.file.allow", "always")
+	run(t, filepath.Join(other, "mod"), "commit", "-q", "--allow-empty", "-m", "sub work")
+	run(t, filepath.Join(other, "mod"), "push", "-q", "origin", "HEAD:trunk")
+	newSub := strings.TrimSpace(run(t, filepath.Join(other, "mod"), "rev-parse", "HEAD"))
+	os.WriteFile(filepath.Join(other, "a.txt"), []byte("two\n"), 0o644)
+	run(t, other, "add", ".")
+	run(t, other, "commit", "-qm", "upstream")
+	run(t, other, "push", "-q", "origin", "trunk")
+	upstream := strings.TrimSpace(run(t, other, "rev-parse", "HEAD"))
+
+	// The person's state: a dirty worktree, a branch with a commit, a
+	// hook that would run on any ref change.
+	os.WriteFile(filepath.Join(wt, "dirty.txt"), []byte("wip\n"), 0o644)
+	run(t, wt, "commit", "-q", "--allow-empty", "-m", "mine")
+	os.WriteFile(filepath.Join(wt, "a.txt"), []byte("edited\n"), 0o644)
+	marker := filepath.Join(tmp, "hook-ran")
+	hook := filepath.Join(site, ".git", "hooks", "reference-transaction")
+	os.WriteFile(hook, []byte("#!/bin/sh\necho \"$@\" >> "+marker+"\n"), 0o755)
+	state := func() string {
+		return run(t, site, "for-each-ref", "refs/heads", "--format=%(refname) %(objectname)") + run(t, wt, "status", "--porcelain") +
+			run(t, wt, "rev-parse", "HEAD") + run(t, wt, "ls-files", "-s")
+	}
+	// A configured refspec that writes into the local branches: the fetch
+	// must not follow it.
+	run(t, site, "config", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
+	before := state()
+
+	if err := Fetch(r); err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if got := strings.TrimSpace(run(t, site, "rev-parse", "origin/trunk")); got != upstream {
+		t.Fatalf("origin/trunk = %s, want %s", got, upstream)
+	}
+	if after := state(); after != before {
+		t.Fatalf("a fetch changed branches or the worktree:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	if b, err := os.ReadFile(filepath.Join(wt, "a.txt")); err != nil || string(b) != "edited\n" {
+		t.Fatalf("the working tree changed: %q %v", b, err)
+	}
+	if b, err := os.ReadFile(marker); err == nil {
+		t.Fatalf("a hook ran during the fetch:\n%s", b)
+	}
+	if exec.Command("git", "-C", filepath.Join(site, "mod"), "cat-file", "-e", newSub+"^{commit}").Run() == nil {
+		t.Fatal("the fetch went into the submodule")
+	}
+
+	run(t, site, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+
+	// The controls: a plain git fetch does run the hook, and does fetch
+	// the submodule's commit, so the checks above can fail.
+	os.WriteFile(filepath.Join(other, "a.txt"), []byte("three\n"), 0o644)
+	run(t, other, "commit", "-qam", "more")
+	run(t, other, "push", "-q", "origin", "trunk")
+	run(t, site, "fetch", "-q", "origin")
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("the control fetch did not run the hook: the hook check proves nothing")
+	}
+	run(t, site, "fetch", "-q", "--recurse-submodules=yes", "origin")
+	if exec.Command("git", "-C", filepath.Join(site, "mod"), "cat-file", "-e", newSub+"^{commit}").Run() != nil {
+		t.Fatal("the control fetch did not reach the submodule: the submodule check proves nothing")
+	}
+
+	// A repo without origin says so in a way callers can tell; a broken
+	// origin is an error of its own.
+	plain := filepath.Join(tmp, "plain")
+	os.MkdirAll(plain, 0o755)
+	gitInit(t, plain)
+	if err := Fetch(store.WorkspaceRepo{RepoID: "p/plain", Path: plain}); !errors.Is(err, ErrNoOrigin) {
+		t.Fatalf("fetch without origin: %v", err)
+	}
+	run(t, plain, "remote", "add", "origin", filepath.Join(tmp, "missing.git"))
+	if err := Fetch(store.WorkspaceRepo{RepoID: "p/plain", Path: plain}); err == nil || errors.Is(err, ErrNoOrigin) || !strings.Contains(err.Error(), "git fetch") {
+		t.Fatalf("fetch from a missing origin: %v", err)
+	}
+}
+
+// IsAncestor answers from commits alone, counts a commit the repository
+// lacks as no, never lets a forge's text reach git as an option, and
+// asks again for a missing commit once a fetch brought it.
+func TestIsAncestor(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	site := filepath.Join(tmp, "site")
+	os.MkdirAll(site, 0o755)
+	gitInit(t, site)
+	first := strings.TrimSpace(run(t, site, "rev-parse", "HEAD"))
+	run(t, site, "commit", "-q", "--allow-empty", "-m", "two")
+	second := strings.TrimSpace(run(t, site, "rev-parse", "HEAD"))
+	run(t, site, "checkout", "-q", "-b", "side", first)
+	run(t, site, "commit", "-q", "--allow-empty", "-m", "side")
+	side := strings.TrimSpace(run(t, site, "rev-parse", "HEAD"))
+	if !IsAncestor(site, first, second) || !IsAncestor(site, second, second) || IsAncestor(site, second, first) || IsAncestor(site, side, second) {
+		t.Fatal("ancestry of existing commits")
+	}
+	missing := strings.Repeat("ab", 20)
+	if IsAncestor(site, missing, second) || IsAncestor(site, "--help", second) || IsAncestor(site, "", second) {
+		t.Fatal("a commit the repository lacks, or no commit id, counted as an ancestor")
+	}
+
+	// The commit arrives (here: a fetch from a repository that has it).
+	other := filepath.Join(tmp, "other")
+	run(t, tmp, "clone", "-q", site, other)
+	run(t, other, "checkout", "-q", "-b", "extra", second)
+	run(t, other, "commit", "-q", "--allow-empty", "-m", "extra")
+	extra := strings.TrimSpace(run(t, other, "rev-parse", "HEAD"))
+	if IsAncestor(site, second, extra) {
+		t.Fatal("a commit the repository lacks counted as a descendant")
+	}
+	run(t, site, "remote", "add", "origin", other)
+	if err := Fetch(store.WorkspaceRepo{RepoID: "p/site", Path: site}); err != nil {
+		t.Fatal(err)
+	}
+	if !IsAncestor(site, second, extra) {
+		t.Fatal("the answer for a missing commit survived the fetch that brought it")
 	}
 }
 

@@ -28,6 +28,10 @@ extension Message {
             return String(localized: "\(repo) has nothing to push", comment: "Push sheet: outcome")
         case "push_failed":
             return String(localized: "\(repo) failed: \(Self.pushDetail(arg("detail")))", comment: "Push sheet: a repo's push failed, then git's words")
+        case "fetch_failed":
+            return String(localized: "\(repo) fetch failed: \(arg("detail"))", comment: "Fetch: a repo's fetch failed, then git's words")
+        case "fetch_no_origin":
+            return String(localized: "\(repo) has no origin remote", comment: "Fetch: a repo without a remote named origin has nothing to fetch")
         case "no_token":
             return Self.noToken(arg("forge"))
         case "uncommitted_changes":

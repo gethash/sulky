@@ -492,6 +492,18 @@
         }
       }
     },
+    "%@ fetch failed: %@": {
+      "comment": "Fetch: a repo's fetch failed, then git's words",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: Fetch fehlgeschlagen: %2$@"
+          }
+        }
+      }
+    },
     "%@ follows the agent's title again": {
       "comment": "Result line: the person's title dropped",
       "extractionState": "manual",
@@ -512,6 +524,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ hat %2$lld Repos: öffnet %3$@-%4$@.code-workspace"
+          }
+        }
+      }
+    },
+    "%@ has no origin remote": {
+      "comment": "Fetch: a repo without a remote named origin has nothing to fetch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat kein Remote „origin“"
           }
         }
       }

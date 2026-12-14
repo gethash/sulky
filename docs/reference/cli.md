@@ -1058,6 +1058,7 @@ Commands:
 - [`sulky project add`](#sulky-project-add): Add a project to config.toml and load it
 - [`sulky project branches`](#sulky-project-branches): List each repo's branches and where they are checked out
 - [`sulky project check`](#sulky-project-check): Check that a project's instructions suit every harness
+- [`sulky project fetch`](#sulky-project-fetch): Fetch origin in a project's git repos
 - [`sulky project ls`](#sulky-project-ls): List projects
 - [`sulky project reload`](#sulky-project-reload): Reload config.toml
 - [`sulky project repo`](#sulky-project-repo): Add or remove a project's repos
@@ -1134,6 +1135,27 @@ sulky project check <project>
 ```
 
 AGENTS.md should be the single source of instructions, so every harness reads the same. The check also warns where a harness would run MCP tools without asking.
+
+### sulky project fetch
+
+Fetch origin in a project's git repos
+
+```
+sulky project fetch <project> [flags]
+```
+
+sulky never fetches by itself; this is the one fetch, and only when you ask. It updates the origin/\* branches (so `behind_origin` counts what the remote has now) and nothing else: no local branch moves, no working tree changes, no hook or submodule fetch runs, nothing is pruned. Like a push it uses the repo's credential helper and ssh settings.
+
+Examples:
+
+```
+sulky project fetch web
+sulky project fetch web --repo api
+```
+
+Flags:
+
+- `--repo repo`: fetch only this repo (repeatable; default: every git repo of the project)
 
 ### sulky project ls
 

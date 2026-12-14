@@ -3317,6 +3317,61 @@
       ],
       "type": "object"
     },
+    "ProjectFetchParams": {
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectFetchResult": {
+      "properties": {
+        "fetched": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "skipped": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "skipped_messages": {
+          "items": {
+            "$ref": "#/$defs/Message"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fetched"
+      ],
+      "type": "object"
+    },
     "ProjectRef": {
       "properties": {
         "project": {
@@ -7265,6 +7320,9 @@
         "branch": {
           "type": "string"
         },
+        "branch_moved": {
+          "type": "boolean"
+        },
         "branch_state": {
           "type": "string"
         },
@@ -7304,6 +7362,9 @@
         },
         "landed_by": {
           "type": "string"
+        },
+        "origin_moved": {
+          "type": "boolean"
         },
         "own_commits": {
           "type": "boolean"
@@ -8171,6 +8232,14 @@
       },
       "result": {
         "$ref": "#/$defs/ProjectConfig"
+      }
+    },
+    "project.fetch": {
+      "params": {
+        "$ref": "#/$defs/ProjectFetchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectFetchResult"
       }
     },
     "project.list": {

@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -358,6 +359,7 @@ func (d *Daemon) registerForge() {
 		}
 		return res, nil
 	})
+	h(api.MProjectFetch, d.projectFetch)
 	h(api.MWorkspacePR, d.openPRs)
 	h(api.MWorkspaceProposePR, d.proposePR)
 	h(api.MWorkspaceConflicts, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
@@ -392,6 +394,61 @@ func (d *Daemon) registerForge() {
 		}
 		return d.forgeStatus(ctx, accts), nil
 	})
+}
+
+// projectFetch is project.fetch: git fetch of origin in the project's git
+// repos (all, or those named), once per repo folder, which its worktrees
+// share. Afterwards every workspace of the project is checked again, so
+// behind_origin and the origin hints are current, and the forge is asked
+// again.
+func (d *Daemon) projectFetch(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+	var q api.ProjectFetchParams
+	if err := api.Decode(p, &q); err != nil {
+		return nil, err
+	}
+	if _, ok := d.config().Project[q.Project]; !ok {
+		return nil, noProject(q.Project)
+	}
+	repos, err := d.store.Repos(q.Project)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range q.Repos {
+		if !slices.ContainsFunc(repos, func(r store.Repo) bool { return r.IsGit && (r.ID == name || r.Name == name) }) {
+			return nil, invalid("%s has no git repo %q", q.Project, name)
+		}
+	}
+	res := api.ProjectFetchResult{Fetched: []string{}}
+	var first error
+	for _, r := range repos {
+		if !r.IsGit || (len(q.Repos) > 0 && !slices.Contains(q.Repos, r.ID) && !slices.Contains(q.Repos, r.Name)) {
+			continue
+		}
+		wr := store.WorkspaceRepo{RepoID: r.ID, Path: r.Path}
+		err := workspace.Fetch(wr)
+		switch {
+		case errors.Is(err, workspace.ErrNoOrigin):
+			res.Skipped = append(res.Skipped, r.ID+": no remote \"origin\"")
+			res.SkippedMessages = append(res.SkippedMessages, *msg.New(msg.FetchNoOrigin, "repo", r.ID))
+		case err != nil:
+			if first == nil {
+				detail := strings.TrimPrefix(err.Error(), r.ID+": ")
+				first = &api.Error{Code: api.CodeApp, Message: err.Error(), Msg: msg.New(msg.FetchFailed, "repo", r.ID, "detail", detail)}
+			}
+		default:
+			res.Fetched = append(res.Fetched, r.ID)
+		}
+	}
+	if len(res.Fetched) > 0 {
+		if wss, err := d.store.Workspaces(q.Project); err == nil {
+			for _, w := range wss {
+				d.kickGit(w.ID)
+			}
+		}
+		d.kickPRs()
+		d.bus.Publish(bus.Event{Type: bus.ProjectChanged, ProjectID: q.Project})
+	}
+	return res, first
 }
 
 // forgeStatus says, per forge of accts, where its token comes from and
@@ -647,6 +704,7 @@ func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) {
 		r := &w.Repos[i]
 		if f, ok := facts[r.RepoID]; ok {
 			r.Ahead, r.Behind, r.BehindOrigin = f.Ahead, f.Behind, f.BehindOrigin
+			r.OriginMoved, r.BranchMoved = f.OriginMoved, f.BranchMoved
 			r.Added, r.Deleted, r.Changed = f.Added, f.Deleted, f.Changed
 			// Landing as the git check saw it, without the forge
 			// (workspace.list {landed} asks it and overrides this).
@@ -681,25 +739,32 @@ func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) {
 const remoteTTL = 5 * time.Minute
 
 type remoteEntry struct {
-	host string
+	repo forge.Repo // zero without an origin sulky can read
 	at   time.Time
 }
 
-// remoteHost is the host of a repo's origin ("" without one sulky can
-// read), cached per path for remoteTTL. git remote get-url reads only
-// config, no working tree, so no filter or hook of the repo runs.
-func (d *Daemon) remoteHost(r store.WorkspaceRepo) string {
+// remoteRepo is the forge repository a repo's origin names (false without
+// one sulky can read), cached per path for remoteTTL. git remote get-url
+// reads only config, no working tree, so no filter or hook of the repo
+// runs.
+func (d *Daemon) remoteRepo(r store.WorkspaceRepo) (forge.Repo, bool) {
 	if v, ok := d.remotes.Load(r.Path); ok && time.Since(v.(remoteEntry).at) < remoteTTL {
-		return v.(remoteEntry).host
+		repo := v.(remoteEntry).repo
+		return repo, repo.Host != ""
 	}
-	host := ""
+	var repo forge.Repo
 	if remote, err := workspace.RemoteURL(r); err == nil {
-		if repo, ok := forge.ParseRemote(remote); ok {
-			host = repo.Host
-		}
+		repo, _ = forge.ParseRemote(remote)
 	}
-	d.remotes.Store(r.Path, remoteEntry{host, time.Now()})
-	return host
+	d.remotes.Store(r.Path, remoteEntry{repo, time.Now()})
+	return repo, repo.Host != ""
+}
+
+// remoteHost is the host of a repo's origin ("" without one sulky can
+// read).
+func (d *Daemon) remoteHost(r store.WorkspaceRepo) string {
+	repo, _ := d.remoteRepo(r)
+	return repo.Host
 }
 
 // forgeKind names the kind of the account that serves host ("" none).
@@ -749,6 +814,7 @@ func (d *Daemon) checkGit(only map[string]bool) {
 			diffs[w.ID] = cached
 		}
 		facts[w.ID] = repoFacts(diffs[w.ID])
+		d.movedFacts(w, diffs[w.ID], facts[w.ID])
 		d.landedFacts(w, facts[w.ID], prev[w.ID], fresh)
 	}
 	d.gitDiffs = diffs
@@ -779,6 +845,47 @@ func (d *Daemon) checkGit(only map[string]bool) {
 			d.bus.Publish(bus.Event{Type: bus.WorkspaceChanged, ProjectID: w.ProjectID, WorkspaceID: w.ID, Data: map[string]any{"git": w.Ref()}})
 		}
 	}
+}
+
+// originTip is what the forge says a workspace's base branch points to,
+// as the last forge pass read it.
+type originTip struct {
+	workspace string
+	base      string
+	sha       string
+}
+
+// movedFacts sets OriginMoved and BranchMoved in a workspace's facts by
+// comparing what the forge last said (Daemon.originTips, Daemon.prHeads;
+// filled by checkPRs, no git network call) with the commits the diff
+// resolved locally. A forge commit the repository does not have counts as
+// new.
+func (d *Daemon) movedFacts(w store.Workspace, diffs []workspace.RepoDiff, facts map[string]store.WorkspaceRepo) {
+	for _, rd := range diffs {
+		f, ok := facts[rd.Repo]
+		if !ok {
+			continue
+		}
+		if v, ok := d.originTips.Load(w.ID + "/" + rd.Repo); ok {
+			t := v.(originTip)
+			f.OriginMoved = t.base == rd.Base && t.sha != "" && rd.OriginTip != "" && t.sha != rd.OriginTip &&
+				!workspace.IsAncestor(rd.Path, t.sha, rd.OriginTip)
+		}
+		for _, r := range w.Repos {
+			if r.RepoID != rd.Repo || !r.IsWorktree || r.PRNumber == 0 || rd.BranchTip == "" {
+				continue
+			}
+			if v, ok := d.prHeads.Load(prKey(w.ID, r)); ok {
+				f.BranchMoved = !workspace.IsAncestor(rd.Path, v.(string), rd.BranchTip)
+			}
+		}
+		facts[rd.Repo] = f
+	}
+}
+
+// prKey keys a pull request in Daemon.prHeads.
+func prKey(wsID string, r store.WorkspaceRepo) string {
+	return fmt.Sprintf("%s/%s#%d", wsID, r.RepoID, r.PRNumber)
 }
 
 // landedFacts adds to a worktree's facts what git alone says about

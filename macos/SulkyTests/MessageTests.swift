@@ -27,6 +27,9 @@ struct MessageTests {
         #expect(Message(id: "nothing_to_push", args: ["repo": "shop/api"]).text == "api has nothing to push")
         #expect(Message(id: "push_failed", args: ["repo": "shop/api", "detail": "git push: exit status 1: ! [rejected] x -> x (fetch first)"]).text
             == "api failed: rejected (non-fast-forward) – pull and push again")
+        #expect(Message(id: "fetch_failed", args: ["repo": "shop/api", "detail": "git fetch: exit status 128: fatal: unable to access"]).text
+            == "api fetch failed: git fetch: exit status 128: fatal: unable to access")
+        #expect(Message(id: "fetch_no_origin", args: ["repo": "shop/api"]).text == "api has no origin remote")
         #expect(Message(id: "no_token", args: ["forge": "GitHub"]).text == "no GitHub token – Settings › Harnesses › Accounts")
         #expect(Message(id: "no_token", args: ["forge": "GitLab (gitlab.example.com)"]).text == "no token for gitlab.example.com – Settings › Harnesses › Accounts")
         #expect(Message(id: "uncommitted_changes", args: ["repo": "shop/web"]).text == "uncommitted changes in web")

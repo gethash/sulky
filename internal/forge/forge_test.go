@@ -206,6 +206,17 @@ func TestForges(t *testing.T) {
 			if b, err := f.DefaultBranch(ctx, r); err != nil || b != "trunk" {
 				t.Fatalf("default branch set: %q %v", b, err)
 			}
+			// A branch's tip, with a slash in the name too.
+			if _, err := f.BranchHead(ctx, r, "main"); err == nil || !strings.Contains(err.Error(), "404") {
+				t.Fatalf("an unknown branch: %v", err)
+			}
+			fake.SetBranchTip("site", "main", "aaaa1111")
+			fake.SetBranchTip("site", "release/1.0", "bbbb2222")
+			for branch, want := range map[string]string{"main": "aaaa1111", "release/1.0": "bbbb2222"} {
+				if got, err := f.BranchHead(ctx, r, branch); err != nil || got != want {
+					t.Fatalf("branch head of %s: %q %v", branch, got, err)
+				}
+			}
 			if pr, err := f.FindPR(ctx, r, "sulky/x", "main"); err != nil || pr != nil {
 				t.Fatalf("no PR yet: %v %v", pr, err)
 			}

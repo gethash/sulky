@@ -52,6 +52,9 @@ const (
 	NoCommits     = "no_commits"
 	PushFailed    = "push_failed" // repo, detail (git's own words)
 	NoToken       = "no_token"    // forge ("GitHub")
+	// project.fetch: repo; detail (git's own words) for FetchFailed.
+	FetchFailed   = "fetch_failed"
+	FetchNoOrigin = "fetch_no_origin"
 	// Archive checks: repo; error for StatusUnreadable, branch for
 	// BranchNotLanded.
 	UncommittedChanges = "uncommitted_changes"

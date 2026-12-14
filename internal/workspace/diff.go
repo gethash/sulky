@@ -43,14 +43,21 @@ type RepoDiff struct {
 	// Ahead and Behind count the commits of the workspace branch that are
 	// not in its base and those of the base that are not in the branch;
 	// BehindOrigin those of origin/<base> not in the branch (as last
-	// fetched: sulky does not fetch for this). Zero without a branch.
-	Ahead        int    `json:"ahead,omitempty"`
-	Behind       int    `json:"behind,omitempty"`
-	BehindOrigin int    `json:"behind_origin,omitempty"`
-	Stat         string `json:"stat"`
-	Patch        string `json:"patch,omitempty"`
-	Truncated    bool   `json:"truncated,omitempty"`
-	Error        string `json:"error,omitempty"`
+	// fetched: sulky fetches only when the person asks, project.fetch).
+	// Zero without a branch.
+	Ahead        int `json:"ahead,omitempty"`
+	Behind       int `json:"behind,omitempty"`
+	BehindOrigin int `json:"behind_origin,omitempty"`
+	// BranchTip and OriginTip are the commits the branch and
+	// refs/remotes/origin/<base> pointed to when Ahead and the others were
+	// computed ("" for one that does not resolve, or without a branch),
+	// for the daemon to compare with what the forge says.
+	BranchTip string `json:"-"`
+	OriginTip string `json:"-"`
+	Stat      string `json:"stat"`
+	Patch     string `json:"patch,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Error     string `json:"error,omitempty"`
 	// Hunks are the patch's hunks with the turns that wrote them
 	// (provenance), with DiffOptions.TurnOf.
 	Hunks []Hunk `json:"hunks,omitempty"`
@@ -206,6 +213,7 @@ func Diff(w store.Workspace, o DiffOptions) []RepoDiff {
 				facts.pos, facts.posOK = position(r.Path, shas[1], shas[2], shas[3])
 			}
 			d.Ahead, d.Behind, d.BehindOrigin = facts.pos[0], facts.pos[1], facts.pos[2]
+			d.BranchTip, d.OriginTip = shas[2], shas[3]
 		}
 		storeFacts(r.Path, facts)
 		// Reads of the working tree run without the repo's filters, and do

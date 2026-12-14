@@ -121,6 +121,19 @@ func (f *Forgejo) DefaultBranch(ctx context.Context, r Repo) (string, error) {
 	return out.DefaultBranch, nil
 }
 
+// BranchHead reads the branch's tip commit.
+func (f *Forgejo) BranchHead(ctx context.Context, r Repo, branch string) (string, error) {
+	var out struct {
+		Commit struct {
+			ID string `json:"id"`
+		} `json:"commit"`
+	}
+	if err := f.api().do(ctx, http.MethodGet, f.repo(r)+"/branches/"+branchPath(branch), nil, &out); err != nil {
+		return "", err
+	}
+	return out.Commit.ID, nil
+}
+
 // Checks reads the commit's combined status, where Forgejo Actions and
 // outside CI report.
 func (f *Forgejo) Checks(ctx context.Context, r Repo, sha string) (string, error) {

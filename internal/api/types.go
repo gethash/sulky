@@ -223,6 +223,11 @@ const (
 	MWorkspaceConflicts = "workspace.conflicts"
 	MWorkspacePrune     = "workspace.prune"
 	MForgeStatus        = "forge.status" // params ForgeStatusParams (optional); result ForgeStatusResult
+	// MProjectFetch is the one fetch sulky does, and only when the person
+	// asks: git fetch of origin in each git repo of the project, so
+	// behind_origin counts what the remote has now. It moves no branch,
+	// touches no working tree, runs no hook and prunes nothing.
+	MProjectFetch = "project.fetch" // params ProjectFetchParams; result ProjectFetchResult
 	// MWorkspaceCommitCheck is the commit's dry run as a method of its own
 	// (params WorkspaceCommitParams, result WorkspaceCommitResult): a daemon
 	// that does not know it refuses, where it would ignore dry_run and
@@ -260,6 +265,25 @@ type WorkspacePushResult struct {
 	Skipped []string `json:"skipped,omitempty"` // "repo: reason"
 	// SkippedMessages says each entry of Skipped, in the same order, in a
 	// form clients translate (msg.NothingToPush with repo).
+	SkippedMessages []msg.Message `json:"skipped_messages,omitempty"`
+}
+
+type ProjectFetchParams struct {
+	Project string `json:"project"`
+	// Repos names the repos to fetch (their ids or names); default: every
+	// git repo of the project.
+	Repos []string `json:"repos,omitempty"`
+}
+
+// ProjectFetchResult lists the repos fetched, once each however many
+// workspaces share them. A repo that fails ends the call with an error
+// (msg.FetchFailed) after the others were tried; Fetched still says what
+// worked.
+type ProjectFetchResult struct {
+	Fetched []string `json:"fetched"`           // repo ids
+	Skipped []string `json:"skipped,omitempty"` // "repo: reason"
+	// SkippedMessages says each entry of Skipped, in the same order, in a
+	// form clients translate (msg.FetchNoOrigin with repo).
 	SkippedMessages []msg.Message `json:"skipped_messages,omitempty"`
 }
 

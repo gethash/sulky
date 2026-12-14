@@ -219,3 +219,86 @@ func countPair(s string) (left, right int, ok bool) {
 	r, err2 := strconv.Atoi(f[1])
 	return l, r, err1 == nil && err2 == nil
 }
+
+// ancestry keeps the answers of IsAncestor by repository and commit pair.
+// A yes or a no about two commits never changes; "an object is missing"
+// does (a fetch brings it), so it is kept for missingTTL and dropped when
+// Fetch ran in the repository.
+var ancestry struct {
+	sync.Mutex
+	m map[string]ancestryAnswer
+}
+
+type ancestryAnswer struct {
+	yes     bool
+	missing bool
+	at      time.Time
+}
+
+const (
+	missingTTL  = time.Minute
+	maxAncestry = 4096 // entries; the cache starts over past it
+)
+
+// commonDirOf is the key of a repository for caches: the git directory
+// its worktrees share.
+func commonDirOf(dir string) string {
+	if _, common, ok := gitDirs(dir); ok {
+		return common
+	}
+	return dir
+}
+
+// forgetMissing drops the answers "object missing" of a repository.
+func forgetMissing(dir string) {
+	prefix := commonDirOf(dir) + "\x00"
+	ancestry.Lock()
+	defer ancestry.Unlock()
+	for k, v := range ancestry.m {
+		if v.missing && strings.HasPrefix(k, prefix) {
+			delete(ancestry.m, k)
+		}
+	}
+}
+
+// IsAncestor reports whether commit anc is reachable from desc (a commit
+// is its own ancestor). It is a background read like Diff: no filter
+// driver runs, no index lock is taken, and no object is fetched lazily in
+// a partial clone. A commit the repository does not have counts as no, as
+// does anything that is not a commit id (the ids come from a forge, and
+// never reach git as an option). Answers are cached by commit pair.
+func IsAncestor(dir, anc, desc string) bool {
+	if !IsCommitID(anc) || !IsCommitID(desc) {
+		return false
+	}
+	if anc == desc {
+		return true
+	}
+	key := commonDirOf(dir) + "\x00" + anc + "\x00" + desc
+	ancestry.Lock()
+	a, ok := ancestry.m[key]
+	ancestry.Unlock()
+	if ok && (!a.missing || time.Since(a.at) < missingTTL) {
+		return a.yes
+	}
+	env, err := filtersOff(dir)
+	if err != nil {
+		return false
+	}
+	_, _, err = gitExec(dir, "", append(env, "GIT_NO_LAZY_FETCH=1"), "merge-base", "--is-ancestor", anc, desc)
+	switch {
+	case err == nil:
+		a = ancestryAnswer{yes: true}
+	case exitCode(err) == 1:
+		a = ancestryAnswer{}
+	default: // a commit is missing, or git failed
+		a = ancestryAnswer{missing: true, at: time.Now()}
+	}
+	ancestry.Lock()
+	if ancestry.m == nil || len(ancestry.m) >= maxAncestry {
+		ancestry.m = map[string]ancestryAnswer{}
+	}
+	ancestry.m[key] = a
+	ancestry.Unlock()
+	return a.yes
+}

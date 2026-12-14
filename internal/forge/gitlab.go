@@ -141,6 +141,19 @@ func (g *GitLab) DefaultBranch(ctx context.Context, r Repo) (string, error) {
 	return out.DefaultBranch, nil
 }
 
+// BranchHead reads the branch's tip commit.
+func (g *GitLab) BranchHead(ctx context.Context, r Repo, branch string) (string, error) {
+	var out struct {
+		Commit struct {
+			ID string `json:"id"`
+		} `json:"commit"`
+	}
+	if err := g.api().do(ctx, http.MethodGet, g.project(r)+"/repository/branches/"+url.PathEscape(branch), nil, &out); err != nil {
+		return "", err
+	}
+	return out.Commit.ID, nil
+}
+
 // Checks takes the newest pipeline of each source (push, merge request,
 // external statuses, …) that ran for the commit; a retried pipeline
 // replaces the one before it.

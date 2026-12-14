@@ -374,9 +374,18 @@ type WorkspaceRepo struct {
 	Ahead        int `json:"ahead,omitempty"`
 	Behind       int `json:"behind,omitempty"`
 	BehindOrigin int `json:"behind_origin,omitempty"`
-	Added        int `json:"added,omitempty"`
-	Deleted      int `json:"deleted,omitempty"`
-	Changed      int `json:"changed,omitempty"` // files
+	// OriginMoved: the forge's tip of the base branch differs from the
+	// local origin/<base> and is not in it, so a fetch would bring new
+	// commits; BranchMoved: the head of the branch's open pull request on
+	// the forge is not in the local branch (someone pushed to it). Both
+	// are read from the forge, not from git (sulky never fetches by
+	// itself), never stored, and set only where a token lets the daemon
+	// ask.
+	OriginMoved bool `json:"origin_moved,omitempty"`
+	BranchMoved bool `json:"branch_moved,omitempty"`
+	Added       int  `json:"added,omitempty"`
+	Deleted     int  `json:"deleted,omitempty"`
+	Changed     int  `json:"changed,omitempty"` // files
 	// Landed and LandedBy: whether deleting the branch loses nothing, and
 	// why (workspace.LandedBy: base, origin, pr, gone). Never stored. The
 	// periodic git check fills them for status without the forge (a merged

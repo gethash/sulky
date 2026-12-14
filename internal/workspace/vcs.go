@@ -475,6 +475,37 @@ func Push(r store.WorkspaceRepo) error {
 	return nil
 }
 
+// ErrNoOrigin is what Fetch returns for a repo without a remote "origin"
+// (wrapped: test it with errors.Is).
+var ErrNoOrigin = errors.New(`no remote "origin"`)
+
+// Fetch brings refs/remotes/origin/* up to date and nothing else: it never
+// moves a local branch, never touches the index or a working tree, runs no
+// hook (core.hooksPath is switched off, so not reference-transaction
+// either), does not descend into submodules and never prunes. The refspec
+// is fixed (heads into refs/remotes/origin/*, the configured mapping
+// switched off with an empty --refmap), so a remote.origin.fetch that
+// points at refs/heads changes nothing. Tags follow as git's default has
+// it. It is the only fetch sulky does, and only when
+// the person asks. Like a push it may run the repo's credential helper and
+// ssh command. One fetch runs at a time per repository (its common git
+// directory, which the worktrees share).
+func Fetch(r store.WorkspaceRepo) error {
+	if _, err := gitOut(r.Path, "remote", "get-url", "origin"); err != nil {
+		return fmt.Errorf("%s: %w", r.RepoID, ErrNoOrigin)
+	}
+	lock := r.Path
+	if _, common, ok := gitDirs(r.Path); ok {
+		lock = common
+	}
+	defer lockRepo(lock)()
+	if o, err := gitOut(r.Path, "-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules", "--refmap=", "origin", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+		return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+	}
+	forgetMissing(r.Path) // commits it brought are no longer missing
+	return nil
+}
+
 // ---- conflicts (§10.3) ----
 
 // Conflict is an overlap of changed files with another workspace.

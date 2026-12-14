@@ -1,5 +1,5 @@
-// Package forgetest is a fake forge for tests: the few user, pull request
-// and checks endpoints sulky uses, behind the token Token, in the dialect
+// Package forgetest is a fake forge for tests: the few user, pull request,
+// branch and checks endpoints sulky uses, behind the token Token, in the dialect
 // of GitHub (any repository of the owner "acme"), GitLab (any project
 // path, merge requests) or Forgejo (owner "acme"). A Go test steers it in
 // process (SetChecks, …); a test in another process runs the fakegh binary
@@ -35,6 +35,10 @@ type Server struct {
 	bares  map[string]string
 	// defaults: each repo's default branch ("main" when unset).
 	defaults map[string]string
+	// tips: branch tips set by a test (SetBranchTip), by repo and branch;
+	// a branch without one points to where it points in the repo's bare
+	// repository (SetBare), else it does not exist (404).
+	tips map[string]string
 	// checks of every commit: "" none, else one check run in that state
 	// (pending, success, failure); unmergeable: pull requests have conflicts.
 	checks      string
@@ -49,7 +53,7 @@ func New() *Server { return NewForge("github") }
 
 // NewForge returns a fake of the forge github, gitlab or forgejo.
 func NewForge(kind string) *Server {
-	return &Server{kind: kind, prs: map[string][]map[string]any{}, bares: map[string]string{}, defaults: map[string]string{}}
+	return &Server{kind: kind, prs: map[string][]map[string]any{}, bares: map[string]string{}, defaults: map[string]string{}, tips: map[string]string{}}
 }
 
 // SetDefaultBranch sets the default branch the repo reports ("main" when
@@ -58,6 +62,38 @@ func (s *Server) SetDefaultBranch(repo, branch string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.defaults[repo] = branch
+}
+
+// SetBranchTip sets the commit the forge reports for a branch (its
+// branches endpoint), whatever the bare repository holds; an empty sha
+// takes it back.
+func (s *Server) SetBranchTip(repo, branch, sha string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sha == "" {
+		delete(s.tips, repo+"\x00"+branch)
+		return
+	}
+	s.tips[repo+"\x00"+branch] = sha
+}
+
+// branch answers a GET of one branch in the dialect's shape: the commit
+// under "commit", its id as "sha" (GitHub) or "id" (GitLab, Forgejo).
+func (s *Server) branch(w http.ResponseWriter, repo, branch string) {
+	sha := s.tips[repo+"\x00"+branch]
+	if sha == "" && s.bares[repo] != "" {
+		out, _ := exec.Command("git", "-C", s.bares[repo], "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Output()
+		sha = strings.TrimSpace(string(out))
+	}
+	if sha == "" {
+		notFound(w)
+		return
+	}
+	key := "id"
+	if s.kind == "github" {
+		key = "sha"
+	}
+	json.NewEncoder(w).Encode(map[string]any{"name": branch, "commit": map[string]any{key: sha}})
 }
 
 // repoInfo answers a GET of the repository itself: its default branch.
@@ -199,6 +235,10 @@ func (s *Server) github(w http.ResponseWriter, r *http.Request) {
 		s.repoInfo(w, parts[0])
 		return
 	}
+	if len(parts) > 2 && parts[1] == "branches" && r.Method == "GET" {
+		s.branch(w, parts[0], strings.Join(parts[2:], "/"))
+		return
+	}
 	if len(parts) < 2 || parts[1] != "pulls" {
 		notFound(w)
 		return
@@ -329,6 +369,11 @@ func (s *Server) gitlab(w http.ResponseWriter, r *http.Request) {
 			"draft": p["draft"], "sha": head["sha"], "source_branch": head["ref"], "target_branch": p["base"],
 			"detailed_merge_status": status, "has_conflicts": s.unmergeable}
 	}
+	if len(parts) == 5 && parts[2] == "repository" && parts[3] == "branches" && r.Method == "GET" {
+		b, _ := url.PathUnescape(parts[4])
+		s.branch(w, repo, b)
+		return
+	}
 	switch {
 	case parts[2] == "pipelines" && s.noChecks:
 		forbidden(w)
@@ -391,6 +436,10 @@ func (s *Server) forgejo(w http.ResponseWriter, r *http.Request) {
 		s.repoInfo(w, parts[0])
 		return
 	}
+	if len(parts) > 2 && parts[1] == "branches" && r.Method == "GET" {
+		s.branch(w, parts[0], strings.Join(parts[2:], "/"))
+		return
+	}
 	if len(parts) < 2 || parts[1] != "pulls" {
 		notFound(w)
 		return
@@ -445,6 +494,7 @@ func (s *Server) forgejo(w http.ResponseWriter, r *http.Request) {
 //	POST /_control/draft     {"repo": "site", "number": 1, "draft": true}
 //	POST /_control/bare      {"repo": "site", "path": "/tmp/…/origin.git"}
 //	POST /_control/default_branch {"repo": "site", "branch": "trunk"}
+//	POST /_control/branch_tip {"repo": "site", "branch": "main", "sha": "<commit>"}
 //	GET  /_control/pulls?repo=site   → the pull requests as Pulls returns them
 const Control = "/_control/"
 
@@ -458,6 +508,7 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		Draft       bool   `json:"draft"`
 		Path        string `json:"path"`
 		Branch      string `json:"branch"`
+		SHA         string `json:"sha"`
 	}
 	if r.Method == "POST" {
 		b, _ := io.ReadAll(r.Body)
@@ -480,6 +531,8 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		s.SetBare(in.Repo, in.Path)
 	case "default_branch":
 		s.SetDefaultBranch(in.Repo, in.Branch)
+	case "branch_tip":
+		s.SetBranchTip(in.Repo, in.Branch, in.SHA)
 	case "pulls":
 		pulls := s.Pulls(r.URL.Query().Get("repo"))
 		if pulls == nil {

@@ -95,6 +95,36 @@ func wsPushCmd() *cobra.Command {
 	}
 }
 
+func projectFetchCmd() *cobra.Command {
+	var repos []string
+	c := &cobra.Command{
+		Use:   "fetch <project>",
+		Short: "Fetch origin in a project's git repos",
+		Long: long("sulky never fetches by itself; this is the one fetch, and only when you ask. It updates " +
+			"the origin/* branches (so `behind_origin` counts what the remote has now) and nothing else: no local branch " +
+			"moves, no working tree changes, no hook or submodule fetch runs, nothing is pruned. " +
+			"Like a push it uses the repo's credential helper and ssh settings."),
+		Example: examples(
+			`sulky project fetch web`,
+			`sulky project fetch web --repo api`,
+		),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var res api.ProjectFetchResult
+			err := call(api.MProjectFetch, api.ProjectFetchParams{Project: args[0], Repos: repos}, &res)
+			for _, r := range res.Fetched { // also what was fetched before an error
+				fmt.Println("fetched", r)
+			}
+			for _, s := range res.Skipped {
+				fmt.Println("skipped", s)
+			}
+			return err
+		},
+	}
+	c.Flags().StringArrayVar(&repos, "repo", nil, "fetch only this `repo` (repeatable; default: every git repo of the project)")
+	return c
+}
+
 func wsPRCmd() *cobra.Command {
 	var title, body, message string
 	var draft bool

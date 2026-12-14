@@ -3702,6 +3702,52 @@ public struct ProjectConfig: Codable, Sendable, Equatable {
     }
 }
 
+public struct ProjectFetchParams: Codable, Sendable, Equatable {
+    public var project: String
+    public var repos: [String]
+
+    public init(project: String = "", repos: [String] = []) {
+        self.project = project
+        self.repos = repos
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case project
+        case repos
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        repos = try c.decodeIfPresent([String].self, forKey: .repos) ?? []
+    }
+}
+
+public struct ProjectFetchResult: Codable, Sendable, Equatable {
+    public var fetched: [String]
+    public var skipped: [String]
+    public var skippedMessages: [Message]
+
+    public init(fetched: [String] = [], skipped: [String] = [], skippedMessages: [Message] = []) {
+        self.fetched = fetched
+        self.skipped = skipped
+        self.skippedMessages = skippedMessages
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case fetched
+        case skipped
+        case skippedMessages = "skipped_messages"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fetched = try c.decodeIfPresent([String].self, forKey: .fetched) ?? []
+        skipped = try c.decodeIfPresent([String].self, forKey: .skipped) ?? []
+        skippedMessages = try c.decodeIfPresent([Message].self, forKey: .skippedMessages) ?? []
+    }
+}
+
 public struct ProjectRef: Codable, Sendable, Equatable {
     public var project: String
 
@@ -8077,6 +8123,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
     public var ahead: Int
     public var behind: Int
     public var behindOrigin: Int
+    public var originMoved: Bool
+    public var branchMoved: Bool
     public var added: Int
     public var deleted: Int
     public var changed: Int
@@ -8087,7 +8135,7 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
     public var forgeHost: String
     public var branchState: String
 
-    public init(repoId: String = "", path: String = "", branch: String = "", base: String = "", isWorktree: Bool = false, isGit: Bool = false, createdBranch: Bool = false, reused: Bool = false, restored: String = "", checkedOut: BranchHolder? = nil, prNumber: Int = 0, prUrl: String = "", prState: String = "", prChecks: String = "", prMergeable: Bool? = nil, prSince: Int = 0, prBranch: String = "", ahead: Int = 0, behind: Int = 0, behindOrigin: Int = 0, added: Int = 0, deleted: Int = 0, changed: Int = 0, landed: Bool = false, landedBy: String = "", ownCommits: Bool = false, forge: String = "", forgeHost: String = "", branchState: String = "") {
+    public init(repoId: String = "", path: String = "", branch: String = "", base: String = "", isWorktree: Bool = false, isGit: Bool = false, createdBranch: Bool = false, reused: Bool = false, restored: String = "", checkedOut: BranchHolder? = nil, prNumber: Int = 0, prUrl: String = "", prState: String = "", prChecks: String = "", prMergeable: Bool? = nil, prSince: Int = 0, prBranch: String = "", ahead: Int = 0, behind: Int = 0, behindOrigin: Int = 0, originMoved: Bool = false, branchMoved: Bool = false, added: Int = 0, deleted: Int = 0, changed: Int = 0, landed: Bool = false, landedBy: String = "", ownCommits: Bool = false, forge: String = "", forgeHost: String = "", branchState: String = "") {
         self.repoId = repoId
         self.path = path
         self.branch = branch
@@ -8108,6 +8156,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
         self.ahead = ahead
         self.behind = behind
         self.behindOrigin = behindOrigin
+        self.originMoved = originMoved
+        self.branchMoved = branchMoved
         self.added = added
         self.deleted = deleted
         self.changed = changed
@@ -8140,6 +8190,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
         case ahead
         case behind
         case behindOrigin = "behind_origin"
+        case originMoved = "origin_moved"
+        case branchMoved = "branch_moved"
         case added
         case deleted
         case changed
@@ -8173,6 +8225,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
         ahead = try c.decodeIfPresent(Int.self, forKey: .ahead) ?? 0
         behind = try c.decodeIfPresent(Int.self, forKey: .behind) ?? 0
         behindOrigin = try c.decodeIfPresent(Int.self, forKey: .behindOrigin) ?? 0
+        originMoved = try c.decodeIfPresent(Bool.self, forKey: .originMoved) ?? false
+        branchMoved = try c.decodeIfPresent(Bool.self, forKey: .branchMoved) ?? false
         added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
         deleted = try c.decodeIfPresent(Int.self, forKey: .deleted) ?? 0
         changed = try c.decodeIfPresent(Int.self, forKey: .changed) ?? 0
@@ -8504,6 +8558,7 @@ public enum SulkyMethods {
     public static let workspaceCommit = SulkyMethod<WorkspaceCommitParams, WorkspaceCommitResult>("workspace.commit")
     public static let workspaceCommitCheck = SulkyMethod<WorkspaceCommitParams, WorkspaceCommitResult>("workspace.commit_check")
     public static let workspacePush = SulkyMethod<WorkspaceRef, WorkspacePushResult>("workspace.push")
+    public static let projectFetch = SulkyMethod<ProjectFetchParams, ProjectFetchResult>("project.fetch")
     public static let workspacePr = SulkyMethod<WorkspacePRParams, WorkspacePRResult>("workspace.pr")
     public static let workspaceConflicts = SulkyMethod<Empty, ConflictsResult>("workspace.conflicts")
     public static let workspacePrune = SulkyMethod<WorkspacePruneParams, WorkspacePruneResult>("workspace.prune")

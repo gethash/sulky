@@ -69,6 +69,10 @@ type Forge interface {
 	// it: what pull requests go into when the clone does not know
 	// (no refs/remotes/origin/HEAD).
 	DefaultBranch(ctx context.Context, r Repo) (string, error)
+	// BranchHead is the commit a branch points to on the forge (the
+	// forge's tip of a base branch, to compare with the local
+	// refs/remotes/origin/<branch>), without any git network call.
+	BranchHead(ctx context.Context, r Repo, branch string) (sha string, err error)
 	// Checks returns the state of every check on a commit taken together:
 	// failure if one failed, else pending if one runs, else success, or
 	// none without checks.

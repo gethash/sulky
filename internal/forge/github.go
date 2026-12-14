@@ -128,6 +128,19 @@ func (g *GitHub) DefaultBranch(ctx context.Context, r Repo) (string, error) {
 	return out.DefaultBranch, nil
 }
 
+// BranchHead reads the branch's tip commit.
+func (g *GitHub) BranchHead(ctx context.Context, r Repo, branch string) (string, error) {
+	var out struct {
+		Commit struct {
+			SHA string `json:"sha"`
+		} `json:"commit"`
+	}
+	if err := g.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/branches/%s", url.PathEscape(r.Owner), url.PathEscape(r.Name), branchPath(branch)), nil, &out); err != nil {
+		return "", err
+	}
+	return out.Commit.SHA, nil
+}
+
 // Checks combines GitHub's two kinds of checks on a commit: check runs
 // (GitHub Actions and apps) and commit statuses (older integrations).
 func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error) {

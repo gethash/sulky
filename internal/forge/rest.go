@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -72,6 +73,18 @@ func (c rest) do(ctx context.Context, method, path string, body, out any) error 
 		return json.Unmarshal(data, out)
 	}
 	return nil
+}
+
+// branchPath escapes a branch name for a URL path where the forge takes
+// the rest of the path as the name (GitHub, Forgejo): a branch like
+// release/1.0 keeps its slash. GitLab wants the slash escaped and uses
+// url.PathEscape.
+func branchPath(branch string) string {
+	parts := strings.Split(branch, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
 }
 
 // errorMessage reads what the forges put in an error body: GitHub and

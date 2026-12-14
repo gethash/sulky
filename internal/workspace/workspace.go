@@ -1067,12 +1067,25 @@ func gitExecCtx(ctx context.Context, dir, stdin string, env []string, args ...st
 	return out.String(), stderr, err
 }
 
+// gitVerb is the subcommand of args, after any leading "-c key=value"
+// pairs.
+func gitVerb(args []string) string {
+	for len(args) >= 2 && args[0] == "-c" {
+		args = args[2:]
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
 func gitExecTo(ctx context.Context, out io.Writer, dir, stdin string, env []string, args ...string) (stderr string, err error) {
-	if len(args) > 0 && (args[0] == "worktree" || args[0] == "branch") {
+	verb := gitVerb(args)
+	if verb == "worktree" || verb == "branch" {
 		defer lockRepo(dir)()
 	}
 	timeout := GitTimeout
-	if len(args) > 0 && (args[0] == "push" || args[0] == "fetch") {
+	if verb == "push" || verb == "fetch" {
 		timeout = RemoteTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -1090,7 +1103,7 @@ func gitExecTo(ctx context.Context, out io.Writer, dir, stdin string, env []stri
 	cmd.Stdout, cmd.Stderr = out, &errb
 	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		err = fmt.Errorf("git %s gave no answer within %s", args[0], timeout)
+		err = fmt.Errorf("git %s gave no answer within %s", verb, timeout)
 	}
 	return errb.String(), err
 }

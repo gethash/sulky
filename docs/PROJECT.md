@@ -96,7 +96,7 @@ A planner can propose or start child workspaces according to project policy. Tho
 
 ### 10.3 Completing and archiving work
 
-A workspace can show diffs by repository, branch, run, turn or commit. Its agent can contribute a commit and propose a pull request. The person chooses whether to push and open it. Sulky supports GitHub, GitLab and Forgejo, and attributes assisted commits according to the project's trailer setting.
+A workspace can show diffs by repository, branch, run, turn or commit. Its agent can contribute a commit and propose a pull request. The person chooses whether to push and open it. Sulky supports GitHub, GitLab and Forgejo, and attributes assisted commits according to the project's trailer setting. Sulky never fetches by itself: `project.fetch` updates `origin/*` when the person asks, and with a forge token `origin_moved` and `branch_moved` say from the forge alone that a fetch would bring commits.
 
 Archive checks active sessions, pending approvals, handoff and working-tree changes before teardown. Branch deletion requires an explicit request and is restricted to branches sulky created. Archiving a direct workspace preserves its project folders. Archiving `main` preserves its runs in history and provides a fresh `main`. Restore, purge and prune have distinct effects and confirmation rules. See the [workspace guide](guide/workspaces.md#archived-workspaces) and the [destructive-operation rules](model.md).
 

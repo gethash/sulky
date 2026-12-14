@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -530,6 +531,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	d.checkOriginTips(ctx, wss)
 	for _, w := range wss {
 		changed := false
 		for _, r := range w.Repos {
@@ -537,6 +539,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 				changed = true
 			}
 			if r.PRNumber == 0 || r.PRState != "open" {
+				d.setPRHead(w.ID, r, "")
 				continue
 			}
 			acct, repo, err := d.forgeFor(r)
@@ -566,6 +569,11 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 				d.log.Debug("pull request facts", "workspace", w.Ref(), "repo", r.RepoID, "err", err)
 				continue
 			}
+			if pr.State == "open" {
+				d.setPRHead(w.ID, r, pr.HeadSHA)
+			} else {
+				d.setPRHead(w.ID, r, "")
+			}
 			if pr.State != r.PRState {
 				if ok, err := d.store.UpdatePRState(w.ID, r.RepoID, r.PRNumber, pr.State); err == nil && ok {
 					changed = true
@@ -587,6 +595,98 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 			d.bus.Publish(bus.Event{Type: bus.WorkspaceChanged, ProjectID: w.ProjectID, WorkspaceID: w.ID, Data: map[string]string{"pr": w.Ref()}})
 		}
 	}
+}
+
+// setPRHead records the head commit the forge reports for a workspace
+// repo's open pull request ("" forgets it) and asks for a git check where
+// it changed, since BranchMoved follows from it.
+func (d *Daemon) setPRHead(wsID string, r store.WorkspaceRepo, sha string) {
+	key := prKey(wsID, r)
+	var old any
+	var had bool
+	if sha == "" {
+		old, had = d.prHeads.LoadAndDelete(key)
+	} else {
+		old, had = d.prHeads.Swap(key, sha)
+	}
+	if (had && old.(string) != sha) || (!had && sha != "") {
+		d.kickGit(wsID)
+	}
+}
+
+// checkOriginTips asks each forge for the tip of every base branch the
+// workspaces' repos have (one call per forge repository and base, however
+// many workspaces share them) and keeps the answers in d.originTips. A
+// repo without a forge token is not asked, silently; a branch that cannot
+// be read keeps its last answer; entries of workspaces or repos no longer
+// asked about are dropped. Where an answer changed, the workspace gets a
+// git check, which compares it with the local origin/<base>.
+func (d *Daemon) checkOriginTips(ctx context.Context, wss []store.Workspace) {
+	type pair struct{ forge, repo, base string }
+	type answer struct {
+		sha string
+		ok  bool
+	}
+	asked := map[pair]answer{}
+	hasToken := map[string]bool{}
+	accts := d.forgeAccounts()
+	seen := map[string]bool{}
+	for _, w := range wss {
+		if w.State != store.WSReady && w.State != store.WSError {
+			continue
+		}
+		for _, r := range w.Repos {
+			if !r.HasGit() || r.Base == "" {
+				continue
+			}
+			repo, ok := d.remoteRepo(r)
+			if !ok {
+				continue
+			}
+			i := slices.IndexFunc(accts, func(a forgeAccount) bool { return a.f.Handles(repo.Host) })
+			if i < 0 {
+				continue
+			}
+			acct := accts[i]
+			tok, known := hasToken[acct.keychainAccount()]
+			if !known {
+				_, _, err := acct.token()
+				tok = err == nil
+				hasToken[acct.keychainAccount()] = tok
+			}
+			if !tok {
+				continue
+			}
+			key := w.ID + "/" + r.RepoID
+			seen[key] = true
+			p := pair{acct.keychainAccount(), repo.String() + "@" + repo.Host, r.Base}
+			a, done := asked[p]
+			if !done {
+				cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				sha, err := acct.f.BranchHead(cctx, repo, r.Base)
+				cancel()
+				if err != nil {
+					d.log.Debug("branch head", "repo", repo.String(), "branch", r.Base, "err", err)
+				}
+				a = answer{sha, err == nil && sha != ""}
+				asked[p] = a
+			}
+			if !a.ok {
+				continue // keeps the last answer, if any
+			}
+			now := originTip{workspace: w.ID, base: r.Base, sha: a.sha}
+			if old, had := d.originTips.Swap(key, now); !had || old.(originTip) != now {
+				d.kickGit(w.ID)
+			}
+		}
+	}
+	d.originTips.Range(func(k, v any) bool {
+		if !seen[k.(string)] {
+			d.originTips.Delete(k)
+			d.kickGit(v.(originTip).workspace)
+		}
+		return true
+	})
 }
 
 // adoptPR looks for an open pull request of a pushed worktree branch that

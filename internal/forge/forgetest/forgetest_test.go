@@ -85,6 +85,14 @@ func TestControl(t *testing.T) {
 		t.Fatalf("merged: %v", p)
 	}
 
+	if code, _, _ := call(t, "GET", srv.URL+repos+"/branches/main", "", true); code != 404 {
+		t.Fatalf("a branch nobody set: %d", code)
+	}
+	call(t, "POST", srv.URL+forgetest.Control+"branch_tip", `{"repo":"site","branch":"main","sha":"abc123"}`, false)
+	if _, b, _ := call(t, "GET", srv.URL+repos+"/branches/main", "", true); b["commit"].(map[string]any)["sha"] != "abc123" {
+		t.Fatalf("branch tip: %v", b)
+	}
+
 	checks := func() map[string]any {
 		_, c, _ := call(t, "GET", srv.URL+repos+"/commits/abc/check-runs", "", true)
 		return c

@@ -76,6 +76,7 @@ var Methods = []Method{
 	{api.MWorkspaceCommit, api.WorkspaceCommitParams{}, api.WorkspaceCommitResult{}},
 	{api.MWorkspaceCommitCheck, api.WorkspaceCommitParams{}, api.WorkspaceCommitResult{}},
 	{api.MWorkspacePush, api.WorkspaceRef{}, api.WorkspacePushResult{}},
+	{api.MProjectFetch, api.ProjectFetchParams{}, api.ProjectFetchResult{}},
 	{api.MWorkspacePR, api.WorkspacePRParams{}, api.WorkspacePRResult{}},
 	{api.MWorkspaceConflicts, nil, api.ConflictsResult{}},
 	{api.MWorkspacePrune, api.WorkspacePruneParams{}, api.WorkspacePruneResult{}},

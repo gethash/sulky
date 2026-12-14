@@ -73,6 +73,14 @@ type Daemon struct {
 	// "<workspace>/<repo>#<number>": merged is final, so the forge is
 	// asked once.
 	mergedCache sync.Map
+	// originTips and prHeads are what the forge last said, read again on
+	// every pull request pass (prLoop), so they are not folded state and
+	// not in events.jsonl: originTips by "<workspace>/<repo>" the tip of
+	// its base branch (originTip), prHeads by "<workspace>/<repo>#<number>"
+	// the head commit of its open pull request. The git check compares
+	// them with the local refs (movedFacts); a change kicks it.
+	originTips sync.Map
+	prHeads    sync.Map
 	// remotes keeps the host of each repo path's origin (remoteEntry):
 	// status and workspace.list name every repo's forge, and reading the
 	// remote is a git process.
