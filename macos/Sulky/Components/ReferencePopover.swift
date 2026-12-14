@@ -121,17 +121,23 @@ private struct CommandList: View {
     var body: some View {
         let s = model.session
         let matches = CommandSuggestions.matches(prefix: composer.text, commands: s.commands)
-        let harness = harnessName(s.session?.harness ?? "")
-        PopoverHead(title: harness.isEmpty ? String(localized: "Commands and skills", comment: "Composer: the slash command list's head")
-                                           : String(localized: "Commands and skills · \(harness)", comment: "Composer: the slash command list's head"))
+        let harness: String = harnessName(s.session?.harness ?? "")
+        // Typed apart: inline the two branches took the type checker too long.
+        let title: String = harness.isEmpty ? String(localized: "Commands and skills", comment: "Composer: the slash command list's head")
+                                            : String(localized: "Commands and skills · \(harness)", comment: "Composer: the slash command list's head")
+        PopoverHead(title: title)
         ForEach(Array(matches.enumerated()), id: \.element.name) { i, c in
-            PopoverRow(selected: i == composer.popoverIndex, pick: { composer.choose(i); Task { await composer.pick() } }) {
-                Text(verbatim: "/" + c.name).font(.style(.code)).foregroundStyle(Palette.ink)
-                Text(verbatim: c.description).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
-                Spacer(minLength: 0)
-            }
+            row(i, c)
         }
         PopoverFoot(text: String(localized: "⇥ completes · ↑↓ choose", comment: "Composer: keys of the slash command list"))
+    }
+
+    private func row(_ i: Int, _ c: AgentCommand) -> some View {
+        PopoverRow(selected: i == composer.popoverIndex, pick: { composer.choose(i); Task { await composer.pick() } }) {
+            Text(verbatim: "/" + c.name).font(.style(.code)).foregroundStyle(Palette.ink)
+            Text(verbatim: c.description).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
+            Spacer(minLength: 0)
+        }
     }
 }
 

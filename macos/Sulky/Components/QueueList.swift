@@ -19,22 +19,30 @@ struct QueueList: View {
         if !prompts.isEmpty {
             VStack(alignment: .leading, spacing: Space.s2) {
                 ForEach(Array(prompts.enumerated()), id: \.element.id) { i, p in
-                    QueueRow(prompt: p, number: i + 1, count: prompts.count, editing: p.id == editing,
-                             remove: { remove(p.id) }, edit: { edit(p.id) },
-                             moveUp: i > 0 ? { move(p.id, prompts[i - 1].id) } : nil,
-                             moveDown: i + 1 < prompts.count ? { move(p.id, i + 2 < prompts.count ? prompts[i + 2].id : "") } : nil)
-                        .draggable(p.id)
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, id != p.id, let from = prompts.firstIndex(where: { $0.id == id }) else { return false }
-                            // Down: after this row; up: before it.
-                            move(id, from < i ? (i + 1 < prompts.count ? prompts[i + 1].id : "") : p.id)
-                            return true
-                        }
+                    row(i, p)
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Queued prompts, \(prompts.count)", comment: "QueueList: VoiceOver"))
         }
+    }
+
+    /// One prompt, draggable to another place. The moves typed apart: as
+    /// optional closures inline they took the type checker too long.
+    private func row(_ i: Int, _ p: QueuedPrompt) -> some View {
+        let count = prompts.count
+        let moveUp: (() -> Void)? = i > 0 ? { move(p.id, prompts[i - 1].id) } : nil
+        let moveDown: (() -> Void)? = i + 1 < count ? { move(p.id, i + 2 < count ? prompts[i + 2].id : "") } : nil
+        return QueueRow(prompt: p, number: i + 1, count: count, editing: p.id == editing,
+                        remove: { remove(p.id) }, edit: { edit(p.id) }, moveUp: moveUp, moveDown: moveDown)
+            .draggable(p.id)
+            .dropDestination(for: String.self) { ids, _ in
+                guard let id = ids.first, id != p.id, let from = prompts.firstIndex(where: { $0.id == id }) else { return false }
+                // Down: after this row; up: before it.
+                let before: String = from < i ? (i + 1 < prompts.count ? prompts[i + 1].id : "") : p.id
+                move(id, before)
+                return true
+            }
     }
 
     /// The send button's words while a turn runs: “Queue”, “Queue as 3”

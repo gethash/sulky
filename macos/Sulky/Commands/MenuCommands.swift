@@ -127,27 +127,34 @@ struct MenuCommands: Commands {
 }
 
 extension AppCommand {
+    /// Scopes whose keys never act on the session behind an open peek,
+    /// palette or new workspace. Typed lists, as the inferred literals
+    /// took the type checker too long.
+    private static let sessionScopes: [CommandScope] = [.approvalCard, .planCard, .workspace, .queuedLine, .suggestedRule]
+    private static let subagentSteps: [CommandID] = [.previousSubagent, .nextSubagent]
+
     /// Runs a menu item's own command, by click or by its key equivalent.
     static func dispatch(_ c: AppCommand, _ model: AppModel) {
+        let keyDown: Bool = NSApp.currentEvent?.type == .keyDown
         // Approval keys pressed while the person types belong to the text
         // (⌘⌫ deletes to the line's start), not to the card. Deny with
         // Reason… is typed in the composer, so it always goes to the card.
-        if c.scope == .approvalCard, c.id != .denyWithReason, NSApp.currentEvent?.type == .keyDown,
+        if c.scope == .approvalCard, c.id != .denyWithReason, keyDown,
            TypingGuard.swallows(deleteToLineStart: c.shortcut?.key == .delete) { return }
-        if [.previousSubagent, .nextSubagent].contains(c.id), TypingGuard.handsBack() { return }
+        if subagentSteps.contains(c.id), TypingGuard.handsBack() { return }
         // While the peek or the palette is open, keys never act on the
         // session behind them (⌘↩ is Send there, ⌘⌫ the text's).
         // New workspace hides the selected session: its keys never answer
         // a card there either.
-        if (model.peek.isOpen || model.palette.isKey || model.creating != nil), NSApp.currentEvent?.type == .keyDown,
-           [.approvalCard, .planCard, .workspace, .queuedLine, .suggestedRule].contains(c.scope) { return }
+        let covered: Bool = model.peek.isOpen || model.palette.isKey || model.creating != nil
+        if covered, keyDown, sessionScopes.contains(c.scope) { return }
         // The Plan window answers its own plan (Send Back with Reason…): no
         // card of the main window behind it hears ⌘⌫ or Allow.
-        if model.keyPlan != nil, NSApp.currentEvent?.type == .keyDown, c.scope == .approvalCard, c.id != .denyWithReason { return }
+        if model.keyPlan != nil, keyDown, c.scope == .approvalCard, c.id != .denyWithReason { return }
         // In the Diff window a key shared with one of its own commands (⌘↩
         // Send, ⌘↓ Next File) that cannot run now does nothing: it never
         // answers an approval or switches the main window behind it.
-        if model.keyDiff != nil, NSApp.currentEvent?.type == .keyDown {
+        if model.keyDiff != nil, keyDown {
             if c.scope == .approvalCard { return }
             if let s = c.shortcut, all.contains(where: { $0.scope == .diff && $0.shortcut == s }) { return }
         }
@@ -175,70 +182,82 @@ enum RoutedKeys {
         // AppKit calls local monitors on the main thread.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { @MainActor [weak model] event in
             guard let model else { return event }
-            // The palette's ⌘↩ runs on the next that needs you, never the
-            // menu's Allow Once on the window behind it.
-            if model.palette.handles(event, model) { return nil }
-            // New workspace: ⌘↩ in its field creates, before the menu's
-            // Allow Once of the session it hides can take it.
-            if let d = model.creating, model.composerFocused, Shortcut(.return).matches(event) {
-                Task { await d.composer.sendNow() }
-                return nil
-            }
-            // ⌘W while the terminal strip has focus closes its focused tab
-            // (asking while it runs), as in Terminal.app; everywhere else it
-            // stays the window's (4-keyboard.md › Conflicts).
-            // Only in the main window the strip is in, and never while its
-            // rename field has the keys: ⌘W in the Diff, Usage or Settings
-            // window is theirs. With the strip focused ⌘W never falls
-            // through to closing the window.
-            let drawer = model.terminalDrawer
-            if drawer.stripFocused, drawer.renamingID == nil, model.keyDiff == nil,
-               event.window?.identifier?.rawValue.hasPrefix("main") == true, Shortcut("w").matches(event) {
-                if let t = drawer.target { drawer.requestClose(t) }
-                return nil
-            }
-            // ⌘W closes the active file tab. With Chat selected, the window handles the
-            // shortcut.
-            if model.fileTabInFront, model.keyDiff == nil,
-               event.window?.identifier?.rawValue.hasPrefix("main") == true, Shortcut("w").matches(event) {
-                AppCommand.command(.closeFileTab).run(model)
-                return nil
-            }
-            // ⇧⇥ from the strip goes back to the composer before SwiftUI's
-            // focus loop moves it elsewhere.
-            if drawer.stripFocused, drawer.renamingID == nil, event.keyCode == 48,
-               event.modifierFlags.intersection([.command, .control, .option, .shift]) == .shift,
-               event.window?.identifier?.rawValue.hasPrefix("main") == true {
-                NotificationCenter.default.post(name: .focusComposer, object: nil)
-                return nil
-            }
-            // Space on the selected project in the focused sidebar folds it
-            // (elsewhere it stays Peek).
-            if event.keyCode == 49, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
-               event.window?.identifier?.rawValue.hasPrefix("main") == true,
-               !((NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable ?? false),
-               model.spaceFoldsSelectedProject() {
-                return nil
-            }
-            guard let c = AppCommand.routed(for: event, model) else { return event }
-            // A workspace key typed in a text field is the text's (⌘⌫
-            // deletes to the line's start there). Removing the queued prompt
-            // works from the composer too (Composer README: ⌘⌫). Create Rule
-            // (⌘↩) waits until you are out of the composer.
-            if [.workspace, .suggestedRule].contains(c.scope), let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable { return event }
-            // ⌘↑ and ⌘↓ in a comment being written move in its text.
-            if [.nextFile, .previousFile].contains(c.id), let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable { return event }
-            // ⌘↑ and ⌘↓ in a text field move in its text; ⌘↓ with the
-            // caret at the composer's end, where it would move nothing,
-            // goes on to the transcript's end.
-            if [.transcriptTop, .transcriptEnd].contains(c.id), let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable {
-                let caret = text.selectedRange()
-                let atEnd = caret.length == 0 && caret.location >= (text.string as NSString).length
-                if !(c.id == .transcriptEnd && model.composerFocused && atEnd) { return event }
-            }
-            c.run(model)
+            return handle(event, model)
+        }
+    }
+
+    /// Commands whose keys a text field with the caret keeps.
+    private static let textScopes: [CommandScope] = [.workspace, .suggestedRule]
+    private static let fileMoves: [CommandID] = [.nextFile, .previousFile]
+    private static let transcriptMoves: [CommandID] = [.transcriptTop, .transcriptEnd]
+
+    /// What the monitor does with a key event: nil when it took it. A
+    /// function of its own: inside the monitor's closure it took the type
+    /// checker too long.
+    private static func handle(_ event: NSEvent, _ model: AppModel) -> NSEvent? {
+        // The palette's ⌘↩ runs on the next that needs you, never the
+        // menu's Allow Once on the window behind it.
+        if model.palette.handles(event, model) { return nil }
+        // New workspace: ⌘↩ in its field creates, before the menu's
+        // Allow Once of the session it hides can take it.
+        if let d = model.creating, model.composerFocused, Shortcut(.return).matches(event) {
+            Task { await d.composer.sendNow() }
             return nil
         }
+        // ⌘W while the terminal strip has focus closes its focused tab
+        // (asking while it runs), as in Terminal.app; everywhere else it
+        // stays the window's (4-keyboard.md › Conflicts).
+        // Only in the main window the strip is in, and never while its
+        // rename field has the keys: ⌘W in the Diff, Usage or Settings
+        // window is theirs. With the strip focused ⌘W never falls
+        // through to closing the window.
+        let drawer = model.terminalDrawer
+        if drawer.stripFocused, drawer.renamingID == nil, model.keyDiff == nil,
+           event.window?.identifier?.rawValue.hasPrefix("main") == true, Shortcut("w").matches(event) {
+            if let t = drawer.target { drawer.requestClose(t) }
+            return nil
+        }
+        // ⌘W closes the active file tab. With Chat selected, the window handles the
+        // shortcut.
+        if model.fileTabInFront, model.keyDiff == nil,
+           event.window?.identifier?.rawValue.hasPrefix("main") == true, Shortcut("w").matches(event) {
+            AppCommand.command(.closeFileTab).run(model)
+            return nil
+        }
+        // ⇧⇥ from the strip goes back to the composer before SwiftUI's
+        // focus loop moves it elsewhere.
+        if drawer.stripFocused, drawer.renamingID == nil, event.keyCode == 48,
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .shift,
+           event.window?.identifier?.rawValue.hasPrefix("main") == true {
+            NotificationCenter.default.post(name: .focusComposer, object: nil)
+            return nil
+        }
+        // Space on the selected project in the focused sidebar folds it
+        // (elsewhere it stays Peek).
+        if event.keyCode == 49, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+           event.window?.identifier?.rawValue.hasPrefix("main") == true,
+           !((NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable ?? false),
+           model.spaceFoldsSelectedProject() {
+            return nil
+        }
+        guard let c = AppCommand.routed(for: event, model) else { return event }
+        // A workspace key typed in a text field is the text's (⌘⌫
+        // deletes to the line's start there). Removing the queued prompt
+        // works from the composer too (Composer README: ⌘⌫). Create Rule
+        // (⌘↩) waits until you are out of the composer.
+        if textScopes.contains(c.scope), let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable { return event }
+        // ⌘↑ and ⌘↓ in a comment being written move in its text.
+        if fileMoves.contains(c.id), let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable { return event }
+        // ⌘↑ and ⌘↓ in a text field move in its text; ⌘↓ with the
+        // caret at the composer's end, where it would move nothing,
+        // goes on to the transcript's end.
+        if transcriptMoves.contains(c.id), let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable {
+            let caret = text.selectedRange()
+            let atEnd = caret.length == 0 && caret.location >= (text.string as NSString).length
+            if !(c.id == .transcriptEnd && model.composerFocused && atEnd) { return event }
+        }
+        c.run(model)
+        return nil
     }
 }
 

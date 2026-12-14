@@ -343,71 +343,90 @@ struct TerminalStrip: View {
 
     // MARK: A tab
 
+    // A tab in parts (the rename field, the tab's face, its clicks and
+    // VoiceOver): as one body it took the type checker too long.
     @ViewBuilder private func tab(_ t: TerminalInfo, index: Int, of count: Int) -> some View {
-        let on = t.id == selectedID
         if drawer.renamingID == t.id {
-            HStack(spacing: 5) {
-                dot(t)
-                TextField(text: $draft) { Text(verbatim: t.name) }
-                    .textFieldStyle(.plain)
-                    .font(.style(.meta))
-                    .frame(width: max(60, CGFloat(draft.count) * 7 + 12))
-                    .focused($fieldFocused)
-                    .onSubmit { commit(t) }
-                    .onExitCommand { endRename() }
-                    .onChange(of: fieldFocused) { _, focused in
-                        // Clicked elsewhere: dropped, like Esc.
-                        if !focused, drawer.renamingID == t.id { endRename(refocus: false) }
-                    }
-                    .accessibilityLabel(Text("Rename terminal", comment: "Terminal strip: the rename field for VoiceOver"))
-                    .accessibilityIdentifier("terminal.rename")
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: Radius.key).strokeBorder(Palette.ink, lineWidth: 1))
+            renameField(t)
         } else {
-            HStack(spacing: 5) {
-                dot(t)
-                Text(verbatim: TerminalDrawerModel.label(t))
-                    .foregroundStyle(on ? Palette.ink : (t.running ? Palette.dim : Palette.faint))
-                    .lineLimit(1)
-                if open, hover == t.id {
-                    Button { Task { await drawer.close(t.id) } } label: {
-                        Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.dim)
-                    }
-                    .buttonStyle(.plain)
-                    .help(Self.closeTitle(t))
+            plainTab(t, index: index, of: count)
+        }
+    }
+
+    private func renameField(_ t: TerminalInfo) -> some View {
+        HStack(spacing: 5) {
+            dot(t)
+            TextField(text: $draft) { Text(verbatim: t.name) }
+                .textFieldStyle(.plain)
+                .font(.style(.meta))
+                .frame(width: max(60, CGFloat(draft.count) * 7 + 12))
+                .focused($fieldFocused)
+                .onSubmit { commit(t) }
+                .onExitCommand { endRename() }
+                .onChange(of: fieldFocused) { _, focused in
+                    // Clicked elsewhere: dropped, like Esc.
+                    if !focused, drawer.renamingID == t.id { endRename(refocus: false) }
                 }
-            }
-            .font(.style(.meta))
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background {
-                if on { RoundedRectangle(cornerRadius: Radius.key).fill(Palette.fill2) }
-            }
-            // The focused tab carries the focus ring.
-            .overlay {
-                if cursor?.id == t.id {
-                    RoundedRectangle(cornerRadius: Radius.key).strokeBorder(Palette.ink, lineWidth: 1)
+                .accessibilityLabel(Text("Rename terminal", comment: "Terminal strip: the rename field for VoiceOver"))
+                .accessibilityIdentifier("terminal.rename")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 20)
+        .background(RoundedRectangle(cornerRadius: Radius.key).strokeBorder(Palette.ink, lineWidth: 1))
+    }
+
+    private func tabFace(_ t: TerminalInfo, on: Bool) -> some View {
+        let ink: SwiftUI.Color = on ? Palette.ink : (t.running ? Palette.dim : Palette.faint)
+        return HStack(spacing: 5) {
+            dot(t)
+            Text(verbatim: TerminalDrawerModel.label(t))
+                .foregroundStyle(ink)
+                .lineLimit(1)
+            if open, hover == t.id {
+                Button { Task { await drawer.close(t.id) } } label: {
+                    Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.dim)
                 }
+                .buttonStyle(.plain)
+                .help(Self.closeTitle(t))
             }
+        }
+        .font(.style(.meta))
+        .padding(.horizontal, 8)
+        .frame(height: 20)
+        .background {
+            if on { RoundedRectangle(cornerRadius: Radius.key).fill(Palette.fill2) }
+        }
+        // The focused tab carries the focus ring.
+        .overlay {
+            if cursor?.id == t.id {
+                RoundedRectangle(cornerRadius: Radius.key).strokeBorder(Palette.ink, lineWidth: 1)
+            }
+        }
+    }
+
+    private func plainTab(_ t: TerminalInfo, index: Int, of count: Int) -> some View {
+        let on = t.id == selectedID
+        let voice: String = Self.voice(t, port: row.workspace.portBase, index: index, of: count)
+        let traits: AccessibilityTraits = on ? [.isButton, .isSelected] : .isButton
+        return tabFace(t, on: on)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { drawer.beginRename(t) }
             .onTapGesture { drawer.open(on: t.id) }
-            .onHover { hover = $0 ? t.id : (hover == t.id ? nil : hover) }
+            .onHover { inside in
+                if inside { hover = t.id } else if hover == t.id { hover = nil }
+            }
             .help(Self.state(t))
             .contextMenu {
                 Button(String(localized: "Rename…", comment: "Terminal strip: a tab's context menu")) { drawer.beginRename(t) }
                 Button(Self.closeTitle(t)) { Task { await drawer.closeTab(t) } }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: Self.voice(t, port: row.workspace.portBase, index: index, of: count)))
-            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityLabel(Text(verbatim: voice))
+            .accessibilityAddTraits(traits)
             .accessibilityAction { drawer.open(on: t.id) }
             .accessibilityAction(named: Text("Rename", comment: "Terminal strip: VoiceOver action")) { drawer.beginRename(t) }
             .accessibilityAction(named: Text(verbatim: Self.closeTitle(t))) { drawer.requestClose(t) }
             .accessibilityIdentifier("terminal.tab.\(t.name)")
-        }
     }
 
     /// “run, running, port 10040, tab 1 of 4” (5-accessibility.md); the

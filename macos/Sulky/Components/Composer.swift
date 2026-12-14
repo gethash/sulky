@@ -791,7 +791,13 @@ private struct ComposerEvents: ViewModifier {
     let start: StartChoice
     let focused: Bool
 
+    // Three parts, applied in this order: as one chain the body took the
+    // type checker seconds.
     func body(content: Content) -> some View {
+        starts(dictation(notifications(content)))
+    }
+
+    private func notifications(_ content: Content) -> some View {
         content
             .onAppear {
                 if let draft = model.session.stagedDraft, c.text.isEmpty { c.setDraft(draft) }
@@ -810,18 +816,30 @@ private struct ComposerEvents: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .composerSent)) { _ in c.clear() }
             .onReceive(NotificationCenter.default.publisher(for: .prefillComposer)) { note in
-                c.prefill(text: note.userInfo?["text"] as? String ?? "", attach: note.userInfo?["attach"] as? String)
+                let text: String = note.userInfo?["text"] as? String ?? ""
+                c.prefill(text: text, attach: note.userInfo?["attach"] as? String)
             }
+    }
+
+    private func dictation(_ content: some View) -> some View {
+        let spoken: String = "\(c.dictation.final)\u{0}\(c.dictation.volatile)"
+        return content
             // The words as the recognizer has them, into the field.
-            .onChange(of: "\(c.dictation.final)\u{0}\(c.dictation.volatile)") { c.writeSpoken() }
+            .onChange(of: spoken) { c.writeSpoken() }
             // Ten seconds without a word stopped it.
             .onChange(of: c.dictation.silentStops) { c.finishDictation() }
             .onDisappear { Task { await c.dictation.discard() } }
-            .task(id: f.startsHere ? f.project : "") {
+    }
+
+    private func starts(_ content: some View) -> some View {
+        let project: String = f.startsHere ? f.project : ""
+        let harness: String = f.startsHere ? start.harness : ""
+        return content
+            .task(id: project) {
                 guard f.startsHere, !f.project.isEmpty, !AppRuntime.isTesting else { return }
                 await model.loadStartDefaults(project: f.project)
             }
-            .task(id: f.startsHere ? start.harness : "") {
+            .task(id: harness) {
                 guard f.startsHere, !start.harness.isEmpty, model.harnessOptions[start.harness] == nil, !AppRuntime.isTesting else { return }
                 await model.loadOptions(harness: start.harness)
             }

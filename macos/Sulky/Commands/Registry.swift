@@ -5,8 +5,12 @@ import SwiftUI
 /// The registry assigns shortcuts to commands and their focus scopes.
 /// Reserved commands are marked ready: false.
 extension AppCommand {
-    static let all: [AppCommand] = [
-        // MARK: sulky menu
+    // One list per menu, joined: as one literal the registry took the
+    // type checker too long. The order is the menus' order.
+    static let all: [AppCommand] = [appMenu, fileMenu, viewMenu, goMenu, sessionMenu, planCardCommands, inboxMenu, workspaceMenu, windowMenu, helpMenu, diffWindowCommands, peekCommands, suggestedRuleCommands].flatMap { $0 }
+
+    // MARK: sulky menu
+    private static let appMenu: [AppCommand] = [
         AppCommand(id: .about, title: LocalizedStringResource("About sulky", comment: "Menu"), menu: .app,
                    perform: { $0.openAboutWindow?() }),
         // Sparkle: release builds only, no key (Sparkle's own
@@ -28,8 +32,10 @@ extension AppCommand {
                        if !model.settings.useExternalDaemon { DaemonService.stopDaemon() }
                        NSApp.terminate(nil)
                    }),
+    ]
 
-        // MARK: File
+    // MARK: File
+    private static let fileMenu: [AppCommand] = [
         AppCommand(id: .newWorkspace, title: LocalizedStringResource("New Workspace…", comment: "Menu"), help: HelpRow(.workspace, 1, LocalizedStringResource("new", comment: "Help overlay")),
                    symbol: "plus", shortcut: Shortcut("n"), key: "N", menu: .file,
                    // With no project yet, ⌘N opens New Project (2-window.md › Creating).
@@ -49,8 +55,10 @@ extension AppCommand {
         // in front RoutedKeys gives it to this command instead.
         AppCommand(id: .closeFileTab, title: LocalizedStringResource("Close Tab", comment: "Menu: close the file tab in front (⌘W)"), menu: .file,
                    isEnabled: { $0.fileTabInFront }, perform: { $0.files.closeTab() }),
+    ]
 
-        // MARK: View
+    // MARK: View
+    private static let viewMenu: [AppCommand] = [
         // The capsule's views; from the Usage or a Diff
         // window ⌘1–⌘4 go back to the main window.
         AppCommand(id: .showInbox, title: LocalizedStringResource("Inbox", comment: "Menu"), shortcut: Shortcut("1"), menu: .view,
@@ -117,8 +125,10 @@ extension AppCommand {
                    }),
         AppCommand(id: .helpOverlay, title: LocalizedStringResource("Keyboard Shortcuts", comment: "Menu: the help overlay"), shortcut: Shortcut("/"), key: "?",
                    menu: .help, perform: { $0.showHelp.toggle() }),
+    ]
 
-        // MARK: Go
+    // MARK: Go
+    private static let goMenu: [AppCommand] = [
         AppCommand(id: .nextWaiting, title: LocalizedStringResource("Next Waiting Item", comment: "Menu"), help: HelpRow(.attention, 1, LocalizedStringResource("next waiting", comment: "Help overlay")),
                    shortcut: Shortcut("j"), key: "n", menu: .go, perform: { $0.nextWaiting() }),
         // Narrows Board, Git and Activity to the selected project row.
@@ -131,8 +141,10 @@ extension AppCommand {
         // Back through what the main window showed: views and scopes.
         AppCommand(id: .back, title: LocalizedStringResource("Back", comment: "Menu"), shortcut: Shortcut("["), menu: .go,
                    isEnabled: { !$0.backStack.isEmpty && $0.keyDiff == nil }, perform: { $0.goBack() }),
+    ]
 
-        // MARK: Session
+    // MARK: Session
+    private static let sessionMenu: [AppCommand] = [
         AppCommand(id: .allowOnce, title: LocalizedStringResource("Allow Once", comment: "Menu"), help: HelpRow(.attention, 2, LocalizedStringResource("allow once", comment: "Help overlay")),
                    shortcut: Shortcut(.return), key: "a", menu: .session, scope: .approvalCard,
                    isEnabled: { $0.answerableApproval != nil }, perform: { $0.answerShown(Decision.allowOnce) }),
@@ -289,15 +301,19 @@ extension AppCommand {
         AppCommand(id: .sendAtReset, title: LocalizedStringResource("Send at Reset…", comment: "Menu"), menu: .session,
                    isEnabled: { $0.session.session.map { $0.state == SessionState.rateLimited && $0.rateLimitResetsAt > 0 } ?? false },
                    perform: { _ in NotificationCenter.default.post(name: .sendComposer, object: nil) }),
+    ]
 
-        // MARK: Approve plan
+    // MARK: Approve plan
+    private static let planCardCommands: [AppCommand] = [
         planOption(1, .planOption1), planOption(2, .planOption2), planOption(3, .planOption3), planOption(4, .planOption4),
         // Space on the card: a look at the plan without leaving your place
         // (the Quick Look key); the menu item is Workspace › Read Plan.
         AppCommand(id: .readPlanCard, title: LocalizedStringResource("Read Plan", comment: "Menu"), key: " ", scope: .planCard,
                    isEnabled: { m in m.planApproval != nil && m.canReadPlan(m.selectedRef) }, perform: { $0.readPlanOfSelection() }),
+    ]
 
-        // MARK: Inbox
+    // MARK: Inbox
+    private static let inboxMenu: [AppCommand] = [
         // ⌘Y again (or Esc) closes it; it never changes the selection.
         AppCommand(id: .peek, title: LocalizedStringResource("Peek", comment: "Menu"), help: HelpRow(.triage, 1, LocalizedStringResource("peek", comment: "Help overlay")),
                    shortcut: Shortcut("y"), key: " ", menu: .inbox,
@@ -324,8 +340,10 @@ extension AppCommand {
                        // A proposed workspace is declined, with a reason if you give one.
                        if e.isWorkspaceProposal { m.askDecline(e) } else { Task { await m.acknowledge(e) } }
                    }),
+    ]
 
-        // MARK: Workspace
+    // MARK: Workspace
+    private static let workspaceMenu: [AppCommand] = [
         AppCommand(id: .diff, title: LocalizedStringResource("Diff", comment: "Menu"), help: HelpRow(.workspace, 2, LocalizedStringResource("diff", comment: "Help overlay")),
                    symbol: "plus.forwardslash.minus", shortcut: Shortcut("d"), key: "d", menu: .workspace,
                    isEnabled: { $0.selectedRow != nil || $0.history?.current != nil },
@@ -401,18 +419,24 @@ extension AppCommand {
         AppCommand(id: .copyPath, title: LocalizedStringResource("Copy Path", comment: "Menu"), shortcut: Shortcut("c", [.command, .option]), menu: .workspace,
                    isEnabled: { $0.actionRef != nil || $0.restorable != nil }, perform: { $0.copyPath() },
                    stateTitle: { m in m.actionRef == nil && m.restorable != nil ? LocalizedStringResource("Copy Reference", comment: "Menu: an archived workspace's id") : LocalizedStringResource("Copy Path", comment: "Menu") }),
+    ]
 
-        // MARK: Window
+    // MARK: Window
+    private static let windowMenu: [AppCommand] = [
         AppCommand(id: .usage, title: LocalizedStringResource("Usage…", comment: "Menu"), symbol: "chart.bar", shortcut: Shortcut("5"), menu: .window,
                    perform: { $0.openUsageWindow?() }),
+    ]
 
-        // MARK: Help
+    // MARK: Help
+    private static let helpMenu: [AppCommand] = [
         AppCommand(id: .openTUI, title: LocalizedStringResource("Open TUI in Terminal", comment: "Menu"), symbol: "terminal", menu: .help,
                    perform: { DaemonService.openTUI(sulkyHome: $0.settings.sulkyHome, external: $0.settings.useExternalDaemon) }),
         AppCommand(id: .openLog, title: LocalizedStringResource("Open Log", comment: "Menu"), symbol: "doc.text", menu: .help,
                    perform: { DaemonService.openLog(sulkyHome: $0.settings.sulkyHome) }),
+    ]
 
-        // MARK: Diff window
+    // MARK: Diff window
+    private static let diffWindowCommands: [AppCommand] = [
         AppCommand(id: .diffLastTurn, title: LocalizedStringResource("Last Turn", comment: "Menu: diff scope"), shortcut: Shortcut("1", [.command, .control]), key: "1",
                    scope: .diff, isEnabled: { $0.keyDiff != nil }, perform: { $0.keyDiff?.setScope(.lastTurn) }),
         AppCommand(id: .diffSession, title: LocalizedStringResource("All Turns", comment: "Menu: diff scope"), shortcut: Shortcut("2", [.command, .control]), key: "2",
@@ -497,8 +521,10 @@ extension AppCommand {
         AppCommand(id: .footDetails, title: SidebarFoot.detailsTitle(open: false), shortcut: Shortcut("u", [.control, .command]), menu: .view,
                    isEnabled: { $0.footFits }, perform: { $0.footExpanded.toggle() },
                    stateTitle: { SidebarFoot.detailsTitle(open: $0.footOpen) }),
+    ]
 
-        // MARK: Peek
+    // MARK: Peek
+    private static let peekCommands: [AppCommand] = [
         // The peek's keys are handled by the panel (PeekPanel); the
         // register lists them for the help overlay and Settings › Keyboard.
         AppCommand(id: .peekNext, title: LocalizedStringResource("Next Ask", comment: "Peek"), key: "↓", scope: .peek,
@@ -515,8 +541,10 @@ extension AppCommand {
                            && m.peek.entry(in: m).map { m.peek.canReply($0) } == true
                    },
                    perform: { m in Task { await m.peek.send(m, open: true) } }),
+    ]
 
-        // MARK: Suggested rule
+    // MARK: Suggested rule
+    private static let suggestedRuleCommands: [AppCommand] = [
         AppCommand(id: .createRule, title: LocalizedStringResource("Create Rule", comment: "Suggested rule"), shortcut: Shortcut(.return), scope: .suggestedRule,
                    owner: .allowOnce, isEnabled: { $0.activeScopes.contains(.suggestedRule) },
                    perform: { m in Task { await m.createRule() } }),

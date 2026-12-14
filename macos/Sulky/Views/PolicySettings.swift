@@ -193,7 +193,25 @@ struct PolicySettings: View {
         Text(t).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
     }
 
+    // A row in three parts (cells, clicks, accessibility): as one chain it
+    // took the type checker too long.
     private func row(_ r: PolicyRule) -> some View {
+        let isSelected = selected == r.index
+        let clickable = cells(r)
+            .frame(minHeight: 33)
+            .padding(.horizontal, Space.s2)
+            .background(isSelected ? Palette.fill2 : .clear)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selected = r.index
+                tableFocused = true
+            }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { editing = RuleEdit(rule: r) })
+            .contextMenu { menu(r) }
+        return accessible(clickable, r, selected: isSelected)
+    }
+
+    private func cells(_ r: PolicyRule) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s4) {
             Text(verbatim: "\(r.index + 1)").monospacedDigit().frame(width: Col.index, alignment: .leading)
             Text(verbatim: r.name.isEmpty ? "–" : r.name).foregroundStyle(r.name.isEmpty ? Palette.dim : Palette.ink)
@@ -205,27 +223,24 @@ struct PolicySettings: View {
                 .frame(width: Col.action, alignment: .leading)
             Text(verbatim: "\(r.hits7d)").monospacedDigit().foregroundStyle(Palette.dim).frame(width: Col.hits, alignment: .trailing)
         }
-        .frame(minHeight: 33)
-        .padding(.horizontal, Space.s2)
-        .background(selected == r.index ? Palette.fill2 : .clear)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selected = r.index
-            tableFocused = true
-        }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { editing = RuleEdit(rule: r) })
-        .contextMenu { menu(r) }
-        .accessibilityAddTraits(selected == r.index ? .isSelected : [])
-        .accessibilityElement(children: .combine)
+    }
+
+    private func accessible(_ row: some View, _ r: PolicyRule, selected isSelected: Bool) -> some View {
         // Spelled out: the combined row's own label can come back empty.
-        .accessibilityLabel(Text(verbatim: [String(r.index + 1), r.name, r.kind, r.tool, r.command, r.path, actionWord(r.action)].filter { !$0.isEmpty }.joined(separator: ", ")))
+        let parts: [String] = [String(r.index + 1), r.name, r.kind, r.tool, r.command, r.path, actionWord(r.action)]
+        let label: String = parts.filter { !$0.isEmpty }.joined(separator: ", ")
         // The tester's mark, which the combined row would not expose.
-        .accessibilityValue(Text(verbatim: result.flatMap { Self.traceMark(rule: r.index, $0)?.word } ?? ""))
-        .accessibilityIdentifier("policy.rule.\(r.index)")
-        .accessibilityAction(named: Text("Edit Rule…", comment: "Settings › Approvals")) { editing = RuleEdit(rule: r) }
-        .accessibilityAction(named: Text("Move Up", comment: "Settings › Approvals")) { Task { await move(r, by: -1) } }
-        .accessibilityAction(named: Text("Move Down", comment: "Settings › Approvals")) { Task { await move(r, by: 1) } }
-        .accessibilityAction(named: Text("Remove Rule…", comment: "Settings › Approvals")) { removing = r }
+        let mark: String = result.flatMap { Self.traceMark(rule: r.index, $0)?.word } ?? ""
+        return row
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(verbatim: label))
+            .accessibilityValue(Text(verbatim: mark))
+            .accessibilityIdentifier("policy.rule.\(r.index)")
+            .accessibilityAction(named: Text("Edit Rule…", comment: "Settings › Approvals")) { editing = RuleEdit(rule: r) }
+            .accessibilityAction(named: Text("Move Up", comment: "Settings › Approvals")) { Task { await move(r, by: -1) } }
+            .accessibilityAction(named: Text("Move Down", comment: "Settings › Approvals")) { Task { await move(r, by: 1) } }
+            .accessibilityAction(named: Text("Remove Rule…", comment: "Settings › Approvals")) { removing = r }
     }
 
     @ViewBuilder private func menu(_ r: PolicyRule) -> some View {

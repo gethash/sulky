@@ -48,41 +48,58 @@ struct ProjectDetail: View {
         return StateStyle.waits(s.state) ? .waiting : .working
     }
 
+    /// One column: its head with the count, its cards, and below the
+    /// working ones the button that starts a workspace.
+    private func column(_ column: Column, _ cards: [BoardRow]) -> some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            HStack(spacing: Space.s2) {
+                Text(verbatim: column.title).font(.style(.body)).foregroundStyle(Palette.ink)
+                Text(verbatim: "\(cards.count)").font(.style(.meta)).monospacedDigit()
+                    .foregroundStyle(column == .waiting && !cards.isEmpty ? Palette.attention : Palette.dim)
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("overview.column.\(String(describing: column))")
+            ForEach(cards, id: \.ref) { row in
+                BoardCard(row: row, landed: column == .done && landed.contains(row.workspace.id))
+            }
+            if column == .working {
+                Button {
+                    model.view = .inbox
+                    model.startCreating(project: project.id)
+                } label: {
+                    Text("+ New Workspace in \(project.name.isEmpty ? project.id : project.name)", comment: "Board column: below its cards")
+                        .font(.style(.body)).foregroundStyle(Palette.dim)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 6)
+                .padding(.top, 6)
+            }
+        }
+        .frame(maxWidth: 420, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// What loadLanded depends on: each card's repos' git facts.
+    private static func landedKey(_ rows: [BoardRow]) -> [String] {
+        rows.map { row in
+            let repos: [String] = row.workspace.repos.map { "\($0.ahead)/\($0.added)/\($0.deleted)/\($0.changed)/\($0.prState)" }
+            return "\(row.ref)#\(repos)"
+        }
+    }
+
+    // The columns apart and the keys typed: as one body it took the type
+    // checker too long.
     var body: some View {
-        let rows = model.rows(of: project.id)
-        let columns = Column.allCases.map { c in (c, rows.filter { Self.column($0, inbox: model.inbox) == c }) }
+        let rows: [BoardRow] = model.rows(of: project.id)
+        let columns: [(Column, [BoardRow])] = Column.allCases.map { c in (c, rows.filter { Self.column($0, inbox: model.inbox) == c }) }
+        let landedKey: [String] = Self.landedKey(rows)
         ScrollView(.vertical) {
             HStack(alignment: .top, spacing: Space.s4) {
                 ForEach(columns, id: \.0) { column, cards in
-                    VStack(alignment: .leading, spacing: Space.s2) {
-                        HStack(spacing: Space.s2) {
-                            Text(verbatim: column.title).font(.style(.body)).foregroundStyle(Palette.ink)
-                            Text(verbatim: "\(cards.count)").font(.style(.meta)).monospacedDigit()
-                                .foregroundStyle(column == .waiting && !cards.isEmpty ? Palette.attention : Palette.dim)
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.bottom, 6)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("overview.column.\(String(describing: column))")
-                        ForEach(cards, id: \.ref) { row in
-                            BoardCard(row: row, landed: column == .done && landed.contains(row.workspace.id))
-                        }
-                        if column == .working {
-                            Button {
-                                model.view = .inbox
-                                model.startCreating(project: project.id)
-                            } label: {
-                                Text("+ New Workspace in \(project.name.isEmpty ? project.id : project.name)", comment: "Board column: below its cards")
-                                    .font(.style(.body)).foregroundStyle(Palette.dim)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 6)
-                            .padding(.top, 6)
-                        }
-                    }
-                    .frame(maxWidth: 420, alignment: .topLeading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    self.column(column, cards)
                 }
             }
             .padding(.horizontal, Space.s5)
@@ -90,7 +107,7 @@ struct ProjectDetail: View {
         }
         // Inside the safe area: the toolbar's glass shows above.
         .background(Palette.window, ignoresSafeAreaEdges: [])
-        .task(id: rows.map { "\($0.ref)#\($0.workspace.repos.map { "\($0.ahead)/\($0.added)/\($0.deleted)/\($0.changed)/\($0.prState)" })" }) {
+        .task(id: landedKey) {
             await loadLanded()
         }
         // Keys: arrows move between cards and columns, ↩ opens the card's

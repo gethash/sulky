@@ -145,19 +145,25 @@ struct FilesFollow: ViewModifier {
     func body(content: Content) -> some View {
         let files = model.files
         let row = model.selectedRow
+        // The keys typed apart: inferred inside the chain they cost the
+        // type checker seconds.
+        let ref: String? = row?.ref
+        let diffs: [RepoDiff] = row.map { model.diff(for: $0.ref) } ?? []
+        let filesRead: Int = row?.session?.filesRead ?? 0
+        let state: String = row?.session?.state ?? ""
         content
-            .task(id: row?.ref) {
+            .task(id: ref) {
                 guard let row, !files.staged else { return }
                 files.follow(ref: row.ref)
             }
-            .onChange(of: row.map { model.diff(for: $0.ref) } ?? []) { if files.ref == row?.ref { files.refresh() } }
-            .onChange(of: row?.session?.filesRead ?? 0) {
+            .onChange(of: diffs) { if files.ref == row?.ref { files.refresh() } }
+            .onChange(of: filesRead) {
                 guard files.ref == row?.ref else { return }
                 files.refresh(changes: false)
                 // An edit the agent finished shows on the Timeline.
                 files.timeline.refresh()
             }
-            .onChange(of: row?.session?.state ?? "") { old, new in
+            .onChange(of: state) { old, new in
                 if files.ref == row?.ref, FileBrowsing.turnEnded(old, new) {
                     files.refresh()
                     // The agent may have committed.
@@ -165,6 +171,16 @@ struct FilesFollow: ViewModifier {
                     files.timeline.refresh()
                 }
             }
+            .modifier(FilesNotifications(files: files))
+    }
+}
+
+/// The menu's file commands that reach the files sidebar as notifications.
+private struct FilesNotifications: ViewModifier {
+    let files: FileBrowserModel
+
+    func body(content: Content) -> some View {
+        content
             .onReceive(NotificationCenter.default.publisher(for: .addFileReference)) { _ in files.addReference() }
             .onReceive(NotificationCenter.default.publisher(for: .showChat)) { _ in files.showChat() }
     }

@@ -16,14 +16,17 @@ struct DiffWindow: View {
     var body: some View {
         if let d = model.diffModels[ref] {
             DiffWindowContent(diff: d)
-        } else if model.status != nil, model.row(for: ref) == nil {
+        } else if gone {
             // Restored for a workspace that is gone: say so, load nothing.
             GoneState(name: shortName(ref))
         } else {
             // A window restored at launch: its state is made on first sight.
-            Color.clear.onAppear { model.diffModel(for: ref) }
+            Color.clear.onAppear { _ = model.diffModel(for: ref) }
         }
     }
+
+    /// The workspace is gone (the daemon answered and has no such row).
+    private var gone: Bool { model.status != nil && model.row(for: ref) == nil }
 }
 
 struct DiffWindowContent: View {
@@ -854,7 +857,18 @@ private struct CommentCard: View {
     @State private var confirmDelete = false
     @FocusState private var focused: Bool
 
+    // The card, then its keys and VoiceOver: as one chain the body took the
+    // type checker too long.
     var body: some View {
+        let label: String = "\(CommentCard.head(comment, path: true)): \(comment.text)"
+        return keys(card)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(verbatim: label))
+            .accessibilityAction(named: Text("Edit", comment: "Diff comment")) { diff.edit(comment) }
+            .accessibilityAction(named: Text("Delete", comment: "Diff comment")) { diff.remove(comment) }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: Space.s2) {
                 Text(verbatim: CommentCard.head(comment, path: false)).font(.style(.meta)).foregroundStyle(Palette.dim)
@@ -875,20 +889,20 @@ private struct CommentCard: View {
         .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.lineStrong, lineWidth: 0.5))
         .onHover { hovering = $0 }
-        // CommentTray README: a focused comment takes ⌫ (asks first) and ↩ (edit).
-        .focusable()
-        .focused($focused)
-        .onKeyPress(.delete) { confirmDelete = true; return .handled }
-        .onKeyPress(.return) { diff.edit(comment); return .handled }
-        .confirmationDialog(Text("Delete this comment?", comment: "Diff comment"), isPresented: $confirmDelete) {
-            Button(role: .destructive) { diff.remove(comment) } label: { Text("Delete", comment: "Diff comment") }
-        } message: {
-            Text(verbatim: comment.text)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: "\(CommentCard.head(comment, path: true)): \(comment.text)"))
-        .accessibilityAction(named: Text("Edit", comment: "Diff comment")) { diff.edit(comment) }
-        .accessibilityAction(named: Text("Delete", comment: "Diff comment")) { diff.remove(comment) }
+    }
+
+    // CommentTray README: a focused comment takes ⌫ (asks first) and ↩ (edit).
+    private func keys(_ card: some View) -> some View {
+        card
+            .focusable()
+            .focused($focused)
+            .onKeyPress(.delete) { confirmDelete = true; return .handled }
+            .onKeyPress(.return) { diff.edit(comment); return .handled }
+            .confirmationDialog(Text("Delete this comment?", comment: "Diff comment"), isPresented: $confirmDelete) {
+                Button(role: .destructive) { diff.remove(comment) } label: { Text("Delete", comment: "Diff comment") }
+            } message: {
+                Text(verbatim: comment.text)
+            }
     }
 
     /// “Your comment on lines 19–20”, “… on src/cart/tax.ts line 23”, and
