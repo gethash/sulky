@@ -561,7 +561,7 @@ func TestMoreKeys(t *testing.T) {
 	}
 
 	key(t, m, "?")
-	if m.view != viewHelp || !strings.Contains(m.render(), "allow") {
+	if m.view != viewHelp || !strings.Contains(m.render(), "move the selection") {
 		t.Fatalf("help view:\n%s", m.render())
 	}
 	key(t, m, "x") // any key but the scroll keys closes help, and is not a decision

@@ -9,6 +9,7 @@ package tui
 //	index.html    all screens on one page
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -64,6 +65,8 @@ type galleryConn struct {
 	watches     []api.WorkspaceWatchParams     // workspace.watch as asked
 	fetches     []string                       // project.fetch as asked, by project
 	fetchErr    error                          // what project.fetch answers instead of a fetch
+	arranged    []api.ProjectArrangeParams     // project.arrange as asked
+	arrangeErr  error                          // what project.arrange answers instead of a change
 	events      chan api.Event
 }
 
@@ -184,6 +187,16 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 			}
 		}
 		res = ws
+	case api.MProjectArrange:
+		var q api.ProjectArrangeParams
+		json.Unmarshal(b, &q)
+		g.arranged = append(g.arranged, q)
+		if g.arrangeErr != nil {
+			return g.arrangeErr
+		}
+		res = g.arrange(q)
+	case api.MProjectLayout:
+		res = g.layout()
 	case api.MProjectFetch:
 		if g.fetchErr != nil {
 			return g.fetchErr
@@ -311,7 +324,89 @@ type wsSpec struct {
 
 type projSpec struct {
 	id, name string
+	group    string // the sidebar group; "" ungrouped
 	ws       []wsSpec
+}
+
+// layout is project.layout of the staged projects.
+func (g *galleryConn) layout() api.ProjectLayout {
+	l := api.ProjectLayout{Projects: []string{}, Groups: []api.ProjectGroup{}}
+	for _, p := range g.status.Projects {
+		if p.Group == "" {
+			l.Projects = append(l.Projects, p.ID)
+			continue
+		}
+		i := slices.IndexFunc(l.Groups, func(x api.ProjectGroup) bool { return x.Name == p.Group })
+		if i < 0 {
+			l.Groups = append(l.Groups, api.ProjectGroup{Name: p.Group})
+			i = len(l.Groups) - 1
+		}
+		l.Groups[i].Projects = append(l.Groups[i].Projects, p.ID)
+	}
+	return l
+}
+
+// arrange is project.arrange: the projects and rows in the new order, each
+// project with its group; a project the layout does not name goes last.
+func (g *galleryConn) arrange(q api.ProjectArrangeParams) api.ProjectLayout {
+	var order, groups []string
+	for _, id := range q.Projects {
+		order, groups = append(order, id), append(groups, "")
+	}
+	for _, gr := range q.Groups {
+		for _, id := range gr.Projects {
+			order, groups = append(order, id), append(groups, gr.Name)
+		}
+	}
+	byID := map[string]api.ProjectSummary{}
+	for _, p := range g.status.Projects {
+		byID[p.ID] = p
+	}
+	var out []api.ProjectSummary
+	for i, id := range order {
+		if p, ok := byID[id]; ok {
+			p.Group = groups[i]
+			out = append(out, p)
+			delete(byID, id)
+		}
+	}
+	for _, p := range g.status.Projects {
+		if _, ok := byID[p.ID]; ok {
+			out = append(out, p)
+		}
+	}
+	g.status.Projects = out
+	rank := map[string]int{}
+	for i, p := range out {
+		rank[p.ID] = i
+	}
+	slices.SortStableFunc(g.status.Rows, func(a, b api.BoardRow) int { return rank[a.Project.ID] - rank[b.Project.ID] })
+	return g.layout()
+}
+
+// inLayoutOrder puts staged projects in the order the daemon lists them:
+// the ungrouped ones, then each group's, in the order of their first project.
+func inLayoutOrder(ps []projSpec) []projSpec {
+	var out, grouped []projSpec
+	var names []string
+	for _, p := range ps {
+		if p.group == "" {
+			out = append(out, p)
+			continue
+		}
+		if !slices.Contains(names, p.group) {
+			names = append(names, p.group)
+		}
+		grouped = append(grouped, p)
+	}
+	for _, n := range names {
+		for _, p := range grouped {
+			if p.group == n {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // activity stages project.activity from the board: a session's finished
@@ -638,7 +733,11 @@ func crowded() []projSpec {
 	for i, n := range []string{"customer-portal-frontend", "data-warehouse-migrations", "marketing-site", "internal-tools", "mobile-app"} {
 		id := strings.Split(n, "-")[0] + fmt.Sprint(i)
 		ws := "refactor-authentication-middleware-for-sso"
-		ps = append(ps, projSpec{id: n, name: id, ws: []wsSpec{
+		group := ""
+		if i >= 3 { // two groups: one with a name that does not fit
+			group = map[int]string{3: "Internal tools", 4: "Internal tools and the mobile work that ships with them every other week"}[i]
+		}
+		ps = append(ps, projSpec{id: n, name: id, group: group, ws: []wsSpec{
 			{name: "main", kind: "main", port: 20300 + i*10, repos: repos(n, "main", "app"),
 				sess: sess(fmt.Sprintf("c%d", i), "claude", "subscription", attention.Running, time.Duration(i+1)*time.Minute, "⚙ Edit src/very/deep/nested/directory/structure/with/a/long/file/name.ts")},
 			{name: ws, kind: "worktree", port: 20305 + i*10, repos: repos(n, ws, "app"),
@@ -649,6 +748,7 @@ func crowded() []projSpec {
 }
 
 func (g *galleryConn) load(ps []projSpec) {
+	ps = inLayoutOrder(ps)
 	g.transcripts = map[string][]attention.Entry{}
 	g.diffs = map[string][]workspace.RepoDiff{}
 	g.terms = map[string][]terminal.Info{}
@@ -669,6 +769,15 @@ func (g *galleryConn) load(ps []projSpec) {
 		proj := store.Project{ID: p.id, Name: p.name}
 		var states []string
 		inbox := 0
+		// As the daemon lists them: main first, then newest first (the
+		// staged order is newest first already).
+		notMain := func(w wsSpec) int {
+			if w.kind == "main" {
+				return 0
+			}
+			return 1
+		}
+		slices.SortStableFunc(p.ws, func(a, b wsSpec) int { return cmp.Compare(notMain(a), notMain(b)) })
 		for i, w := range p.ws {
 			ws := store.Workspace{ID: p.id + "-" + w.name, ProjectID: p.id, Name: w.name, Kind: w.kind, Path: "~/.sulky/ws/" + p.id + "/" + w.name,
 				PortBase: w.port, State: store.WSReady, StateDetail: w.detail, Repos: w.repos, CreatedAt: before(time.Duration(i+1) * 24 * time.Hour), Title: w.title}
@@ -735,7 +844,7 @@ func (g *galleryConn) load(ps []projSpec) {
 		for _, st := range states {
 			counts[st]++
 		}
-		g.status.Projects = append(g.status.Projects, api.ProjectSummary{ID: p.id, Name: p.name, State: attention.Rollup(states), Label: attention.CountLabel(states), Counts: counts, Inbox: inbox})
+		g.status.Projects = append(g.status.Projects, api.ProjectSummary{ID: p.id, Name: p.name, State: attention.Rollup(states), Label: attention.CountLabel(states), Counts: counts, Inbox: inbox, Group: p.group})
 	}
 	// Most urgent first, as the daemon orders the inbox.
 	attention.SortInbox(g.inbox)

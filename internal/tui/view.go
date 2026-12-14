@@ -677,6 +677,8 @@ func (m *Model) overview(h int) string {
 	default:
 		if it, ok := m.selectedAny(); ok {
 			switch {
+			case it.groupHead:
+				right = m.groupPane(it, rightW)
 			case it.header:
 				right = m.projectPane(it, rightW)
 			case it.archHead:
@@ -718,13 +720,19 @@ func (m *Model) listView(w, h int) string {
 		}
 		var rows []string
 		selRows := 1 // how many of its rows the selection covers
+		rw := w      // a group's projects stand two cells in
+		if it.group != "" && !it.groupHead {
+			rw = w - 2
+		}
 		switch {
+		case it.groupHead:
+			rows = m.groupRows(it, w)
 		case it.header:
-			rows = m.projectRows(it, w)
+			rows = m.projectRows(it, rw)
 		case it.archHead:
 			rows = m.archHeadRows(it)
 		case it.archived:
-			rows = m.archivedRows(it, w)
+			rows = m.archivedRows(it, rw)
 		case it.section == "inbox" && it.wsProposal != nil:
 			rows = m.wsProposalRows(it, w)
 			selRows = 2
@@ -732,9 +740,12 @@ func (m *Model) listView(w, h int) string {
 			rows = inboxRows(it, w, m.now())
 			selRows = 2
 		default:
-			rows = m.boardRows(it, w)
+			rows = m.boardRows(it, rw)
 		}
 		for j, line := range rows {
+			if rw < w {
+				line = "  " + line
+			}
 			line = truncate(line, w)
 			if i == m.sel && j < selRows {
 				// Plain text: the resets of styled parts would end the
@@ -1307,6 +1318,11 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 			k("w", "archive", fmt.Sprint(live)), hint(scopeArchived, "D", "purge", fmt.Sprint(arch))}, nav
 	}
 	switch {
+	case ok && it.groupHead && m.view == viewOverview:
+		// A group's header: its own keys lead (board 112).
+		return []string{k("e", "rename"), k("J"), k("G", "ungroup")}, []string{hint(scopeAnyView, "?"), k("space"), k("q")}
+	case ok && it.header && m.view == viewOverview:
+		return []string{k("J"), k("G", "group"), k("m")}, []string{hint(scopeAnyView, "?"), k("space"), k("enter"), k("q")}
 	case ok && it.header:
 		keys = []string{k("space"), k("enter"), k("N"), k("m")}
 	case ok && it.archHead:

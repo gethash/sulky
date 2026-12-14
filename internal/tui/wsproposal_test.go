@@ -66,7 +66,7 @@ func TestWorkspaceProposalStart(t *testing.T) {
 		t.Errorf("the new workspace is not selected: %+v", it)
 	}
 	v = plain(m)
-	if got, want := listOrder(v, "Plan the cart rework    running", "↳ Coupon tests", "↳ Fix cart rounding", "↳ Search facets", "main  "), 5; got != want {
+	if got, want := listOrder(v, "Plan the cart rework    running", "↳ Coupon tests", "↳ Fix cart rounding", "↳ Search facets"), 4; got != want {
 		t.Errorf("want the three started workspaces nested under their planner, got %d in a row:\n%s", got, v)
 	}
 	if strings.Contains(v, "    ↳ Plan the cart rework") {

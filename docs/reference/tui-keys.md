@@ -12,9 +12,11 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `h/l ←/→` | the same as k/j; in the Board, the previous/next pane | Inbox, Board |
 | `1–4` | the view: Inbox, Board, Git, Activity; a narrowed project stays narrowed | Inbox, Board, Git, Activity |
 | `tab` | jump between Needs you and Projects | Inbox |
-| `space` | fold or unfold the project; on its archived line, unfold or fold its archived workspaces | Inbox |
+| `space` | fold or unfold the project or group; on its archived line, unfold or fold its archived workspaces | Inbox |
 | `enter` | narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it | Inbox |
-| `[ ]` | the previous / next project; before the first and after the last, every project | Board, Git, Activity |
+| `J/K` | move the project one place; across a group's edge it changes group; on a group header, move the group | Inbox |
+| `G` | new group from the project, asking for its name; on a group header, ungroup it | Inbox |
+| `[ ]` | the previous / next project, in the order of Projects; before the first and after the last, every project | Board, Git, Activity |
 | `n` | next entry that needs you | Inbox, Board |
 | `esc` | narrowed: every project; on every project: back to the Inbox | Board, Git, Activity |
 | `q` | quit; in Board, Git and Activity, back to the Inbox | Inbox, Board, Git, Activity |
@@ -45,7 +47,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | Keys | What | Where |
 |---|---|---|
 | `N` | new workspace: project, place (new branch, existing branch, direct), first prompt | Inbox, Board |
-| `e` | rename the workspace (empty: the agent's title) | Inbox, Board |
+| `e` | rename the workspace (empty: the agent's title); on a group header, the group | Inbox, Board |
 | `t` | the workspace's terminals | Inbox, Board |
 | `r` | start or attach the run script (dev server) | Inbox, Board |
 | `u` | run the setup again; after a failed start, start the agent again | Inbox, Board |

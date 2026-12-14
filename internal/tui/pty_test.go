@@ -679,3 +679,69 @@ func TestUIPlanInTerminal(t *testing.T) {
 	s.keys("q")
 	s.waitFor("sulky")
 }
+
+// TestUIProjectGroupsInTerminal (hand test, TUI: J/K, G and e on a group
+// in Projects) groups a project, moves it out of the group again and
+// renames the group, against a real daemon: the daemon's [sidebar] in
+// config.toml follows each key, and the list is the daemon's layout.
+func TestUIProjectGroupsInTerminal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration")
+	}
+	project := func(id string) string {
+		dir := filepath.Join(t.TempDir(), id)
+		os.MkdirAll(dir, 0o755)
+		exec.Command("git", "-C", dir, "init", "-q", "-b", "main").Run()
+		exec.Command("git", "-C", dir, "commit", "-q", "--allow-empty", "-m", "i").Run()
+		return fmt.Sprintf("[project.%s]\nharness=\"fake\"\n[[project.%s.repo]]\nname=\"site\"\npath=%q\n", id, id, dir)
+	}
+	d := startPTYDaemon(t, project("blog"), project("docs"))
+	config := func() string {
+		b, _ := os.ReadFile(filepath.Join(d.home, "config.toml"))
+		return string(b)
+	}
+	s := d.openUI(t, 100, 30, color.Black)
+	s.waitFor("▼ blog", "▼ docs", "▼ shop")
+	s.keys("k") // from blog's main workspace to its line
+	s.waitFor("J/K move · G group")
+
+	s.keys("G")
+	s.waitFor("group name (empty: New Group):")
+	s.keys("Work")
+	s.key(uv.KeyEnter)
+	s.waitFor("▼ Work ───", "group Work made with blog")
+	testenv.Eventually(t, 5*time.Second, "config.toml has [sidebar] with the group", func() bool {
+		c := config()
+		return strings.Contains(c, "[sidebar]") && strings.Contains(c, "Work")
+	})
+	if i, j := strings.Index(s.text(), "▼ docs"), strings.Index(s.text(), "▼ Work"); i < 0 || j < i {
+		t.Fatalf("the ungrouped projects come before the group:\n%s", s.text())
+	}
+
+	// K on the group's first project takes it out again; the group goes.
+	s.keys("K")
+	s.waitFor("blog left Work · Work had no project left and is gone")
+	if strings.Contains(s.text(), "▼ Work") {
+		t.Fatalf("an emptied group stays:\n%s", s.text())
+	}
+	if i, j := strings.Index(s.text(), "▼ shop"), strings.Index(s.text(), "▼ blog"); i < 0 || j < i {
+		t.Fatalf("blog is the last ungrouped project now:\n%s", s.text())
+	}
+
+	// G on a project, then e on the group's header renames it.
+	s.keys("G")
+	s.waitFor("group name")
+	s.keys("Old")
+	s.key(uv.KeyEnter)
+	s.waitFor("group Old made with blog")
+	s.keys("k") // the group's header
+	s.waitFor("e rename · J/K move · G ungroup")
+	s.keys("e")
+	s.waitFor("rename group: Old")
+	s.keys("\x7f\x7f\x7fNew") // backspace ×3
+	s.key(uv.KeyEnter)
+	s.waitFor("▼ New ───")
+	testenv.Eventually(t, 5*time.Second, "config.toml names the renamed group", func() bool {
+		return strings.Contains(config(), "New") && !strings.Contains(config(), "Old")
+	})
+}

@@ -74,12 +74,14 @@ const (
 	inputNewForm
 	inputConfirm
 	inputCommit
-	inputDecline    // the reason for declining an agent's proposal (pull request or workspace)
-	inputRename     // the workspace's title
-	inputTermNew    // a new terminal's command
-	inputTermRename // a terminal's title
-	inputRestore    // R on an archived workspace: its confirm, name and first prompt
-	inputPlanReason // x in the plan pager: why the plan goes back
+	inputDecline     // the reason for declining an agent's proposal (pull request or workspace)
+	inputRename      // the workspace's title
+	inputTermNew     // a new terminal's command
+	inputTermRename  // a terminal's title
+	inputRestore     // R on an archived workspace: its confirm, name and first prompt
+	inputPlanReason  // x in the plan pager: why the plan goes back
+	inputGroupNew    // G on a project's line: the name of the group made of it
+	inputGroupRename // e on a group's header: its new name
 )
 
 // item is one selectable row in the overview.
@@ -116,6 +118,11 @@ type item struct {
 	// archHead: the project's "archived · n" line in Projects; archived:
 	// an archived workspace's row under it (ref and wsID are its id).
 	archHead, archived bool
+	// group: the group the row stands in ("" for the ungrouped projects);
+	// groupHead: the row is the group's header line (header is set too, so
+	// no workspace action takes it for a project).
+	group     string
+	groupHead bool
 }
 
 // key names the row across rebuilds: an inbox entry by its id (a
@@ -234,7 +241,8 @@ type Model struct {
 	refreshQueue   bool
 	selectRef      string // select this board row once it appears (a new workspace)
 
-	folded    map[string]bool                 // project id → folded in Projects
+	folded    map[string]bool                 // project id (or group:<name>) → folded in Projects
+	pending   *pendingLayout                  // the layout asked for that the status does not show yet
 	usage     api.AccountUsageResult          // account.usage
 	subagents map[string][]attention.Subagent // by session id, in order
 	history   map[string]*history             // by session id: the runs before it
@@ -717,6 +725,7 @@ func (m *Model) updateConn(msg tea.Msg) (tea.Cmd, bool) {
 
 	case snapshotMsg:
 		m.status, m.inbox, m.usage, m.editor = msg.status, msg.inbox, msg.usage, msg.editor
+		m.settleLayout()
 		m.rebuild()
 		return tea.Batch(m.afterSelection(), m.harnessesFor(), m.refreshArchived()), true
 
@@ -1020,6 +1029,25 @@ func (m *Model) updateFlash(msg tea.Msg) (tea.Cmd, bool) {
 		delete(m.fetching, msg.project)
 		return m.updateFlash(flashMsg{msg.text, msg.err})
 
+	case arrangeMsg:
+		if p := m.pending; p != nil {
+			p.inFlight--
+			p.until = m.now().Add(3 * time.Second)
+			if msg.err != nil && p.inFlight <= 0 {
+				m.pending = nil
+			}
+		}
+		if msg.err != nil {
+			// The daemon refused: its layout comes back with the next
+			// snapshot, and the reason stays on the line.
+			m.flash, m.flashErr, m.flashBusy, m.flashAt = msg.err.Error(), true, false, time.Now()
+			return m.fetchSnapshot(), true
+		}
+		if msg.note != "" {
+			return flash(msg.note, false), true
+		}
+		return nil, true
+
 	case flashMsg:
 		m.flash, m.flashErr, m.flashBusy, m.flashAt = msg.text, msg.err, false, time.Now()
 		if !msg.err {
@@ -1197,10 +1225,10 @@ func (m *Model) proposalOf(ref string) *api.InboxEntry {
 // workspaces.
 func (m *Model) rebuild() {
 	m.pruneMarks()
-	var prev, prevRef, prevSection, prevProject string
+	var prev, prevRef, prevSection, prevProject, prevGroup string
 	if m.sel >= 0 && m.sel < len(m.items) {
 		p := m.items[m.sel]
-		prev, prevRef, prevSection, prevProject = p.key(), p.ref, p.section, p.projectID
+		prev, prevRef, prevSection, prevProject, prevGroup = p.key(), p.ref, p.section, p.projectID, p.group
 	}
 	rows := map[string]api.BoardRow{}
 	for _, r := range m.status.Rows {
@@ -1222,25 +1250,39 @@ func (m *Model) rebuild() {
 		}
 		items = append(items, it)
 	}
-	summaries := map[string]api.ProjectSummary{}
-	for _, p := range m.status.Projects {
-		summaries[p.ID] = p
-	}
-	cur, curName := "", ""
 	tree, nested := treeRows(m.status.Rows)
+	byProject := map[string][]api.BoardRow{}
 	for _, r := range tree {
-		if r.Project.ID != cur {
-			items = append(items, m.archivedItems(cur, curName)...)
-			cur, curName = r.Project.ID, r.Project.Name
-			items = append(items, item{section: "board", header: true, ref: "#" + cur, projectID: cur, project: r.Project.Name, summary: summaries[cur]})
+		byProject[r.Project.ID] = append(byProject[r.Project.ID], r)
+	}
+	project := func(p api.ProjectSummary, group string) {
+		from := len(items)
+		items = append(items, item{section: "board", header: true, ref: "#" + p.ID, projectID: p.ID, project: p.Name, summary: p})
+		if !m.folded[p.ID] {
+			for _, r := range byProject[p.ID] {
+				it := m.boardItem(r)
+				it.nested = nested[it.ref]
+				items = append(items, it)
+			}
 		}
-		if !m.folded[cur] {
-			it := m.boardItem(r)
-			it.nested = nested[it.ref]
-			items = append(items, it)
+		items = append(items, m.archivedItems(p.ID, p.Name)...)
+		for i := from; i < len(items); i++ {
+			items[i].group = group
 		}
 	}
-	items = append(items, m.archivedItems(cur, curName)...)
+	ungrouped, groups := m.sidebar()
+	for _, p := range ungrouped {
+		project(p, "")
+	}
+	for _, g := range groups {
+		items = append(items, item{section: "board", header: true, groupHead: true, ref: "##" + g.name, group: g.name})
+		if m.folded[groupFoldKey(g.name)] {
+			continue
+		}
+		for _, p := range g.projects {
+			project(p, g.name)
+		}
+	}
 	m.items = items
 	m.sel = -1
 	for i, it := range items {
@@ -1255,8 +1297,8 @@ func (m *Model) rebuild() {
 			}
 		}
 		for _, r := range m.status.Rows {
-			if m.selectRef != "" && r.Workspace.Ref() == m.selectRef && m.folded[r.Project.ID] {
-				delete(m.folded, r.Project.ID) // folded away: open its project
+			if id := r.Project.ID; m.selectRef != "" && r.Workspace.Ref() == m.selectRef && (m.folded[id] || m.folded[groupFoldKey(m.groupOfProject(id))]) {
+				m.unfoldProject(id) // folded away: open its project and its group
 				m.rebuild()
 				return
 			}
@@ -1281,6 +1323,14 @@ func (m *Model) rebuild() {
 		// Folded away: the project's line keeps the selection.
 		for i, it := range items {
 			if it.header && it.projectID == prevProject {
+				m.sel = i
+			}
+		}
+	}
+	if m.sel < 0 && prevGroup != "" {
+		// Its group folded: the group's header keeps the selection.
+		for i, it := range items {
+			if it.groupHead && it.group == prevGroup {
 				m.sel = i
 			}
 		}
@@ -1595,7 +1645,9 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "space":
 		if m.view == viewOverview {
-			if it, ok := m.selectedAny(); ok && it.section == "board" {
+			if it, ok := m.selectedAny(); ok && it.groupHead {
+				return m, m.foldGroup(it.group)
+			} else if ok && it.section == "board" {
 				m.folded[it.projectID] = !m.folded[it.projectID]
 				if m.folded[it.projectID] {
 					m.selectProject(it.projectID)
@@ -1603,6 +1655,16 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.rebuild()
 				return m, m.afterSelection()
 			}
+		}
+		return m, nil
+	case "J", "K":
+		if m.view == viewOverview {
+			return m, m.moveKey(map[string]int{"J": 1, "K": -1}[key])
+		}
+		return m, nil
+	case "G":
+		if m.view == viewOverview {
+			return m, m.groupKey()
 		}
 		return m, nil
 	case "n":
@@ -1615,7 +1677,9 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openForm(project)
 	case "enter":
 		if m.view == viewOverview {
-			if it, ok := m.selectedAny(); ok {
+			if it, ok := m.selectedAny(); ok && it.groupHead {
+				return m, m.foldGroup(it.group)
+			} else if ok {
 				m.scope = it.projectID
 				m.boardSel = 0
 				for i, d := range m.boardItems() {
@@ -1632,7 +1696,7 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.frameKey(key)
 	case "m":
 		if m.view == viewOverview {
-			if it, ok := m.selectedAny(); ok && it.header {
+			if it, ok := m.selectedAny(); ok && it.header && !it.groupHead {
 				return m, m.openProjectForm(it.projectID)
 			}
 		}
@@ -1672,6 +1736,9 @@ func (m *Model) helpKey(key string) (tea.Model, tea.Cmd) {
 
 // sessionKey handles actions on the selected workspace/session.
 func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
+	if g, ok := m.selectedAny(); ok && g.groupHead && m.view == viewOverview && key == "e" {
+		return m, m.renameGroupKey(g)
+	}
 	it, ok := m.selected()
 	if !ok {
 		return m, nil
@@ -2439,6 +2506,8 @@ func (m *Model) submit(mode inputMode, it item, d draft) tea.Cmd {
 			}
 			return flashMsg{"renamed to " + wsTitle(w), false}
 		}
+	case inputGroupNew, inputGroupRename:
+		return m.submitGroup(mode, it, text)
 	case inputTermNew, inputTermRename:
 		return m.submitTerm(mode, text)
 	case inputCommit:

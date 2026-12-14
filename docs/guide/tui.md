@@ -32,7 +32,22 @@ On the left are **Needs you** (the inbox: one entry per thing that waits for you
 
 A worktree whose work landed reads `landed` in its row: every git repo has nothing left against its base (the branch's commits are in it, nothing uncommitted) and at least one landed work of its own (commits, or a merged pull request), from the daemon's git check.
 
+A project's workspaces stand `main` first, then newest first; the ones an agent started follow their starter, newest first too.
+
 `space` on a project line folds it to that line (`►`) and back; `tab` jumps between Needs you and Projects.
+
+#### Order and groups of projects
+
+Projects lists the ungrouped projects first, then each group: a header line `▼ Work ───` (`►` when folded, a rule to the edge so it cannot be taken for a project) and its projects two cells in, with their workspaces. A project without a workspace has its line too. The order is yours, kept in `[sidebar]` of `config.toml` (also set by `sulky project move` and `sulky project group`); the Board's columns, the project lists of Git and Activity, the new-workspace form and `[` `]` follow it. Needs you, the Inbox and notifications stay in urgency order, and the Board's four panes still choose the most urgent workspaces: that is a selection, not a list order.
+
+On a project line:
+
+- `J` and `K` move the project one place down or up. At the edge of a group it crosses the header: `J` on the last ungrouped project makes it the first of the first group, `K` on a group's first project makes it the last of the group above, or an ungrouped one from the first group. A group left without a project goes, and the status line says so.
+- `G` makes a new group of the project and asks for its name in the footer's place (empty: `New Group`); the group stands first among the groups.
+
+On a group's header:
+
+- `J` and `K` move the group among the groups; `G` ungroups it, its projects follow the other ungrouped ones; `e` renames it, the old name in the field; `space` (or `enter`) folds it.
 
 #### Titles and shared folders
 
