@@ -11,11 +11,22 @@ struct Sidebar: View {
     @Environment(\.sidebarRowSize) private var rowSize
     @Environment(\.galleryFlat) private var flat
     @FocusState private var focused: Bool
+    /// What is being dragged, and where a drop would land (SidebarDragDrop).
+    @State private var dragging: SidebarDragItem?
+    @State private var feedback: DropFeedback?
     /// The foot's details open in this window (⌃⌘U).
     @SceneStorage("sidebar.footExpanded") private var savedFootExpanded = false
 
     /// The window height below which the foot stays compact.
     nonisolated static let footDetailsHeight: CGFloat = 700
+
+    init() {}
+
+    /// A sidebar in the middle of a drag, for the gallery (board 10c).
+    init(dragging: SidebarDragItem?, feedback: DropFeedback?) {
+        _dragging = State(initialValue: dragging)
+        _feedback = State(initialValue: feedback)
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -68,15 +79,25 @@ struct Sidebar: View {
                         // under their projects (folded ones too), then the
                         // transcript hits.
                         ForEach(model.projects.filter { !model.rows(of: $0.id).isEmpty }, id: \.id) { project in
-                            tree(project, searching: true)
+                            tree(project, searching: true, level: 0)
                         }
                         SearchResults()
                     } else {
                         SectionHead(title: LocalizedStringResource("Projects", comment: "Sidebar section"),
                                     add: (AppCommand.command(.newProject).tooltip, { AppCommand.command(.newProject).run(model) }))
-                        ForEach(model.projects, id: \.id) { project in
-                            tree(project, searching: false)
+                        let layout = model.sidebarLayout
+                        ForEach(layout.ungrouped, id: \.id) { project in
+                            tree(project, searching: false, level: 0)
                         }
+                        ForEach(layout.groups, id: \.name) { group in
+                            groupHeader(group, layout: layout)
+                            if !model.foldedGroups.contains(group.name) {
+                                ForEach(group.projects, id: \.id) { project in
+                                    tree(project, searching: false, level: 1)
+                                }
+                            }
+                        }
+                        dropTail(layout)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -106,6 +127,9 @@ struct Sidebar: View {
                 model.endCreating()
                 if case .project = model.selection {
                     model.openProjectDetail()
+                } else if case .group(let name) = model.selection {
+                    // ↩ on a group header folds it (no project to open).
+                    toggleGroup(name)
                 } else if case .archivedGroup(let p) = model.selection {
                     toggleArchived(p)
                 } else if case .archived = model.selection {
@@ -130,6 +154,20 @@ struct Sidebar: View {
             // left, unfolds its project.
             .onChange(of: hiddenSelection, initial: true) { _, id in
                 if let id { model.foldedProjects.remove(id) }
+            }
+            .onChange(of: hiddenGroup, initial: true) { _, name in
+                if let name { model.foldedGroups.remove(name) }
+            }
+            // A drag that ended without a drop (Esc, outside the window)
+            // gives no event: the button being up says so.
+            .task(id: dragging) {
+                guard dragging != nil else { return }
+                var up = 0
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    up = NSEvent.pressedMouseButtons & 1 == 0 ? up + 1 : 0
+                    if up >= 2 { dragging = nil; feedback = nil; return }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -163,14 +201,17 @@ struct Sidebar: View {
 
     /// A project, and under it unless folded its facts line and its
     /// workspaces in the board's order. While searching only the matching
-    /// workspaces, also of a folded project, without the facts line.
-    @ViewBuilder private func tree(_ project: ProjectSummary, searching: Bool) -> some View {
+    /// workspaces, also of a folded project, without the facts line. `level`
+    /// is 1 inside a group: the rows stand `group-indent` further in.
+    @ViewBuilder private func tree(_ project: ProjectSummary, searching: Bool, level: Int) -> some View {
         // The project row speaks for all its workspaces, not only the matches.
         let rollup = ProjectRollup(rows: model.rows(of: project.id, matching: false))
         let folded = model.foldedProjects.contains(project.id)
         let selected = model.selection == .project(project.id)
+        let rowRef = DropSlot.Row.project(project.id)
         ProjectTreeRow(name: project.name.isEmpty ? project.id : project.name, rollup: rollup, folded: folded, selected: selected,
-                       density: Density(rowSize)) { toggle(project.id) }
+                       dropTarget: feedback?.targets(rowRef) == true, density: Density(rowSize)) { toggle(project.id) }
+            .opacity(dragging == .project(project.id) ? 0.4 : 1)
             .modifier(RowFocus(on: focused && selected))
             .id(RowKey.project(project.id))
             // A click on a project narrows to it (ProjectTreeRow README), and
@@ -181,13 +222,14 @@ struct Sidebar: View {
             .task(id: "\(project.id) \(folded) \(model.isOnline)") {
                 if !folded, !searching { await model.loadArchived(project.id) }
             }
-            .contextMenu {
-                Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Open", comment: "Sidebar tree: a project's menu") }
-                Button { model.startCreating(project: project.id) } label: { Text("New Workspace…", comment: "Menu") }
-                Button { toggle(project.id) } label: {
-                    folded ? Text("Expand", comment: "Sidebar tree: VoiceOver action") : Text("Collapse", comment: "Sidebar tree: VoiceOver action")
-                }
-            }
+            .contextMenu { projectMenu(project, folded: folded) }
+            .accessibilityActions { projectActions(project) }
+            .modifier(SidebarDragSource(enabled: !searching, item: .project(project.id), name: project.name.isEmpty ? project.id : project.name, dragging: $dragging))
+            .sidebarDrop(owner: "p:" + project.id, enabled: !searching, dragging: { dragging },
+                         resolve: { item, point in resolveProject(item, project, point, folded: folded) }, feedback: $feedback, perform: drop)
+            .dropLine(feedback, at: rowRef, .top)
+            .dropLine(feedback, at: rowRef, .bottom)
+            .treeIndent(level)
         if !folded || searching {
             let facts = searching ? "" : rollup.facts
             if !facts.isEmpty {
@@ -195,6 +237,7 @@ struct Sidebar: View {
                     .font(.style(.meta)).foregroundStyle(Palette.dim)
                     .lineLimit(1).truncationMode(.tail)
                     .padding(.leading, 26).padding(.trailing, Space.s2).padding(.bottom, Space.s1)
+                    .treeIndent(level)
                     .accessibilityHidden(true)
             }
             // Started workspaces one level under the workspace that started
@@ -218,8 +261,202 @@ struct Sidebar: View {
                     // title. Each workspace menu also offers Archive.
                     .contextMenu { workspaceMenu(row) }
                     .accessibilityActions { workspaceMenu(row) }
+                    .treeIndent(level)
             }
-            if !searching { archivedGroup(project) }
+            if !searching { archivedGroup(project, level: level) }
+        }
+    }
+
+    /// A project's menu: Open · New Workspace… · Expand / Collapse, then
+    /// Move to Group ▸ (every group with a check on the project's own, No
+    /// Group) and New Group from Project.
+    @ViewBuilder private func projectMenu(_ project: ProjectSummary, folded: Bool) -> some View {
+        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Open", comment: "Sidebar tree: a project's menu") }
+        Button { model.startCreating(project: project.id) } label: { Text("New Workspace…", comment: "Menu") }
+        Button { toggle(project.id) } label: {
+            folded ? Text("Expand", comment: "Sidebar tree: VoiceOver action") : Text("Collapse", comment: "Sidebar tree: VoiceOver action")
+        }
+        Divider()
+        let layout = model.sidebarLayout
+        Menu {
+            ForEach(layout.groups, id: \.name) { g in
+                Toggle(isOn: Binding(get: { project.group == g.name }, set: { _ in model.moveProject(project.id, to: g.name) })) {
+                    Text(verbatim: g.name)
+                }
+            }
+            if layout.hasGroups { Divider() }
+            Toggle(isOn: Binding(get: { project.group.isEmpty }, set: { _ in model.moveProject(project.id, to: nil) })) {
+                Text("No Group", comment: "Sidebar: a project's menu, Move to Group: back among the projects in no group")
+            }
+        } label: { Text("Move to Group", comment: "Sidebar: a project's menu, the submenu of groups") }
+        Button { model.newGroup(from: project.id) } label: { Text("New Group from Project", comment: "Sidebar: a project's menu, makes a group of this project") }
+    }
+
+    /// VoiceOver's actions of a project row beside Expand / Collapse: the
+    /// moves, so a drag is never the only way.
+    @ViewBuilder private func projectActions(_ project: ProjectSummary) -> some View {
+        let layout = model.sidebarLayout
+        let arrangement = layout.arrangement
+        if arrangement.moved(project.id, by: -1) != nil {
+            Button { model.stepProject(project.id, by: -1) } label: { Text("Move Up", comment: "Sidebar tree: VoiceOver action, one place up") }
+        }
+        if arrangement.moved(project.id, by: 1) != nil {
+            Button { model.stepProject(project.id, by: 1) } label: { Text("Move Down", comment: "Sidebar tree: VoiceOver action, one place down") }
+        }
+        ForEach(layout.groups.filter { $0.name != project.group }, id: \.name) { g in
+            Button { model.moveProject(project.id, to: g.name) } label: { Text("Move to \(g.name)", comment: "Sidebar tree: VoiceOver action, into the group of that name") }
+        }
+        if !project.group.isEmpty {
+            Button { model.moveProject(project.id, to: nil) } label: { Text("Move to No Group", comment: "Sidebar tree: VoiceOver action, out of its group") }
+        }
+        Button { model.newGroup(from: project.id) } label: { Text("New Group from Project", comment: "Sidebar: a project's menu, makes a group of this project") }
+    }
+
+    /// A group's header: a chevron and the name; folds on a click, ↩, ← →
+    /// and Space. A drag target for projects, draggable among the groups.
+    @ViewBuilder private func groupHeader(_ group: SidebarLayout.Group, layout: SidebarLayout) -> some View {
+        let name = group.name
+        let rowRef = DropSlot.Row.group(name)
+        let renaming = model.renamingGroup == name
+        let selected = model.selection == .group(name)
+        GroupHeaderRow(name: name, projects: group.projects.count, folded: model.foldedGroups.contains(name), selected: selected,
+                       dropTarget: feedback?.targets(rowRef) == true, renaming: renaming,
+                       fold: { toggleGroup(name) }, commit: { model.renameGroup(name, to: $0) })
+            .opacity(dragging == .group(name) ? 0.4 : 1)
+            .modifier(RowFocus(on: focused && selected))
+            .id(RowKey.group(name))
+            .onTapGesture {
+                guard !renaming else { return }
+                focusList(); model.multi.clear(); model.selectQuietly(.group(name)); toggleGroup(name)
+            }
+            .contextMenu {
+                Button { model.renamingGroup = name } label: { Text("Rename…", comment: "Sidebar: a group's menu, the name opens in place") }
+                Button { model.ungroup(name) } label: { Text("Ungroup", comment: "Sidebar: a group's menu, its projects join the end of the ungrouped ones") }
+            }
+            .accessibilityActions {
+                if layout.groups.first?.name != name {
+                    Button { model.stepGroup(name, by: -1) } label: { Text("Move Up", comment: "Sidebar tree: VoiceOver action, one place up") }
+                }
+                if layout.groups.last?.name != name {
+                    Button { model.stepGroup(name, by: 1) } label: { Text("Move Down", comment: "Sidebar tree: VoiceOver action, one place down") }
+                }
+                Button { model.renamingGroup = name } label: { Text("Rename", comment: "Sidebar tree: VoiceOver action, a group's name opens in place") }
+                Button { model.ungroup(name) } label: { Text("Ungroup", comment: "Sidebar: a group's menu, its projects join the end of the ungrouped ones") }
+            }
+            .modifier(SidebarDragSource(enabled: !renaming, item: .group(name), name: name, dragging: $dragging))
+            .sidebarDrop(owner: "g:" + name, dragging: { dragging },
+                         resolve: { item, point in resolveGroup(item, name, point, layout: layout) }, feedback: $feedback, perform: drop)
+            .dropLine(feedback, at: rowRef, .top)
+            .padding(.top, 4)
+    }
+
+    /// The foot of the list: a drop here puts a project after the last one,
+    /// a group last. It gives the line a place under the last row.
+    @ViewBuilder private func dropTail(_ layout: SidebarLayout) -> some View {
+        if layout.ordered.last != nil {
+            Color.clear.frame(height: 14)
+                .contentShape(Rectangle())
+                .dropLine(feedback, at: .tail, .top)
+                .sidebarDrop(owner: "tail", dragging: { dragging }, resolve: { item, _ in resolveTail(item, layout) }, feedback: $feedback, perform: drop)
+        }
+    }
+
+    // MARK: Drops
+
+    /// What the pointer over a project row means for a dragged project: the
+    /// top of the row is the line above it, the middle the row itself (a
+    /// group of the two), the bottom of a folded row the line below it.
+    /// Inside a group a project is only ever put between rows: a group holds
+    /// projects, never groups. Nil when nothing would move.
+    private func resolveProject(_ item: SidebarDragItem, _ project: ProjectSummary, _ point: CGPoint, folded: Bool) -> DropFeedback? {
+        guard case .project(let dragged) = item, dragged != project.id else { return nil }
+        let h = Density(rowSize).oneLine
+        let id = project.id
+        let owner = "p:" + id
+        let inGroup = !project.group.isEmpty
+        let f: DropFeedback
+        if inGroup {
+            f = point.y < h / 2
+                ? DropFeedback(owner: owner, drop: .before(id), slot: DropSlot(row: .project(id), edge: .top), level: 1)
+                : DropFeedback(owner: owner, drop: .after(id), slot: DropSlot(row: .project(id), edge: .bottom), level: 1)
+        } else if point.y < h * 0.28 {
+            f = DropFeedback(owner: owner, drop: .before(id), slot: DropSlot(row: .project(id), edge: .top))
+        } else if folded, point.y > h * 0.72 {
+            f = DropFeedback(owner: owner, drop: .after(id), slot: DropSlot(row: .project(id), edge: .bottom))
+        } else {
+            f = DropFeedback(owner: owner, drop: .onto(id), target: .project(id))
+        }
+        return moves(f, item) ? f : nil
+    }
+
+    /// A group header: for a project the header itself (into the group) and,
+    /// at its top edge, the line above it – the end of the ungrouped ones
+    /// above the first group, else the end of the group above; for a group
+    /// the line before it or before the next one.
+    private func resolveGroup(_ item: SidebarDragItem, _ name: String, _ point: CGPoint, layout: SidebarLayout) -> DropFeedback? {
+        let names = layout.groups.map(\.name)
+        guard let i = names.firstIndex(of: name) else { return nil }
+        let h = Layout.groupRowH
+        let owner = "g:" + name
+        let f: DropFeedback
+        switch item {
+        case .project:
+            if point.y < h * 0.28, i == 0 {
+                f = DropFeedback(owner: owner, drop: .ungroupedEnd, slot: DropSlot(row: .group(name), edge: .top))
+            } else if point.y < h * 0.28, !model.foldedGroups.contains(names[i - 1]), let last = layout.groups[i - 1].projects.last {
+                f = DropFeedback(owner: owner, drop: .after(last.id), slot: DropSlot(row: .group(name), edge: .top), level: 1)
+            } else {
+                f = DropFeedback(owner: owner, drop: .intoGroup(name), target: .group(name))
+            }
+        case .group(let dragged):
+            guard dragged != name else { return nil }
+            if point.y < h / 2 {
+                f = DropFeedback(owner: owner, drop: .groupBefore(name), slot: DropSlot(row: .group(name), edge: .top))
+            } else if i + 1 < names.count {
+                f = DropFeedback(owner: owner, drop: .groupBefore(names[i + 1]), slot: DropSlot(row: .group(names[i + 1]), edge: .top))
+            } else {
+                f = DropFeedback(owner: owner, drop: .groupBefore(nil), slot: DropSlot(row: .tail, edge: .top))
+            }
+        }
+        return moves(f, item) ? f : nil
+    }
+
+    private func resolveTail(_ item: SidebarDragItem, _ layout: SidebarLayout) -> DropFeedback? {
+        let f: DropFeedback
+        switch item {
+        case .project(let dragged):
+            guard let last = layout.ordered.last, last.id != dragged else { return nil }
+            f = DropFeedback(owner: "tail", drop: .after(last.id), slot: DropSlot(row: .tail, edge: .top), level: last.group.isEmpty ? 0 : 1)
+        case .group:
+            f = DropFeedback(owner: "tail", drop: .groupBefore(nil), slot: DropSlot(row: .tail, edge: .top))
+        }
+        return moves(f, item) ? f : nil
+    }
+
+    /// Whether the drop would change the layout.
+    private func moves(_ f: DropFeedback, _ item: SidebarDragItem) -> Bool {
+        let now = model.arrangement
+        switch item {
+        case .project(let id): return now.dropping(project: id, f.drop, newGroupName: AppModel.newGroupName) != now
+        case .group(let name): return now.dropping(group: name, f.drop) != now
+        }
+    }
+
+    private func drop(_ item: SidebarDragItem, _ drop: SidebarDrop) {
+        dragging = nil
+        switch item {
+        case .project(let id):
+            if case .onto(let target) = drop {
+                model.groupProjects(id, onto: target)
+            } else {
+                // A folded group would hide the project just put in it.
+                if case .intoGroup(let g) = drop { model.foldedGroups.remove(g) }
+                let next = model.arrangement.dropping(project: id, drop, newGroupName: AppModel.newGroupName)
+                Task { await model.arrange(next) }
+            }
+        case .group(let name):
+            let next = model.arrangement.dropping(group: name, drop)
+            Task { await model.arrange(next) }
         }
     }
 
@@ -266,7 +503,7 @@ struct Sidebar: View {
     /// The project's archived workspaces at the end of its tree: “Archived ·
     /// 7”, folded by default; unfolded, a dim row each with the day it was
     /// archived, and “Show 20 more” while more are left.
-    @ViewBuilder private func archivedGroup(_ project: ProjectSummary) -> some View {
+    @ViewBuilder private func archivedGroup(_ project: ProjectSummary, level: Int) -> some View {
         if let list = model.archived[project.id], !list.items.isEmpty {
             let open = model.archivedOpen.contains(project.id)
             let head = model.selection == .archivedGroup(project.id)
@@ -278,6 +515,7 @@ struct Sidebar: View {
             .accessibilityIdentifier("tree.archived." + project.id)
             .modifier(RowFocus(on: focused && head))
             .id(RowKey.archivedGroup(project.id))
+            .treeIndent(level)
             if open {
                 ForEach(list.items, id: \.id) { w in
                     let on = model.selection == .archived(w.id, project: project.id) && !model.multi.isMultiple || model.multi.contains(.archived(w.id))
@@ -291,6 +529,7 @@ struct Sidebar: View {
                         .onTapGesture { tap(.archived(w.id)) }
                         .contextMenu { archivedMenu(w) }
                         .accessibilityActions { archivedMenu(w) }
+                        .treeIndent(level)
                 }
                 if list.more {
                     Button { Task { await model.loadArchived(project.id, more: true) } } label: {
@@ -302,6 +541,7 @@ struct Sidebar: View {
                     .buttonStyle(.plain)
                     .padding(.leading, 26 + TreeWorkspaceRow.indent)
                     .padding(.vertical, Space.s1)
+                    .treeIndent(level)
                     .accessibilityIdentifier("tree.archived.more." + project.id)
                 }
             }
@@ -404,6 +644,24 @@ struct Sidebar: View {
         return id
     }
 
+    /// The folded group whose project holds the selected workspace row.
+    private var hiddenGroup: String? {
+        guard !model.showsHits else { return nil }
+        let project: String?
+        switch model.selection {
+        case .entry(let ref)?: project = isTreeSelected(ref) ? model.row(for: ref)?.project.id : nil
+        case .project(let id)?: project = id
+        case .archived(_, let p)?, .archivedGroup(let p)?: project = p
+        default: project = nil
+        }
+        guard let project, let p = model.projects.first(where: { $0.id == project }), model.groupFolded(p) else { return nil }
+        return p.group
+    }
+
+    private func toggleGroup(_ name: String) {
+        model.toggleGroupFold(name)
+    }
+
     /// Whether a project's workspaces are listed: unfolded, or searching.
     private func listsWorkspaces(of id: String) -> Bool {
         model.showsHits || !model.foldedProjects.contains(id)
@@ -419,6 +677,10 @@ struct Sidebar: View {
             guard let id = model.row(for: ref)?.project.id else { return .ignored }
             model.selectQuietly(.project(id))
             proxy.scrollTo(RowKey.project(id))
+            return .handled
+        case .group(let name)?:
+            // → unfolds the group, ← folds it.
+            if close != model.foldedGroups.contains(name) { toggleGroup(name) }
             return .handled
         case .archivedGroup(let p)?:
             // → unfolds the group, ← folds it, then goes to its project.
@@ -518,6 +780,7 @@ struct Sidebar: View {
     private enum RowKey: Hashable {
         case entry(String), project(String), workspace(String)
         case archivedGroup(String), archived(String, project: String)
+        case group(String)
     }
 
     /// Every row in order, for ↑↓: Needs you, Snoozed, then each project
@@ -525,11 +788,17 @@ struct Sidebar: View {
     /// when unfolded); while searching only the projects with matches.
     private var keys: [RowKey] {
         let entries = (model.listed + model.listedSnoozed).map { RowKey.entry(PeekModel.key($0)) }
-        return entries + model.projects.flatMap { p -> [RowKey] in
+        func projectKeys(_ p: ProjectSummary) -> [RowKey] {
             let all = model.rows(of: p.id)
             if model.showsHits && all.isEmpty { return [] }
             let rows = listsWorkspaces(of: p.id) ? model.treeRows(of: p.id).map { RowKey.workspace($0.row.ref) } : []
             return [.project(p.id)] + rows + archivedKeys(p.id)
+        }
+        // Searching sets the groups aside: the matches stand flat.
+        if model.showsHits { return entries + model.projects.flatMap(projectKeys) }
+        let layout = model.sidebarLayout
+        return entries + layout.ungrouped.flatMap(projectKeys) + layout.groups.flatMap { g in
+            [RowKey.group(g.name)] + (model.foldedGroups.contains(g.name) ? [] : g.projects.flatMap(projectKeys))
         }
     }
 
@@ -541,6 +810,25 @@ struct Sidebar: View {
     }
 
     private var currentKey: RowKey? {
+        let key = rawCurrentKey
+        // Whatever sits in a folded group is its header's place.
+        if !model.showsHits, let key, let project = Self.project(of: key, model), let p = model.projects.first(where: { $0.id == project }), model.groupFolded(p) {
+            return .group(p.group)
+        }
+        return key
+    }
+
+    /// The project a row key belongs to.
+    private static func project(of key: RowKey, _ model: AppModel) -> String? {
+        switch key {
+        case .project(let id), .archivedGroup(let id): id
+        case .archived(_, let p): p
+        case .workspace(let ref): model.row(for: ref)?.project.id
+        case .entry, .group: nil
+        }
+    }
+
+    private var rawCurrentKey: RowKey? {
         switch model.selection {
         case .entry(let ref):
             if model.treeRef != ref, let e = model.currentEntry { return .entry(PeekModel.key(e)) }
@@ -549,6 +837,7 @@ struct Sidebar: View {
             if let id = model.row(for: ref)?.project.id, !listsWorkspaces(of: id) { return .project(id) }
             return .workspace(ref)
         case .project(let id): return .project(id)
+        case .group(let name): return .group(name)
         case .archivedGroup(let p):
             return listsWorkspaces(of: p) ? .archivedGroup(p) : .project(p)
         case .archived(let id, let p):
@@ -575,6 +864,8 @@ struct Sidebar: View {
             model.treeRef = ref
         case .project(let id):
             model.selectQuietly(.project(id))
+        case .group(let name):
+            model.selectQuietly(.group(name))
         case .archivedGroup(let p):
             model.selectQuietly(.archivedGroup(p))
         case .archived(let id, let p):
@@ -606,6 +897,28 @@ struct TriageSplitsBar: View {
         }
         SegmentBar(segments: segments, selection: Binding(get: { model.effectiveSplit }, set: { model.show(split: $0) }),
                    label: Text("Inbox filter", comment: "Splits for VoiceOver"), identifier: "inbox.splits")
+    }
+}
+
+/// A row dragged in the sidebar: starts the drag with the lifted preview and
+/// says what is dragged. Off while a search flattens the list.
+struct SidebarDragSource: ViewModifier {
+    let enabled: Bool
+    let item: SidebarDragItem
+    let name: String
+    @Binding var dragging: SidebarDragItem?
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.onDrag {
+                dragging = item
+                return NSItemProvider(object: name as NSString)
+            } preview: {
+                DragPreview(name: name)
+            }
+        } else {
+            content
+        }
     }
 }
 

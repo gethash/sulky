@@ -99,26 +99,41 @@ struct ProjectSettings: View {
 
     // MARK: The list
 
+    private func projectRow(_ p: ProjectSummary) -> some View {
+        let selected = editor.selected == p.id
+        return Text(verbatim: p.name.isEmpty ? p.id : p.name)
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .padding(.horizontal, Space.s2)
+            .frame(maxWidth: .infinity, minHeight: Layout.row1Regular, alignment: .leading)
+            .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                editor.selected = p.id
+                listFocused = true
+            }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     /// Keyboard selection and the add and remove controls share one project
     /// list.
     private var projectList: some View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(projects, id: \.id) { p in
-                        let selected = editor.selected == p.id
-                        Text(verbatim: p.name.isEmpty ? p.id : p.name)
-                            .foregroundStyle(Palette.ink)
+                    // The person's layout from the sidebar: the ungrouped
+                    // first, then each group under its name in `dim`. No
+                    // drag here.
+                    let layout = SidebarLayout(projects: projects)
+                    ForEach(layout.ungrouped, id: \.id) { p in projectRow(p) }
+                    ForEach(layout.groups, id: \.name) { g in
+                        Text(verbatim: g.name)
+                            .font(.style(.section)).foregroundStyle(Palette.dim)
                             .lineLimit(1)
-                            .padding(.horizontal, Space.s2)
-                            .frame(maxWidth: .infinity, minHeight: Layout.row1Regular, alignment: .leading)
-                            .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                editor.selected = p.id
-                                listFocused = true
-                            }
-                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .padding(.horizontal, Space.s2).padding(.top, Space.s2).padding(.bottom, Space.s1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(g.projects, id: \.id) { p in projectRow(p) }
                     }
                 }
                 .padding(Space.s1)
@@ -126,7 +141,7 @@ struct ProjectSettings: View {
             .focusable()
             .focused($listFocused)
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                if let id = Self.step(press.key == .upArrow ? -1 : 1, from: editor.selected, in: projects.map(\.id)) { editor.selected = id }
+                if let id = Self.step(press.key == .upArrow ? -1 : 1, from: editor.selected, in: SidebarLayout(projects: projects).ordered.map(\.id)) { editor.selected = id }
                 return .handled
             }
             .accessibilityElement(children: .contain)

@@ -1682,6 +1682,18 @@
         }
       }
     },
+    "%@, group": {
+      "comment": "Sidebar for VoiceOver: a group of projects",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, Gruppe"
+          }
+        }
+      }
+    },
     "%@, line %@:": {
       "comment": "The prompt of diff comments: a file and a line",
       "localizations": {
@@ -4775,6 +4787,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Binärdatei – keine Zeilen zum Zeigen"
+          }
+        }
+      }
+    },
+    "A group needs a name": {
+      "comment": "Sidebar: a group was named with nothing",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Gruppe braucht einen Namen"
           }
         }
       }
@@ -8838,6 +8862,18 @@
         }
       }
     },
+    "Group name": {
+      "comment": "Sidebar: the field a group's name is typed in (VoiceOver)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppenname"
+          }
+        }
+      }
+    },
     "HEAD is not on a branch": {
       "comment": "History: the sub line of a detached HEAD",
       "extractionState": "manual",
@@ -10081,6 +10117,18 @@
         }
       }
     },
+    "Move to %@": {
+      "comment": "Sidebar tree: VoiceOver action, into the group of that name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In „%@“ verschieben"
+          }
+        }
+      }
+    },
     "Move to Applications": {
       "comment": "First run: translocated",
       "localizations": {
@@ -10088,6 +10136,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach Programme verschieben"
+          }
+        }
+      }
+    },
+    "Move to Group": {
+      "comment": "Sidebar: a project's menu, the submenu of groups",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Gruppe verschieben"
+          }
+        }
+      }
+    },
+    "Move to No Group": {
+      "comment": "Sidebar tree: VoiceOver action, out of its group",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus der Gruppe nehmen"
           }
         }
       }
@@ -10143,6 +10215,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie erzwungen."
+          }
+        }
+      }
+    },
+    "New Group": {
+      "comment": "Sidebar: the name of a group made by dropping a project on another, or by New Group from Project",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Gruppe"
+          }
+        }
+      }
+    },
+    "New Group from Project": {
+      "comment": "Sidebar: a project's menu, makes a group of this project",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Gruppe aus Projekt"
           }
         }
       }
@@ -10419,6 +10515,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächster wartender Eintrag"
+          }
+        }
+      }
+    },
+    "No Group": {
+      "comment": "Sidebar: a project's menu, Move to Group: back among the projects in no group",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Gruppe"
           }
         }
       }
@@ -16536,6 +16644,30 @@
         }
       }
     },
+    "There are two groups named “%@”": {
+      "comment": "Sidebar: two groups would have the same name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt zwei Gruppen namens „%@“"
+          }
+        }
+      }
+    },
+    "There is no project “%@”": {
+      "comment": "Sidebar: the layout named a project the daemon does not know",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt kein Projekt „%@“"
+          }
+        }
+      }
+    },
     "Thinking": {
       "comment": "Activity line",
       "localizations": {
@@ -17044,6 +17176,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht committet · %@"
+          }
+        }
+      }
+    },
+    "Ungroup": {
+      "comment": "Sidebar: a group's menu, its projects join the end of the ungrouped ones",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe auflösen"
           }
         }
       }
@@ -19690,6 +19834,48 @@
         }
       }
     },
+    "collapsed, %lld projects": {
+      "comment": "Sidebar for VoiceOver: a folded group and how many projects it holds",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "zugeklappt, %lld Projekt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "zugeklappt, %lld Projekte"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "collapsed, %lld project"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "collapsed, %lld projects"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "commands": {
       "comment": "Composer hint: / opens the commands",
       "extractionState": "manual",
@@ -21019,6 +21205,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "aufgeklappt"
+          }
+        }
+      }
+    },
+    "expanded, %lld projects": {
+      "comment": "Sidebar for VoiceOver: an open group and how many projects it holds",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "aufgeklappt, %lld Projekt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "aufgeklappt, %lld Projekte"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "expanded, %lld project"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "expanded, %lld projects"
+                }
+              }
+            }
           }
         }
       }
@@ -27188,6 +27416,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ enthält andere Arbeit."
+          }
+        }
+      }
+    },
+    "“%@” is in the layout twice": {
+      "comment": "Sidebar: the layout listed a project two times",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ steht zweimal in der Anordnung"
+          }
+        }
+      }
+    },
+    "“%@” is longer than %@ characters": {
+      "comment": "Sidebar: a group name is too long; the name, the most characters",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ hat mehr als %@ Zeichen"
           }
         }
       }

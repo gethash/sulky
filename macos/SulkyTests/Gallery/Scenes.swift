@@ -272,6 +272,60 @@ enum Scenes {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                        approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff))
         },
+        GalleryScene(id: "10b-sidebar-groups", source: .board, title: "Sidebar: groups, and the order of projects and workspaces", width: 1328, height: 740, window: true) {
+            // The ungrouped projects, then Work (infra open, api folded) and
+            // Private (folded); each project's workspaces main first, then
+            // newest first.
+            let m = AppModel.staged(status: Fixtures.groupedStatus, inbox: Array(Fixtures.needs.prefix(2)), selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
+                                    approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff)
+            m.foldedProjects = ["blog", "website", "api"]
+            m.foldedGroups = ["Private"]
+            return mainWindow(m)
+        },
+        GalleryScene(id: "10c-sidebar-drag", source: .board, title: "Sidebar: drag to reorder, group and name", width: 1228, height: 560) {
+            @MainActor func cell(_ caption: String, status: StatusResult? = nil, dragging: SidebarDragItem? = nil, feedback: DropFeedback? = nil,
+                                 renaming: String? = nil) -> some View {
+                let status = status ?? Fixtures.groupedStatus
+                let m = AppModel.staged(status: status, inbox: [])
+                m.foldedProjects = Set(status.projects.map(\.id))
+                m.foldedGroups = ["Private"]
+                m.renamingGroup = renaming
+                return VStack(alignment: .leading, spacing: 0) {
+                    Caption(caption)
+                    Sidebar(dragging: dragging, feedback: feedback)
+                        .environment(m).environment(\.galleryFlat, true)
+                        .frame(width: 272, height: 440).background(Palette.sidebar)
+                }
+            }
+            return AnyView(HStack(alignment: .top, spacing: 16) {
+                // 1 · a line between two rows, indented to the level it lands in.
+                cell("1 · Reorder: a line between two rows", dragging: .project("blog"),
+                     feedback: DropFeedback(owner: "p:infra", drop: .after("infra"), slot: DropSlot(row: .project("infra"), edge: .bottom), level: 1))
+                // 2 · onto a project row: a group of the two.
+                cell("2 · Onto a project row: a group of the two", dragging: .project("blog"),
+                     feedback: DropFeedback(owner: "p:shop", drop: .onto("shop"), target: .project("shop")))
+                // 3 · onto a group header: into the group.
+                cell("3 · Onto a group header: into the group", dragging: .project("blog"),
+                     feedback: DropFeedback(owner: "g:Private", drop: .intoGroup("Private"), target: .group("Private")))
+                // 4 · the result, its name open.
+                cell("4 · The result: New Group, its name open", status: Fixtures.newGroupStatus, renaming: "New Group")
+            }.padding(16))
+        },
+        GalleryScene(id: "14c-scope-groups", source: .board, title: "Project order everywhere: the Board in layout order (the pop-up is the system's menu: ungrouped first, a dim head per group)", width: 1480, height: 640, window: true) {
+            mainWindow(AppModel.staged(status: Fixtures.groupedStatus, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
+                                       approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff))
+        },
+        GalleryScene(id: "GroupHeaderRow", source: .component, title: "A group header: expanded, folded, selected, a drop target, its name open", width: 320) {
+            AnyView(SidebarList {
+                GroupHeaderRow(name: "Work", projects: 2)
+                GroupHeaderRow(name: "Private", projects: 2, folded: true)
+                GroupHeaderRow(name: "Selected", projects: 1, selected: true)
+                GroupHeaderRow(name: "Drop target", projects: 1, dropTarget: true)
+                GroupHeaderRow(name: "New Group", projects: 2, renaming: true)
+                ProjectTreeRow(name: "blog", rollup: ProjectRollup(rows: []), dropTarget: true)
+            }
+            .frame(width: 300).padding(10))
+        },
         GalleryScene(id: "14-project", source: .board, title: "Board, narrowed to a project", width: 1480, height: 560, window: true) {
             // Waiting, Working, Done; the selected card answers
             // in place (CardReply), a landed one offers to clean up.

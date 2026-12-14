@@ -25,6 +25,10 @@ enum Fixtures {
     static let shop = Project(id: "shop", name: "shop", harness: "claude")
     static let blog = Project(id: "blog", name: "blog", harness: "claude")
     static let infra = Project(id: "infra", name: "infra", harness: "claude")
+    static let website = Project(id: "website", name: "website", harness: "claude")
+    static let api = Project(id: "api", name: "api", harness: "claude")
+    static let dotfiles = Project(id: "dotfiles", name: "dotfiles", harness: "claude")
+    static let recipes = Project(id: "recipes", name: "recipes", harness: "claude")
 
     static let approvalTest = Approval(
         id: "s1:42", sessionId: "s1", requestSeq: 42, requestedAt: ago(120), toolKind: "execute",
@@ -116,11 +120,20 @@ enum Fixtures {
                       landed: landed, landedBy: landed ? "pr" : "", ownCommits: landed)
     }
 
+    /// When each workspace was made: the tree and the Board list the newest
+    /// first after `main`, which is the oldest (board 10b).
+    static let made: [String: Int] = [
+        "cart-tax": ago(120), "search-ui": ago(480), "checkout-v2": ago(14_400), "coupon-api": ago(86_400),
+        "rss-fix": ago(3_600), "redesign": ago(18_000), "tf-upgrade": ago(7_200), "dns-cleanup": ago(172_800),
+        "rate-limit-headers": ago(600), "try-prompt": ago(259_200),
+    ]
+
     static func row(_ p: Project, _ name: String, _ s: Session?, repos: [WorkspaceRepo] = [], approvals: [Approval] = [],
                     kind: String = "worktree", state: String = "ready", detail: String = "", since: Int = 0, port: Int = 0,
                     detailMessage: Message? = nil, terminals: [TerminalInfo] = [], approvalsOff: Bool = false) -> BoardRow {
         BoardRow(project: p, workspace: Workspace(id: "\(p.id)-\(name)", projectId: p.id, name: name, kind: kind, portBase: port,
-                                                  state: state, stateDetail: detail, stateMessage: detailMessage, stateSince: since, repos: repos,
+                                                  state: state, stateDetail: detail, stateMessage: detailMessage, stateSince: since,
+                                                  createdAt: kind == "main" ? ago(2_592_000) : made[name] ?? 0, repos: repos,
                                                   title: titles[name] ?? ""),
                  session: s, approvals: approvals, terminals: terminals, approvalsOff: approvalsOff)
     }
@@ -132,6 +145,7 @@ enum Fixtures {
         "coupon-api": "Coupon endpoint", "rss-fix": "Fix RSS feed dates", "redesign": "Blog redesign",
         "tf-upgrade": "Upgrade Terraform", "dns-cleanup": "Clean up DNS records", "price-rules": "Price rules per region",
         "tidy-invoice": "Tidy the invoice module", "login-redirect": "Fix login redirect",
+        "rate-limit-headers": "Add rate limit headers", "try-prompt": "Try the new prompt",
     ]
 
     static let rows: [BoardRow] = [
@@ -313,6 +327,36 @@ enum Fixtures {
                                         ProjectSummary(id: "infra", name: "infra")], rows: rows)
         s.conflicts = ["shop/cart-tax": [Conflict(with: "shop/search-ui", repo: "web", files: ["src/search/facets.tsx"])],
                        "shop/search-ui": [Conflict(with: "shop/cart-tax", repo: "web", files: ["src/search/facets.tsx"])]]
+        return s
+    }()
+
+    /// The sidebar after the person's layout (boards 10b, 10c, 14c): shop,
+    /// blog and website in no group, Work with infra and api, Private with
+    /// dotfiles and recipes. The daemon sends the projects in this order.
+    static let groupedStatus: StatusResult = {
+        var s = status
+        let apiRun = session("s8", state: SessionState.running, since: ago(180), summary: "⚙ Edit limits.go")
+        s.rows += [
+            row(website, "main", nil, kind: "main"),
+            row(api, "main", nil, kind: "main"),
+            row(api, "rate-limit-headers", apiRun, repos: [repo("api", branch: "sulky/rate-limit-headers")]),
+            row(dotfiles, "main", nil, kind: "main"),
+            row(dotfiles, "try-prompt", nil),
+            row(recipes, "main", nil, kind: "main"),
+        ]
+        s.projects = [ProjectSummary(id: "shop", name: "shop"), ProjectSummary(id: "blog", name: "blog"), ProjectSummary(id: "website", name: "website"),
+                      ProjectSummary(id: "infra", name: "infra", group: "Work"), ProjectSummary(id: "api", name: "api", group: "Work"),
+                      ProjectSummary(id: "dotfiles", name: "dotfiles", group: "Private"), ProjectSummary(id: "recipes", name: "recipes", group: "Private")]
+        return s
+    }()
+
+    /// Board 10c, cell 4: blog dropped onto shop made the first group.
+    static let newGroupStatus: StatusResult = {
+        var s = groupedStatus
+        s.projects = [ProjectSummary(id: "website", name: "website"),
+                      ProjectSummary(id: "shop", name: "shop", group: "New Group"), ProjectSummary(id: "blog", name: "blog", group: "New Group"),
+                      ProjectSummary(id: "infra", name: "infra", group: "Work"), ProjectSummary(id: "api", name: "api", group: "Work"),
+                      ProjectSummary(id: "dotfiles", name: "dotfiles", group: "Private"), ProjectSummary(id: "recipes", name: "recipes", group: "Private")]
         return s
     }()
 

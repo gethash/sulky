@@ -10,6 +10,8 @@ struct ProjectTreeRow: View {
     let rollup: ProjectRollup
     var folded = false
     var selected = false
+    /// A dragged project would land on this row: a group of the two.
+    var dropTarget = false
     var density: Density = .regular
     var fold: () -> Void = {}
 
@@ -46,7 +48,8 @@ struct ProjectTreeRow: View {
         }
         .padding(.horizontal, Space.s2)
         .frame(minHeight: density.oneLine)
-        .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
+        .background(selected || dropTarget ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
+        .modifier(DropTargetEdge(on: dropTarget))
         .contentShape(Rectangle())
         .help(Text(verbatim: [name, rollup.words, rollup.facts].filter { !$0.isEmpty }.joined(separator: " · ")))
         .accessibilityElement(children: .ignore)

@@ -342,7 +342,8 @@ enum SearchKeys {
 
 /// The items of the project pop-up beside the capsule
 /// and of Go › Project, inline in a menu: All Projects, then every
-/// project with its counts in words as its sidebar row says them (“2 wait
+/// project in the person's layout (the ungrouped, then a dim head per
+/// group) with its counts in words as its sidebar row says them (“2 wait
 /// · 1 working”, trailing as the item's badge). The Inbox is never narrowed, so there it reads All Projects
 /// and a project picked opens its Board; All Projects widens.
 struct ScopePicker: View {
@@ -353,15 +354,27 @@ struct ScopePicker: View {
         Picker(selection: Binding(get: { model.narrowedProject?.id }, set: { model.narrow(to: $0) })) {
             Text("All Projects", comment: "Project pop-up and Go › Project: every project").tag(String?.none)
             Divider()
-            ForEach(model.projects, id: \.id) { p in
-                let words = ProjectRollup(rows: model.rows(of: p.id, matching: false)).words
-                Text(verbatim: p.name.isEmpty ? p.id : p.name)
-                    .badge(words.isEmpty ? nil : Text(verbatim: words))
-                    .tag(String?.some(p.id))
+            // The person's order: the ungrouped first, then a dim head per
+            // group (board 14c).
+            let layout = model.sidebarLayout
+            ForEach(layout.ungrouped, id: \.id) { p in item(p) }
+            ForEach(layout.groups, id: \.name) { g in
+                Section(g.name) {
+                    ForEach(g.projects, id: \.id) { p in item(p) }
+                }
             }
         } label: {
             Text("Project", comment: "Toolbar: the project pop-up")
         }
+    }
+}
+
+extension ScopePicker {
+    private func item(_ p: ProjectSummary) -> some View {
+        let words = ProjectRollup(rows: model.rows(of: p.id, matching: false)).words
+        return Text(verbatim: p.name.isEmpty ? p.id : p.name)
+            .badge(words.isEmpty ? nil : Text(verbatim: words))
+            .tag(String?.some(p.id))
     }
 }
 
