@@ -1,0 +1,187 @@
+# Checks for every push to main and every pull request (Linux), and nightly
+# the target platform (macOS), fuzzing and repeated runs of the
+# process-level tests.
+#
+# The repository is private: every job's minutes are billed, rounded up per
+# job, and macOS minutes cost ten times Linux minutes. So:
+#
+# - a push or pull request that changes only Markdown runs nothing (the
+#   documents the tests or "make dist" read still count as changes);
+# - the small checks share one job, since every job pays for its own
+#   checkout, Go setup and rounding;
+# - macOS and the slow "nightly" job run at night, and only when main has
+#   moved since the last nightly run that got as far as testing ("fresh");
+#   workflow_dispatch runs every job, macOS included;
+# - at night the Linux tests do not run again: the push already ran them
+#   for the same commit. Only govulncheck runs, for new advisories.
+#
+# On Linux the tests run once per instrumentation: with -race in "race",
+# with coverage in "cover" (which also fails on a failing test). "check"
+# runs what `make check` runs besides the tests, govulncheck, and
+# cross-builds the Linux release archives (`make dist`), checks their
+# checksums and that the amd64 binary runs; it publishes nothing, the
+# archives stay a week as the run's artifact.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths: &code
+      - "**"
+      - "!**.md"
+      - "docs/reference/cli.md"
+      - "docs/reference/tui-keys.md"
+      - "docs/guide/linux.md"
+      - "README.md"
+  pull_request:
+    paths: *code
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The event is part of the group so that a push does not cancel a
+  # nightly macOS run that is half done.
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe needs the tags for VERSION
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make vuln
+      - if: github.event_name != 'schedule'
+        run: make fmt vet lint app-design-check
+      - if: github.event_name != 'schedule'
+        run: make dist
+      - name: Checksums hold, the amd64 binary runs and knows its version
+        if: github.event_name != 'schedule'
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/dist"
+          tar -xzf dist/sulky-*-linux-amd64.tar.gz -C "$RUNNER_TEMP/dist"
+          "$RUNNER_TEMP"/dist/sulky-*-linux-amd64/sulky --version
+          ls "$RUNNER_TEMP"/dist/sulky-*-linux-amd64/linux.md
+      - if: github.event_name != 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-archives
+          path: dist/
+          retention-days: 7
+
+  race:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Tools the tests use
+        run: sudo apt-get update -q && sudo apt-get install -y -q lsof procps
+      - run: make race
+
+  cover:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Tools the tests use
+        run: sudo apt-get update -q && sudo apt-get install -y -q lsof procps
+      - run: make cover
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-linux
+          path: .cover/cover.out
+
+  # Says whether main moved since the last scheduled run that ended in
+  # success or failure (a run cancelled or refused for billing does not
+  # count, so the next night tries again).
+  fresh:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      moved: ${{ steps.last.outputs.moved }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&status=completed&per_page=20" \
+            -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""') ||
+            last="" # the API failed: test rather than skip
+          echo "last tested: ${last:-none}, now: $GITHUB_SHA"
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo moved=false >> "$GITHUB_OUTPUT"
+          else
+            echo moved=true >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    needs: fresh
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.fresh.outputs.moved == 'true') }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The app's Swift packages (Sparkle, SwiftTerm), resolved by xcodebuild
+      # into APP_PACKAGES (Makefile); their versions are pinned in
+      # Package.resolved.
+      - uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/sulky/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('macos/Sulky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+      - run: make check
+      - run: make race
+      # The app's unit and live tests: a Debug build hosts them, the live
+      # ones run a daemon built here. The UI tests stay local (they need
+      # the automation permission a hosted runner cannot grant).
+      - run: make app-unit
+      - run: make app-test
+      # make app-test prints only failures; the whole log and the result
+      # bundle stay for a failed run.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-test-log
+          path: |
+            macos/build/last-build.log
+            macos/build/last.xcresult
+          retention-days: 7
+
+  nightly:
+    needs: fresh
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.fresh.outputs.moved == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Tools the tests use
+        run: sudo apt-get update -q && sudo apt-get install -y -q lsof procps
+      - run: make fuzz FUZZTIME=2m
+      - run: make flaky

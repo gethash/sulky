@@ -1,0 +1,502 @@
+// Package shim is the per-session wrapper process ("sulky shim <id>"). It
+// owns the harness's stdio, logs every frame to events.jsonl and exposes a
+// Unix socket the daemon (re)attaches to. It is started with setsid and
+// survives daemon restarts.
+//
+// Socket protocol (newline-delimited JSON):
+//
+//	client → shim:  {"op":"hello","from_seq":N,"protocol":P} | {"op":"send","frame":{…}} | {"op":"terminate"}
+//	                | {"op":"close"} (client has seen harness_exit: stop lingering)
+//	shim → client:  {"type":"event","env":{seq,ts,dir,frame}} | {"type":"live"}
+//
+// After hello, the shim replays all envelopes with seq ≥ from_seq from the
+// log, sends "live" and then streams new envelopes. Frames sent by the client
+// are logged (dir "out") and echoed back like any other envelope, so the
+// client sees one totally ordered stream.
+//
+// Shims outlive daemon versions: an update replaces the binary under
+// running shims, and the new daemon attaches to the old ones. The protocol
+// therefore only grows. The shim announces its version and Protocol in the
+// "started" record of the log, the client its protocol in hello; either
+// side uses a newer op only when the other announced a protocol that has
+// it. Shims from before the announcement speak protocol 1.
+package shim
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/gethash/sulky/internal/eventlog"
+	"github.com/gethash/sulky/internal/paths"
+)
+
+// Spec is written by the daemon before starting the shim.
+type Spec struct {
+	Command []string `json:"command"`
+	CWD     string   `json:"cwd"`
+}
+
+// Protocol is the socket protocol this shim and daemon speak. Raise it
+// with every new op or message, and keep handling every older one.
+//
+//  1. hello, send, terminate, close.
+//  2. send may carry logged: what goes into the log (and to clients)
+//     instead of frame, which still goes to the harness. A shim of
+//     protocol 1 ignores it and logs frame.
+//  3. start_warnings appends the daemon's launch and handshake notes.
+const Protocol = 3
+
+// Version is the sulky version of this binary (set by main).
+var Version = "dev"
+
+// ClientMsg is a message from the daemon.
+type ClientMsg struct {
+	Op       string          `json:"op"`
+	FromSeq  int64           `json:"from_seq,omitempty"`
+	Protocol int             `json:"protocol,omitempty"` // hello: the client's Protocol (absent: 1)
+	Frame    json.RawMessage `json:"frame,omitempty"`
+	// Logged (send, protocol 2) replaces Frame in the log and in what
+	// clients see: the frame without its secrets.
+	Logged   json.RawMessage `json:"logged,omitempty"`
+	Warnings []string        `json:"warnings,omitempty"` // start_warnings, protocol 3
+}
+
+// ServerMsg is a message to the daemon.
+type ServerMsg struct {
+	Type string             `json:"type"` // event | live
+	Env  *eventlog.Envelope `json:"env,omitempty"`
+}
+
+// Linger is how long the socket stays open after the harness exited, so a
+// (re)connecting daemon can still observe the exit.
+var Linger = 10 * time.Second
+
+// MaxFrame is the largest frame read from the harness; longer ones are
+// dropped (and logged), so one runaway line cannot stop the shim.
+var MaxFrame = 64 << 20
+
+// KillGrace is the time between SIGTERM and SIGKILL.
+var KillGrace = 5 * time.Second
+
+// harnessStarting, when set (tests), runs just before the harness starts.
+var harnessStarting func()
+
+type shim struct {
+	layout paths.Layout
+	id     string
+	log    *log.Logger
+
+	mu     sync.Mutex // serialises append+broadcast and client attach
+	w      *eventlog.Writer
+	client *client
+	stdin  *stdinQueue
+	pgid   int
+	exited bool
+	closed chan struct{} // closed when a client acknowledged the exit
+	once   sync.Once
+	turns  *turnFile // SULKY_TURN_FILE, kept under mu
+}
+
+type client struct {
+	conn net.Conn
+	enc  *json.Encoder
+}
+
+// Run executes the shim for session id until the harness exits.
+func Run(layout paths.Layout, id string) error {
+	logger := log.New(os.Stderr, "shim["+id+"] ", log.LstdFlags|log.Lmicroseconds)
+	signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE)
+
+	var spec Spec
+	b, err := os.ReadFile(layout.Spec(id))
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &spec); err != nil {
+		return fmt.Errorf("spec: %w", err)
+	}
+	if len(spec.Command) == 0 {
+		return errors.New("spec: empty command")
+	}
+
+	w, err := eventlog.OpenWriter(layout.Events(id))
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	s := &shim{layout: layout, id: id, log: logger, w: w, closed: make(chan struct{})}
+	s.turns = newTurnFile(os.Getenv("SULKY_TURN_FILE"), id, layout.Events(id), logger)
+
+	sock := layout.ShimSocket(id)
+	if err := paths.CheckSocket(sock); err != nil {
+		return err
+	}
+	_ = os.Remove(sock)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		return err
+	}
+	_ = os.Chmod(sock, 0o600)
+	// Closing the listener removes the socket file. Nothing else may remove
+	// it later: by then a new shim of the same session (reclaim) may own the
+	// path.
+	//
+	// Clients are accepted only once the harness runs (or failed to start):
+	// a client served earlier could send its first frame (initialize) before
+	// there is a stdin to take it, and the frame would be lost. Until then a
+	// dial waits in the listen backlog.
+	var acceptOnce sync.Once
+	accept := func() { acceptOnce.Do(func() { go s.acceptLoop(ln) }) }
+
+	code, runErr := s.runHarness(spec, accept)
+	// Also when the harness never started (a missing interpreter or
+	// folder): a client that sees harness_exit may close at once.
+	s.mu.Lock()
+	s.exited = true
+	s.mu.Unlock()
+	accept()
+	exit := eventlog.Sys{Event: eventlog.SysHarnessExit, Code: &code}
+	if runErr != nil {
+		exit.Error = runErr.Error()
+		logger.Printf("harness: %v", runErr)
+	}
+	s.append(eventlog.DirSys, mustJSON(exit))
+	s.mu.Lock()
+	s.turns.close() // before a reclaim's shim can take the session over
+	s.mu.Unlock()
+	logger.Printf("harness exited with %d; lingering up to %s", code, Linger)
+	select {
+	case <-time.After(Linger):
+	case <-s.closed:
+	}
+	ln.Close()
+	s.mu.Lock()
+	if s.client != nil {
+		s.client.conn.Close()
+	}
+	s.mu.Unlock()
+	return nil
+}
+
+// runHarness starts the harness, calls started once its stdin takes frames,
+// and returns when it exited.
+func (s *shim) runHarness(spec Spec, started func()) (int, error) {
+	cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
+	cmd.Dir = spec.CWD
+	cmd.Env = os.Environ()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if f, err := os.OpenFile(s.layout.HarnessStderr(s.id), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		cmd.Stderr = f
+		defer f.Close()
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return -1, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return -1, err
+	}
+	if harnessStarting != nil {
+		harnessStarting()
+	}
+	if err := cmd.Start(); err != nil {
+		return -1, err
+	}
+	q := newStdinQueue(stdin, s.log)
+	defer q.stop()
+	s.mu.Lock()
+	s.stdin = q
+	s.pgid = cmd.Process.Pid
+	s.mu.Unlock()
+	s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysStarted, PID: cmd.Process.Pid, Shim: Version, Protocol: Protocol}))
+	started()
+
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		for range sigs {
+			s.terminate()
+		}
+	}()
+
+	readErr := acpReadFrames(stdout, func(frame []byte) {
+		s.append(eventlog.DirIn, frame)
+	}, func(n int) {
+		s.log.Printf("dropped a frame of %d bytes (limit %d)", n, MaxFrame)
+		s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysFrameDropped, Error: fmt.Sprintf("harness frame of %d bytes over the %d byte limit dropped", n, MaxFrame)}))
+	})
+	if readErr != nil {
+		s.log.Printf("read stdout: %v", readErr)
+	}
+	err = cmd.Wait()
+	signal.Stop(sigs)
+	s.mu.Lock()
+	s.exited = true
+	s.mu.Unlock()
+	code := cmd.ProcessState.ExitCode()
+	var ee *exec.ExitError
+	if err != nil && !errors.As(err, &ee) {
+		return code, err
+	}
+	return code, nil
+}
+
+// append logs a frame and broadcasts it to the attached client.
+func (s *shim) append(dir string, frame []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	env, err := s.w.Append(dir, frame)
+	if err != nil {
+		s.log.Printf("append: %v", err)
+		return
+	}
+	s.broadcastLocked(&env)
+	s.turns.add(env, true)
+}
+
+func (s *shim) broadcastLocked(env *eventlog.Envelope) {
+	if s.client == nil {
+		return
+	}
+	_ = s.client.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	if err := s.client.enc.Encode(ServerMsg{Type: "event", Env: env}); err != nil {
+		s.log.Printf("client write failed, dropping: %v", err)
+		s.client.conn.Close()
+		s.client = nil
+	}
+}
+
+func (s *shim) acceptLoop(ln net.Listener) {
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go s.serve(conn)
+	}
+}
+
+func (s *shim) serve(conn net.Conn) {
+	defer conn.Close()
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	if !sc.Scan() {
+		return
+	}
+	var hello ClientMsg
+	if err := json.Unmarshal(sc.Bytes(), &hello); err != nil || hello.Op != "hello" {
+		s.log.Printf("bad hello: %s", sc.Bytes())
+		return
+	}
+	c := &client{conn: conn, enc: json.NewEncoder(conn)}
+	if err := s.attach(c, hello.FromSeq); err != nil {
+		s.log.Printf("attach: %v", err)
+		return
+	}
+	s.log.Printf("client attached from seq %d", hello.FromSeq)
+	for sc.Scan() {
+		var m ClientMsg
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			s.log.Printf("bad client msg: %v", err)
+			continue
+		}
+		switch m.Op {
+		case "send":
+			s.send(m.Frame, m.Logged)
+		case "start_warnings":
+			if len(m.Warnings) != 0 {
+				s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysStartWarnings, Warnings: m.Warnings}))
+			}
+		case "terminate":
+			s.terminate()
+		case "close":
+			s.mu.Lock()
+			exited := s.exited
+			s.mu.Unlock()
+			if exited {
+				s.once.Do(func() { close(s.closed) })
+			}
+		}
+	}
+	s.mu.Lock()
+	if s.client == c {
+		s.client = nil
+	}
+	s.mu.Unlock()
+}
+
+// attach replays the log and registers c as the live client. Most of the
+// replay runs without the lock, so a long log does not hold up the
+// harness's output; the rest is caught up under the lock, atomically with
+// respect to append, so no envelope is lost or duplicated.
+func (s *shim) attach(c *client, fromSeq int64) error {
+	_ = c.conn.SetWriteDeadline(time.Now().Add(60 * time.Second))
+	last := fromSeq - 1
+	replay := func(e eventlog.Envelope) error {
+		last = e.Seq
+		return c.enc.Encode(ServerMsg{Type: "event", Env: &e})
+	}
+	off, err := eventlog.ReadOffset(s.layout.Events(s.id), 0, last, replay)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client != nil {
+		s.client.conn.Close() // newest client wins
+		s.client = nil
+	}
+	if _, err := eventlog.ReadOffset(s.layout.Events(s.id), off, last, replay); err != nil {
+		return err
+	}
+	if err := c.enc.Encode(ServerMsg{Type: "live"}); err != nil {
+		return err
+	}
+	s.client = c
+	return nil
+}
+
+func (s *shim) send(frame, logged json.RawMessage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stdin == nil || s.exited {
+		s.log.Printf("send while harness not running; dropped")
+		return
+	}
+	if len(logged) == 0 {
+		logged = frame
+	}
+	env, err := s.w.Append(eventlog.DirOut, logged)
+	if err != nil {
+		s.log.Printf("append: %v", err)
+		return
+	}
+	// The client sees the prompt first; the harness gets it once its turn
+	// number is on disk.
+	s.broadcastLocked(&env)
+	s.turns.add(env, true)
+	// Queued under the lock, so stdin gets frames in log order; written
+	// without it, so a harness that is not reading cannot stall the shim.
+	s.stdin.push(append(append([]byte{}, frame...), '\n'))
+}
+
+func (s *shim) terminate() {
+	s.mu.Lock()
+	pgid, exited := s.pgid, s.exited
+	s.mu.Unlock()
+	if exited || pgid == 0 {
+		return
+	}
+	s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysTerminateRequested}))
+	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	go func() {
+		time.Sleep(KillGrace)
+		s.mu.Lock()
+		exited := s.exited
+		s.mu.Unlock()
+		if !exited {
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		}
+	}()
+}
+
+// acpReadFrames calls fn for every non-empty line of r. A line longer than
+// MaxFrame is skipped (tooLong gets its size) and reading goes on: the
+// harness must never block on a full stdout pipe.
+func acpReadFrames(r io.Reader, fn func([]byte), tooLong func(int)) error {
+	br := bufio.NewReaderSize(r, 1<<20)
+	var line []byte
+	dropped := 0 // > 0 while skipping an over-long line
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if dropped > 0 {
+			dropped += len(chunk)
+		} else if line = append(line, chunk...); len(line) > MaxFrame {
+			dropped, line = len(line), line[:0]
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if dropped > 0 {
+			if err == nil {
+				tooLong(dropped)
+				dropped = 0
+			}
+		} else if l := bytes.TrimRight(line, "\r\n"); len(l) > 0 {
+			fn(append([]byte(nil), l...))
+		}
+		line = line[:0]
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// stdinQueue feeds the harness's stdin from its own goroutine. Frames are
+// pushed in log order and written in that order.
+type stdinQueue struct {
+	mu     sync.Mutex
+	frames [][]byte
+	wake   chan struct{}
+	done   chan struct{}
+}
+
+func newStdinQueue(w io.WriteCloser, log *log.Logger) *stdinQueue {
+	q := &stdinQueue{wake: make(chan struct{}, 1), done: make(chan struct{})}
+	go func() {
+		defer w.Close()
+		for {
+			q.mu.Lock()
+			batch := q.frames
+			q.frames = nil
+			q.mu.Unlock()
+			for _, b := range batch {
+				if _, err := w.Write(b); err != nil {
+					log.Printf("write harness stdin: %v", err)
+				}
+			}
+			if len(batch) > 0 {
+				continue
+			}
+			select {
+			case <-q.wake:
+			case <-q.done:
+				return
+			}
+		}
+	}()
+	return q
+}
+
+func (q *stdinQueue) push(b []byte) {
+	q.mu.Lock()
+	q.frames = append(q.frames, b)
+	q.mu.Unlock()
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (q *stdinQueue) stop() { close(q.done) }
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}

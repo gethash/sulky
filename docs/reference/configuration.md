@@ -1,0 +1,253 @@
+# Configuration reference
+
+`~/.sulky/config.toml` is the source of truth for projects and harnesses.
+- `sulky project add`, `project set`, `project rm`, `project repo add|rm`, `sulky policy add|set|rm|mv` and `sulky harness update` edit it as text, so your comments survive; so do the app's settings for notifications and the daemon. Each change is checked before it is written: one that would not load is refused, and the file stays as it was.
+- Running sessions keep their harness, model, mode and effort; the next start or reclaim uses the new settings.
+- `sulky project rm` and the app's Settings › Projects (−) remove a project (API `project.remove`): its `[project.<id>]` table and the tables under it leave the file, comments elsewhere stay. A project with an active session or a workspace that is not archived asks first; worktrees and branches stay on disk, and adding the project again with the same id brings its workspaces back.
+- After editing it by hand, run `sulky project reload` or send `SIGHUP` to the daemon.
+- An invalid file is rejected as a whole, with the reasons, and the previous configuration stays in effect.
+
+```toml
+[daemon]
+path          = "/opt/homebrew/bin:/usr/bin:/bin"   # PATH for harnesses, git and scripts (set by sulky install / sulky path --save)
+stalled_after = "10m"           # running without any event this long → "stalled"
+port_range    = [20000, 29999]
+port_block    = 10              # ports per workspace: $PORT … $PORT+9
+conflict_check = "30s"          # how often the git check runs: overlapping changes, ahead/behind, change size ("0" turns it off)
+
+[editor]
+name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
+command = ""                    # replaces the named editor's command, e.g. "code-insiders" with name = "vscode"
+
+[notify]
+macos        = true
+ntfy_url     = "https://ntfy.sh/<secret-topic>"
+ntfy_details = false            # true sends agent text and commands to ntfy, too
+min_interval = "60s"            # at most one notification per session in this interval
+
+[forge.github]                  # pull requests; the token: sulky forge login github, GH_TOKEN or `gh auth login`
+api_url = "https://api.github.com"
+hosts   = ["github.com"]        # remote hosts served by this API (add your GitHub Enterprise host)
+
+[forge.gitlab]                  # merge requests; the token per host: sulky forge login gitlab --host <host>
+hosts   = ["gitlab.com", "git.example.org"]   # each host has its API at https://<host>/api/v4
+
+[forge.forgejo]                 # sulky forge login forgejo --host <host>
+hosts   = ["codeberg.org"]      # API at https://<host>/api/v1
+
+[project.shop]
+name       = "Shop"
+harness    = "claude"           # default harness of the project
+model      = "sonnet"           # applies to the default harness only
+mode       = "default"          # ACP mode of the default harness (e.g. default, acceptEdits)
+effort     = "high"             # reasoning effort of the default harness
+approvals  = "ask"              # every harness asks before edits/commands → policies and inbox apply; "harness" (default) leaves it to the harness
+copy_files = [".env"]           # copied from the main checkout into each new worktree
+branching  = "new"              # new workspaces: a worktree on a new branch; "pick" an existing branch; "direct" the project folder
+setup      = "npm ci"           # runs in every new workspace (login shell)
+run        = "npm run dev -- --port $PORT"
+teardown   = "docker compose down"
+notify     = true
+commit_trailer = true           # commits name the agents that worked here: "Assisted-by: <agent> <model>"
+sulky_tools    = true           # sessions get sulky's MCP tools: commit, pull_request, pr_status, read_terminal
+agent_prs      = "propose"      # the pull_request tool proposes in the inbox; "open" opens at once
+agent_workspaces = "propose"    # start_workspace proposes in the inbox; "start" starts at once, "off" hides the tools
+max_agent_workspaces = 3        # under "start": at most this many started workspaces per planner, then it proposes; 0: no limit
+
+[[project.shop.repo]]
+name = "site"
+path = "~/git/shop-site"
+
+[[project.shop.repo]]
+name = "api"
+path = "~/git/shop-api"
+default_branch = "main"         # base of new worktrees (default: origin/HEAD or the current branch)
+
+[[project.shop.mcp]]            # passed to every harness at session start
+name    = "docs"
+command = ["npx", "-y", "<mcp-server-package>", "~/docs"]
+env     = { DOCS_ROOT = "~/docs" }
+
+[[project.shop.mcp]]            # an MCP server over HTTP
+name    = "tickets"
+type    = "http"
+url     = "https://mcp.example.com/tickets"
+headers = { Authorization = "Bearer <token>" }
+
+[[project.shop.policy]]         # first match wins; no match → ask
+kind   = "read"
+action = "allow"
+
+[[project.shop.policy]]
+name    = "lint"                # optional; the transcript says "allowed by policy “lint”"
+kind    = "execute"
+command = "^(npm (test|run lint)|go test)"
+action  = "allow"               # never allows chained commands (&&, |, ; …) unless allow_compound = true
+
+[[project.shop.policy]]
+kind    = "execute"
+command = "rm -rf|sudo "
+action  = "deny"
+
+[[project.shop.policy]]
+kind   = "edit"
+path   = "^/Users/me/git/shop-site/"  # an allow rule must cover every path a tool touches
+action = "allow"
+
+[[project.shop.policy]]
+kind           = "execute"
+command        = "^make "
+action         = "allow"
+allow_compound = true           # also "make a && make b"
+
+[[project.shop.policy]]
+tool   = "sulky.commit"         # one MCP tool by name, <server>.<tool>
+action = "allow"
+
+[harness.claude]                # only needed to override the built-in values
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.117.0"]
+auth    = "subscription"        # subscription | api_key | provider
+
+[harness.opencode]
+command = ["opencode", "acp"]
+auth    = "provider"
+```
+
+Durations use Go syntax (`90s`, `10m`, `1h30m`).
+
+## `[daemon]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `path` | – | the `PATH` for everything the daemon starts (harnesses, git, scripts, shells, editors); a leading `~` in an entry is expanded. Unset: the daemon keeps the `PATH` it was started with, which under launchd is only `/usr/bin:/bin:/usr/sbin:/sbin`. Changes apply to new sessions and scripts |
+| `stalled_after` | `"10m"` | a running session without any message for this long counts as stalled; a planner's `wait` stays 120 s below it (see `wait_max`) |
+| `port_range` | `[20000, 29999]` | ports handed out to workspaces |
+| `port_block` | `10` | ports per workspace |
+| `conflict_check` | `"30s"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace when a turn there ends; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
+
+## `[editor]`
+
+The editor that Open in Editor (the app's ⌘O, `o` in `sulky ui`, `sulky ws open`) starts. The daemon looks for editors on its own machine, along `[daemon] path` and in `/Applications` and `~/Applications`, and hands clients a ready command line; a client runs it where the daemon runs, so with a daemon on another machine there is no editor to open (the app turns Open in Editor off then). Detection runs no code from a repo.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | `"auto"` | `"auto"` takes the first editor found, in this order: VS Code, Grok Build, Windsurf, Zed, VSCodium, Sublime Text, JetBrains, Nova, BBEdit, Xcode. Or an editor id: `vscode`, `grokbuild`, `windsurf`, `vscodium`, `zed`, `sublime`, `idea`, `webstorm`, `pycharm`, `goland`, `rustrover`, `phpstorm`, `clion`, `rubymine`, `datagrip`, `nova`, `bbedit`, `xcode`. An unknown name is refused when the file loads, `cursor` too: Cursor is now Grok Build, write `grokbuild`. A named editor that is not installed counts as none found: Open in Editor is off, it does not fall back to another |
+| `command` | – | the command to run instead of the editor's own, a name looked up along `path` or a path (`code-insiders`, `/opt/bin/zed`). It needs a `name`, since the editor decides how a folder and a line are passed |
+
+How an editor is told what to open: the VS Code family takes `--goto file:line`, and a workspace with several repos opens through a generated `.code-workspace` file; Zed and Sublime Text take each repo's folder (`file:line` for the line) and show them in one window; the JetBrains IDEs, Nova, BBEdit and Xcode take the workspace folder, or only the file (`--line N`, `-l N`, `+N`, as each one writes it). An app that ships no command opens through `open -a`, without the line. `sulky ws open --editor <id>` overrides the setting for one call. The app's Settings › Daemon edits the same keys; an editor installed meanwhile is found within 30 seconds.
+
+## `[notify]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `macos` | `true` | macOS Notification Center: through the app while it runs, through the app's executable (as sulky) while it is closed, through `osascript` (as Script Editor) for a daemon from `sulky install` |
+| `ntfy_url` | – | full ntfy topic URL; empty means no ntfy |
+| `ntfy_details` | `false` | also send agent text and commands to ntfy |
+| `min_interval` | `"60s"` | at most one notification per session in this interval (approvals on this machine excepted) |
+
+## `[forge.github]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `api_url` | `"https://api.github.com"` | REST API base URL |
+| `hosts` | `["github.com"]` | remote hosts this API serves; a workspace repo's `origin` must be on one of them |
+
+The token comes from the keychain (`sulky forge login github`), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
+
+## `[forge.gitlab]` and `[forge.forgejo]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `hosts` | `["gitlab.com"]` / `["codeberg.org"]` | the instances; each has its own token and its API at `https://<host>/api/v4` (GitLab) or `/api/v1` (Forgejo). A host belongs to one forge. |
+| `api_url` | – | the API of the only host, when it is not at the default place (an instance under a path or on another port) |
+
+## `[project.<id>]`
+
+The id must match `[a-z0-9][a-z0-9._-]*`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | the id | display name |
+| `harness` | `"claude"` | default harness |
+| `model` | the agent's default | model for the default harness |
+| `mode` | the agent's default | ACP session mode for the default harness; wins over `approvals` |
+| `stop` | – | the [stop](../guide/sessions.md#mode-model-and-effort) new sessions start in (`plan`, `ask`, `edits`, `auto`); sets the mode, so `mode` is ignored while it is set; a start that names a mode or stop of its own (`s start --mode`) overrides both. With `approvals = "ask"` only `plan` or `ask` |
+| `effort` | the agent's default | reasoning effort for the default harness (e.g. `low`, `high`; `sulky s options` lists the values) |
+| `approvals` | `"harness"` | `"ask"` makes every harness ask before edits and commands |
+| `copy_files` | `[]` | globs relative to each repo, copied from the main checkout into new worktrees; never committed |
+| `branching` | `"new"` | where a new workspace works: `new` a worktree on a new branch `sulky/<name>`, `pick` a worktree on an existing branch named at creation, `direct` the project folder itself (see [where a workspace works](../guide/workspaces.md#where-a-workspace-works)); a project without git repos always works directly |
+| `setup` | – | script run in every new workspace (not in a direct one) |
+| `run` | – | script for `ws run` and `r` (usually a dev server on `$PORT`) |
+| `teardown` | – | script run by `ws archive` of a worktree workspace (never in the project folder) |
+| `notify` | `true` | notifications for this project |
+| `commit_trailer` | `true` | `ws commit` and the agent's `commit` tool add the `Assisted-by:` trailer; `false` leaves it out, as does `--no-trailer` for one commit (`--trailer` adds it to one commit anyway). With it on, a commit the agent makes also names its session and turn (`Sulky-Session:`, `Sulky-Turn:`), so History and the Timeline can show who made it: the `commit` tool adds them, and for the agent's own `git commit` the harness (not terminals or the dev server) runs git with sulky's hooks (`core.hooksPath` = `~/.sulky/hooks` through `GIT_CONFIG_*`, `SULKY_TURN_FILE` and `SULKY_ASSISTED_FILE`), which add the session's `Assisted-by:` line too. The hooks run the repository's own hooks as before and never fail a commit. `false` turns both off, hooks included; a change applies from the next start or reclaim of a session. Codex passes the variables to its shell under its default `shell_environment_policy`; a policy of your own that drops `GIT_CONFIG_*` only costs the session lines, one that drops `GIT_CONFIG_KEY_<n>` but keeps `GIT_CONFIG_COUNT` makes every git command in the agent's shell fail ([findings](../spikes/codex.md)) |
+| `sulky_tools` | `true` | sessions in workspaces with a git repo get sulky's MCP server (`commit`, `pull_request`, `pr_status`, `read_terminal`) |
+| `agent_prs` | `"propose"` | what the `pull_request` tool does: `propose` puts it into the inbox for you to open, `open` pushes and opens it at once |
+| `agent_workspaces` | `"propose"` | what the `start_workspace` tool does: `propose` puts the workspace into the inbox for you to start (`sulky inbox start`), `start` creates it at once, `off` leaves out all orchestration tools; the TUI sets it with `m` on the project's line (see [agents that start workspaces](../guide/workspaces.md#agents-that-start-workspaces)) |
+| `max_agent_workspaces` | `3` | under `agent_workspaces = "start"`: how many started workspaces that are not archived a planner may have before its next `start_workspace` becomes a proposal in the inbox (the tool says why); `0` means no limit. Workspaces you start from a proposal count too, but starting one is never refused |
+
+## `[[project.<id>.repo]]`
+
+At least one per project.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | required | short name, same rules as the project id; also the directory name inside a workspace |
+| `path` | required | the main checkout (`~` is expanded) |
+| `default_branch` | `origin/HEAD`'s branch, else the current branch | base of new worktrees |
+
+If you remove a repo from a project, it is archived in sulky's database. Older workspaces may still have a worktree of it.
+
+## `[[project.<id>.mcp]]`
+
+| Key | Meaning |
+|---|---|
+| `name` | required. `sulky` is taken by sulky's own server: a project server of that name replaces it in workspaces with a git repo, so sulky's tools are off there and the server's calls may be read as sulky's; a start warning and `project check` say so |
+| `type` | empty for a local server (stdio), or `"http"` / `"sse"` |
+| `command`, `env` | stdio: the command (`~` is expanded) and its environment |
+| `url`, `headers` | http/sse: the endpoint and request headers |
+
+## `[[project.<id>.policy]]`
+
+| Key | Meaning |
+|---|---|
+| `name` | optional label, shown where the rule decides; not part of the rule (renaming keeps its count) |
+| `kind` | `read`, `edit`, `delete`, `move`, `search`, `execute`, `think`, `fetch`, `switch_mode`, `other`; empty or `"*"` for any |
+| `command` | regular expression on the shell command |
+| `path` | regular expression on file paths and URLs |
+| `tool` | one MCP tool, `<server>.<tool>` (e.g. `sulky.commit`); matched exactly, by the harness's `mcp_tool_name` |
+| `action` | required: `allow`, `deny` or `ask` |
+| `allow_compound` | `false`; `true` lets this allow rule match chained commands |
+
+See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for how rules are matched.
+
+## `[harness.<name>]`
+
+| Key | Default (`claude` / `opencode` / new) | Meaning |
+|---|---|---|
+| `command` | see [Harnesses](../guide/harnesses.md#harnesses) / required for a new one | the ACP agent's command line |
+| `auth` | `subscription` / `provider` / `subscription` | `subscription`, `api_key` or `provider` |
+| `key_env` | `ANTHROPIC_API_KEY` (Codex: `OPENAI_API_KEY`, Antigravity: `GEMINI_API_KEY`) | variable that gets the keychain key when `auth = "api_key"` |
+| `ask_mode` | `default` / – / – (Codex: `read-only`, Antigravity: `default`) | ACP mode that makes the agent ask (`approvals = "ask"`) |
+| `ask_env` | – / permission config / – | extra environment that makes the agent ask |
+| `resume` | see [Harnesses](../guide/harnesses.md#harnesses) / – | command shown on handoff; `{cwd}` and `{id}` are replaced |
+| `resume_install` | `npm install -g @anthropic-ai/claude-code` / `npm install -g opencode-ai` / – (Codex: `brew install codex`, Antigravity: its `curl … \| bash` installer) | how to install the program `resume` runs (the first word of its last `&&` step); shown by `sulky doctor` and on handoff while that program is not on the PATH |
+| `in_use_reason` | – / – / – (Codex: `thread_active_writer`) | the `data.reason` with which `session/load` refuses a session another client of the harness still holds; a reclaim that meets it fails with a clear message (`session_in_use`) instead of the agent's error |
+| `in_use_fix` | – / – / – (Codex: `codex app-server daemon stop`) | the command that frees such a session, named in that message; sulky never runs it |
+| `ask_modes` | `default`, `plan` / – / `ask_mode` (Antigravity: `default`, `plan`) | modes in which the agent still asks before edits and commands; with `approvals = "ask"`, leaving them needs a confirmation |
+| `env` | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, `CLAUDE_CODE_ENABLE_TASKS=1` (the checklist as plan entries), `CLAUDE_CODE_ARTIFACT=1` (the claude.ai artifact tools) / – / – | extra environment for the harness (your keys win over the built-in ones); values are expanded with the daemon's environment, except that with `auth = "subscription"` a variable that looks like a secret (`ANTHROPIC_*`, `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`) expands to nothing, with a warning |
+| `login` | Claude Code's keychain item and `~/.claude/.credentials.json` / `~/.local/share/opencode/auth.json` / – (Antigravity: `keychain:gemini`) | where the harness keeps its own login, for `sulky doctor`: `keychain:<service>` or `file:<path>`; any one found counts |
+| `login_provider` | `Claude` / – / – (Codex: `ChatGPT`, Antigravity: `Google`) | whom that login belongs to, shown with it (`harness.list`); empty for a login that holds keys of several providers |
+| `login_fix` | how to log in with `claude` / – / – (Antigravity: `agy acp --login`) | what `sulky doctor` tells you to do when it finds no login; empty: a generic hint |
+| `cli_version` | the SDK's `claudeCodeVersion` / – / – | where an npx adapter's installation names the agent it bundles, `<file under node_modules>:<JSON key>`; shown by `harness.list` |
+| `stops` | see [stops](../guide/sessions.md#mode-model-and-effort) / – | what each stop sets: `{ plan = ["plan"], ask = ["default"], … }`, each entry a value of the mode option or `option=value` (an option's id or category), applied in order; a stop left out is not available |
+| `mcp_tool_name` | `mcp__{server}__{tool}` / `{server}_{tool}` / `{server}.{tool}` (also Antigravity's) | how the harness names an MCP tool in a permission request, for policies with `tool` (Codex names none and Antigravity names every one `call_mcp_tool`: sulky takes server and tool from the tool call); empty: tool rules never match |
+| `ask_mcp_env` | – / `OPENCODE_CONFIG_CONTENT = {"permission":{"{server}_*":"ask"}}` / – | per environment variable, a JSON object template merged into that variable's `ask_env` value once for every MCP server the session gets (the project's, plus sulky's own `sulky` when the session gets it); `{server}` becomes the server's name with every character outside letters, digits, `_` and `-` replaced by `_`. Objects merge by key and keep their order, arrays are appended to. This is how OpenCode asks before MCP tools. A value that is not a JSON object is ignored, with the start warning |
+| `ask_skips_mcp` | – / `true` / – | the harness runs MCP tools without asking even with `approvals = "ask"`. Inherited from the built-in harness; it takes effect only when no valid `ask_mcp_env` applies. Then sulky warns at start and in `project check` where MCP servers are configured, leaves out its own `commit` tool, and `agent_workspaces = "start"` proposes. `false` overrides it: set it when your own `ask_env` already covers MCP tools. An `ask_env` of your own gets no built-in `ask_mcp_env` rule, so it keeps the warning unless you also set `ask_mcp_env` or `ask_skips_mcp = false` |
+| `wait_max` | `480` / `480` / `270` (Codex: `480`, Antigravity: `120`) | seconds one call of a planner's `wait` tool blocks at most on this harness; kept 120 s below `[daemon] stalled_after` (at least 30). It must stay below the harness's own limit for an MCP tool call: Codex fails one after 300 s unless `mcp_config_env` raises it, Antigravity after 180 s, Claude and OpenCode did not give up up to 620 s, but OpenCode and Antigravity log nothing during the call |
+| `limits_args` | – / – / – (Codex: `["cli", "app-server"]`) | arguments that, after `command`, start a Codex app-server; the daemon asks it for the plan windows (`account/rateLimits/read`, no tokens) after each turn, every 5 minutes while a session of the harness is open and when a client looks at windows older than 10 minutes. Only with `auth = "subscription"`; `[]` asks nothing |
+| `limits_command` | – / – / – (Antigravity: `["agy", "usage", "--json"]`) | a command that prints the plan windows the way `agy usage --json` does; the daemon runs it at the same times as `limits_args` and keeps each group as a limit of its own, its weekly window as `seven_day` (daily: `one_day`). Only with `auth = "subscription"`; `[]` asks nothing |
+| `mcp_config_env` | – / – / – (Codex: `CODEX_CONFIG`) | a variable that takes sulky's own MCP server as Codex config JSON (`{"mcp_servers": {"sulky": {command, args, env, tool_timeout_sec}}}`, merged into what `env` sets there; a server of your own named `sulky` there is replaced, with a start warning) instead of `session/new`, with `tool_timeout_sec` = the wait cap + 120. The project's MCP servers stay in `session/new` |
+| `process_dir` | `session` / `workspace` / `workspace` (Codex: `session`, Antigravity: `workspace`) | where the harness process starts: `workspace` or `session` (its directory under `~/.sulky/sessions`); the agent works in the workspace either way. `session` keeps a repo's `.npmrc` (`before=`, a registry) from deciding which adapter `npx` installs |
+
+Claude sessions get the claude.ai artifact tools (`mcp__claude-artifacts__*`: canvases, design systems, pages) through `CLAUDE_CODE_ARTIFACT=1`, an undocumented switch of Claude Code 2.1.340 and later; without it Claude Code offers them only in its own IDE extensions. A later Claude Code may rename or drop the switch: the tools are then missing, nothing else breaks. `env = { CLAUDE_CODE_ARTIFACT = "0" }` turns them off. Findings in [spike-m0](../spikes/claude-code.md#artifacts-claude-code-21340-and-later).

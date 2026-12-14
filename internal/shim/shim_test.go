@@ -1,0 +1,314 @@
+package shim
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gethash/sulky/internal/eventlog"
+	"github.com/gethash/sulky/internal/paths"
+	"github.com/gethash/sulky/internal/testenv"
+)
+
+// startShim runs Run in-process for a harness command and returns the
+// layout and a channel that receives Run's result.
+func startShim(t *testing.T, id string, command ...string) (paths.Layout, chan error) {
+	t.Helper()
+	layout := paths.Layout{Home: testenv.Home(t)}
+	if err := layout.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(layout.SessionDir(id), 0o700)
+	spec, _ := json.Marshal(Spec{Command: command, CWD: "/"})
+	os.WriteFile(layout.Spec(id), spec, 0o600)
+	done := make(chan error, 1)
+	go func() { done <- Run(layout, id) }()
+	testenv.Eventually(t, 5*time.Second, "shim socket", func() bool {
+		_, err := os.Stat(layout.ShimSocket(id))
+		return err == nil
+	})
+	return layout, done
+}
+
+type testClient struct {
+	conn net.Conn
+	enc  *json.Encoder
+	sc   *bufio.Scanner
+}
+
+func dial(t *testing.T, layout paths.Layout, id string, from int64) *testClient {
+	t.Helper()
+	conn, err := net.Dial("unix", layout.ShimSocket(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	c := &testClient{conn: conn, enc: json.NewEncoder(conn), sc: bufio.NewScanner(conn)}
+	c.sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	c.enc.Encode(ClientMsg{Op: "hello", FromSeq: from})
+	return c
+}
+
+// next returns the next message or fails after timeout.
+func (c *testClient) next(t *testing.T, timeout time.Duration) ServerMsg {
+	t.Helper()
+	c.conn.SetReadDeadline(time.Now().Add(timeout))
+	if !c.sc.Scan() {
+		t.Fatalf("no message within %s: %v", timeout, c.sc.Err())
+	}
+	var m ServerMsg
+	json.Unmarshal(c.sc.Bytes(), &m)
+	return m
+}
+
+// A harness that is busy writing and does not read its stdin must not
+// stall the shim: a large frame for it may not block logging its output.
+func TestSendDoesNotBlockOutput(t *testing.T) {
+	const lines = 3000
+	script := fmt.Sprintf(`sleep 0.3; i=0; while [ $i -lt %d ]; do echo '{"jsonrpc":"2.0","method":"x","params":{"pad":"%s"}}'; i=$((i+1)); done; sleep 0.5`, lines, strings.Repeat("y", 200))
+	layout, done := startShim(t, "s1", "/bin/sh", "-c", script)
+	c := dial(t, layout, "s1", 1)
+	for m := c.next(t, 5*time.Second); m.Type != "live"; m = c.next(t, 5*time.Second) {
+	}
+	big, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "big", "params": strings.Repeat("z", 1<<20)})
+	c.enc.Encode(ClientMsg{Op: "send", Frame: big})
+	got := 0
+	for exited := false; !exited; {
+		m := c.next(t, 5*time.Second)
+		if m.Env == nil {
+			continue
+		}
+		if m.Env.Dir == eventlog.DirIn {
+			got++
+		}
+		sys, ok := eventlog.ParseSys(m.Env.Frame)
+		exited = ok && m.Env.Dir == eventlog.DirSys && sys.Event == eventlog.SysHarnessExit
+	}
+	if got != lines {
+		t.Fatalf("got %d of %d lines", got, lines)
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shim did not end")
+	}
+}
+
+// Replay from a sequence number, then live events; the newest client wins.
+func TestReplayAndNewestClientWins(t *testing.T) {
+	layout, done := startShim(t, "s2", "/bin/sh", "-c", `read x; echo '{"jsonrpc":"2.0","method":"one"}'; read y; echo '{"jsonrpc":"2.0","method":"two"}'`)
+	a := dial(t, layout, "s2", 1)
+	var seqs []int64
+	for m := a.next(t, 5*time.Second); m.Type != "live"; m = a.next(t, 5*time.Second) {
+		seqs = append(seqs, m.Env.Seq)
+	}
+	if len(seqs) != 1 { // "started"
+		t.Fatalf("replay: %v", seqs)
+	}
+	a.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"go"}`)})
+	if m := a.next(t, 5*time.Second); m.Env == nil || m.Env.Dir != eventlog.DirOut {
+		t.Fatalf("sent frame not echoed: %+v", m)
+	}
+	if m := a.next(t, 5*time.Second); m.Env == nil || !strings.Contains(string(m.Env.Frame), "one") {
+		t.Fatalf("harness output: %+v", m)
+	}
+	// A second client replays from seq 3 and takes over.
+	b := dial(t, layout, "s2", 3)
+	if m := b.next(t, 5*time.Second); m.Env == nil || m.Env.Seq != 3 {
+		t.Fatalf("replay from 3: %+v", m)
+	}
+	if m := b.next(t, 5*time.Second); m.Type != "live" {
+		t.Fatalf("want live, got %+v", m)
+	}
+	a.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for a.sc.Scan() {
+	}
+	b.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"go"}`)})
+	b.next(t, 5*time.Second) // echo
+	if m := b.next(t, 5*time.Second); m.Env == nil || !strings.Contains(string(m.Env.Frame), "two") {
+		t.Fatalf("second harness output: %+v", m)
+	}
+	var exit eventlog.Sys
+	for exit.Event != eventlog.SysHarnessExit {
+		m := b.next(t, 5*time.Second)
+		if m.Env != nil {
+			exit, _ = eventlog.ParseSys(m.Env.Frame)
+		}
+	}
+	b.enc.Encode(ClientMsg{Op: "close"})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(layout.ShimSocket("s2"))); err == nil {
+		t.Fatal("socket still there after the shim ended")
+	}
+}
+
+// A frame over MaxFrame is dropped and reported; reading goes on.
+func TestOverlongFrameIsDropped(t *testing.T) {
+	old := MaxFrame
+	MaxFrame = 1 << 16
+	defer func() { MaxFrame = old }()
+	script := `head -c 200000 /dev/zero | tr '\0' x; echo; echo '{"jsonrpc":"2.0","method":"after"}'`
+	layout, done := startShim(t, "s3", "/bin/sh", "-c", script)
+	c := dial(t, layout, "s3", 1)
+	var dropped, after bool
+	for exited := false; !exited; {
+		m := c.next(t, 5*time.Second)
+		if m.Env == nil {
+			continue
+		}
+		sys, ok := eventlog.ParseSys(m.Env.Frame)
+		if ok && m.Env.Dir == eventlog.DirSys {
+			dropped = dropped || sys.Event == eventlog.SysFrameDropped
+			exited = sys.Event == eventlog.SysHarnessExit
+		}
+		after = after || strings.Contains(string(m.Env.Frame), `"after"`)
+	}
+	if !dropped || !after {
+		t.Fatalf("dropped=%v after=%v", dropped, after)
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	<-done
+}
+
+// The socket protocol only grows (see the package comment): this pins the
+// wire format of protocol 1. A shim announces version and protocol in its
+// started record, and attaches clients whose hello has no protocol as well as clients that send one.
+func TestProtocolPinned(t *testing.T) {
+	if Protocol != 3 {
+		t.Fatal("Protocol changed: keep handling every older protocol and extend this test for the new ops")
+	}
+	for _, tc := range []struct {
+		msg  any
+		want string
+	}{
+		{ClientMsg{Op: "hello", FromSeq: 3, Protocol: 1}, `{"op":"hello","from_seq":3,"protocol":1}`},
+		{ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0"}`)}, `{"op":"send","frame":{"jsonrpc":"2.0"}}`},
+		{ClientMsg{Op: "send", Frame: json.RawMessage(`{"a":1}`), Logged: json.RawMessage(`{"a":0}`)}, `{"op":"send","frame":{"a":1},"logged":{"a":0}}`},
+		{ClientMsg{Op: "start_warnings", Warnings: []string{"using m1"}}, `{"op":"start_warnings","warnings":["using m1"]}`},
+		{ClientMsg{Op: "terminate"}, `{"op":"terminate"}`},
+		{ClientMsg{Op: "close"}, `{"op":"close"}`},
+		{ServerMsg{Type: "live"}, `{"type":"live"}`},
+		{ServerMsg{Type: "event", Env: &eventlog.Envelope{Seq: 1, TS: 2, Dir: "sys", Frame: json.RawMessage(`{}`)}}, `{"type":"event","env":{"seq":1,"ts":2,"dir":"sys","frame":{}}}`},
+	} {
+		b, _ := json.Marshal(tc.msg)
+		if string(b) != tc.want {
+			t.Errorf("wire format changed:\n got  %s\n want %s", b, tc.want)
+		}
+	}
+
+	old := Version
+	Version = "v9.9.9"
+	t.Cleanup(func() { Version = old })
+	layout, done := startShim(t, "s4", "/bin/sh", "-c", "read x")
+	for _, hello := range []string{`{"op":"hello","from_seq":1}`, `{"op":"hello","from_seq":1,"protocol":1}`} {
+		conn, err := net.Dial("unix", layout.ShimSocket("s4"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintln(conn, hello)
+		c := &testClient{conn: conn, enc: json.NewEncoder(conn), sc: bufio.NewScanner(conn)}
+		m := c.next(t, 5*time.Second)
+		sys, _ := eventlog.ParseSys(m.Env.Frame)
+		if sys.Event != eventlog.SysStarted || sys.Shim != "v9.9.9" || sys.Protocol != Protocol {
+			t.Fatalf("%s: started record %+v", hello, sys)
+		}
+		if m := c.next(t, 5*time.Second); m.Type != "live" {
+			t.Fatalf("%s: want live, got %+v", hello, m)
+		}
+		conn.Close()
+	}
+	c := dial(t, layout, "s4", 1<<62)
+	c.next(t, 5*time.Second) // live
+	c.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"bye"}`)})
+	for {
+		m := c.next(t, 5*time.Second)
+		if m.Env != nil {
+			if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+				break
+			}
+		}
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// send with logged (protocol 2): the harness gets the frame, the log and
+// the client the logged form.
+func TestSendLogged(t *testing.T) {
+	got := filepath.Join(t.TempDir(), "got")
+	layout, done := startShim(t, "s9", "/bin/sh", "-c", `read x; printf '%s' "$x" > `+got)
+	c := dial(t, layout, "s9", 1<<62)
+	c.next(t, 5*time.Second) // live
+	c.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"token":"tok-secret"}`), Logged: json.RawMessage(`{"token":"[redacted]"}`)})
+	var echoed string
+	for {
+		m := c.next(t, 5*time.Second)
+		if m.Env == nil {
+			continue
+		}
+		if m.Env.Dir == eventlog.DirOut {
+			echoed = string(m.Env.Frame)
+		}
+		if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+			break
+		}
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(got)
+	log, _ := os.ReadFile(layout.Events("s9"))
+	if string(b) != `{"token":"tok-secret"}` || strings.Contains(string(log), "tok-secret") || echoed != `{"token":"[redacted]"}` {
+		t.Fatalf("harness got %s, echoed %s, log:\n%s", b, echoed, log)
+	}
+}
+
+// A client that attaches while the harness is still starting must not lose
+// its first frame (a daemon sends initialize right after attaching): the
+// shim serves clients only once the harness runs.
+func TestSendWhileHarnessStarts(t *testing.T) {
+	harnessStarting = func() { time.Sleep(300 * time.Millisecond) }
+	t.Cleanup(func() { harnessStarting = nil })
+	layout, done := startShim(t, "s7", "/bin/sh", "-c", `read x; echo '{"jsonrpc":"2.0","method":"got"}'`)
+	c := dial(t, layout, "s7", 1)
+	c.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","id":0,"method":"initialize"}`)})
+	for {
+		m := c.next(t, 5*time.Second)
+		if m.Env != nil && m.Env.Dir == eventlog.DirIn && strings.Contains(string(m.Env.Frame), `"got"`) {
+			break
+		}
+	}
+	for {
+		m := c.next(t, 5*time.Second)
+		if m.Env == nil {
+			continue
+		}
+		if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+			break
+		}
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shim did not end")
+	}
+}

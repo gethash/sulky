@@ -1,0 +1,8762 @@
+{
+  "$defs": {
+    "AccountUsageResult": {
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/PlanAccountSummary"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "silent": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/PlanWindow"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "windows",
+        "accounts"
+      ],
+      "type": "object"
+    },
+    "ActivityLane": {
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/CommitInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "spans": {
+          "items": {
+            "$ref": "#/$defs/StateSpan"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "workspace_id",
+        "spans"
+      ],
+      "type": "object"
+    },
+    "AgentCommand": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Approval": {
+      "properties": {
+        "decided_at": {
+          "type": "integer"
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "option_id": {
+          "type": "string"
+        },
+        "options": {
+          "type": "string"
+        },
+        "request_seq": {
+          "type": "integer"
+        },
+        "requested_at": {
+          "type": "integer"
+        },
+        "rpc_id": {
+          "type": "string"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rule_hash": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tool_kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "request_seq",
+        "rpc_id",
+        "requested_at"
+      ],
+      "type": "object"
+    },
+    "ApprovalDecideParams": {
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "option_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "ApprovalListParams": {
+      "properties": {
+        "all": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "ArchiveCheck": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mid_turn": {
+          "type": "boolean"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "Attachment": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AttachmentRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AttachmentTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "AttachmentRange": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "type": "object"
+    },
+    "AttachmentTerminal": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Attribution": {
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "session_title": {
+          "type": "string"
+        },
+        "start_seq": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "unknown": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "workspace_ref": {
+          "type": "string"
+        },
+        "workspace_title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "BoardRow": {
+      "properties": {
+        "approvals": {
+          "items": {
+            "$ref": "#/$defs/Approval"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "approvals_off": {
+          "type": "boolean"
+        },
+        "project": {
+          "$ref": "#/$defs/Project"
+        },
+        "proposal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PRProposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Session"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminals": {
+          "items": {
+            "$ref": "#/$defs/TerminalInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "project",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "Branch": {
+      "properties": {
+        "checked_out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchHolder"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "type": "string"
+        },
+        "committed_at": {
+          "type": "integer"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "commit",
+        "committed_at"
+      ],
+      "type": "object"
+    },
+    "BranchCommit": {
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileStat"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "merge": {
+          "type": "boolean"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sha",
+        "subject",
+        "time",
+        "files"
+      ],
+      "type": "object"
+    },
+    "BranchHolder": {
+      "properties": {
+        "main": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "CancelParams": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CheckItem": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "CommitInfo": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repo",
+        "sha",
+        "subject",
+        "time"
+      ],
+      "type": "object"
+    },
+    "ConfigPathResult": {
+      "properties": {
+        "configured": {
+          "type": "string"
+        },
+        "effective": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "effective"
+      ],
+      "type": "object"
+    },
+    "ConfigSetPathParams": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "Conflict": {
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ranges": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/LineRange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "same_lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "with": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "with",
+        "repo",
+        "files"
+      ],
+      "type": "object"
+    },
+    "ConflictsResult": {
+      "properties": {
+        "checked_at": {
+          "type": "integer"
+        },
+        "conflicts": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Conflict"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "checked_at",
+        "conflicts"
+      ],
+      "type": "object"
+    },
+    "DaemonConfig": {
+      "properties": {
+        "config_file": {
+          "type": "string"
+        },
+        "conflict_check": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "port_block": {
+          "type": "integer"
+        },
+        "port_range": {
+          "items": {
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "stalled_after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stalled_after",
+        "conflict_check",
+        "port_range",
+        "port_block",
+        "config_file"
+      ],
+      "type": "object"
+    },
+    "DaemonPatch": {
+      "properties": {
+        "conflict_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "port_block": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "port_range": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stalled_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "DigestPR": {
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "repo",
+        "number"
+      ],
+      "type": "object"
+    },
+    "DigestParams": {
+      "properties": {
+        "since": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
+    "DigestResult": {
+      "properties": {
+        "merged": {
+          "items": {
+            "$ref": "#/$defs/DigestPR"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "opened": {
+          "items": {
+            "$ref": "#/$defs/DigestPR"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "policy_answers": {
+          "type": "integer"
+        },
+        "since": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "until": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "integer"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/DigestWorkspace"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "since",
+        "until",
+        "turns",
+        "policy_answers",
+        "merged",
+        "opened",
+        "waiting",
+        "workspaces"
+      ],
+      "type": "object"
+    },
+    "DigestWorkspace": {
+      "properties": {
+        "files": {
+          "type": "integer"
+        },
+        "policy_answers": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "EditorConfig": {
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "found": {
+          "items": {
+            "$ref": "#/$defs/EditorInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "known": {
+          "items": {
+            "$ref": "#/$defs/EditorInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "name_label": {
+          "type": "string"
+        },
+        "resolved": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "available",
+        "found",
+        "known"
+      ],
+      "type": "object"
+    },
+    "EditorInfo": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "EditorPatch": {
+      "properties": {
+        "command": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "Entry": {
+      "properties": {
+        "agent_status": {
+          "type": "string"
+        },
+        "approval": {
+          "type": "string"
+        },
+        "attachments": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/Location"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "output_cut": {
+          "type": "integer"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "spawns": {
+          "type": "string"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "sulky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SulkyCall"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "tool_call_id": {
+          "type": "string"
+        },
+        "tool_kind": {
+          "type": "string"
+        },
+        "tool_status": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "ts",
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "EntryFrom": {
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "Event": {
+      "properties": {
+        "data": {},
+        "project_id": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rev",
+        "type"
+      ],
+      "type": "object"
+    },
+    "EventRow": {
+      "properties": {
+        "direction": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "seq",
+        "ts",
+        "direction"
+      ],
+      "type": "object"
+    },
+    "FileContent": {
+      "properties": {
+        "binary": {
+          "type": "boolean"
+        },
+        "link": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/LineTurns"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "size"
+      ],
+      "type": "object"
+    },
+    "FileEntry": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "changed_at": {
+          "type": "integer"
+        },
+        "changed_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileWriter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "integer"
+        },
+        "dir": {
+          "type": "boolean"
+        },
+        "ignored": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "read_turn": {
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FileHistory": {
+      "properties": {
+        "commit_url": {
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/FileHistoryEntry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "next_cursor": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "FileHistoryEntry": {
+      "properties": {
+        "attribution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attribution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "old_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "time",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FileList": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/FileEntry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repo",
+        "dir",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "FileReadInfo": {
+      "properties": {
+        "changed_at": {
+          "type": "integer"
+        },
+        "changed_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileWriter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hash": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "mtime": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "rel": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "seq",
+        "ts"
+      ],
+      "type": "object"
+    },
+    "FileStat": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "deleted": {
+          "type": "integer"
+        },
+        "old_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "uncommitted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "added",
+        "deleted"
+      ],
+      "type": "object"
+    },
+    "FileWriter": {
+      "properties": {
+        "harness": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "ForgeAccount": {
+      "properties": {
+        "api_url": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "forge": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "token_source": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "forge",
+        "api_url",
+        "hosts"
+      ],
+      "type": "object"
+    },
+    "ForgeStatusParams": {
+      "properties": {
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "ForgeStatusResult": {
+      "properties": {
+        "api_url": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "forges": {
+          "items": {
+            "$ref": "#/$defs/ForgeAccount"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "token_source": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "api_url",
+        "hosts",
+        "forges"
+      ],
+      "type": "object"
+    },
+    "ForgeTokenParams": {
+      "properties": {
+        "forge": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "forge"
+      ],
+      "type": "object"
+    },
+    "GraphEdge": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "GraphRow": {
+      "properties": {
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/GraphEdge"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "lane": {
+          "type": "integer"
+        },
+        "lanes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lane",
+        "lanes"
+      ],
+      "type": "object"
+    },
+    "GrepHit": {
+      "properties": {
+        "column": {
+          "type": "integer"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "line",
+        "column",
+        "text"
+      ],
+      "type": "object"
+    },
+    "HandoffResult": {
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "resume_hint": {
+          "type": "string"
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        }
+      },
+      "required": [
+        "session",
+        "resume_hint"
+      ],
+      "type": "object"
+    },
+    "HarnessInfo": {
+      "properties": {
+        "ask": {
+          "type": "string"
+        },
+        "ask_skips_mcp": {
+          "type": "boolean"
+        },
+        "auth": {
+          "type": "string"
+        },
+        "cli_version": {
+          "type": "string"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "installed": {
+          "type": "boolean"
+        },
+        "key_env": {
+          "type": "string"
+        },
+        "key_in_env": {
+          "type": "boolean"
+        },
+        "key_stored": {
+          "type": "boolean"
+        },
+        "login": {
+          "type": "string"
+        },
+        "login_checked": {
+          "type": "boolean"
+        },
+        "login_provider": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/SessionOption"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "command",
+        "auth",
+        "installed"
+      ],
+      "type": "object"
+    },
+    "HarnessKeyParams": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "HarnessUpdateParams": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "HarnessUpdateResult": {
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "HistoryCommit": {
+      "properties": {
+        "assisted_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attribution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "author": {
+          "type": "string"
+        },
+        "author_email": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "commit_time": {
+          "type": "integer"
+        },
+        "graph": {
+          "$ref": "#/$defs/GraphRow"
+        },
+        "incoming": {
+          "type": "boolean"
+        },
+        "on_base": {
+          "type": "boolean"
+        },
+        "parents": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "refs": {
+          "items": {
+            "$ref": "#/$defs/RefChip"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "session": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "time": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sha",
+        "subject",
+        "author",
+        "author_email",
+        "time",
+        "commit_time",
+        "graph"
+      ],
+      "type": "object"
+    },
+    "Hunk": {
+      "properties": {
+        "new_lines": {
+          "type": "integer"
+        },
+        "new_start": {
+          "type": "integer"
+        },
+        "old_lines": {
+          "type": "integer"
+        },
+        "old_start": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "turn_refs": {
+          "items": {
+            "$ref": "#/$defs/TurnRef"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "turns": {
+          "items": {
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "old_start",
+        "old_lines",
+        "new_start",
+        "new_lines"
+      ],
+      "type": "object"
+    },
+    "InboxEntry": {
+      "properties": {
+        "approvals": {
+          "items": {
+            "$ref": "#/$defs/Approval"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ended": {
+          "type": "boolean"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "last_error_message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "project_name": {
+          "type": "string"
+        },
+        "prompt_queued_for": {
+          "type": "integer"
+        },
+        "rate_limit_resets_at": {
+          "type": "integer"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InboxReview"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "since": {
+          "type": "integer"
+        },
+        "snoozed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InboxHold"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "project_name",
+        "workspace",
+        "session_id",
+        "state",
+        "since",
+        "harness",
+        "id"
+      ],
+      "type": "object"
+    },
+    "InboxEntryParams": {
+      "properties": {
+        "entry": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry"
+      ],
+      "type": "object"
+    },
+    "InboxHold": {
+      "properties": {
+        "created_at": {
+          "type": "integer"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "since": {
+          "type": "integer"
+        },
+        "until_at": {
+          "type": "integer"
+        },
+        "until_kind": {
+          "type": "string"
+        },
+        "until_ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry",
+        "kind",
+        "since",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "InboxListParams": {
+      "properties": {
+        "all": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "InboxResult": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/InboxEntry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rev",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "InboxReview": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "planner_archived": {
+          "type": "boolean"
+        },
+        "pr_number": {
+          "type": "integer"
+        },
+        "pr_url": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "InboxSnoozeParams": {
+      "properties": {
+        "at": {
+          "type": "integer"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry",
+        "until"
+      ],
+      "type": "object"
+    },
+    "InstructionFinding": {
+      "properties": {
+        "level": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "level",
+        "message"
+      ],
+      "type": "object"
+    },
+    "LastPlan": {
+      "properties": {
+        "at": {
+          "type": "integer"
+        },
+        "decided": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "markdown": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "markdown",
+        "at"
+      ],
+      "type": "object"
+    },
+    "LineRange": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "LineTurns": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "turn",
+        "session"
+      ],
+      "type": "object"
+    },
+    "Location": {
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "MCPInfo": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "env_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "header_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Message": {
+      "properties": {
+        "args": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Notification": {
+      "properties": {
+        "action_titles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "approval_id": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Message"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "priority": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "review": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_since": {
+          "type": "integer"
+        },
+        "test": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "project_id",
+        "workspace",
+        "state",
+        "state_since",
+        "title",
+        "body",
+        "priority"
+      ],
+      "type": "object"
+    },
+    "NotifyClaimResult": {
+      "properties": {
+        "claims": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "claims"
+      ],
+      "type": "object"
+    },
+    "NotifyConfig": {
+      "properties": {
+        "claimed": {
+          "type": "boolean"
+        },
+        "macos": {
+          "type": "boolean"
+        },
+        "min_interval": {
+          "type": "string"
+        },
+        "ntfy_details": {
+          "type": "boolean"
+        },
+        "ntfy_url": {
+          "type": "string"
+        },
+        "projects": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "macos",
+        "min_interval",
+        "projects"
+      ],
+      "type": "object"
+    },
+    "NotifyPatch": {
+      "properties": {
+        "macos": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min_interval": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ntfy_details": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ntfy_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projects": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "NotifySend": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "sender": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sender",
+        "status"
+      ],
+      "type": "object"
+    },
+    "NotifyTestParams": {
+      "properties": {
+        "sender": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "NotifyTestResult": {
+      "properties": {
+        "sent": {
+          "items": {
+            "$ref": "#/$defs/NotifySend"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sent"
+      ],
+      "type": "object"
+    },
+    "OptionValue": {
+      "properties": {
+        "asks": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "PRProposal": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "title",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "PlanAccountSummary": {
+      "properties": {
+        "binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanWindowRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "harness": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "harness"
+      ],
+      "type": "object"
+    },
+    "PlanDecision": {
+      "properties": {
+        "at": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "at"
+      ],
+      "type": "object"
+    },
+    "PlanEntry": {
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "type": "object"
+    },
+    "PlanReading": {
+      "properties": {
+        "ts": {
+          "type": "integer"
+        },
+        "utilization": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "ts",
+        "utilization"
+      ],
+      "type": "object"
+    },
+    "PlanWindow": {
+      "properties": {
+        "harness": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "string"
+        },
+        "limit_name": {
+          "type": "string"
+        },
+        "limit_pos": {
+          "type": "integer"
+        },
+        "overage_status": {
+          "type": "string"
+        },
+        "readings": {
+          "items": {
+            "$ref": "#/$defs/PlanReading"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "resets_at": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "surpassed_threshold": {
+          "type": "number"
+        },
+        "updated_at": {
+          "type": "integer"
+        },
+        "using_overage": {
+          "type": "boolean"
+        },
+        "utilization": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window": {
+          "type": "string"
+        },
+        "window_secs": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "harness",
+        "window",
+        "status",
+        "updated_at",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "PlanWindowRef": {
+      "properties": {
+        "limit": {
+          "type": "string"
+        },
+        "window": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "Policy": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "allow_compound": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "PolicyAddParams": {
+      "properties": {
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "rule": {
+          "$ref": "#/$defs/Policy"
+        }
+      },
+      "required": [
+        "project",
+        "rule"
+      ],
+      "type": "object"
+    },
+    "PolicyListResult": {
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/PolicyRule"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "rules"
+      ],
+      "type": "object"
+    },
+    "PolicyMoveParams": {
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hash": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "PolicyRemoveParams": {
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "index"
+      ],
+      "type": "object"
+    },
+    "PolicyRule": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "allow_compound": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "hits_7d": {
+          "type": "integer"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "action",
+        "hash",
+        "hits_7d"
+      ],
+      "type": "object"
+    },
+    "PolicyTestParams": {
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "rules": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Policy"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stop": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "PolicyTestResult": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "integer"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "trace": {
+          "items": {
+            "$ref": "#/$defs/RuleCheck"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "rule",
+        "reason",
+        "trace"
+      ],
+      "type": "object"
+    },
+    "PolicyUpdateParams": {
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "rule": {
+          "$ref": "#/$defs/Policy"
+        }
+      },
+      "required": [
+        "project",
+        "index",
+        "rule"
+      ],
+      "type": "object"
+    },
+    "Project": {
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "harness",
+        "created_at",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "ProjectActivityParams": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectActivityResult": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "lanes": {
+          "items": {
+            "$ref": "#/$defs/ActivityLane"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project",
+        "from",
+        "to",
+        "lanes"
+      ],
+      "type": "object"
+    },
+    "ProjectAddParams": {
+      "properties": {
+        "approvals": {
+          "type": "string"
+        },
+        "branching": {
+          "type": "string"
+        },
+        "commit_trailer": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/ProjectRepo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "stop": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "repos"
+      ],
+      "type": "object"
+    },
+    "ProjectAddRepoParams": {
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "repo": {
+          "$ref": "#/$defs/ProjectRepo"
+        }
+      },
+      "required": [
+        "project",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "ProjectBranchesParams": {
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectBranchesResult": {
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/RepoBranches"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "repos"
+      ],
+      "type": "object"
+    },
+    "ProjectConfig": {
+      "properties": {
+        "agent_prs": {
+          "type": "string"
+        },
+        "agent_workspaces": {
+          "type": "string"
+        },
+        "approvals": {
+          "type": "string"
+        },
+        "branching": {
+          "type": "string"
+        },
+        "commit_trailer": {
+          "type": "boolean"
+        },
+        "copy_files": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "default_stop": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "guarded": {
+          "type": "boolean"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "max_agent_workspaces": {
+          "type": "integer"
+        },
+        "mcp": {
+          "items": {
+            "$ref": "#/$defs/MCPInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "no_git": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        },
+        "notify": {
+          "type": "boolean"
+        },
+        "policies": {
+          "items": {
+            "$ref": "#/$defs/PolicyRule"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/ProjectRepo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "run": {
+          "type": "string"
+        },
+        "setup": {
+          "type": "string"
+        },
+        "sulky_tools": {
+          "type": "boolean"
+        },
+        "teardown": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "harness",
+        "notify",
+        "commit_trailer",
+        "sulky_tools",
+        "agent_prs",
+        "agent_workspaces",
+        "max_agent_workspaces",
+        "branching",
+        "repos"
+      ],
+      "type": "object"
+    },
+    "ProjectRef": {
+      "properties": {
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectRemoveParams": {
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectRemoveRepoParams": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ProjectRemoveResult": {
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectRepo": {
+      "properties": {
+        "default_branch": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "ProjectSummary": {
+      "properties": {
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "inbox": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "counts",
+        "inbox"
+      ],
+      "type": "object"
+    },
+    "ProjectUpdateParams": {
+      "properties": {
+        "agent_prs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_workspaces": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approvals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "branching": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit_trailer": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "copy_files": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "default_stop": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "harness": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_agent_workspaces": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notify": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "setup": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sulky_tools": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "teardown": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "ProjectUsageParams": {
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "since": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "ProjectUsageResult": {
+      "properties": {
+        "by_day": {
+          "items": {
+            "$ref": "#/$defs/UsageDay"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "by_model": {
+          "items": {
+            "$ref": "#/$defs/UsageModel"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "by_workspace": {
+          "items": {
+            "$ref": "#/$defs/UsageWorkspace"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/UsageRow"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "since": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project",
+        "rows",
+        "by_model",
+        "by_workspace",
+        "by_day"
+      ],
+      "type": "object"
+    },
+    "PromptFrom": {
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "PruneItem": {
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "stops": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "QueuedPrompt": {
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "attachments": {
+          "type": "integer"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "queued_at": {
+          "type": "integer"
+        },
+        "queued_for": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "after",
+        "queued_at"
+      ],
+      "type": "object"
+    },
+    "ReclaimResult": {
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "restored": {
+          "type": "boolean"
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        }
+      },
+      "required": [
+        "session",
+        "restored"
+      ],
+      "type": "object"
+    },
+    "RefChip": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "RepoBranches": {
+      "properties": {
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/Branch"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "default_branch": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repo",
+        "branches"
+      ],
+      "type": "object"
+    },
+    "RepoCommit": {
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "excluded": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    },
+    "RepoCommits": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/BranchCommit"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repo",
+        "base",
+        "commits"
+      ],
+      "type": "object"
+    },
+    "RepoDiff": {
+      "properties": {
+        "ahead": {
+          "type": "integer"
+        },
+        "base": {
+          "type": "string"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "behind_origin": {
+          "type": "integer"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "copy_files": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "hunks": {
+          "items": {
+            "$ref": "#/$defs/Hunk"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "merge_base": {
+          "type": "string"
+        },
+        "numstat": {
+          "items": {
+            "$ref": "#/$defs/FileStat"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "patch": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "real_path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "stat": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "turn_lines": {
+          "items": {
+            "$ref": "#/$defs/TurnLines"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "untracked": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "base",
+        "merge_base",
+        "files",
+        "stat"
+      ],
+      "type": "object"
+    },
+    "RepoHistory": {
+      "properties": {
+        "ahead_base": {
+          "type": "integer"
+        },
+        "ahead_upstream": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "base": {
+          "type": "string"
+        },
+        "behind_base": {
+          "type": "integer"
+        },
+        "behind_upstream": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "commit_url": {
+          "type": "string"
+        },
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/HistoryCommit"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "landed_by": {
+          "items": {
+            "$ref": "#/$defs/Attribution"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "merge_base": {
+          "type": "string"
+        },
+        "next_cursor": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "pr": {
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "shallow": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "state",
+        "ahead_base",
+        "behind_base",
+        "commits"
+      ],
+      "type": "object"
+    },
+    "RepoPR": {
+      "properties": {
+        "created": {
+          "type": "boolean"
+        },
+        "forge": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "string"
+        },
+        "skipped_message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    },
+    "RestoredRepo": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "old_branch": {
+          "type": "string"
+        },
+        "old_branch_deleted": {
+          "type": "boolean"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "how",
+        "note"
+      ],
+      "type": "object"
+    },
+    "RuleCheck": {
+      "properties": {
+        "outcome": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "integer"
+        },
+        "stop": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "SearchHit": {
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "highlights": {
+          "items": {
+            "$ref": "#/$defs/SearchRange"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "workspace",
+        "workspace_id",
+        "project_id",
+        "seq",
+        "ts",
+        "kind",
+        "snippet"
+      ],
+      "type": "object"
+    },
+    "SearchRange": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "Session": {
+      "properties": {
+        "acp_session_id": {
+          "type": "string"
+        },
+        "adapter_version": {
+          "type": "string"
+        },
+        "auth_mode": {
+          "type": "string"
+        },
+        "compacted_at": {
+          "type": "integer"
+        },
+        "context_size": {
+          "type": "integer"
+        },
+        "context_used": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "cost_currency": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "ended_at": {
+          "type": "integer"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files_read": {
+          "type": "integer"
+        },
+        "forked_from": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "harness_version": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "last_error_message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_event_seq": {
+          "type": "integer"
+        },
+        "last_plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LastPlan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_summary": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "model_name": {
+          "type": "string"
+        },
+        "notified_since": {
+          "type": "integer"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "plan": {
+          "items": {
+            "$ref": "#/$defs/PlanEntry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "plan_markdown": {
+          "type": "string"
+        },
+        "prompt_queued": {
+          "type": "string"
+        },
+        "prompt_queued_after_turn": {
+          "type": "boolean"
+        },
+        "prompt_queued_for": {
+          "type": "integer"
+        },
+        "prompts_queued": {
+          "items": {
+            "$ref": "#/$defs/QueuedPrompt"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "rate_limit_resets_at": {
+          "type": "integer"
+        },
+        "resume_hint": {
+          "type": "string"
+        },
+        "shared_with": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "shim_version": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_since": {
+          "type": "integer"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turn_files": {
+          "type": "integer"
+        },
+        "turn_started_at": {
+          "type": "integer"
+        },
+        "turn_tools": {
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "harness",
+        "auth_mode",
+        "driver",
+        "state",
+        "state_since",
+        "last_event_seq",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "SessionCancelSubagentParams": {
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subagent"
+      ],
+      "type": "object"
+    },
+    "SessionCommands": {
+      "properties": {
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/AgentCommand"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "commands"
+      ],
+      "type": "object"
+    },
+    "SessionConfigureParams": {
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "session": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SessionConfigureResult": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/SessionOptions"
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "options"
+      ],
+      "type": "object"
+    },
+    "SessionContextHistoryResult": {
+      "properties": {
+        "before_first": {
+          "type": "boolean"
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/Turn"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "turns"
+      ],
+      "type": "object"
+    },
+    "SessionEventData": {
+      "properties": {
+        "attachments": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/Location"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "message_id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "spawned": {
+          "type": "string"
+        },
+        "spawns": {
+          "type": "string"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "sulky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SulkyCall"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "tool_call_id": {
+          "type": "string"
+        },
+        "tool_kind": {
+          "type": "string"
+        },
+        "tool_status": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "ts",
+        "dir"
+      ],
+      "type": "object"
+    },
+    "SessionEventsParams": {
+      "properties": {
+        "after_seq": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SessionEventsResult": {
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/EventRow"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        }
+      },
+      "required": [
+        "session",
+        "events"
+      ],
+      "type": "object"
+    },
+    "SessionFilesReadResult": {
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileReadInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "files"
+      ],
+      "type": "object"
+    },
+    "SessionForkParams": {
+      "properties": {
+        "after_turn": {
+          "type": "integer"
+        },
+        "before_first": {
+          "type": "boolean"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "boolean"
+        },
+        "files_only": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SessionForkResult": {
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "restored": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Session"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Workspace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SessionOption": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "current": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/OptionValue"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "current"
+      ],
+      "type": "object"
+    },
+    "SessionOptions": {
+      "properties": {
+        "approvals_off": {
+          "type": "boolean"
+        },
+        "by_agent": {
+          "type": "boolean"
+        },
+        "guarded": {
+          "type": "boolean"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/SessionOption"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/Stop"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "options"
+      ],
+      "type": "object"
+    },
+    "SessionPlan": {
+      "properties": {
+        "last_plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LastPlan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plan": {
+          "items": {
+            "$ref": "#/$defs/PlanEntry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "plan_markdown": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "plan"
+      ],
+      "type": "object"
+    },
+    "SessionPromptParams": {
+      "properties": {
+        "after_reset": {
+          "type": "boolean"
+        },
+        "after_turn": {
+          "type": "boolean"
+        },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "from": {
+          "type": "string"
+        },
+        "release_held": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "SessionQueued": {
+      "properties": {
+        "after_turn": {
+          "type": "boolean"
+        },
+        "prompts": {
+          "items": {
+            "$ref": "#/$defs/QueuedPrompt"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "queued_for": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "queued_for"
+      ],
+      "type": "object"
+    },
+    "SessionReadTerminalParams": {
+      "properties": {
+        "lines": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "SessionReadTerminalResult": {
+      "properties": {
+        "lines": {
+          "type": "integer"
+        },
+        "terminals": {
+          "items": {
+            "$ref": "#/$defs/TerminalInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "terminals"
+      ],
+      "type": "object"
+    },
+    "SessionReport": {
+      "properties": {
+        "compacted_at": {
+          "type": "integer"
+        },
+        "context_size": {
+          "type": "integer"
+        },
+        "context_used": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "cost_currency": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "SessionRequeueParams": {
+      "properties": {
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "SessionSearchParams": {
+      "properties": {
+        "kinds": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "SessionSearchResult": {
+      "properties": {
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "hits"
+      ],
+      "type": "object"
+    },
+    "SessionStartParams": {
+      "properties": {
+        "after_setup": {
+          "type": "boolean"
+        },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "SessionSubagentsResult": {
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "subagents": {
+          "items": {
+            "$ref": "#/$defs/Subagent"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "subagents"
+      ],
+      "type": "object"
+    },
+    "SessionTranscriptParams": {
+      "properties": {
+        "before_seq": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "string"
+        },
+        "subagent": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SessionTranscriptResult": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "last_seq": {
+          "type": "integer"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "subagent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subagent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "entries",
+        "last_seq"
+      ],
+      "type": "object"
+    },
+    "SessionUnqueueParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "StateSnapshot": {
+      "properties": {
+        "ended": {
+          "type": "boolean"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "since": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "turn_files": {
+          "type": "integer"
+        },
+        "turn_started_at": {
+          "type": "integer"
+        },
+        "turn_tools": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "since"
+      ],
+      "type": "object"
+    },
+    "StateSpan": {
+      "properties": {
+        "from": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session",
+        "state",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "StatusResult": {
+      "properties": {
+        "conflicts": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Conflict"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "git_checked_at": {
+          "type": "integer"
+        },
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/ProjectSummary"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "recovering": {
+          "type": "integer"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/BoardRow"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "rev",
+        "projects",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "Stop": {
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "available",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "Subagent": {
+      "properties": {
+        "cancellable": {
+          "type": "boolean"
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "ended_at": {
+          "type": "integer"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "model_name": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "report": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "spawn": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tools": {
+          "type": "integer"
+        },
+        "tracked": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        },
+        "waiting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "task",
+        "status",
+        "started_at",
+        "tools",
+        "depth"
+      ],
+      "type": "object"
+    },
+    "SubscribeParams": {
+      "properties": {
+        "topics": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "topics"
+      ],
+      "type": "object"
+    },
+    "SubscribeResult": {
+      "properties": {
+        "rev": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rev"
+      ],
+      "type": "object"
+    },
+    "SulkyCall": {
+      "properties": {
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SulkyInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more": {
+          "items": {
+            "$ref": "#/$defs/SulkyCall"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "result": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "type": "object"
+    },
+    "SulkyInput": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "timeout_s": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "workspaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SystemCheckResult": {
+      "properties": {
+        "api": {
+          "type": "integer"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "daemon": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CheckItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "os": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "daemon",
+        "api",
+        "owner",
+        "host",
+        "os",
+        "arch",
+        "items"
+      ],
+      "type": "object"
+    },
+    "Target": {
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "TerminalAttachParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "TerminalAttachResult": {
+      "properties": {
+        "next_offset": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "snapshot": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "started_at": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "snapshot"
+      ],
+      "type": "object"
+    },
+    "TerminalExit": {
+      "properties": {
+        "code": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "code"
+      ],
+      "type": "object"
+    },
+    "TerminalID": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "TerminalInfo": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ended_at": {
+          "type": "integer"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "started_at": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "name",
+        "command",
+        "pid",
+        "running",
+        "started_at"
+      ],
+      "type": "object"
+    },
+    "TerminalOpenParams": {
+      "properties": {
+        "cols": {
+          "type": "integer"
+        },
+        "command": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "TerminalOutput": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "data"
+      ],
+      "type": "object"
+    },
+    "TerminalReadResult": {
+      "properties": {
+        "output": {
+          "contentEncoding": "base64",
+          "type": "string"
+        }
+      },
+      "required": [
+        "output"
+      ],
+      "type": "object"
+    },
+    "TerminalRenameParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "TerminalResizeParams": {
+      "properties": {
+        "cols": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rows",
+        "cols"
+      ],
+      "type": "object"
+    },
+    "TerminalResizeResult": {
+      "properties": {
+        "cols": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rows",
+        "cols"
+      ],
+      "type": "object"
+    },
+    "TerminalWriteParams": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "data"
+      ],
+      "type": "object"
+    },
+    "TokenUsage": {
+      "properties": {
+        "cachedReadTokens": {
+          "type": "integer"
+        },
+        "cachedWriteTokens": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "thoughtTokens": {
+          "type": "integer"
+        },
+        "totalTokens": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "inputTokens",
+        "outputTokens"
+      ],
+      "type": "object"
+    },
+    "Turn": {
+      "properties": {
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "context_size": {
+          "type": "integer"
+        },
+        "context_used": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "cost_currency": {
+          "type": "string"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "start_seq": {
+          "type": "integer"
+        },
+        "started_at": {
+          "type": "integer"
+        },
+        "thought_tokens": {
+          "type": "integer"
+        },
+        "tools": {
+          "type": "integer"
+        },
+        "ts": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "ts"
+      ],
+      "type": "object"
+    },
+    "TurnLines": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "turn",
+        "added",
+        "deleted"
+      ],
+      "type": "object"
+    },
+    "TurnRef": {
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "session"
+      ],
+      "type": "object"
+    },
+    "UsageDay": {
+      "properties": {
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "day": {
+          "type": "string"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "thought_tokens": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "day",
+        "turns",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "thought_tokens"
+      ],
+      "type": "object"
+    },
+    "UsageModel": {
+      "properties": {
+        "auth_mode": {
+          "type": "string"
+        },
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "context_peak": {
+          "type": "integer"
+        },
+        "context_size": {
+          "type": "integer"
+        },
+        "gen_ms": {
+          "type": "integer"
+        },
+        "gen_tokens": {
+          "type": "integer"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "thought_tokens": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "model",
+        "harness",
+        "auth_mode",
+        "turns",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "thought_tokens",
+        "gen_tokens",
+        "gen_ms",
+        "context_peak",
+        "context_size"
+      ],
+      "type": "object"
+    },
+    "UsageRow": {
+      "properties": {
+        "auth_mode": {
+          "type": "string"
+        },
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "context_peak": {
+          "type": "integer"
+        },
+        "context_size": {
+          "type": "integer"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "costed": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "gen_ms": {
+          "type": "integer"
+        },
+        "gen_tokens": {
+          "type": "integer"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "sessions": {
+          "type": "integer"
+        },
+        "thought_tokens": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "harness",
+        "auth_mode",
+        "sessions",
+        "costed",
+        "cost",
+        "turns",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "thought_tokens",
+        "gen_tokens",
+        "gen_ms",
+        "context_peak",
+        "context_size"
+      ],
+      "type": "object"
+    },
+    "UsageWorkspace": {
+      "properties": {
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "thought_tokens": {
+          "type": "integer"
+        },
+        "turn_seconds": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "workspace_id",
+        "turns",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "thought_tokens",
+        "turn_seconds"
+      ],
+      "type": "object"
+    },
+    "VersionResult": {
+      "properties": {
+        "api": {
+          "type": "integer"
+        },
+        "daemon": {
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "recovering": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "api",
+        "daemon",
+        "methods"
+      ],
+      "type": "object"
+    },
+    "Workspace": {
+      "properties": {
+        "archived_at": {
+          "type": "integer"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "port_base": {
+          "type": "integer"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceRepo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "restored_from": {
+          "type": "string"
+        },
+        "spawned_by": {
+          "type": "string"
+        },
+        "spawned_by_workspace": {
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceStart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start_pending": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_detail": {
+          "type": "string"
+        },
+        "state_message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state_since": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "title_by_person": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "project_id",
+        "name",
+        "kind",
+        "path",
+        "state",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "WorkspaceAcceptProposalParams": {
+      "properties": {
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal"
+      ],
+      "type": "object"
+    },
+    "WorkspaceArchiveCheckResult": {
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/ArchiveCheck"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "checks"
+      ],
+      "type": "object"
+    },
+    "WorkspaceArchiveParams": {
+      "properties": {
+        "delete_branch": {
+          "type": "boolean"
+        },
+        "force": {
+          "type": "boolean"
+        },
+        "stop": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceArchiveResult": {
+      "properties": {
+        "main": {
+          "type": "string"
+        },
+        "stopped": {
+          "type": "string"
+        },
+        "teardown": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "WorkspaceChild": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "last_answer": {
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "prompts_queued": {
+          "type": "integer"
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/RepoPR"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "session_since": {
+          "type": "integer"
+        },
+        "session_state": {
+          "type": "string"
+        },
+        "spawned_by": {
+          "type": "string"
+        },
+        "start_pending": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_detail": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "spawned_by",
+        "state"
+      ],
+      "type": "object"
+    },
+    "WorkspaceChildrenParams": {
+      "properties": {
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "type": "object"
+    },
+    "WorkspaceChildrenResult": {
+      "properties": {
+        "children": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceChild"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "proposals": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceProposalInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "proposals",
+        "children"
+      ],
+      "type": "object"
+    },
+    "WorkspaceCommitParams": {
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
+        },
+        "no_trailer": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "string"
+        },
+        "trailer": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "message"
+      ],
+      "type": "object"
+    },
+    "WorkspaceCommitResult": {
+      "properties": {
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/RepoCommit"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "trailers": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commits"
+      ],
+      "type": "object"
+    },
+    "WorkspaceCommitsParams": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceCreateParams": {
+      "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "base": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "WorkspaceDiffParams": {
+      "properties": {
+        "against": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "context": {
+          "type": "integer"
+        },
+        "ignore_whitespace": {
+          "type": "boolean"
+        },
+        "patch": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "boolean"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceFileHistoryParams": {
+      "properties": {
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorkspaceFileParams": {
+      "properties": {
+        "max_bytes": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorkspaceFilesParams": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "ignored": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceGrepParams": {
+      "properties": {
+        "changed_only": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "match_case": {
+          "type": "boolean"
+        },
+        "query": {
+          "type": "string"
+        },
+        "regex": {
+          "type": "boolean"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "query"
+      ],
+      "type": "object"
+    },
+    "WorkspaceGrepResult": {
+      "properties": {
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/GrepHit"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hits"
+      ],
+      "type": "object"
+    },
+    "WorkspaceHistoryParams": {
+      "properties": {
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceListParams": {
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "before": {
+          "type": "integer"
+        },
+        "landed": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "WorkspaceOpenParams": {
+      "properties": {
+        "editor": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceOpenResult": {
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "editor": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "msg": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "WorkspacePRParams": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspacePRResult": {
+      "properties": {
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/RepoPR"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "prs"
+      ],
+      "type": "object"
+    },
+    "WorkspaceProposalInfo": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "planner_archived": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "source_session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_session",
+        "prompt",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "WorkspaceProposePRParams": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "title"
+      ],
+      "type": "object"
+    },
+    "WorkspaceProposePRResult": {
+      "properties": {
+        "opened": {
+          "type": "boolean"
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/RepoPR"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "opened"
+      ],
+      "type": "object"
+    },
+    "WorkspacePruneParams": {
+      "properties": {
+        "apply": {
+          "type": "boolean"
+        },
+        "older_than": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "WorkspacePruneResult": {
+      "properties": {
+        "applied": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PruneItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "orphans": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "applied"
+      ],
+      "type": "object"
+    },
+    "WorkspacePurgeParams": {
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "confirm"
+      ],
+      "type": "object"
+    },
+    "WorkspacePurgeResult": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace",
+        "repos"
+      ],
+      "type": "object"
+    },
+    "WorkspacePushResult": {
+      "properties": {
+        "pushed": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "skipped": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "skipped_messages": {
+          "items": {
+            "$ref": "#/$defs/Message"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "pushed"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRef": {
+      "properties": {
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRenameParams": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "title"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRepo": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "base": {
+          "type": "string"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "behind_origin": {
+          "type": "integer"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "branch_state": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "integer"
+        },
+        "checked_out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchHolder"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_branch": {
+          "type": "boolean"
+        },
+        "deleted": {
+          "type": "integer"
+        },
+        "forge": {
+          "type": "string"
+        },
+        "forge_host": {
+          "type": "string"
+        },
+        "is_git": {
+          "type": "boolean"
+        },
+        "is_worktree": {
+          "type": "boolean"
+        },
+        "landed": {
+          "type": "boolean"
+        },
+        "landed_by": {
+          "type": "string"
+        },
+        "own_commits": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pr_branch": {
+          "type": "string"
+        },
+        "pr_checks": {
+          "type": "string"
+        },
+        "pr_mergeable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr_number": {
+          "type": "integer"
+        },
+        "pr_since": {
+          "type": "integer"
+        },
+        "pr_state": {
+          "type": "string"
+        },
+        "pr_url": {
+          "type": "string"
+        },
+        "repo_id": {
+          "type": "string"
+        },
+        "restored": {
+          "type": "string"
+        },
+        "reused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repo_id",
+        "path",
+        "is_worktree"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRestoreParams": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRestoreResult": {
+      "properties": {
+        "place": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/RestoredRepo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "suggested_branch": {
+          "type": "string"
+        },
+        "suggested_name": {
+          "type": "string"
+        },
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace",
+        "repos"
+      ],
+      "type": "object"
+    },
+    "WorkspaceRunParams": {
+      "properties": {
+        "restart": {
+          "type": "boolean"
+        },
+        "stop": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceSessionsParams": {
+      "properties": {
+        "before": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceSessionsResult": {
+      "properties": {
+        "more": {
+          "type": "boolean"
+        },
+        "restored_from": {
+          "items": {
+            "$ref": "#/$defs/Workspace"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/Session"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "WorkspaceSpawnParams": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "WorkspaceSpawnResult": {
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "started": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "started"
+      ],
+      "type": "object"
+    },
+    "WorkspaceStart": {
+      "properties": {
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "WorkspaceWatchParams": {
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "on"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "constants": {
+    "AgentWorkspaces": {
+      "off": "off",
+      "propose": "propose",
+      "start": "start"
+    },
+    "Branching": {
+      "direct": "direct",
+      "new": "new",
+      "pick": "pick"
+    },
+    "CheckStatus": {
+      "error": "error",
+      "info": "info",
+      "ok": "ok",
+      "warn": "warn"
+    },
+    "Decision": {
+      "allowAlways": "allow_always",
+      "allowOnce": "allow_once",
+      "rejectAlways": "reject_always",
+      "rejectOnce": "reject_once",
+      "reply": "reply"
+    },
+    "DiffScope": {
+      "base": "base",
+      "commit": "commit",
+      "commits": "commits",
+      "session": "session",
+      "turn": "turn",
+      "uncommitted": "uncommitted"
+    },
+    "ForgeType": {
+      "forgejo": "forgejo",
+      "github": "github",
+      "gitlab": "gitlab"
+    },
+    "ForkMethod": {
+      "new": "new",
+      "transcript": "transcript",
+      "turn": "fork",
+      "whole": "whole"
+    },
+    "NotifySendStatus": {
+      "failed": "failed",
+      "sent": "sent",
+      "skipped": "skipped"
+    },
+    "OptionKind": {
+      "effort": "effort",
+      "mode": "mode",
+      "model": "model",
+      "other": "other"
+    },
+    "Place": {
+      "branch": "branch",
+      "direct": "direct",
+      "new": "new"
+    },
+    "PolicyAction": {
+      "allow": "allow",
+      "ask": "ask",
+      "deny": "deny"
+    },
+    "QueueAfter": {
+      "reset": "reset",
+      "turn": "turn"
+    },
+    "RuleOutcome": {
+      "asks": "asks",
+      "chained": "chained",
+      "command": "command",
+      "kind": "kind",
+      "match": "match",
+      "outside": "outside",
+      "path": "path",
+      "tool": "tool"
+    },
+    "SessionState": {
+      "awaitingInput": "awaiting_input",
+      "error": "error",
+      "external": "external",
+      "needsApproval": "needs_approval",
+      "rateLimited": "rate_limited",
+      "running": "running",
+      "setupFailed": "setup_failed",
+      "stalled": "stalled",
+      "starting": "starting",
+      "stopped": "stopped"
+    },
+    "StopID": {
+      "ask": "ask",
+      "auto": "auto",
+      "edits": "edits",
+      "plan": "plan"
+    },
+    "SubagentStatus": {
+      "cancelled": "cancelled",
+      "done": "done",
+      "failed": "failed",
+      "running": "running",
+      "unknown": "unknown",
+      "waits": "waits"
+    },
+    "Topic": {
+      "all": "all",
+      "notify": "notify",
+      "projectPrefix": "project:",
+      "sessionPrefix": "session:"
+    },
+    "WorkspaceKind": {
+      "direct": "direct",
+      "main": "main",
+      "worktree": "worktree"
+    },
+    "WorkspaceState": {
+      "archived": "archived",
+      "error": "error",
+      "ready": "ready",
+      "settingUp": "setting_up"
+    }
+  },
+  "description": "JSON-RPC 2.0 as NDJSON over $SULKY_HOME/run/sulky.sock. Generated from internal/api by `make api`; do not edit.",
+  "errorCodes": {
+    "app": {
+      "code": -32000,
+      "description": "a method failed; error.data may hold what it got done (the result type)"
+    },
+    "confirm": {
+      "code": -32010,
+      "description": "the change would stop approval requests in a project with approvals = \"ask\": ask the person, then send it again with confirm"
+    },
+    "notFound": {
+      "code": -32004,
+      "description": "no such project, workspace, session or approval"
+    }
+  },
+  "events": {
+    "account.usage": {
+      "data": null,
+      "description": "a harness reported new plan windows – refetch account.usage"
+    },
+    "approval.decided": {
+      "data": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "description": "{\"id\", \"decision\"}: a request was answered or cancelled"
+    },
+    "approval.opened": {
+      "data": {
+        "$ref": "#/$defs/Approval"
+      },
+      "description": "a permission request waits"
+    },
+    "inbox.changed": {
+      "data": null,
+      "description": "an inbox entry was snoozed or acknowledged, or came back – refetch inbox.list"
+    },
+    "notification": {
+      "data": {
+        "$ref": "#/$defs/Notification"
+      },
+      "description": "a notification the daemon decided to send; topic notify only"
+    },
+    "project.changed": {
+      "data": null,
+      "description": "config.toml was reloaded – refetch"
+    },
+    "resync": {
+      "data": null,
+      "description": "this client lost events – take a fresh snapshot"
+    },
+    "session.commands_changed": {
+      "data": {
+        "$ref": "#/$defs/SessionCommands"
+      },
+      "description": "the agent's slash commands and skills changed"
+    },
+    "session.event": {
+      "data": {
+        "$ref": "#/$defs/SessionEventData"
+      },
+      "description": "one log entry, for live transcripts; topic session only"
+    },
+    "session.files": {
+      "data": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "description": "{\"seq\"}: new rows in session.files_read (a read or edit tool call completed, or a shell call's writes were recorded after it ended) – refetch; topics all, session"
+    },
+    "session.history": {
+      "data": null,
+      "description": "new rows in session.context_history – refetch"
+    },
+    "session.options_changed": {
+      "data": {
+        "$ref": "#/$defs/SessionOptions"
+      },
+      "description": "model, mode, effort or another option changed, by sulky or by the agent"
+    },
+    "session.plan": {
+      "data": {
+        "$ref": "#/$defs/SessionPlan"
+      },
+      "description": "the agent sent a new plan (store.Session.plan); topics all, project, session"
+    },
+    "session.queued": {
+      "data": {
+        "$ref": "#/$defs/SessionQueued"
+      },
+      "description": "the held prompts changed (prompts, in order): one was held back, edited, moved, sent or dropped; queued_for, after_turn and text describe the first (all empty: none held)"
+    },
+    "session.report": {
+      "data": {
+        "$ref": "#/$defs/SessionReport"
+      },
+      "description": "the agent reported new context fill, cost or title for the session"
+    },
+    "session.started": {
+      "data": null,
+      "description": "a session was started or reclaimed"
+    },
+    "session.state_changed": {
+      "data": {
+        "$ref": "#/$defs/StateSnapshot"
+      },
+      "description": "a session's state; topics all, project, session"
+    },
+    "session.subagent": {
+      "data": {
+        "$ref": "#/$defs/Subagent"
+      },
+      "description": "a subagent started, changed or ended (without prompt and report: session.subagents has them); topics all, project, session"
+    },
+    "session.summary": {
+      "data": {
+        "type": "string"
+      },
+      "description": "the session's last line; topics all, project, session"
+    },
+    "session.turn": {
+      "data": {
+        "$ref": "#/$defs/StateSnapshot"
+      },
+      "description": "a turn started or ended without a state change (turn_started_at); topics all, project, session"
+    },
+    "warning": {
+      "data": {
+        "type": "string"
+      },
+      "description": "a warning for a session (e.g. a model the agent does not offer)"
+    },
+    "workspace.changed": {
+      "data": {},
+      "description": "the workspace (state, setup, archive), {\"terminal\": TerminalInfo}, {\"git\": ref} (new git facts: ahead, behind, change size) or {\"refs\": ref} (a ref of the workspace's repos moved – a commit, checkout, fetch or push; sent only while a client holds a workspace.watch lease on it) – refetch"
+    },
+    "workspace.conflicts": {
+      "data": {
+        "additionalProperties": {
+          "items": {
+            "$ref": "#/$defs/Conflict"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "description": "overlapping changes by workspace ref"
+    },
+    "workspace.created": {
+      "data": {
+        "$ref": "#/$defs/Workspace"
+      },
+      "description": "a workspace was created"
+    }
+  },
+  "methods": {
+    "account.usage": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/AccountUsageResult"
+      }
+    },
+    "api.version": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/VersionResult"
+      }
+    },
+    "approval.decide": {
+      "params": {
+        "$ref": "#/$defs/ApprovalDecideParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Approval"
+      }
+    },
+    "approval.list": {
+      "params": {
+        "$ref": "#/$defs/ApprovalListParams"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/Approval"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "cancel": {
+      "params": {
+        "$ref": "#/$defs/CancelParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
+    "config.daemon": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/DaemonConfig"
+      }
+    },
+    "config.editor": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/EditorConfig"
+      }
+    },
+    "config.notify": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/NotifyConfig"
+      }
+    },
+    "config.path": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/ConfigPathResult"
+      }
+    },
+    "config.reload": {
+      "params": null,
+      "result": {
+        "type": "object"
+      }
+    },
+    "config.set_daemon": {
+      "params": {
+        "$ref": "#/$defs/DaemonPatch"
+      },
+      "result": {
+        "$ref": "#/$defs/DaemonConfig"
+      }
+    },
+    "config.set_editor": {
+      "params": {
+        "$ref": "#/$defs/EditorPatch"
+      },
+      "result": {
+        "$ref": "#/$defs/EditorConfig"
+      }
+    },
+    "config.set_notify": {
+      "params": {
+        "$ref": "#/$defs/NotifyPatch"
+      },
+      "result": {
+        "$ref": "#/$defs/NotifyConfig"
+      }
+    },
+    "config.set_path": {
+      "params": {
+        "$ref": "#/$defs/ConfigSetPathParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ConfigPathResult"
+      }
+    },
+    "digest": {
+      "params": {
+        "$ref": "#/$defs/DigestParams"
+      },
+      "result": {
+        "$ref": "#/$defs/DigestResult"
+      }
+    },
+    "forge.logout": {
+      "params": {
+        "$ref": "#/$defs/ForgeTokenParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ForgeStatusResult"
+      }
+    },
+    "forge.set_token": {
+      "params": {
+        "$ref": "#/$defs/ForgeTokenParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ForgeStatusResult"
+      }
+    },
+    "forge.status": {
+      "params": {
+        "$ref": "#/$defs/ForgeStatusParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ForgeStatusResult"
+      }
+    },
+    "harness.delete_key": {
+      "params": {
+        "$ref": "#/$defs/HarnessKeyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/HarnessInfo"
+      }
+    },
+    "harness.list": {
+      "params": null,
+      "result": {
+        "items": {
+          "$ref": "#/$defs/HarnessInfo"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "harness.set_key": {
+      "params": {
+        "$ref": "#/$defs/HarnessKeyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/HarnessInfo"
+      }
+    },
+    "harness.update": {
+      "params": {
+        "$ref": "#/$defs/HarnessUpdateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/HarnessUpdateResult"
+      }
+    },
+    "inbox.acknowledge": {
+      "params": {
+        "$ref": "#/$defs/InboxEntryParams"
+      },
+      "result": {
+        "$ref": "#/$defs/InboxResult"
+      }
+    },
+    "inbox.list": {
+      "params": {
+        "$ref": "#/$defs/InboxListParams"
+      },
+      "result": {
+        "$ref": "#/$defs/InboxResult"
+      }
+    },
+    "inbox.snooze": {
+      "params": {
+        "$ref": "#/$defs/InboxSnoozeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/InboxResult"
+      }
+    },
+    "notify.claim": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/NotifyClaimResult"
+      }
+    },
+    "notify.test": {
+      "params": {
+        "$ref": "#/$defs/NotifyTestParams"
+      },
+      "result": {
+        "$ref": "#/$defs/NotifyTestResult"
+      }
+    },
+    "policy.add": {
+      "params": {
+        "$ref": "#/$defs/PolicyAddParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PolicyListResult"
+      }
+    },
+    "policy.list": {
+      "params": {
+        "$ref": "#/$defs/ProjectRef"
+      },
+      "result": {
+        "$ref": "#/$defs/PolicyListResult"
+      }
+    },
+    "policy.move": {
+      "params": {
+        "$ref": "#/$defs/PolicyMoveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PolicyListResult"
+      }
+    },
+    "policy.remove": {
+      "params": {
+        "$ref": "#/$defs/PolicyRemoveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PolicyListResult"
+      }
+    },
+    "policy.test": {
+      "params": {
+        "$ref": "#/$defs/PolicyTestParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PolicyTestResult"
+      }
+    },
+    "policy.update": {
+      "params": {
+        "$ref": "#/$defs/PolicyUpdateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PolicyListResult"
+      }
+    },
+    "project.activity": {
+      "params": {
+        "$ref": "#/$defs/ProjectActivityParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectActivityResult"
+      }
+    },
+    "project.add": {
+      "params": {
+        "$ref": "#/$defs/ProjectAddParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Project"
+      }
+    },
+    "project.add_repo": {
+      "params": {
+        "$ref": "#/$defs/ProjectAddRepoParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectConfig"
+      }
+    },
+    "project.branches": {
+      "params": {
+        "$ref": "#/$defs/ProjectBranchesParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectBranchesResult"
+      }
+    },
+    "project.check": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRef"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/InstructionFinding"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "project.config": {
+      "params": {
+        "$ref": "#/$defs/ProjectRef"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectConfig"
+      }
+    },
+    "project.list": {
+      "params": null,
+      "result": {
+        "items": {
+          "$ref": "#/$defs/Project"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "project.remove": {
+      "params": {
+        "$ref": "#/$defs/ProjectRemoveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectRemoveResult"
+      }
+    },
+    "project.remove_repo": {
+      "params": {
+        "$ref": "#/$defs/ProjectRemoveRepoParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectConfig"
+      }
+    },
+    "project.update": {
+      "params": {
+        "$ref": "#/$defs/ProjectUpdateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectConfig"
+      }
+    },
+    "project.usage": {
+      "params": {
+        "$ref": "#/$defs/ProjectUsageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectUsageResult"
+      }
+    },
+    "session.cancel": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.cancel_subagent": {
+      "params": {
+        "$ref": "#/$defs/SessionCancelSubagentParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.commands": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionCommands"
+      }
+    },
+    "session.configure": {
+      "params": {
+        "$ref": "#/$defs/SessionConfigureParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionConfigureResult"
+      }
+    },
+    "session.context_history": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionContextHistoryResult"
+      }
+    },
+    "session.events": {
+      "params": {
+        "$ref": "#/$defs/SessionEventsParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionEventsResult"
+      }
+    },
+    "session.files_read": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionFilesReadResult"
+      }
+    },
+    "session.fork": {
+      "params": {
+        "$ref": "#/$defs/SessionForkParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionForkResult"
+      }
+    },
+    "session.get": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.handoff": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/HandoffResult"
+      }
+    },
+    "session.options": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionOptions"
+      }
+    },
+    "session.prompt": {
+      "params": {
+        "$ref": "#/$defs/SessionPromptParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.read_terminal": {
+      "params": {
+        "$ref": "#/$defs/SessionReadTerminalParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionReadTerminalResult"
+      }
+    },
+    "session.reclaim": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/ReclaimResult"
+      }
+    },
+    "session.requeue": {
+      "params": {
+        "$ref": "#/$defs/SessionRequeueParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.search": {
+      "params": {
+        "$ref": "#/$defs/SessionSearchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionSearchResult"
+      }
+    },
+    "session.start": {
+      "params": {
+        "$ref": "#/$defs/SessionStartParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.stop": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "session.subagents": {
+      "params": {
+        "$ref": "#/$defs/Target"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionSubagentsResult"
+      }
+    },
+    "session.transcript": {
+      "params": {
+        "$ref": "#/$defs/SessionTranscriptParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionTranscriptResult"
+      }
+    },
+    "session.unqueue": {
+      "params": {
+        "$ref": "#/$defs/SessionUnqueueParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Session"
+      }
+    },
+    "status": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/StatusResult"
+      }
+    },
+    "subscribe": {
+      "params": {
+        "$ref": "#/$defs/SubscribeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SubscribeResult"
+      }
+    },
+    "system.check": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/SystemCheckResult"
+      }
+    },
+    "terminal.attach": {
+      "params": {
+        "$ref": "#/$defs/TerminalAttachParams"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalAttachResult"
+      }
+    },
+    "terminal.detach": {
+      "params": {
+        "$ref": "#/$defs/TerminalID"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
+    "terminal.kill": {
+      "params": {
+        "$ref": "#/$defs/TerminalID"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalInfo"
+      }
+    },
+    "terminal.list": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRef"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/TerminalInfo"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "terminal.open": {
+      "params": {
+        "$ref": "#/$defs/TerminalOpenParams"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalInfo"
+      }
+    },
+    "terminal.read": {
+      "params": {
+        "$ref": "#/$defs/TerminalID"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalReadResult"
+      }
+    },
+    "terminal.rename": {
+      "params": {
+        "$ref": "#/$defs/TerminalRenameParams"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalInfo"
+      }
+    },
+    "terminal.resize": {
+      "params": {
+        "$ref": "#/$defs/TerminalResizeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalResizeResult"
+      }
+    },
+    "terminal.write": {
+      "params": {
+        "$ref": "#/$defs/TerminalWriteParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
+    "unsubscribe": {
+      "params": {
+        "$ref": "#/$defs/SubscribeParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
+    "workspace.accept_proposal": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceAcceptProposalParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Workspace"
+      }
+    },
+    "workspace.archive": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceArchiveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceArchiveResult"
+      }
+    },
+    "workspace.archive_check": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceArchiveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceArchiveCheckResult"
+      }
+    },
+    "workspace.children": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceChildrenParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceChildrenResult"
+      }
+    },
+    "workspace.commit": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceCommitParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceCommitResult"
+      }
+    },
+    "workspace.commit_check": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceCommitParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceCommitResult"
+      }
+    },
+    "workspace.commits": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceCommitsParams"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/RepoCommits"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "workspace.conflicts": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/ConflictsResult"
+      }
+    },
+    "workspace.create": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceCreateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Workspace"
+      }
+    },
+    "workspace.diff": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceDiffParams"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/RepoDiff"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "workspace.file": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceFileParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FileContent"
+      }
+    },
+    "workspace.file_history": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceFileHistoryParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FileHistory"
+      }
+    },
+    "workspace.files": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceFilesParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FileList"
+      }
+    },
+    "workspace.grep": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceGrepParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceGrepResult"
+      }
+    },
+    "workspace.history": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceHistoryParams"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/RepoHistory"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "workspace.list": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceListParams"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/Workspace"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "workspace.open": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceOpenParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceOpenResult"
+      }
+    },
+    "workspace.pr": {
+      "params": {
+        "$ref": "#/$defs/WorkspacePRParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspacePRResult"
+      }
+    },
+    "workspace.propose_pr": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceProposePRParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceProposePRResult"
+      }
+    },
+    "workspace.prune": {
+      "params": {
+        "$ref": "#/$defs/WorkspacePruneParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspacePruneResult"
+      }
+    },
+    "workspace.purge": {
+      "params": {
+        "$ref": "#/$defs/WorkspacePurgeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspacePurgeResult"
+      }
+    },
+    "workspace.push": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRef"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspacePushResult"
+      }
+    },
+    "workspace.rename": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRenameParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Workspace"
+      }
+    },
+    "workspace.restore": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRestoreParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceRestoreResult"
+      }
+    },
+    "workspace.run": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRunParams"
+      },
+      "result": {
+        "$ref": "#/$defs/TerminalInfo"
+      }
+    },
+    "workspace.sessions": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceSessionsParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceSessionsResult"
+      }
+    },
+    "workspace.setup": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceRef"
+      },
+      "result": {
+        "$ref": "#/$defs/Workspace"
+      }
+    },
+    "workspace.spawn": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceSpawnParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceSpawnResult"
+      }
+    },
+    "workspace.watch": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceWatchParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    }
+  },
+  "notifications": {
+    "event": {
+      "$ref": "#/$defs/Event"
+    },
+    "terminal.exit": {
+      "$ref": "#/$defs/TerminalExit"
+    },
+    "terminal.output": {
+      "$ref": "#/$defs/TerminalOutput"
+    }
+  },
+  "title": "sulky daemon API",
+  "x-api-version": 1
+}

@@ -1,0 +1,191 @@
+package acp
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+type loopback struct{ sent chan []byte }
+
+func (l *loopback) Send(f []byte) error { l.sent <- f; return nil }
+
+func TestCallAndDispatch(t *testing.T) {
+	tr := &loopback{sent: make(chan []byte, 10)}
+	c := NewConn(tr, "boot")
+	done := make(chan error, 1)
+	var res PromptResult
+	go func() { done <- c.Call(context.Background(), MethodSessionPrompt, PromptParams{SessionID: "s"}, &res) }()
+	req, _ := Parse(<-tr.sent)
+	if req.Kind() != KindRequest || req.IDKey() != "s:boot-1" {
+		t.Fatalf("req %+v", req)
+	}
+	resp, _ := NewResponse(req.ID, PromptResult{StopReason: StopEndTurn})
+	c.Feed(resp)
+	if err := <-done; err != nil || res.StopReason != StopEndTurn {
+		t.Fatalf("call: %v %+v", err, res)
+	}
+
+	// Unknown agent request → method not found.
+	c.Feed([]byte(`{"jsonrpc":"2.0","id":7,"method":"fs/read_text_file","params":{}}`))
+	select {
+	case f := <-tr.sent:
+		m, _ := Parse(f)
+		if m.Error == nil || m.Error.Code != CodeMethodNotFound || string(m.ID) != "7" {
+			t.Fatalf("want -32601, got %s", f)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no error response")
+	}
+}
+
+func TestErrorKindAndPickOption(t *testing.T) {
+	e := &Error{Code: CodeInternalError, Data: json.RawMessage(`{"errorKind":"rate_limit"}`)}
+	if e.ErrorKind() != "rate_limit" {
+		t.Fatal(e.ErrorKind())
+	}
+	busy := &Error{Code: CodeInvalidRequest, Data: json.RawMessage(`{"reason":"thread_active_writer","threadId":"t"}`)}
+	if busy.Reason() != "thread_active_writer" || e.Reason() != "" || (*Error)(nil).Reason() != "" {
+		t.Fatal(busy.Reason(), e.Reason())
+	}
+	opts := []PermissionOption{{"allow-once", "Yes", PermAllowOnce}, {"allow-with-updates", "Always", PermAllowAlways}, {"reject", "No", PermRejectOnce}}
+	for dec, want := range map[string]string{"allow": "allow-once", "allow_always": "allow-with-updates", "deny": "reject", "reject_always": ""} {
+		if got := PickOption(opts, dec); got != want {
+			t.Errorf("%s: got %q want %q", dec, got, want)
+		}
+	}
+}
+
+func TestMCPServerJSON(t *testing.T) {
+	b, _ := json.Marshal([]MCPServer{{Name: "fs", Command: "npx"}, {Name: "web", Type: "http", URL: "http://x"}})
+	s := string(b)
+	if !strings.Contains(s, `"args":[]`) || !strings.Contains(s, `"env":[]`) || !strings.Contains(s, `"headers":[]`) || strings.Contains(s, `"type":""`) {
+		t.Fatal(s)
+	}
+}
+
+// A duplicate response (an agent bug) must not block the read loop.
+func TestDuplicateResponseDoesNotBlock(t *testing.T) {
+	tr := &loopback{sent: make(chan []byte, 10)}
+	c := NewConn(tr, "boot")
+	unmatched := make(chan *Message, 2)
+	c.OnUnmatchedResponse = func(m *Message) { unmatched <- m }
+	done := make(chan error, 1)
+	go func() { done <- c.Call(context.Background(), MethodSessionPrompt, PromptParams{SessionID: "s"}, nil) }()
+	req, _ := Parse(<-tr.sent)
+	resp, _ := NewResponse(req.ID, PromptResult{StopReason: StopEndTurn})
+	fed := make(chan struct{})
+	go func() {
+		c.Feed(resp)
+		c.Feed(resp)
+		close(fed)
+	}()
+	select {
+	case <-fed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second response blocked Dispatch")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(unmatched) != 1 {
+		t.Fatalf("duplicate should go to OnUnmatchedResponse, got %d", len(unmatched))
+	}
+}
+
+// Parse never panics, and a parsed message has a consistent kind.
+func FuzzParse(f *testing.F) {
+	for _, s := range []string{`{"jsonrpc":"2.0","id":1,"method":"x"}`, `{"jsonrpc":"2.0","method":"x"}`, `{"jsonrpc":"2.0","id":"a","result":{}}`, `{"id":null,"error":{"code":1,"message":"m"}}`, `[]`, `null`, ``} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		m, err := Parse(b)
+		if err != nil || m == nil {
+			return
+		}
+		_ = m.Kind()
+		_ = m.IDKey()
+	})
+}
+
+// Compaction: Claude's "compact" tool call, OpenCode's info update;
+// finished only when completed.
+func TestCompaction(t *testing.T) {
+	for _, c := range []struct {
+		raw           string
+		compact, done bool
+	}{
+		{`{"sessionUpdate":"tool_call","toolCallId":"c","status":"in_progress","_meta":{"claudeCode":{"toolName":"compact"}}}`, true, false},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"completed","_meta":{"claudeCode":{"toolName":"compact"}}}`, true, true},
+		{`{"sessionUpdate":"tool_call","toolCallId":"x","status":"completed","_meta":{"claudeCode":{"toolName":"Bash"}}}`, false, false},
+		{`{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"status":"started","reason":"manual"}}}`, true, false},
+		{`{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"status":"completed","reason":"manual"}}}`, true, true},
+		{`{"sessionUpdate":"session_info_update","title":"x"}`, false, false},
+	} {
+		var u SessionUpdate
+		if err := json.Unmarshal([]byte(c.raw), &u); err != nil {
+			t.Fatal(err)
+		}
+		if compact, done := u.Compaction(); compact != c.compact || done != c.done {
+			t.Errorf("%s: compact %v done %v", c.raw, compact, done)
+		}
+	}
+}
+
+// SystemError: Codex's threadStatus systemError on a session_info_update,
+// as codex-acp 2.13.0 sends it; its other statuses are not one.
+func TestSystemError(t *testing.T) {
+	for _, c := range []struct {
+		raw  string
+		want bool
+	}{
+		{`{"sessionUpdate":"session_info_update","_meta":{"codex":{"threadStatus":{"type":"systemError"}}}}`, true},
+		{`{"sessionUpdate":"session_info_update","_meta":{"codex":{"threadStatus":{"type":"active","activeFlags":[]}}}}`, false},
+		{`{"sessionUpdate":"session_info_update","_meta":{"codex":{"threadStatus":{"type":"idle"}}}}`, false},
+		{`{"sessionUpdate":"session_info_update","title":"x"}`, false},
+		{`{"sessionUpdate":"agent_message_chunk","_meta":{"codex":{"threadStatus":{"type":"systemError"}}}}`, false},
+		{`{"sessionUpdate":"session_info_update","_meta":{"codex":"odd"}}`, false},
+	} {
+		var u SessionUpdate
+		if err := json.Unmarshal([]byte(c.raw), &u); err != nil {
+			t.Fatal(err)
+		}
+		if got := u.SystemError(); got != c.want {
+			t.Errorf("%s: %v", c.raw, got)
+		}
+	}
+}
+
+// Codex's reviewer (docs/spikes/codex.md): the first frame names the call,
+// the last says how it ended and with what risk; any other tool call is
+// none.
+func TestGuardianReview(t *testing.T) {
+	for _, c := range []struct {
+		frame string
+		want  GuardianReview
+		ok    bool
+	}{
+		{`{"sessionUpdate":"tool_call","toolCallId":"guardian_assessment:1","kind":"think","title":"Guardian Review","status":"in_progress","rawInput":{"action":{"type":"mcpToolCall","server":"echo","toolName":"whoami"}}}`,
+			GuardianReview{Server: "echo", Tool: "whoami"}, true},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"guardian_assessment:1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Status: Approved\nRisk: low\nreads only"}}],"rawOutput":{"decisionSource":"agent"}}`,
+			GuardianReview{Done: true, Approved: true, Risk: "low"}, true},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"guardian_assessment:2","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Status: Denied\nRisk: high"}}]}`,
+			GuardianReview{Done: true, Risk: "high"}, true},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"guardian_assessment:3","status":"completed","rawOutput":{"decision":"rejected","risk":"Medium"}}`,
+			GuardianReview{Done: true, Risk: "medium"}, true},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"guardian_assessment:4","status":"failed"}`,
+			GuardianReview{Done: true}, true},
+		{`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"think","title":"Guardian Review","status":"completed"}`, GuardianReview{}, false},
+	} {
+		var u SessionUpdate
+		if err := json.Unmarshal([]byte(c.frame), &u); err != nil {
+			t.Fatal(err)
+		}
+		got, ok := u.GuardianReview()
+		if ok != c.ok || got != c.want {
+			t.Errorf("%s:\n got %+v %v\nwant %+v %v", c.frame, got, ok, c.want, c.ok)
+		}
+	}
+}

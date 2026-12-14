@@ -1,0 +1,292 @@
+package forge
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/gethash/sulky/internal/forge/forgetest"
+)
+
+func TestParseRemote(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com/gethash/sulky.git":   "github.com gethash/sulky",
+		"https://github.com/gethash/sulky":       "github.com gethash/sulky",
+		"git@github.com:gethash/sulky.git":       "github.com gethash/sulky",
+		"ssh://git@GitHub.com/gethash/sulky.git": "github.com gethash/sulky",
+		"https://ghe.example.com/team/app.git":   "ghe.example.com team/app",
+		"https://user:pw@github.com/a/b.git":     "github.com a/b",
+		"/srv/git/bare.git":                      "",
+		"https://github.com/onlyowner":           "",
+		"git@git.example.org:group/sub/app.git":  "git.example.org group/sub/app",
+		"ssh://git@git.example.org:2222/a/b/c":   "git.example.org a/b/c",
+		"https://git.example.org/a//b":           "",
+	}
+	for in, want := range cases {
+		r, ok := ParseRemote(in)
+		got := ""
+		if ok {
+			got = r.Host + " " + r.String()
+		}
+		if got != want {
+			t.Errorf("%s: got %q want %q", in, got, want)
+		}
+	}
+}
+
+// fakeGitHub is a minimal pulls API.
+type fakeGitHub struct {
+	mu    sync.Mutex
+	prs   []map[string]any
+	auths []string
+}
+
+func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auths = append(f.auths, r.Header.Get("Authorization"))
+	switch {
+	case r.Method == "GET" && r.URL.Path == "/user":
+		json.NewEncoder(w).Encode(map[string]string{"login": "octo"})
+	case r.Method == "GET" && r.URL.Path == "/repos/acme/site/pulls":
+		var out []map[string]any
+		for _, p := range f.prs {
+			if r.URL.Query().Get("head") == "acme:"+p["head"].(map[string]any)["ref"].(string) && p["state"] == "open" {
+				out = append(out, p)
+			}
+		}
+		json.NewEncoder(w).Encode(out)
+	case r.Method == "POST" && r.URL.Path == "/repos/acme/site/pulls":
+		var in map[string]any
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &in)
+		if in["base"] == "missing" {
+			w.WriteHeader(422)
+			w.Write([]byte(`{"message":"Validation Failed","errors":[{"message":"base invalid"}]}`))
+			return
+		}
+		n := len(f.prs) + 1
+		pr := map[string]any{"number": n, "html_url": "https://github.example/acme/site/pull/" + string(rune('0'+n)), "state": "open", "head": map[string]any{"ref": in["head"], "sha": "c0ffee"}, "title": in["title"], "body": in["body"], "draft": in["draft"]}
+		f.prs = append(f.prs, pr)
+		w.WriteHeader(201)
+		json.NewEncoder(w).Encode(pr)
+	case r.Method == "PATCH" && strings.HasPrefix(r.URL.Path, "/repos/acme/site/pulls/"):
+		var in map[string]any
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &in)
+		f.prs[0]["body"] = in["body"]
+		json.NewEncoder(w).Encode(f.prs[0])
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/repos/acme/site/pulls/"):
+		p := map[string]any{}
+		for k, v := range f.prs[0] {
+			p[k] = v
+		}
+		p["state"], p["merged_at"] = "closed", "2026-12-01T00:00:00Z"
+		json.NewEncoder(w).Encode(p)
+	default:
+		w.WriteHeader(404)
+		w.Write([]byte(`{"message":"Not Found"}`))
+	}
+}
+
+func TestGitHub(t *testing.T) {
+	fake := &fakeGitHub{}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	g := &GitHub{APIURL: srv.URL, Hosts: []string{"github.example"}, Token: func() (string, error) { return "tok", nil }}
+	ctx := context.Background()
+	r := Repo{Host: "github.example", Owner: "acme", Name: "site"}
+
+	if !g.Handles("GitHub.Example") || g.Handles("gitlab.com") {
+		t.Fatal("Handles")
+	}
+	if u, err := g.User(ctx); err != nil || u != "octo" {
+		t.Fatal(u, err)
+	}
+	if pr, err := g.FindPR(ctx, r, "sulky/x", "main"); err != nil || pr != nil {
+		t.Fatalf("no PR yet: %v %v", pr, err)
+	}
+	pr, err := g.CreatePR(ctx, r, NewPR{Title: "T", Body: "B", Head: "sulky/x", Base: "main", Draft: true})
+	if err != nil || pr.Number != 1 || pr.State != "open" || !pr.Draft {
+		t.Fatalf("create: %+v %v", pr, err)
+	}
+	if found, _ := g.FindPR(ctx, r, "sulky/x", "main"); found == nil || found.Number != 1 {
+		t.Fatal("find existing")
+	}
+	if err := g.UpdateBody(ctx, r, 1, "new body"); err != nil || fake.prs[0]["body"] != "new body" {
+		t.Fatal("update body", err)
+	}
+	if got, err := g.GetPR(ctx, r, 1); err != nil || got.State != "merged" || got.HeadSHA != "c0ffee" {
+		t.Fatalf("merged state: %+v %v", got, err)
+	}
+	_, err = g.CreatePR(ctx, r, NewPR{Title: "T", Head: "h", Base: "missing"})
+	if err == nil || !strings.Contains(err.Error(), "422") || !strings.Contains(err.Error(), "base invalid") {
+		t.Fatalf("error mapping: %v", err)
+	}
+	if fake.auths[0] != "Bearer tok" {
+		t.Fatal(fake.auths[0])
+	}
+	noTok := &GitHub{APIURL: srv.URL, Token: func() (string, error) { return "", ErrNoToken }}
+	if _, err := noTok.User(ctx); err != ErrNoToken {
+		t.Fatal(err)
+	}
+}
+
+func TestRedact(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://octo:ghp_secret@github.com/acme/site.git": "https://***@github.com/acme/site.git",
+		"https://github.com/acme/site.git":                 "https://github.com/acme/site.git",
+		"git@github.com:acme/site.git":                     "git@github.com:acme/site.git",
+	} {
+		if got := Redact(in); got != want || strings.Contains(got, "secret") {
+			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// ParseRemote never panics, and what it accepts has all parts set.
+func FuzzParseRemote(f *testing.F) {
+	for _, s := range []string{"https://github.com/acme/site.git", "git@github.com:acme/site.git", "ssh://git@github.com/acme/site", "https://user:tok@ghe.example.com/a/b", "file:///x", "", "@:", "x@y:/"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, remote string) {
+		r, ok := ParseRemote(remote)
+		if ok && (r.Host == "" || r.Owner == "" || r.Name == "") {
+			t.Fatalf("accepted %q with empty parts: %+v", remote, r)
+		}
+		// A URL with credentials keeps only the placeholder.
+		if in, err := url.Parse(strings.TrimSpace(remote)); err == nil && in.Scheme != "" && in.User != nil {
+			if u, err := url.Parse(Redact(remote)); err == nil && u.User != nil {
+				if _, ok := u.User.Password(); ok || u.User.Username() != "***" {
+					t.Fatalf("credentials kept in %q", Redact(remote))
+				}
+			}
+		}
+	})
+}
+
+// TestForges runs GitLab and Forgejo against the fake forge in their
+// dialect: find, create (as a draft by the title), update, checks,
+// mergeable and merged, the error of a wrong token.
+func TestForges(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{"github", "gitlab", "forgejo"} {
+		t.Run(kind, func(t *testing.T) {
+			fake := forgetest.NewForge(kind)
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			tok := func() (string, error) { return forgetest.Token, nil }
+			var f Forge
+			r := Repo{Host: "forge.test", Owner: forgetest.Owner, Name: "site"}
+			switch kind {
+			case "github":
+				f = &GitHub{APIURL: srv.URL, Hosts: []string{"forge.test"}, Token: tok}
+			case "gitlab":
+				f = &GitLab{Host: "forge.test", APIURL: srv.URL, Token: tok}
+				r.Owner = forgetest.Owner + "/web" // a subgroup
+			case "forgejo":
+				f = &Forgejo{Host: "forge.test", APIURL: srv.URL, Token: tok}
+			}
+			if !f.Handles("Forge.Test") || f.Handles("other.test") {
+				t.Fatal("Handles")
+			}
+			if u, err := f.User(ctx); err != nil || u != forgetest.User {
+				t.Fatal(u, err)
+			}
+			if b, err := f.DefaultBranch(ctx, r); err != nil || b != "main" {
+				t.Fatalf("default branch: %q %v", b, err)
+			}
+			fake.SetDefaultBranch("site", "trunk")
+			if b, err := f.DefaultBranch(ctx, r); err != nil || b != "trunk" {
+				t.Fatalf("default branch set: %q %v", b, err)
+			}
+			if pr, err := f.FindPR(ctx, r, "sulky/x", "main"); err != nil || pr != nil {
+				t.Fatalf("no PR yet: %v %v", pr, err)
+			}
+			pr, err := f.CreatePR(ctx, r, NewPR{Title: "T", Body: "B", Head: "sulky/x", Base: "main", Draft: true})
+			if err != nil || pr.Number != 1 || pr.State != "open" || !pr.Draft || pr.Mergeable == nil || *pr.Mergeable {
+				t.Fatalf("create: %+v %v", pr, err)
+			}
+			if p := fake.Pulls("site")[0]; p["draft"] != true || p["body"] != "B" {
+				t.Fatalf("stored: %v", p)
+			}
+			if found, err := f.FindPR(ctx, r, "sulky/x", "main"); err != nil || found == nil || found.Number != 1 {
+				t.Fatalf("find existing: %v %v", found, err)
+			}
+			if found, _ := f.FindPR(ctx, r, "sulky/x", "dev"); found != nil {
+				t.Fatal("found for another base")
+			}
+			if err := f.UpdateBody(ctx, r, 1, "new body"); err != nil || fake.Pulls("site")[0]["body"] != "new body" {
+				t.Fatal("update body", err)
+			}
+			fake.SetDraft("site", 1, false)
+			if got, err := f.GetPR(ctx, r, 1); err != nil || got.Mergeable == nil || !*got.Mergeable || got.Draft {
+				t.Fatalf("mergeable: %+v %v", got, err)
+			}
+			fake.SetUnmergeable(true)
+			if got, _ := f.GetPR(ctx, r, 1); got.Mergeable == nil || *got.Mergeable {
+				t.Fatalf("conflicts: %+v", got)
+			}
+			for _, c := range []string{"", "pending", "success", "failure"} {
+				fake.SetChecks(c)
+				want := c
+				if c == "" {
+					want = ChecksNone
+				}
+				if got, err := f.Checks(ctx, r, "c0ffee"); err != nil || got != want {
+					t.Fatalf("checks %q: %q %v", c, got, err)
+				}
+			}
+			fake.SetMerged(true)
+			if got, err := f.GetPR(ctx, r, 1); err != nil || got.State != "merged" {
+				t.Fatalf("merged: %+v %v", got, err)
+			}
+			if !strings.Contains(f.Ref(r, 3), "3") {
+				t.Fatal(f.Ref(r, 3))
+			}
+			bad := func() (string, error) { return "wrong", nil }
+			var g Forge
+			switch kind {
+			case "github":
+				g = &GitHub{APIURL: srv.URL, Token: bad}
+			case "gitlab":
+				g = &GitLab{APIURL: srv.URL, Token: bad}
+			case "forgejo":
+				g = &Forgejo{APIURL: srv.URL, Token: bad}
+			}
+			if _, err := g.User(ctx); err == nil || !strings.Contains(err.Error(), kind+": HTTP 401: Bad credentials") {
+				t.Fatalf("wrong token: %v", err)
+			}
+		})
+	}
+}
+
+func TestRefs(t *testing.T) {
+	r := Repo{Owner: "group/sub", Name: "app"}
+	if got := (&GitLab{}).Ref(r, 4); got != "group/sub/app!4" {
+		t.Fatal(got)
+	}
+	if got := (&Forgejo{}).Ref(r, 4); got != "group/sub/app#4" {
+		t.Fatal(got)
+	}
+}
+
+func TestErrorMessage(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"message":"Validation Failed","errors":[{"message":"base invalid"}]}`: "Validation Failed; base invalid",
+		`{"message":["Another open merge request already exists"]}`:             "Another open merge request already exists",
+		`{"message":{"title":["can't be blank"]}}`:                              "title [can't be blank]",
+		`{"error":"insufficient_scope"}`:                                        "insufficient_scope",
+		`<html>`:                                                                "502 Bad Gateway",
+	} {
+		if got := errorMessage([]byte(in), "502 Bad Gateway"); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}

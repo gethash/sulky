@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
+<plist version="1.0">
+<!-- No App Sandbox: the app needs the daemon's socket in ~/.sulky, opens
+     Terminal and VS Code and links the CLI. Hardened Runtime is on through
+     the build setting ENABLE_HARDENED_RUNTIME. Dictation (⇧⌘D) needs the
+     microphone under the Hardened Runtime. -->
+<dict>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>

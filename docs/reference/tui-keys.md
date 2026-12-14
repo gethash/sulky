@@ -1,0 +1,239 @@
+# sulky ui: keys
+
+Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys -update`; do not edit.
+
+`?` in `sulky ui` shows the same table.
+
+## Navigation
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | move the selection; in the Board, switch the pane | Inbox, Board |
+| `h/l ←/→` | the same as k/j; in the Board, the previous/next pane | Inbox, Board |
+| `1–4` | the view: Inbox, Board, Git, Activity; a narrowed project stays narrowed | Inbox, Board, Git, Activity |
+| `tab` | jump between Needs you and Projects | Inbox |
+| `space` | fold or unfold the project; on its archived line, unfold or fold its archived workspaces | Inbox |
+| `enter` | narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it | Inbox |
+| `[ ]` | the previous / next project; before the first and after the last, every project | Board, Git, Activity |
+| `n` | next entry that needs you | Inbox, Board |
+| `esc` | narrowed: every project; on every project: back to the Inbox | Board, Git, Activity |
+| `q` | quit; in Board, Git and Activity, back to the Inbox | Inbox, Board, Git, Activity |
+| `ctrl+c` | quit, from every view (not while typing) | every view |
+| `?` | this help; the current view's keys first | every view |
+| `g` | refresh | Inbox, Board, Git, Activity |
+
+## Agent
+
+| Keys | What | Where |
+|---|---|---|
+| `a` | allow the pending approval once | Inbox, Board, workspace beside a subagent |
+| `A` | allow the pending approval always | Inbox, Board, workspace beside a subagent |
+| `x` | deny the pending approval | Inbox, Board, workspace beside a subagent |
+| `p` | write to the agent: answer, prompt, start an idle one, bring a crashed one back | Inbox, Board, workspace beside a subagent |
+| `c` | cancel the turn | Inbox, Board |
+| `s` | stop the agent (dismiss a run that ended), after a confirm | Inbox, Board |
+| `H` | hand off to the terminal, after a confirm | Inbox, Board |
+| `R` | take a handed-off or ended session back | Inbox, Board |
+| `m` | options: model, mode, effort; on a workspace proposal or its planner's row, the agent and model it starts with; on a project's line, the project's options (agent workspaces) | Inbox, Board |
+| `shift+tab` | next stop: Plan · Ask · Edits · Auto (Edits and Auto ask first where the project asks for approvals) | Inbox, Board |
+| `v` | the run's subagents | Inbox, Board |
+| `z` | rewind to before an earlier prompt: the conversation, the files or both | Inbox, Board |
+| `i` | read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision | Inbox, Board |
+
+## Workspace
+
+| Keys | What | Where |
+|---|---|---|
+| `N` | new workspace: project, place (new branch, existing branch, direct), first prompt | Inbox, Board |
+| `e` | rename the workspace (empty: the agent's title) | Inbox, Board |
+| `t` | the workspace's terminals | Inbox, Board |
+| `r` | start or attach the run script (dev server) | Inbox, Board |
+| `u` | run the setup again; after a failed start, start the agent again | Inbox, Board |
+| `d` | the diff: with an agent's run, all its turns on a turn rail (t/T), else the branch against its base; hunks name their turn | Inbox, Board |
+| `C` | commit all changes (Assisted-by trailer, never copy_files) | Inbox, Board |
+| `P` | push and open pull requests; on a proposal, the agent's title, text and draft flag | Inbox, Board |
+| `y` | on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent or model first) | Inbox, Board |
+| `x` | on a proposal (pull request or workspace; on a planner's row, its oldest workspace proposal): decline it, with an optional reason for the agent | Inbox, Board |
+| `w` | archive the workspace, main too, after a dry run (a landed one with its branch); an agent that waits stops, one mid-turn after a warning; marked ones (M) together | Inbox, Board |
+| `M` | mark a workspace or archive (again unmarks) | Inbox |
+| `D` | purge the marked archives after a confirm | Inbox |
+| `esc` | clear every mark | Inbox |
+| `o` | open in editor | Inbox, Board |
+
+## Archived
+
+| Keys | What | Where |
+|---|---|---|
+| `space` | fold the project's archived workspaces again | archived workspace |
+| `d` | the diff of its last run on the turn rail: all turns or one (the branch went with the worktree) | archived workspace |
+| `R` | restore it as a new workspace: its old branches where they still exist, else new ones from their base; after a confirm | archived workspace |
+| `D` | purge the archive and its snapshots after confirmation; branches and their commits stay | archived workspace |
+| `pgup/pgdown` | scroll its runs; at the first one loaded, the runs before it load | archived workspace |
+
+## Restore (R)
+
+| Keys | What | Where |
+|---|---|---|
+| `enter` | restore, under the name shown (and with the first prompt, if one is set) | restore |
+| `e` | change the name | restore |
+| `b` | the branch every repo works on: one that holds the archived work goes on, a new one starts at the archived commit; enter shows what happens | restore |
+| `tab` | where it works: a new branch, an existing branch, or directly in the project folder (the work stays on its branch) | restore |
+| `p` | a first prompt: an agent starts with it after the setup (without one, none starts) | restore |
+| `esc` | cancel | restore |
+
+## Git (3)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the row | Git |
+| `enter` | open the workspace in the Inbox | Git |
+| `d` | the workspace's diff, as d in the Inbox | Git |
+| `P` | push and open pull requests, after a confirm | Git |
+| `w` | clean up a landed workspace: archive it, delete the branch sulky made | Git |
+| `C` | commit all changes (Assisted-by trailer, never copy_files) | Git |
+
+## Activity (4)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the previous/next lane (workspace) | Activity |
+| `h/l ←/→` | the lane's previous/next event: a turn or a commit | Activity |
+| `t` | range: last hour, last 4 hours, today | Activity |
+| `enter` | open the lane's workspace in the Inbox; an archived one's read-only pane, under its project's archived line | Activity |
+| `d` | the diff of the selected turn (of the turn a commit came from) on the turn rail | Activity |
+
+## Diff
+
+| Keys | What | Where |
+|---|---|---|
+| `]/[` | next / previous file, across repos; History follows the file's repo | diff, History in the diff |
+| `t/T` | the next / previous row of the turn rail: all turns, one turn, the branch | diff |
+| `j/k ↑/↓` | scroll a line | diff |
+| `space/f pgdown` | a page down | diff |
+| `b pgup` | a page up | diff |
+| `g/G` | top / end | diff |
+| `h` | History under the file list: the commits of the file's repo with the sessions that made them (the turn rail folds away meanwhile) | diff |
+| `l` | the current file's Timeline under the file list: its commits and the turns that edited it (the turn rail folds away meanwhile) | diff |
+| `esc/q/d` | back | diff |
+
+## History (h)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the row; with a patch over the list (below 100 columns), scroll it | History in the diff |
+| `enter` | open a commit into its files (again: close it); on a file, its patch in that commit at the right; on the working tree, the uncommitted changes; on “Load 50 more”, the next page | History in the diff |
+| `s` | the scope: Branch (its own commits), base (and the base's, incoming ones ○), All (every local branch) | History in the diff |
+| `y` | copy the commit's hash (OSC 52, through the terminal) | History in the diff |
+| `o` | open the commit on the forge of the repo's origin | History in the diff |
+| `c` | the commit against the merge-base with the base: all the branch did up to it (an incoming one: what the base gained up to it) | History in the diff |
+| `t` | the workspace of the session that made the commit, its pane in the Inbox (an archived one's under its project); the flash names the turn | History in the diff |
+| `pgup/pgdown` | scroll the right side: a commit's card or patch | History in the diff |
+| `h/esc` | close History (esc first takes a patch off the list below 100 columns) | History in the diff |
+| `l` | the current file's Timeline in History's place | History in the diff |
+| `q/d` | leave the diff; History closes with it | History in the diff |
+
+## Timeline (l)
+
+| Keys | What | Where |
+|---|---|---|
+| `]/[` | next / previous file; the Timeline follows it | Timeline in the diff |
+| `j/k ↑/↓` | the row; with a diff over the list (below 100 columns), scroll it | Timeline in the diff |
+| `enter` | the entry's diff against the previous one at the right: a commit against its parent, an edit's turn against the state before it, the uncommitted state against the last commit; on “Load 50 more”, the next page | Timeline in the diff |
+| `y` | copy the commit's hash (OSC 52, through the terminal) | Timeline in the diff |
+| `t` | the workspace of the session that made the commit or the edit, its pane in the Inbox (an archived one's under its project); the flash names the turn | Timeline in the diff |
+| `pgup/pgdown` | scroll the right side: an entry's card or diff | Timeline in the diff |
+| `h` | History in the Timeline's place | Timeline in the diff |
+| `l/esc` | close the Timeline (esc first takes a diff off the list below 100 columns) | Timeline in the diff |
+| `q/d` | leave the diff; the Timeline closes with it | Timeline in the diff |
+
+## Writing
+
+| Keys | What | Where |
+|---|---|---|
+| `enter` | send (a one-line input: done) | composer |
+| `alt+enter` | a new line (so does ctrl+j, and shift+enter where the terminal tells it from enter) | composer, new workspace |
+| `tab` | complete the suggested slash command | composer |
+| `ctrl+o` | attach a file to the prompt (a path; one dragged in works) | composer, new workspace |
+| `ctrl+x` | remove the attached files | composer, new workspace |
+| `esc` | cancel (in N's branch list: back to it) | composer, new workspace |
+| `y/enter` | go ahead where sulky asks first; any other key cancels | confirm |
+| `F` | archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked) | confirm |
+
+## New workspace
+
+| Keys | What | Where |
+|---|---|---|
+| `←/→` | the project (while the prompt is empty, or in the branch list) | new workspace |
+| `tab` | the place: new branch, existing branch, direct | new workspace |
+| `↑/↓ ctrl+p/n` | pick an existing branch | new workspace |
+| `enter` | create the workspace; in the branch list, use the branch | new workspace |
+
+## Options (m)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the option | options |
+| `h/l ←/→` | its value | options |
+| `enter` | apply every change at once; on a workspace proposal, start it; in a project's options, write them to config.toml | options |
+| `esc/q/m` | close without changes | options |
+
+## Terminals (t)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the terminal | terminals |
+| `enter` | attach it (ctrl+] returns to sulky) | terminals |
+| `n` | a new one: a command, or nothing for a shell | terminals |
+| `e` | rename it in place | terminals |
+| `x` | stop it, after a confirm | terminals |
+| `esc/q` | back | terminals |
+
+## Subagents (v)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the subagent | subagents |
+| `enter l/→` | show its work – task, trail, report – beside the pane (120 columns and wider), else over it | subagents |
+| `x` | stop it where the agent can stop one alone; the turn goes on | subagents, one subagent |
+| `t` | the list or the timeline: the turn over time, a bar per subagent (the choice stays) | subagents |
+| `d` | in one subagent: the diff of the files it changed | one subagent |
+| `tab` | beside the pane: switch the side that has the keys – the subagent, or its workspace (a A x p) | one subagent, workspace beside a subagent |
+| `w` | beside the pane: widen the subagent over the whole screen; w again goes back to the split | one subagent |
+| `]/[` | in one subagent: the next / previous subagent in tree order | one subagent |
+| `esc/q/v` | back to the agent | subagents |
+| `esc h/←` | in one subagent: widened, back to the split; else back to the subagent that started it, if that was open, else to the list | one subagent |
+| `esc` | close the subagent beside the pane (back to the one that started it, if that was open) | workspace beside a subagent |
+| `q` | in one subagent: back to the agent | one subagent, workspace beside a subagent |
+
+## Rewind (z)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the prompt to go back before; then what goes back | rewind |
+| `enter` | pick the prompt; then rewind (with the files, after a confirm) | rewind |
+| `esc` | back to the prompts; from the prompts, close | rewind |
+| `q` | close | rewind |
+
+## Plan (i)
+
+| Keys | What | Where |
+|---|---|---|
+| `1–4` | answer the request with that option, by its kind: Exit Plan keeping approvals on, the ones that turn them off (they ask first where the project asks for approvals), Keep Planning; read-only once decided | plan |
+| `x` | send the plan back: Keep Planning, with a reason the agent gets as a prompt (enter sends, esc cancels; an empty reason sends none) | plan |
+| `enter` | in the reason line: send it; in the pager itself it does nothing | plan |
+| `p` | close the pager and write to the agent (Antigravity waits for the reply to its plan) | plan |
+| `j/k ↑/↓` | scroll a line | plan |
+| `space/f pgdown` | a page down | plan |
+| `b pgup` | a page up | plan |
+| `g/G` | top / end | plan |
+| `esc/q` | close the pager and decide nothing | plan |
+
+## Help
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | scroll a line, when help is taller than the terminal | help |
+| `space/f pgdown` | a page down | help |
+| `b pgup` | a page up | help |
+| `g/G` | top / end | help |
+| `esc/q/?` | close the help; so does any other key | help |

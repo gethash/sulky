@@ -1,0 +1,464 @@
+import Foundation
+import SulkyKit
+import Testing
+@testable import Sulky
+
+/// The window's session side – selection, the
+/// context popover, deny with reason, send at reset, setup, dev server and
+/// the offline state – as the models see it.
+@Suite(.serialized)
+struct R2SessionTests {
+    /// A project picked in the sidebar narrows: from the Inbox its Board
+    /// shows; ⌘[ goes back to the Inbox.
+    @Test func projectSelectionAndBack() async throws {
+        try await withApp { d, model, api in
+            model.view = .inbox
+            model.selection = .project("web")
+            #expect(model.selectedRef == "web/main")
+            let back = try #require(AppCommand.all.first { $0.id == .back })
+            let steps = model.backStack.count
+            model.openProjectDetail()
+            #expect(model.view == .board && model.scope == "web")
+            #expect(back.isEnabled(model) && model.backStack.count == steps + 1)
+            back.run(model)
+            #expect(model.view == .inbox)
+            #expect(model.backStack.count == steps)
+        }
+    }
+
+    /// Approve Plan's options take the single keys 1–4 while the plan waits
+    /// in the shown session: 4 is the fourth in the card's order, “No, keep
+    /// planning”.
+    @Test func planOptionsOnNumberKeys() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "PLANEXIT")
+            try await waitUntil("web/a asks") { model.row("web/a")?.session?.state == SessionState.needsApproval }
+            model.select(ref: "web/a")
+            try await waitUntil("the plan in the shown session") { model.planApproval != nil }
+            #expect(model.activeScopes.contains(.planCard) && !model.activeScopes.contains(.approvalCard))
+            let four = try #require(AppCommand.forKey("4", scopes: model.activeScopes))
+            #expect(four.id == .planOption4 && four.isEnabled(model))
+            four.run(model)
+            try await waitUntil("the plan kept") { model.session.entries.contains { $0.kind == "message" && $0.text.contains("plan kept") } }
+            #expect(model.planApproval == nil)
+        }
+    }
+
+    /// The fake agent's modes as the four stops, like Claude's.
+    static let stopsHarness = #"stops = { plan = ["plan"], ask = ["default"], edits = ["acceptEdits"], auto = ["auto"] }"# + "\nask_mode = \"default\""
+
+    /// Runs Next Mode (⇧⇥) or Previous Mode (⌥⇧⇥) as the composer's key
+    /// would and waits until the daemon reports `want`.
+    @MainActor private func press(_ id: CommandID, _ model: AppModel, expect want: String) async throws {
+        let c = AppCommand.command(id)
+        #expect(model.activeScopes.contains(c.scope) && c.isEnabled(model))
+        let token = model.session.ringToken
+        c.run(model)
+        #expect(model.session.ringToken == token + 1, "the ring shows")
+        #expect(model.session.currentStop == want, "the ring shows the stop at once")
+        try await waitUntil("stop \(want)") { model.session.options?.stop == want && model.session.pendingStop == nil }
+    }
+
+    /// ⇧⇥ cycles the ring and the daemon follows (`session.options.stop`);
+    /// ⌥⇧⇥ goes back. In a project that asks, ⇧⇥ skips the locked Edits
+    /// and Auto; the menu's Edits is refused (−32010), confirmed, then set.
+    @Test func stopsCycleAndGuard() async throws {
+        var o = DaemonFixture.Options()
+        o.harnessExtra = Self.stopsHarness
+        o.projects = [.web, DaemonFixture.Project(id: "infra", approvals: "ask", repos: ["infra"])]
+        try await withApp(o) { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "hello")
+            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            model.select(ref: "web/a")
+            try await waitUntil("the stops") { model.session.stops.count == 4 && !model.session.currentStop.isEmpty }
+            // The fake agent starts in auto, like Claude's adapter.
+            #expect(model.session.currentStop == StopID.auto)
+            #expect(model.session.stops.allSatisfy { $0.available && !$0.locked })
+            model.composerFocused = true
+            for want in [StopID.plan, StopID.ask, StopID.edits, StopID.auto] {
+                try await press(.nextStop, model, expect: want)
+            }
+            try await press(.previousStop, model, expect: StopID.edits)
+            try await waitUntil("the row's session has the stop") { model.row("web/a")?.session?.stop == StopID.edits }
+            #expect(model.session.agentSwitch == nil, "your own changes are not the agent's")
+            // Another client (`sulky s set --stop ask`): still not the agent's.
+            _ = try await api.call(SulkyMethods.sessionConfigure, SessionConfigureParams(workspace: "web/a", stop: StopID.ask))
+            try await waitUntil("the other client's stop") { model.session.options?.stop == StopID.ask }
+            #expect(model.session.agentSwitch == nil, "a switch from another client is not the agent's")
+
+            // Guarded: starts in Ask, Edits and Auto locked.
+            try await startSession(api, workspace: "infra/g", prompt: "hello")
+            try await waitUntil("infra/g done") { model.row("infra/g")?.session?.state == SessionState.awaitingInput }
+            try await retitle(api, model, "infra/g", "Guarded rollout")
+            model.select(ref: "infra/g")
+            try await waitUntil("its stops") { model.session.session?.id == model.row("infra/g")?.session?.id && model.session.stops.count == 4 }
+            #expect(model.session.currentStop == StopID.ask)
+            #expect(model.session.stops.filter(\.locked).map(\.id) == [StopID.edits, StopID.auto])
+            try await press(.nextStop, model, expect: StopID.plan)
+            try await press(.nextStop, model, expect: StopID.ask)
+            // The menu still offers Edits: it asks first.
+            await model.session.setStop(StopID.edits)
+            let confirm = try #require(model.pendingConfirm)
+            #expect(confirm.title == String(localized: "Stop asking in \("Guarded rollout")?"), "the workspace by its title")
+            #expect(model.session.options?.stop == StopID.ask)
+            model.pendingConfirm = nil
+            await confirm.resend()
+            try await waitUntil("stop edits after the yes") { model.session.options?.stop == StopID.edits }
+            // Auto stays locked: ⇧⇥ goes on to Plan.
+            try await press(.nextStop, model, expect: StopID.plan)
+        }
+    }
+
+    /// The agent leaves Plan by itself after you approve the plan: the foot
+    /// line says so, and the next prompt dismisses it.
+    @Test func agentSwitchAfterPlanApproval() async throws {
+        var o = DaemonFixture.Options()
+        o.harnessExtra = Self.stopsHarness
+        try await withApp(o) { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "hello")
+            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            model.select(ref: "web/a")
+            try await waitUntil("the stops") { model.session.stops.count == 4 }
+            await model.session.setStop(StopID.plan)
+            #expect(model.session.options?.stop == StopID.plan)
+            #expect(await model.session.send("PLANEXIT", attachments: []))
+            try await waitUntil("the plan waits") { model.planApproval != nil }
+            let a = try #require(model.planApproval)
+            await model.decide(a, decision: Decision.allowOnce, optionID: "exit-plan-default")
+            try await waitUntil("the agent switched") { model.session.agentSwitch != nil }
+            #expect(model.session.agentSwitch == AgentSwitch(from: StopID.plan, to: StopID.ask))
+            #expect(AgentSwitchLine.text(model.session.agentSwitch!).contains("approved the plan"))
+            #expect(await model.session.send("thanks", attachments: []))
+            #expect(model.session.agentSwitch == nil)
+        }
+    }
+
+    /// The agent's plan (`PLAN:3`): `Session.plan` with three entries,
+    /// pinned only while a turn runs.
+    @Test func planListShowsEntries() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "PLAN:3")
+            model.select(ref: "web/a")
+            try await waitUntil("the plan, all done") {
+                guard let p = model.session.session?.plan else { return false }
+                return p.count == 3 && p.allSatisfy { $0.status == PlanStatus.completed }
+            }
+            let s = try #require(model.session.session)
+            #expect(s.plan.map(\.content) == ["step 1", "step 2", "step 3"])
+            #expect(PlanList.shows(s, turnRunning: true))
+            #expect(PlanList.rows(s.plan).shown.count == 3 && PlanList.rows(s.plan).more == 0)
+            try await waitUntil("the turn ended") { model.session.session?.state == SessionState.awaitingInput }
+            #expect(!PlanList.shows(try #require(model.session.session), turnRunning: model.session.turnRunning), "pinned only while a turn runs")
+            // A turn without a plan keeps it.
+            #expect(await model.session.send("hello", attachments: []))
+            try await waitUntil("echo") { model.session.entries.contains { $0.text == "echo: hello" } }
+            #expect(model.session.session?.plan.count == 3)
+        }
+    }
+
+    /// The context popover's bars: one row per finished turn, loaded when
+    /// the daemon records a turn.
+    @Test func contextHistoryGrowsPerTurn() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "hello")
+            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            model.select(ref: "web/a")
+            try await waitUntil("shown") { model.session.session?.id != nil && !model.session.loading }
+            // The popover fetches the history when it opens…
+            await model.session.loadHistory()
+            try await waitUntil("one turn in the history") { model.session.history.count == 1 }
+            #expect(model.session.history.first?.contextUsed == 1200)
+            // …and the feed refreshes it when the daemon records a turn.
+            #expect(await model.session.send("again", attachments: []))
+            try await waitUntil("two turns in the history") { model.session.history.count == 2 }
+            #expect(model.session.session?.contextUsed == 1200)
+        }
+    }
+
+    /// Compact Now is offered when the agent has /compact and sends it.
+    @Test func compactSendsSlashCommand() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "hello")
+            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            model.select(ref: "web/a")
+            try await waitUntil("the agent's commands") { model.session.commands.contains { $0.name == "compact" } }
+            #expect(await model.session.send("/compact", attachments: []))
+            try await waitUntil("the command went out") { model.session.entries.contains { $0.text == "echo: /compact" } }
+        }
+    }
+
+    /// Deny with Reason…: the approval is denied and the reason goes out
+    /// as the next prompt when the turn ends.
+    @Test func denyWithReasonSendsAfterTurn() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "PERMIT")
+            model.select(ref: "web/a")
+            try await waitUntil("the approval") { !model.session.openApprovals.isEmpty }
+            let approval = try #require(model.session.openApprovals.first)
+            #expect(await model.session.denyWithReason(approval, reason: "no thanks"))
+            #expect(model.result?.text.contains("your reason goes to web/a") == true)
+            try await waitUntil("denied, then the reason") {
+                model.session.entries.contains { $0.text == "permission: reject" } && model.session.entries.contains { $0.text == "echo: no thanks" }
+            }
+        }
+    }
+
+    /// Send at Reset: a prompt to a rate-limited session waits for the
+    /// reset, then goes out by itself – not before it is due. The daemon's
+    /// grace after the reset is 1 s here instead of 10 (the fake agent's
+    /// clock is ours).
+    @Test func sendAtResetAfterRateLimit() async throws {
+        var o = DaemonFixture.Options()
+        o.env["SULKY_TEST_RESET_GRACE"] = "1s"
+        try await withApp(o) { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "RATELIMIT:3")
+            try await waitUntil("rate limited") { model.row("web/a")?.session?.state == SessionState.rateLimited }
+            model.select(ref: "web/a")
+            try await waitUntil("shown") { model.session.session?.state == SessionState.rateLimited }
+            let resets = model.session.session?.rateLimitResetsAt ?? 0
+            #expect(resets > Int(Date().timeIntervalSince1970))
+            #expect(await model.session.send("later", attachments: []))
+            #expect(model.result?.text.contains("when the limit resets") == true)
+            try await waitUntil("held") { model.session.session?.promptQueued == "later" }
+            let due = try #require(model.session.session?.promptQueuedFor)
+            #expect(due >= resets + 1, "due after the reset and the grace: \(due) vs \(resets)")
+            // Watched until it goes out: never before it is due. The clock
+            // is read after each look, so a slow look cannot make a prompt
+            // sent on time look early.
+            let deadline = AwakeDeadline(seconds: 15)
+            while !model.session.entries.contains(where: { $0.text == "echo: later" }) {
+                guard !deadline.passed else { throw FixtureError("timed out waiting for: sent after the reset") }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(Date().timeIntervalSince1970 >= Double(due), "sent before it was due (\(due))")
+        }
+    }
+
+    /// A failed setup is an inbox entry with the setup terminal's output;
+    /// Rerun Setup runs it again, and the entry leaves once it works.
+    @Test func failedSetupShowsInInboxWithTerminal() async throws {
+        let flag = "/tmp/skk-flag-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: flag) }
+        var o = DaemonFixture.Options()
+        var web = DaemonFixture.Project.web
+        web.setup = "test -f \(flag) || { echo broken; exit 7; }"
+        o.projects = [web]
+        try await withApp(o) { d, model, api in
+            #expect(await model.createWorkspace(project: "web", name: "bad", start: nil))
+            try await waitUntil("setup failed in the inbox") { model.entry("web/bad")?.state == SessionState.setupFailed }
+            let entry = try #require(model.entry("web/bad"))
+            #expect(entry.lastError.contains("exit 7"))
+            #expect(InboxKind.of(entry) == .ask)
+            try await waitUntil("the workspace in error") { model.row("web/bad")?.workspace.state == WorkspaceState.error }
+            let setup = try #require(model.row("web/bad")?.terminals.first { $0.name == "setup" })
+            #expect(!setup.running && setup.exitCode == 7)
+            let out = try await api.call(SulkyMethods.terminalAttach, TerminalAttachParams(id: setup.id))
+            #expect(String(decoding: out.snapshot, as: UTF8.self).contains("broken"))
+
+            model.selection = .entry("web/bad")
+            let rerun = try #require(AppCommand.all.first { $0.id == .rerunSetup })
+            #expect(rerun.isEnabled(model))
+            FileManager.default.createFile(atPath: flag, contents: nil)
+            rerun.run(model)
+            try await waitUntil("ready after the rerun") { model.row("web/bad")?.workspace.state == WorkspaceState.ready }
+            try await waitUntil("the entry leaves") { model.entry("web/bad") == nil }
+            #expect(!rerun.isEnabled(model))
+        }
+    }
+
+    /// Dev server: Start binds the workspace's port, Stop frees it, a new
+    /// start gets a new process; the row carries the terminal. The
+    /// terminal drawer lists the run terminal, attaches from
+    /// offset 0 and, after a daemon restart, attaches again from the last
+    /// `next_offset` instead of replaying the output. Its `+` opens
+    /// `shell`, then `shell-2`.
+    @Test func devServerStartStopRestart() async throws {
+        var o = DaemonFixture.Options()
+        var web = DaemonFixture.Project.web
+        web.run = "exec python3 -m http.server $PORT --bind 127.0.0.1"
+        o.projects = [web]
+        try await withApp(o) { d, model, api in
+            #expect(await model.createWorkspace(project: "web", name: "srv", start: nil))
+            try await waitUntil("the workspace") { model.row("web/srv") != nil }
+            let port = try #require(model.row("web/srv")?.workspace.portBase)
+            #expect(port >= d.portRange.0 && port <= d.portRange.1)
+            let url = URL(string: "http://127.0.0.1:\(port)/")!
+            func status() async -> Int? {
+                guard let (_, resp) = try? await URLSession.shared.data(from: url) else { return nil }
+                return (resp as? HTTPURLResponse)?.statusCode
+            }
+
+            let first = try await api.call(SulkyMethods.workspaceRun, WorkspaceRunParams(workspace: "web/srv"))
+            #expect(first.name == "run" && first.running)
+            try await waitUntil("the server answers") { await status() == 200 }
+            try await waitUntil("the row shows it running") { model.row("web/srv")?.terminals.first { $0.name == "run" }?.running == true }
+
+            // The drawer on web/srv: the running dev server is its first tab.
+            model.select(ref: "web/srv")
+            let drawer = model.terminalDrawer
+            drawer.show(ref: "web/srv")
+            drawer.setOpen(true)
+            #expect(model.settings.store.bool(forKey: "terminalDrawerOpen"), "open is remembered")
+            try await waitUntil("the drawer lists run") { drawer.terminals.contains { $0.id == first.id } }
+            #expect(drawer.selectedID == first.id)
+            try await waitUntil("run attached with the server's output") {
+                drawer.attached && drawer.text(of: first.id).contains("Serving HTTP")
+            }
+            #expect(drawer.attachLog.first.map { $0.id == first.id && $0.offset == 0 } == true)
+            // http.server logs each request to stderr: live output appends.
+            @MainActor func requests() -> Int { drawer.text(of: first.id).components(separatedBy: "GET / HTTP").count - 1 }
+            let seen = requests()
+            _ = await status()
+            try await waitUntil("a request's line arrives") { requests() > seen }
+            let screen = try #require(drawer.screens[first.id])
+            #expect(screen.next > 0 && screen.startedAt > 0)
+
+            // The daemon restarts, the dev server's terminal shim does not:
+            // the drawer attaches again from where its screen ended.
+            try await d.restart()
+            try await waitUntil("online again", timeout: 20) { model.isOnline }
+            try await waitUntil("attached again", timeout: 20) { drawer.attached && drawer.attachLog.count >= 2 }
+            let resumed = try #require(drawer.attachLog.last)
+            #expect(resumed.id == first.id && resumed.offset >= screen.next, "resumes from next_offset")
+            let before = requests()
+            _ = await status()
+            try await waitUntil("output after the restart") { requests() > before }
+            #expect(drawer.text(of: first.id).components(separatedBy: "Serving HTTP").count == 2, "nothing replayed twice")
+
+            _ = try await api.call(SulkyMethods.workspaceRun, WorkspaceRunParams(workspace: "web/srv", stop: true))
+            try await waitUntil("the server is gone") { await status() == nil }
+            try await waitUntil("the row shows it stopped") { model.row("web/srv")?.terminals.first { $0.name == "run" }?.running != true }
+
+            let again = try await api.call(SulkyMethods.workspaceRun, WorkspaceRunParams(workspace: "web/srv", restart: true))
+            #expect(again.pid != first.pid && again.running)
+            try await waitUntil("the server answers again") { await status() == 200 }
+            _ = try await api.call(SulkyMethods.workspaceRun, WorkspaceRunParams(workspace: "web/srv", stop: true))
+
+            // `+` opens a login shell of its own each time: shell, shell-2.
+            await drawer.newShell()
+            try await waitUntil("shell opened") { drawer.selected?.name == "shell" && drawer.selected?.running == true }
+            await drawer.newShell()
+            try await waitUntil("shell-2 opened") { drawer.selected?.name == "shell-2" && drawer.selected?.running == true }
+            #expect(drawer.terminals.filter { $0.name.hasPrefix("shell") }.count == 2)
+            for t in drawer.terminals where t.name.hasPrefix("shell") {
+                _ = try? await api.call(SulkyMethods.terminalKill, TerminalID(id: t.id))
+            }
+            drawer.stop()
+        }
+    }
+
+    /// The daemon stops: the window goes offline with “not reachable”; it
+    /// comes back by itself when the daemon returns, inbox included.
+    @Test func daemonStopShowsOfflineAndReconnects() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "PERMIT")
+            try await waitUntil("web/a waits") { model.entry("web/a") != nil }
+            // Not reachable only after the grace period: short here.
+            model.offlineGrace = .milliseconds(500)
+            await d.stopDaemon()
+            try await waitUntil("offline") { if case .offline = model.connection { true } else { false } }
+            #expect(model.daemonLine.contains("not reachable"))
+            try await d.restart()
+            try await waitUntil("online again", timeout: 20) { model.isOnline }
+            try await waitUntil("the inbox is back") { model.entry("web/a")?.approvals.contains(where: \.isOpen) == true }
+        }
+    }
+
+    /// A click on another workspace keeps the shown transcript (dimmed)
+    /// until the new session's arrives: the entries never go empty and end
+    /// as the new session's (cleanup C1).
+    @Test func switchKeepsTranscriptUntilTheNewOne() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "first one")
+            try await startSession(api, workspace: "web/b", prompt: "second one")
+            try await waitUntil("both done") {
+                ["web/a", "web/b"].allSatisfy { model.row($0)?.session?.state == SessionState.awaitingInput }
+            }
+            let a = try #require(model.row("web/a")?.session?.id)
+            let b = try #require(model.row("web/b")?.session?.id)
+            model.select(ref: "web/a")
+            try await waitUntil("web/a shown") {
+                model.session.session?.id == a && !model.session.loading && model.session.entries.contains { $0.text == "echo: first one" }
+            }
+            model.select(ref: "web/b")
+            #expect(model.session.isStale && !model.session.entries.isEmpty, "the old transcript stays while the new one loads")
+            var emptied = false
+            let deadline = AwakeDeadline(seconds: 10)
+            while !(model.session.session?.id == b && !model.session.loading) {
+                if model.session.entries.isEmpty { emptied = true }
+                guard !deadline.passed else { throw FixtureError("timed out waiting for web/b") }
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            #expect(!emptied)
+            #expect(!model.session.isStale)
+            #expect(model.session.entries.contains { $0.text == "echo: second one" })
+            #expect(!model.session.entries.contains { $0.text == "echo: first one" })
+            #expect(model.session.blocks.count > 0)
+        }
+    }
+
+    /// The inspector's diff is fetched when the selection changes, the
+    /// selected session's turn starts, edits or ends (also a turn too
+    /// short for two boards to differ), or git was checked – not on every
+    /// event of a busy session (cleanup C1).
+    @Test func diffFetchedOnlyWhenItMayChange() async throws {
+        var o = DaemonFixture.Options()
+        o.daemon["conflict_check"] = "0s"
+        try await withApp(o) { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "hello")
+            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            model.select(ref: "web/a")
+            try await waitUntil("the diff loaded") { model.diffRef == "web/a" && !model.session.loading }
+            // web/a's own turn end may still bring a fetch (an event that
+            // arrives after the first diff): let it land before counting,
+            // or it is blamed on web/b's turn below.
+            var fetched = model.diffFetches
+            var quiet = AwakeDeadline(seconds: 0.5)
+            let settle = AwakeDeadline(seconds: 5)
+            while !quiet.passed, !settle.passed {
+                try await Task.sleep(for: .milliseconds(50))
+                if model.diffFetches != fetched { fetched = model.diffFetches; quiet = AwakeDeadline(seconds: 0.5) }
+            }
+            var checks = Set([model.status?.gitCheckedAt ?? 0])
+            /// Waits for ok while noting every git check the board shows.
+            @MainActor func watch(_ what: String, _ ok: () -> Bool) async throws {
+                let deadline = AwakeDeadline(seconds: 30)
+                while !ok() {
+                    checks.insert(model.status?.gitCheckedAt ?? 0)
+                    guard !deadline.passed else { throw FixtureError("timed out waiting for: \(what)") }
+                    try await Task.sleep(for: .milliseconds(5))
+                }
+                checks.insert(model.status?.gitCheckedAt ?? 0)
+            }
+
+            // Another workspace streams a long turn: web/a's diff stays.
+            var base = model.diffFetches
+            var refreshes = model.refreshes
+            try await startSession(api, workspace: "web/b", prompt: "LONG:50")
+            try await watch("web/b done") {
+                model.row("web/b")?.session?.state == SessionState.awaitingInput
+            }
+            #expect(model.diffFetches - base <= checks.count - 1, "fetched \(model.diffFetches - base) times for another session")
+            print("C1 diff: another session's turn: \(model.diffFetches - base) fetches in \(model.refreshes - refreshes) refreshes, \(checks.count - 1) git checks")
+
+            // The selected session's own long turn: its start and its end.
+            base = model.diffFetches
+            refreshes = model.refreshes
+            let before = checks.count
+            #expect(await model.session.send("LONG:50", attachments: []))
+            try await watch("web/a's long turn done") {
+                model.session.session?.state == SessionState.awaitingInput && model.session.entries.contains { $0.text.contains("long 50") }
+            }
+            let own = model.diffFetches - base
+            #expect(own >= 1 && own <= 2 + checks.count - before, "fetched \(own) times for one turn")
+            print("C1 diff: the selected session's turn: \(model.diffFetches - base) fetches in \(model.refreshes - refreshes) refreshes, \(checks.count - before) git checks")
+
+            // A selection change fetches; going back shows the cached one at once.
+            model.select(ref: "web/b")
+            #expect(model.diff(for: "web/b").isEmpty || model.diffRef == "web/b")
+            try await waitUntil("web/b's diff") { model.diffRef == "web/b" }
+            model.select(ref: "web/a")
+            #expect(model.diffRef == "web/a", "a recent diff shows at once")
+        }
+    }
+}

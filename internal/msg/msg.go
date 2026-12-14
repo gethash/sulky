@@ -1,0 +1,106 @@
+// Package msg names the texts sulky puts in front of people, so that a
+// client can say them in its own language: a stable id and the values the
+// text puts in. The English text stays beside it for the CLI, the TUI,
+// ntfy and clients that do not know an id.
+package msg
+
+// Message is one such text. Args are strings, named per id below; a
+// client that does not know the id shows the English text instead.
+type Message struct {
+	ID   string            `json:"id"`
+	Args map[string]string `json:"args,omitempty"`
+}
+
+// New builds a Message from alternating names and values; empty values
+// are left out.
+func New(id string, kv ...string) *Message {
+	m := &Message{ID: id}
+	for i := 0; i+1 < len(kv); i += 2 {
+		if kv[i+1] == "" {
+			continue
+		}
+		if m.Args == nil {
+			m.Args = map[string]string{}
+		}
+		m.Args[kv[i]] = kv[i+1]
+	}
+	return m
+}
+
+// The ids, with the args each carries. Ids only grow; an id keeps its
+// meaning (like api.Version).
+const (
+	// A session's harness ended without being asked to: code (its exit
+	// code, "?" if unknown), error (what the shim saw, may be absent).
+	HarnessExited = "harness_exited"
+	// A session's harness ended with the system, not by itself: event
+	// (shutdown or logout). The session is stopped, not in error.
+	EndedWithSystem = "ended_with_system"
+	// A workspace's setup script: command (its first line), exit.
+	SetupFailed   = "setup_failed"
+	SetupTimedOut = "setup_timed_out" // command
+	// A start held for a workspace (workspace.create with a prompt, a
+	// start after setup) was refused when it was due: error. The start
+	// stays held; workspace.setup tries it again.
+	StartFailed = "start_failed"
+	// A reclaim the harness refused because another of its clients still
+	// holds the session open: harness, fix (the command that frees it,
+	// may be absent).
+	SessionInUse = "session_in_use"
+	// Push and pull requests: repo; branch for NoCommits.
+	NothingToPush = "nothing_to_push"
+	NoCommits     = "no_commits"
+	PushFailed    = "push_failed" // repo, detail (git's own words)
+	NoToken       = "no_token"    // forge ("GitHub")
+	// Archive checks: repo; error for StatusUnreadable, branch for
+	// BranchNotLanded.
+	UncommittedChanges = "uncommitted_changes"
+	StatusUnreadable   = "status_unreadable"
+	BranchNotLanded    = "branch_not_landed"
+	SessionActive      = "session_active"
+	// Archive with stop: session, the agent that archive stops first;
+	// AgentStopsMidTurn for one mid-turn, whose turn ends unfinished.
+	AgentStops        = "agent_stops"
+	AgentStopsMidTurn = "agent_stops_mid_turn"
+	// What archive refuses even with stop: session.
+	ApprovalOpen = "approval_open"
+	HandedOff    = "handed_off"
+	// Archive keeps a branch sulky did not create: repo, branch.
+	BranchKept = "branch_kept"
+	// Push in a main or direct workspace whose folder has the default
+	// branch checked out (sulky never pushes it): repo, branch.
+	OnDefaultBranch = "on_default_branch"
+	// Push or pull request in a main or direct workspace whose repo has
+	// no refs/remotes/origin/HEAD and no forge to ask: sulky cannot tell
+	// its default branch, so it neither pushes nor opens one: repo, path.
+	DefaultBranchUnknown = "default_branch_unknown"
+	// A proposal (a pull request or a workspace) declined with a reason,
+	// but the session that proposed it has ended and its workspace has no
+	// live session to tell: session.
+	ProposerEnded = "proposer_ended"
+	// A workspace proposal whose proposing workspace was archived can
+	// only be declined: workspace (its ref).
+	PlannerArchived = "planner_archived"
+	// workspace.restore under a name an active workspace has: name,
+	// suggestion (a free one).
+	WorkspaceNameTaken = "workspace_name_taken"
+	// A change, or a read of the working tree, asked of an archived
+	// workspace: workspace (its ref), id.
+	WorkspaceArchived = "workspace_archived"
+	// workspace.open found no editor to open the workspace in: editor
+	// (the id that was asked for, absent when any would do).
+	NoEditor = "no_editor"
+	// Notifications, one Message per line of the body.
+	ApprovalNeeded  = "approval_needed"   // title, detail
+	WaitingForInput = "waiting_for_input" // summary
+	RateLimited     = "rate_limited"      // error, resets_at (unix seconds)
+	Stalled         = "stalled"
+	Error           = "error"        // error: the session's last error as text
+	ContextFull     = "context_full" // percent
+	Test            = "test"
+	// An agent proposed workspaces or a pull request: title (the
+	// workspace's name or the pull request's title), more (how many other
+	// workspaces it proposed with it, absent for none).
+	WorkspaceProposed = "workspace_proposed"
+	PRProposed        = "pr_proposed" // title
+)

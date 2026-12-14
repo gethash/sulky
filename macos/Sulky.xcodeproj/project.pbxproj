@@ -1,0 +1,683 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5A1C00000000000000000101 /* SulkyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C00000000000000000401 /* SulkyKit */; };
+		5A1C00000000000000000102 /* build/helper/sulky in Copy Helpers */ = {isa = PBXBuildFile; fileRef = 5A1C00000000000000000203 /* build/helper/sulky */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5A1C00000000000000000104 /* SulkyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C00000000000000000403 /* SulkyKit */; };
+		5A1C00000000000000000105 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C00000000000000000404 /* SwiftTerm */; };
+		5A1C00000000000000000106 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1C00000000000000000406 /* Sparkle */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5A1C00000000000000000C01 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A1C00000000000000000901 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A1C00000000000000000801;
+			remoteInfo = Sulky;
+		};
+		5A1C00000000000000000C02 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A1C00000000000000000901 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A1C00000000000000000801;
+			remoteInfo = Sulky;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5A1C00000000000000000601 /* Copy Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				5A1C00000000000000000102 /* build/helper/sulky in Copy Helpers */,
+			);
+			name = "Copy Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		5A1C00000000000000000201 /* Sulky.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Sulky.entitlements; sourceTree = "<group>"; };
+		5A1C00000000000000000202 /* io.sulky.dev.daemon.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = io.sulky.dev.daemon.plist; sourceTree = "<group>"; };
+		5A1C00000000000000000207 /* io.sulky.daemon.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = io.sulky.daemon.plist; sourceTree = "<group>"; };
+		5A1C00000000000000000208 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5A1C00000000000000000209 /* release.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = release.sh; sourceTree = "<group>"; };
+		5A1C00000000000000000203 /* build/helper/sulky */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = build/helper/sulky; sourceTree = SOURCE_ROOT; };
+		5A1C00000000000000000204 /* sulky.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = sulky.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A1C00000000000000000205 /* SulkyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SulkyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A1C00000000000000000206 /* SulkyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SulkyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5A1C00000000000000000301 /* Sulky */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sulky;
+			sourceTree = "<group>";
+		};
+		5A1C00000000000000000302 /* SulkyTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SulkyTests;
+			sourceTree = "<group>";
+		};
+		5A1C00000000000000000303 /* SulkyUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SulkyUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5A1C00000000000000000502 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A1C00000000000000000101 /* SulkyKit in Frameworks */,
+				5A1C00000000000000000105 /* SwiftTerm in Frameworks */,
+				5A1C00000000000000000106 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A1C00000000000000000512 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A1C00000000000000000522 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A1C00000000000000000104 /* SulkyKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5A1C00000000000000000701 = {
+			isa = PBXGroup;
+			children = (
+				5A1C00000000000000000301 /* Sulky */,
+				5A1C00000000000000000302 /* SulkyTests */,
+				5A1C00000000000000000303 /* SulkyUITests */,
+				5A1C00000000000000000702 /* Support */,
+				5A1C00000000000000000703 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5A1C00000000000000000702 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				5A1C00000000000000000201 /* Sulky.entitlements */,
+				5A1C00000000000000000208 /* Info.plist */,
+				5A1C00000000000000000202 /* io.sulky.dev.daemon.plist */,
+				5A1C00000000000000000207 /* io.sulky.daemon.plist */,
+				5A1C00000000000000000209 /* release.sh */,
+				5A1C00000000000000000203 /* build/helper/sulky */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		5A1C00000000000000000703 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5A1C00000000000000000204 /* sulky.app */,
+				5A1C00000000000000000205 /* SulkyTests.xctest */,
+				5A1C00000000000000000206 /* SulkyUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5A1C00000000000000000801 /* Sulky */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A1C00000000000000000A02 /* Build configuration list for PBXNativeTarget "Sulky" */;
+			buildPhases = (
+				5A1C00000000000000000504 /* Build Go Helper */,
+				5A1C00000000000000000501 /* Sources */,
+				5A1C00000000000000000502 /* Frameworks */,
+				5A1C00000000000000000503 /* Resources */,
+				5A1C00000000000000000601 /* Copy Helpers */,
+				5A1C00000000000000000505 /* Copy Launch Agent */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A1C00000000000000000301 /* Sulky */,
+			);
+			name = Sulky;
+			packageProductDependencies = (
+				5A1C00000000000000000401 /* SulkyKit */,
+				5A1C00000000000000000404 /* SwiftTerm */,
+				5A1C00000000000000000406 /* Sparkle */,
+			);
+			productName = Sulky;
+			productReference = 5A1C00000000000000000204 /* sulky.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5A1C00000000000000000802 /* SulkyTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A1C00000000000000000A03 /* Build configuration list for PBXNativeTarget "SulkyTests" */;
+			buildPhases = (
+				5A1C00000000000000000511 /* Sources */,
+				5A1C00000000000000000512 /* Frameworks */,
+				5A1C00000000000000000513 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A1C00000000000000000D01 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5A1C00000000000000000302 /* SulkyTests */,
+			);
+			name = SulkyTests;
+			productName = SulkyTests;
+			productReference = 5A1C00000000000000000205 /* SulkyTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		5A1C00000000000000000803 /* SulkyUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A1C00000000000000000A04 /* Build configuration list for PBXNativeTarget "SulkyUITests" */;
+			buildPhases = (
+				5A1C00000000000000000521 /* Sources */,
+				5A1C00000000000000000522 /* Frameworks */,
+				5A1C00000000000000000523 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A1C00000000000000000D02 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5A1C00000000000000000303 /* SulkyUITests */,
+			);
+			name = SulkyUITests;
+			packageProductDependencies = (
+				5A1C00000000000000000403 /* SulkyKit */,
+			);
+			productName = SulkyUITests;
+			productReference = 5A1C00000000000000000206 /* SulkyUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5A1C00000000000000000901 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					5A1C00000000000000000801 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					5A1C00000000000000000802 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 5A1C00000000000000000801;
+					};
+					5A1C00000000000000000803 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 5A1C00000000000000000801;
+					};
+				};
+			};
+			buildConfigurationList = 5A1C00000000000000000A01 /* Build configuration list for PBXProject "Sulky" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				de,
+				Base,
+			);
+			mainGroup = 5A1C00000000000000000701;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5A1C00000000000000000402 /* XCLocalSwiftPackageReference "SulkyKit" */,
+				5A1C00000000000000000405 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
+				5A1C00000000000000000407 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5A1C00000000000000000703 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5A1C00000000000000000801 /* Sulky */,
+				5A1C00000000000000000802 /* SulkyTests */,
+				5A1C00000000000000000803 /* SulkyUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5A1C00000000000000000503 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A1C00000000000000000513 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A1C00000000000000000523 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5A1C00000000000000000504 /* Build Go Helper */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Go Helper";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/build/helper/sulky",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec \"$SRCROOT/Support/build-helper.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		5A1C00000000000000000505 /* Copy Launch Agent */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Launch Agent";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec \"$SRCROOT/Support/copy-launch-agent.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5A1C00000000000000000501 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A1C00000000000000000511 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A1C00000000000000000521 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5A1C00000000000000000D01 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A1C00000000000000000801 /* Sulky */;
+			targetProxy = 5A1C00000000000000000C01 /* PBXContainerItemProxy */;
+		};
+		5A1C00000000000000000D02 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A1C00000000000000000801 /* Sulky */;
+			targetProxy = 5A1C00000000000000000C02 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5A1C00000000000000000B01 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5A1C00000000000000000B02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		5A1C00000000000000000B03 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Support/Sulky.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_PREVIEWS = YES;
+				EXECUTABLE_NAME = Sulky;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Support/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = sulky;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "sulky uses the microphone only while you dictate; speech is turned into text on this Mac.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "sulky uses the microphone only while you dictate; speech is turned into text on this Mac.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.sulky.dev;
+				PRODUCT_MODULE_NAME = Sulky;
+				PRODUCT_NAME = sulky;
+				SULKY_DAEMON_LABEL = "$(PRODUCT_BUNDLE_IDENTIFIER).daemon";
+				SULKY_SPARKLE_PUBLIC_KEY = "";
+				SULKY_VERSION = "";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		5A1C00000000000000000B04 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Support/Sulky.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				EXECUTABLE_NAME = Sulky;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Support/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = sulky;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "sulky uses the microphone only while you dictate; speech is turned into text on this Mac.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "sulky uses the microphone only while you dictate; speech is turned into text on this Mac.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.sulky.dev;
+				PRODUCT_MODULE_NAME = Sulky;
+				PRODUCT_NAME = sulky;
+				SULKY_DAEMON_LABEL = "$(PRODUCT_BUNDLE_IDENTIFIER).daemon";
+				SULKY_SPARKLE_PUBLIC_KEY = "";
+				SULKY_VERSION = "";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		5A1C00000000000000000B05 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.sulky.dev.tests;
+				PRODUCT_NAME = SulkyTests;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/sulky.app/Contents/MacOS/Sulky";
+			};
+			name = Debug;
+		};
+		5A1C00000000000000000B06 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.sulky.dev.tests;
+				PRODUCT_NAME = SulkyTests;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/sulky.app/Contents/MacOS/Sulky";
+			};
+			name = Release;
+		};
+		5A1C00000000000000000B07 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = Support/SulkyUITests.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.sulky.dev.uitests;
+				PRODUCT_NAME = SulkyUITests;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_TARGET_NAME = Sulky;
+			};
+			name = Debug;
+		};
+		5A1C00000000000000000B08 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = Support/SulkyUITests.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.sulky.dev.uitests;
+				PRODUCT_NAME = SulkyUITests;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_TARGET_NAME = Sulky;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5A1C00000000000000000A01 /* Build configuration list for PBXProject "Sulky" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A1C00000000000000000B01 /* Debug */,
+				5A1C00000000000000000B02 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A1C00000000000000000A02 /* Build configuration list for PBXNativeTarget "Sulky" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A1C00000000000000000B03 /* Debug */,
+				5A1C00000000000000000B04 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A1C00000000000000000A03 /* Build configuration list for PBXNativeTarget "SulkyTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A1C00000000000000000B05 /* Debug */,
+				5A1C00000000000000000B06 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A1C00000000000000000A04 /* Build configuration list for PBXNativeTarget "SulkyUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A1C00000000000000000B07 /* Debug */,
+				5A1C00000000000000000B08 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5A1C00000000000000000402 /* XCLocalSwiftPackageReference "SulkyKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = SulkyKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5A1C00000000000000000405 /* XCRemoteSwiftPackageReference "SwiftTerm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/migueldeicaza/SwiftTerm";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.10.1;
+			};
+		};
+		5A1C00000000000000000407 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5A1C00000000000000000401 /* SulkyKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1C00000000000000000402 /* XCLocalSwiftPackageReference "SulkyKit" */;
+			productName = SulkyKit;
+		};
+		5A1C00000000000000000403 /* SulkyKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1C00000000000000000402 /* XCLocalSwiftPackageReference "SulkyKit" */;
+			productName = SulkyKit;
+		};
+		5A1C00000000000000000404 /* SwiftTerm */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1C00000000000000000405 /* XCRemoteSwiftPackageReference "SwiftTerm" */;
+			productName = SwiftTerm;
+		};
+		5A1C00000000000000000406 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1C00000000000000000407 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5A1C00000000000000000901 /* Project object */;
+}

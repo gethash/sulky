@@ -1,0 +1,910 @@
+$ sulky status
+WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
+■ ops  
+  main  -  
+■ web · Web shop  
+  main  -  
+
+$ sulky project ls
+ID  NAME  HARNESS  MODEL  MODE
+ops  ops  fake  
+web  Web shop  fake  
+
+$ sulky project show web
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo site  $REPO
+
+$ sulky project set web effort=low copy_files=.env,config/local.yml notify=false
+project  web
+name  Web shop
+harness  fake
+effort  low
+approvals  harness
+copy_files  .env, config/local.yml
+notify  false
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo site  $REPO
+note: running sessions keep their harness, model, mode and effort until they are started again or reclaimed
+
+$ sulky project set web effort= notify=true copy_files=
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo site  $REPO
+note: running sessions keep their harness, model, mode and effort until they are started again or reclaimed
+
+$ sulky project set web approvals=sometimes
+sulky: project.web: approvals must be ask or harness
+[exit 1]
+
+$ sulky project set web colour=red
+sulky: unknown key "colour" (keys: name, harness, model, mode, stop, effort, approvals, copy_files, setup, run, teardown, notify, commit_trailer, sulky_tools, agent_prs, agent_workspaces, max_agent_workspaces, branching)
+[exit 1]
+
+$ sulky project repo rm web site
+sulky: site is the last repo of project web; a project needs one
+[exit 1]
+
+$ sulky harness key rm nope
+removed
+
+$ sulky policy ls web
+web has no rules: every request waits in the inbox
+
+$ sulky policy add web allow --kind execute --command ^npm (test|run lint)
+0  allow execute command ^npm (test|run lint)
+(applies to new requests; approvals already waiting stay in the inbox)
+
+$ sulky policy add web deny --command rm -rf --at 0
+0  deny any command rm -rf
+1  allow execute command ^npm (test|run lint)
+(applies to new requests; approvals already waiting stay in the inbox)
+
+$ sulky policy mv web 0 1
+0  allow execute command ^npm (test|run lint)
+1  deny any command rm -rf
+(applies to new requests; approvals already waiting stay in the inbox)
+
+$ sulky policy test web --kind execute --command npm test
+allow (rule 0 matches: allow)
+
+$ sulky policy test web --kind execute --command npm test && rm -rf /
+deny (rule 1 matches: deny)
+  rule 0: does not cover chained commands
+
+$ sulky policy add web allow --command ^(oops
+sulky: command: error parsing regexp: missing closing ): `^(oops`
+[exit 1]
+
+$ sulky policy set web 0 allow
+sulky: an allow rule without kind, command, path or tool allows every request; to mean that, set kind "*"
+[exit 1]
+
+$ sulky policy rm web 7
+sulky: index 7 is out of range 0–1
+[exit 1]
+
+$ sulky policy rm web 1
+0  allow execute command ^npm (test|run lint)
+(applies to new requests; approvals already waiting stay in the inbox)
+
+$ sulky policy add web allow --tool sulky.commit
+0  allow execute command ^npm (test|run lint)
+1  allow any tool sulky.commit
+(applies to new requests; approvals already waiting stay in the inbox)
+
+$ sulky policy test web --kind other --tool sulky.pull_request
+ask (no rule matches; sulky asks)
+  rule 1: names another tool
+
+$ sulky policy test web --kind edit --path src/app.go --stop edits
+allow (no rule decides; stop edits allows it (once))
+  rule 1: names another tool
+  stop edits: allows it (once)
+
+$ sulky policy test web --kind edit --path /etc/hosts --stop edits
+ask (no rule matches and stop edits does not answer it; sulky asks)
+  rule 1: names another tool
+  stop edits: answers only edits inside the worktree
+
+$ sulky policy rm web 1
+0  allow execute command ^npm (test|run lint)
+(applies to new requests; approvals already waiting stay in the inbox)
+
+$ sulky notify test
+macos: skipped – off ([notify] macos = false)
+ntfy: skipped – no ntfy_url in [notify]
+
+$ sulky ws new web feat --no-session
+workspace web/feat created at $SULKY_HOME/worktrees/web/feat/site (PORT=<port>)
+
+$ sulky ws ls
+WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
+ops/main  main  ready  <port>  $REPO  infra@main
+web/main  main  ready  <port>  $REPO  site@main
+web/feat  worktree  ready  <port>  $SULKY_HOME/worktrees/web/feat/site  site@sulky/feat
+
+$ sulky s start web/feat PERMIT
+session <id> started in web/feat (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky inbox
+1. APPROVAL  web/feat  <age>  session:<id>
+  [execute] echo hi
+  → sulky approve <id>:<n>  sulky approve --always <id>:<n>  sulky deny <id>:<n>
+
+$ sulky status
+WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
+■ ops  
+  main  -  
+■ web · Web shop  ● needs_approval  1 approval
+  main  -  
+  feat · Fake session  ● needs_approval  <age>  fake 1.0.0  provider  <id>  ⏸ echo hi
+
+waiting for approval:
+  <id>:<n>  [execute] echo hi  echo hi
+  → sulky approve <id> [--always] | sulky deny <id>
+
+$ sulky deny
+<id>:<n>  <age>  [execute] echo hi  echo hi
+
+$ sulky approve <id>:<n>
+allow_once: echo hi (<id>:<n>)
+
+$ sulky s prompt web/feat hello
+
+$ sulky search hello
+web/feat  <id>  <when>  prompt  [hello]
+web/feat  <id>  <when>  message  echo: [hello]
+
+$ sulky s unqueue web/feat
+sulky: the session holds no prompt back
+[exit 1]
+
+$ sulky s queue web/feat
+nothing held back
+
+$ sulky search nothing-like-this
+nothing found
+
+$ sulky search --project nope hello
+sulky: no project "nope"
+[exit 1]
+
+$ sulky search hello --workspace web/feat
+web/feat  <id>  <when>  prompt  [hello]
+web/feat  <id>  <when>  message  echo: [hello]
+
+$ sulky search hello --ws web/feat
+web/feat  <id>  <when>  prompt  [hello]
+web/feat  <id>  <when>  message  echo: [hello]
+
+$ sulky ws prune --project web
+nothing to clean up
+
+$ sulky ws prune -p web
+Flag shorthand -p has been deprecated, use --project; -p is the prompt of sulky ws new
+nothing to clean up
+
+$ sulky s options web/feat
+OPTION  KIND  CURRENT  VALUES
+model  model  a  a m1
+effort  effort  high  low medium high max
+mode  mode  auto  default acceptEdits plan auto bypassPermissions
+
+$ sulky s commands web/feat
+/compact  Compact the history
+/review <what to review>  Review changes
+
+$ sulky s set web/feat --mode plan --effort max
+<id>: effort max, mode plan, model m1
+  ! Model changed from "a" to "m1" as a side effect
+
+$ sulky s set web/feat --mode warp
+sulky: Mode "warp" is not offered by the agent (available: default, acceptEdits, plan, auto, bypassPermissions)
+[exit 1]
+
+$ sulky s set web/feat
+sulky: nothing to change: give --stop, --model, --mode, --effort or --option (see `sulky s options`)
+[exit 1]
+
+$ sulky s fork web/feat --files
+sulky: --files needs --turn (the turn whose end the files go back to, its seq as in `sulky s turns`) or --before-first
+[exit 1]
+
+$ sulky s fork web/feat --files --turn <seq>
+sulky: the files of web/feat go back to the end of turn <seq>; what they hold now stays in a new workspace feat-before-rewind – add --yes
+[exit 1]
+
+$ sulky s fork web/feat --before-first --turn <seq>
+sulky: --before-first and --turn exclude each other: give one
+[exit 1]
+
+$ sulky s fork web/feat --files --before-first
+sulky: the files of web/feat go back to before the first turn; what they hold now stays in a new workspace feat-before-rewind – add --yes
+[exit 1]
+
+$ sulky ws diff web/feat --stat
+■ web/site  main ← sulky/feat
+  +1 −0  A page.html  (untracked)
+  1 files, +1 −0
+
+$ sulky ws diff web/feat --stat --scope uncommitted
+■ web/site  uncommitted
+  +1 −0  A page.html  (untracked)
+  1 files, +1 −0
+
+$ sulky ws diff web/feat --scope week
+sulky: unknown scope "week" (base, uncommitted, turn, session, commit or commits)
+[exit 1]
+
+$ sulky ws diff web/feat --path page.html -w -U 1
+■ web/site  main ← sulky/feat
+diff --git a/page.html b/page.html
+new file mode 100644
+index <sha>..<sha>
+--- /dev/null
++++ b/page.html
+@@ -0,0 +1 @@
++<h1>hi</h1>
+
+$ sulky ws diff web/feat -U -1
+sulky: context -1: lines of context cannot be negative (0: git's default)
+[exit 1]
+
+$ sulky ws diff web/feat --path ../x
+sulky: path "../x": outside the repo
+[exit 1]
+
+$ sulky ws files web/feat
+  ?  12 B  page.html
+
+$ sulky ws cat web/feat page.html
+<h1>hi</h1>
+
+$ sulky ws cat web/feat ../outside
+sulky: path ../outside leaves the repo
+[exit 1]
+
+$ sulky project usage web
+HARNESS  BILLING  SESSIONS  COST  TOKENS  OUT/S  CONTEXT
+fake  provider  1  0.25 USD  200 in, 100 out, 2020 cache  –  1200/200000
+
+$ sulky project usage
+HARNESS  BILLING  SESSIONS  COST  TOKENS  OUT/S  CONTEXT
+fake  provider  1  0.25 USD  200 in, 100 out, 2020 cache  –  1200/200000
+
+$ sulky harness limits
+no plan limits yet: Claude reports them when a limit comes up, Codex and Antigravity after a turn
+
+$ sulky project usage web --since soon
+sulky: --since "soon": use a time back from now like 12h (d for days, m for minutes) or a date like 2026-12-01
+[exit 1]
+
+$ sulky project activity nope
+sulky: no project "nope"
+[exit 1]
+
+$ sulky ws open web/feat page.html:1 --print
+$SULKY_HOME/worktrees/web/feat/site
+$SULKY_HOME/worktrees/web/feat/site/page.html:1
+$SULKY_HOME/fakecode $SULKY_HOME/worktrees/web/feat/site --goto $SULKY_HOME/worktrees/web/feat/site/page.html:1
+
+$ sulky ws open web/feat ../outside --print
+sulky: path ../outside leaves the repo
+[exit 1]
+
+$ sulky ws open web/feat --editor nope --print
+sulky: editor "nope" is not one of auto, vscode, grokbuild, windsurf, zed, vscodium, sublime, idea, webstorm, pycharm, goland, rustrover, phpstorm, clion, rubymine, datagrip, nova, bbedit, xcode
+[exit 1]
+
+$ sulky ws commit web/feat --dry-run
+web/site: would commit 1 files
+  page.html
+  Assisted-by: fake Fake M1
+
+$ sulky ws commit web/feat -m Add page
+web/site: <sha> (1 files)
+  Assisted-by: fake Fake M1
+
+$ sulky ws pr web/feat
+sulky: web/site has no remote "origin"
+[exit 1]
+
+$ sulky ws archive web
+workspace web archived
+a fresh web/main starts empty
+
+$ sulky ws archive web/feat
+sulky: session <id> is still active (awaiting_input) – stop it first, or archive with --stop
+[exit 1]
+
+$ sulky s stop web/feat
+stop: <id>
+
+$ sulky ws archive web/feat --delete-branch --dry-run
+  refused sulky/feat (web/site) not merged into its base
+sulky: archive would be refused
+[exit 1]
+
+$ sulky ws archive web/feat --delete-branch
+sulky: sulky/feat (web/site) not merged into its base – keep the branch, or use --force to delete it anyway
+[exit 1]
+
+$ sulky ws archive web/feat --delete-branch --force --dry-run
+  forced  sulky/feat (web/site) not merged into its base
+workspace web/feat can be archived
+
+$ sulky ws archive web/feat --delete-branch --force
+workspace web/feat archived
+
+$ sulky ws ls
+WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
+ops/main  main  ready  <port>  $REPO  infra@main
+web/main  main  ready  <port>  $REPO  site@main
+
+$ sulky ws ls --archived web
+ID  WORKSPACE  TITLE  ARCHIVED  BRANCHES
+<id>  web/feat  Fake session  <when>  sulky/feat deleted
+<id>  web/main  <when>  
+
+$ sulky ws sessions web/feat
+SESSION  HARNESS  STATE  STARTED  ENDED  TITLE
+<id>  fake  stopped  <when>  <when>  Fake session
+
+$ sulky ws diff web/feat
+sulky: workspace web/feat is archived: no working tree, so no scope "base" – only turn, session and commit
+[exit 1]
+
+$ sulky ws diff <id> --stat --scope session
+■ web/site  session
+  no changes
+
+$ sulky search hello
+web/feat (archived)  <id>  <when>  prompt  [hello]
+web/feat (archived)  <id>  <when>  message  echo: [hello]
+
+$ sulky s attach <id> --history 3
+── session <id> · fake · stopped · since <age> ──
+· turn end (end_turn)
+· terminate requested
+· harness <started or exited>
+(session ended: stopped)
+
+$ sulky ws rename <id> nope
+sulky: workspace web/feat (<id>) is archived: only its history can be read – restore it with `sulky ws restore <id>`
+[exit 1]
+
+$ sulky ws restore web/feat --dry-run
+  site  branch sulky/feat was deleted: starts sulky/feat from main
+web/feat can be restored as web/feat in a worktree
+
+$ sulky ws restore web/feat --branch feat-redo --dry-run
+  site  starts feat-redo at the archived commit <sha>: the work goes on there
+web/feat can be restored as web/feat in a worktree
+
+$ sulky ws restore web/feat --place direct --dry-run
+  site  works in the project folder; branch sulky/feat was deleted, so the archived work is on no branch (restore onto a branch to have it on one)
+web/feat can be restored as web/feat in the project folder
+
+$ sulky ws restore web/feat --place direct --branch x
+sulky: --place direct works on what the project folder has checked out: it takes no --branch
+[exit 1]
+
+$ sulky ws restore web/feat --name feat-again
+  site  branch sulky/feat was deleted: starts sulky/feat-again from main
+workspace web/feat-again restored (from <id>)
+
+$ sulky ws sessions web/feat-again
+SESSION  HARNESS  STATE  STARTED  ENDED  TITLE
+── restored from archive · web/feat (<id>), archived <when> ──
+<id>  fake  stopped  <when>  <when>  Fake session
+
+$ sulky ws restore <id> --name feat-again
+sulky: workspace web/feat-again exists: restore under another name (name), e.g. feat-again-2
+  → sulky ws restore <id> --name feat-again-2
+[exit 1]
+
+$ sulky ws restore web/feat-again
+sulky: workspace web/feat-again is not archived
+[exit 1]
+
+$ sulky ws archive web/feat-again --delete-branch
+workspace web/feat-again archived
+
+$ sulky ws purge web/feat-again
+sulky: purging archive history requires --yes
+[exit 1]
+
+$ sulky ws purge web/feat-again --yes
+purged history for web/feat-again (<id>)
+
+$ sulky project branches web
+web/site (default main)
+  main  <sha>  <age>  default, checked out in web/main (project folder)  init
+
+$ sulky ws new web
+sulky: a workspace needs a name, or a prompt (-p) to take one from
+[exit 1]
+
+$ sulky ws new web --no-session
+sulky: a workspace needs a name, or a prompt (-p) to take one from
+[exit 1]
+
+$ sulky ws new web x some words -p twice
+sulky: give the first prompt either with -p or after the name, not both
+[exit 1]
+
+$ sulky ws new web -p go --place sideways
+sulky: --place must be new, branch or direct, got "sideways"
+[exit 1]
+
+$ sulky ws new web -p go --place new --branch main
+sulky: --branch is the existing branch of --place branch; a new workspace's own branch is sulky/<name>
+[exit 1]
+
+$ sulky ws new web -p go --place branch
+sulky: --place branch needs --branch <existing branch> (see `sulky project branches`)
+[exit 1]
+
+$ sulky ws new web -p go --place direct --base main
+sulky: --base is the branch --place new starts from
+[exit 1]
+
+$ sulky ws new web -p fix the login form --dry-run
+would create web/fix-the-login-form (worktree) at $SULKY_HOME/worktrees/web/fix-the-login-form/site (PORT=<port>)
+  site: new branch sulky/fix-the-login-form from main
+
+$ sulky ws new web -p fix the login form --model m1 --effort low --dry-run
+would create web/fix-the-login-form (worktree) at $SULKY_HOME/worktrees/web/fix-the-login-form/site (PORT=<port>)
+  site: new branch sulky/fix-the-login-form from main
+  the first session starts with model m1, effort low
+
+$ sulky ws new web -p fix the login form --branch main --dry-run
+would create web/fix-the-login-form (worktree) at $SULKY_HOME/worktrees/web/fix-the-login-form/site (PORT=<port>)
+  site: branch main is checked out in web/main ($REPO) – no workspace can use it meanwhile
+
+$ sulky project set web branching=pick
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  pick
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo site  $REPO
+policy 0  allow execute command ^npm (test|run lint)
+
+$ sulky ws new web -p fix the login form --dry-run
+sulky: project web works on a branch picked for each workspace (branching = "pick"): name it (branch), or choose place new or direct
+[exit 1]
+
+$ sulky project set web branching=
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo site  $REPO
+policy 0  allow execute command ^npm (test|run lint)
+
+$ sulky ws new web -p fix the login form
+workspace web/fix-the-login-form created at $SULKY_HOME/worktrees/web/fix-the-login-form/site (PORT=<port>)
+session <id> started in web/fix-the-login-form (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky ws ls web
+WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
+web/main  main  ready  <port>  $REPO  site@main
+web/fix-the-login-form  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
+
+$ sulky status
+WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
+■ ops  
+  main  -  
+■ web · Web shop  ● awaiting_input  1 waiting
+  main  -  
+  fix-the-login-form · Fake session  ● awaiting_input  <age>  fake 1.0.0  provider  <id>  echo: fix the login form
+
+$ sulky ws rename web/fix-the-login-form Login form
+web/fix-the-login-form is titled Login form
+
+$ sulky ws ls web
+WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
+web/main  main  ready  <port>  $REPO  site@main
+web/fix-the-login-form  Login form  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
+
+$ sulky ws rename web/fix-the-login-form
+sulky: give a title, or --reset to follow the agent's title again
+[exit 1]
+
+$ sulky ws rename web/fix-the-login-form --reset
+web/fix-the-login-form follows the agent's title again: Fake session
+
+$ sulky ws term rename web/fix-the-login-form dev Dev server
+terminal dev of web/fix-the-login-form is titled Dev server
+
+$ sulky ws term rename web/fix-the-login-form dev --reset
+terminal dev of web/fix-the-login-form has no title
+
+$ sulky ws term rename web/fix-the-login-form nope x
+sulky: web/fix-the-login-form has no terminal "nope" (open one with `sulky ws term web/fix-the-login-form nope`)
+[exit 1]
+
+$ sulky ws term rename web/fix-the-login-form dev
+sulky: give a title, or --reset to remove it
+[exit 1]
+
+$ sulky ws new web -p fix the login form --place direct
+workspace web/fix-the-login-form-2 created at $REPO (PORT=<port>)
+session <id> started in web/fix-the-login-form-2 (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky ws new web -p wire the footer --no-session
+workspace web/wire-the-footer created at $SULKY_HOME/worktrees/web/wire-the-footer/site (PORT=<port>)
+
+$ sulky ws ls web
+WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
+web/main  main  ready  <port>  $REPO  site@main
+web/fix-the-login-form  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
+web/fix-the-login-form-2  Fake session  direct  ready  <port>  $REPO  site@main
+web/wire-the-footer  worktree  ready  <port>  $SULKY_HOME/worktrees/web/wire-the-footer/site  site@sulky/wire-the-footer
+
+$ sulky s prompt web/fix-the-login-form SUBAGENT NESTED
+
+$ sulky s subagents web/fix-the-login-form
+STATUS  TASK  TYPE  DURATION  TOOLS  FILES  ID
+done  Survey files  general-purpose  <age>  1  0  agent-<n>
+done  ↳ Count lines  general-purpose  <age>  1  0  agent-<n>-b
+
+$ sulky s attach web/fix-the-login-form --subagent agent-<n>
+── subagent agent-<n> · Survey files · done ──
+task: list the files
+  │ ⚙ ls
+found notes.md
+◇ subagent · Count lines
+  │ ⚙ wc -l
+12 lines
+── report ──
+3 files
+
+$ sulky s attach web/fix-the-login-form --subagent nope
+sulky: no subagent nope in session <id>
+[exit 1]
+
+$ sulky s cancel web/fix-the-login-form --subagent agent-<n>
+sulky: subagent agent-<n> has ended (done)
+[exit 1]
+
+$ sulky s cancel web/fix-the-login-form --subagent nope
+sulky: no subagent nope in session <id>
+[exit 1]
+
+$ sulky s stop web/fix-the-login-form
+stop: <id>
+
+$ sulky s start web/fix-the-login-form again
+session <id> started in web/fix-the-login-form (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky ws sessions web/fix-the-login-form
+SESSION  HARNESS  STATE  STARTED  ENDED  TITLE
+<id>  fake  awaiting_input  <when>  running  Fake session
+<id>  fake  stopped  <when>  <when>  Fake session
+
+$ sulky ws sessions web/fix-the-login-form --limit 1
+SESSION  HARNESS  STATE  STARTED  ENDED  TITLE
+<id>  fake  awaiting_input  <when>  running  Fake session
+older ones: sulky ws sessions web/fix-the-login-form --before <ms>
+
+$ sulky ws sessions web/wire-the-footer
+no sessions yet
+
+$ sulky project add ci --repo app=$REPO
+project ci added (harness claude); main workspace: ci/main
+
+$ sulky project set ci harness=fake setup=echo ready
+project  ci
+name  ci
+harness  fake
+approvals  harness
+setup  echo ready
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo app  $REPO
+note: running sessions keep their harness, model, mode and effort until they are started again or reclaimed
+
+$ sulky ws new ci -p run the checks
+workspace ci/run-the-checks created at $SULKY_HOME/worktrees/ci/run-the-checks/app (PORT=<port>)
+── setup ──
+ready
+── setup ok (exit 0) ──
+session <id> started in ci/run-the-checks (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky ws new ci -p check the build --harness nowhere
+workspace ci/check-the-build created at $SULKY_HOME/worktrees/ci/check-the-build/app (PORT=<port>)
+── setup ──
+ready
+── setup ok (exit 0) ──
+sulky: the agent did not start: unknown harness "nowhere" – fix it and run `sulky ws setup ci/check-the-build`
+[exit 1]
+
+$ sulky ws new ci -p pick a model --model m1 --effort low
+workspace ci/pick-a-model created at $SULKY_HOME/worktrees/ci/pick-a-model/app (PORT=<port>)
+── setup ──
+ready
+── setup ok (exit 0) ──
+session <id> started in ci/pick-a-model (fake 1.0.0, provider, model m1, mode auto, effort low)
+
+$ sulky ws new ci -p odd model --model nowhere
+workspace ci/odd-model created at $SULKY_HOME/worktrees/ci/odd-model/app (PORT=<port>)
+── setup ──
+ready
+── setup ok (exit 0) ──
+session <id> started in ci/odd-model (fake 1.0.0, provider, model a, mode auto, effort high)
+  ! model "nowhere" not offered by the agent (available: a, m1) – keeping a
+  ! model nowhere not offered – the agent uses a
+
+$ sulky ws setup ci/check-the-build
+sulky: the agent did not start: unknown harness "nowhere" – fix it and run `sulky ws setup ci/check-the-build`
+[exit 1]
+
+$ sulky project set ci setup=echo broken; exit 3
+project  ci
+name  ci
+harness  fake
+approvals  harness
+setup  echo broken; exit 3
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo app  $REPO
+
+$ sulky ws new ci -p run more checks
+workspace ci/run-more-checks created at $SULKY_HOME/worktrees/ci/run-more-checks/app (PORT=<port>)
+── setup ──
+broken
+the first prompt waits and starts after `sulky ws setup ci/run-more-checks` succeeds
+sulky: setup failed (exit 3) – see `sulky ws term ci/run-more-checks setup`
+[exit 1]
+
+$ sulky project set ci setup=sleep 0.5; echo ready
+project  ci
+name  ci
+harness  fake
+approvals  harness
+setup  sleep 0.5; echo ready
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo app  $REPO
+
+$ sulky ws setup ci/run-more-checks
+── setup ──
+ready
+── setup ok (exit 0) ──
+session <id> started in ci/run-more-checks (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky project rm ci --yes
+project ci removed from config.toml
+its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
+
+$ sulky project add docs --repo notes=$REPO --branching direct --commit-trailer=false
+project docs added (harness claude); main workspace: docs/main
+
+$ sulky project show docs
+project  docs
+name  docs
+harness  claude
+approvals  harness
+notify  true
+commit_trailer  false
+branching  direct
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo notes  $REPO
+
+$ sulky project set docs branching=sideways
+sulky: project.docs: branching must be "new", "pick" or "direct", not "sideways"
+[exit 1]
+
+$ sulky project rm docs --yes
+project docs removed from config.toml
+its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
+
+$ sulky project set web agent_workspaces=sometimes
+sulky: project.web: agent_workspaces must be "propose", "start" or "off", not "sometimes"
+[exit 1]
+
+$ sulky project set web agent_workspaces=start
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  start
+max_agent_workspaces  3
+repo site  $REPO
+policy 0  allow execute command ^npm (test|run lint)
+
+$ sulky project set web max_agent_workspaces=-1
+sulky: max_agent_workspaces must be a number, 0 (no limit) or more
+[exit 1]
+
+$ sulky project set web max_agent_workspaces=0
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  start
+max_agent_workspaces  0 (no limit)
+repo site  $REPO
+policy 0  allow execute command ^npm (test|run lint)
+
+$ sulky project set web agent_workspaces= max_agent_workspaces=
+project  web
+name  Web shop
+harness  fake
+approvals  harness
+notify  true
+commit_trailer  true
+branching  new
+sulky_tools  true
+agent_prs  propose
+agent_workspaces  propose
+repo site  $REPO
+policy 0  allow execute command ^npm (test|run lint)
+
+$ sulky ws new web planner --no-session
+workspace web/planner created at $SULKY_HOME/worktrees/web/planner/site (PORT=<port>)
+
+$ sulky s start web/planner MCPCALL:sulky.start_workspace {"name":"cart","model":"m1","prompt":"fix the cart rounding"}
+session <id> started in web/planner (fake 1.0.0, provider, model a, mode auto, effort high)
+
+$ sulky inbox ack session:<id>
+<id>
+
+$ sulky inbox
+1. PROPOSED  web/planner  <age>  wsproposal:<id>
+  workspace cart · project harness/m1
+  fix the cart rounding
+  → start: sulky inbox start wsproposal:<id> [--harness … --model …]  decline: sulky inbox ack wsproposal:<id> [--reason …]
+
+$ sulky inbox start wsproposal:nothere
+sulky: no workspace proposal nothere
+[exit 1]
+
+$ sulky inbox start wsproposal:<id> --model a
+started workspace web/cart; its agent gets the first prompt once the workspace is ready
+
+$ sulky ws ls web
+WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
+web/main  main  ready  <port>  $REPO  site@main
+web/cart  Fake session ↳ web/planner  worktree  ready  <port>  $SULKY_HOME/worktrees/web/cart/site  site@sulky/cart
+web/planner  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/planner/site  site@sulky/planner
+
+$ sulky s prompt web/planner MCPCALL:sulky.start_workspace {"prompt":"also the footer"}
+
+$ sulky inbox ack wsproposal:<id> --reason do the cart first
+declined; the agent gets the reason after its turn
+
+$ sulky inbox ack wsproposal:nothere
+sulky: no inbox entry wsproposal:nothere
+[exit 1]
+
+$ sulky s prompt web/planner MCPCALL:sulky.send_prompt {"workspace":"cart","text":"and the footer"}
+
+$ sulky s attach web/cart --history 20
+── session <id> · fake · stopped · since <age> ──
+· harness <started or exited>
+» [from web/planner] fix the cart rounding
+echo: fix the cart rounding
+· turn end (end_turn)
+» [from web/planner] and the footer
+echo: and the footer
+· turn end (end_turn)
+· terminate requested
+· harness <started or exited>
+(session ended: stopped)
+
+$ sulky ws new ops vpn --no-session
+workspace ops/vpn created at $SULKY_HOME/worktrees/ops/vpn/infra (PORT=<port>)
+── setup ──
+vault: token expired
+sulky: setup failed (exit 7) – see `sulky ws term ops/vpn setup`
+[exit 1]
+
+$ sulky inbox
+1. SETUP FAILED ops/vpn  <age>  setup:<id>
+  ! setup failed (exit 7) – see `sulky ws term ops/vpn setup`
+  → sulky ws term ops/vpn setup  (output)  sulky ws setup ops/vpn  (run again)
+
+$ sulky inbox ack setup:<id>
+<id>
+
+$ sulky inbox
+inbox empty – nothing waits for you
+
+$ sulky status
+WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
+■ ops  ● setup_failed  1 setup failed
+  main  -  
+  vpn  ● setup_failed  <age>  ! setup failed (exit 7) – see `sulky ws term ops/vpn setup`
+■ web · Web shop  
+  main  -  
+
+$ sulky project rm ops
+sulky: project ops has 1 workspace(s) not archived (vpn) – they stay on disk but leave every list; confirm to remove it anyway (run again with --yes)
+[exit 1]
+
+$ sulky project rm ops --yes
+project ops removed from config.toml
+its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
+
+$ sulky project ls
+ID  NAME  HARNESS  MODEL  MODE
+web  Web shop  fake  
+
+$ sulky nosuchcommand
+sulky: unknown command "nosuchcommand" for "sulky"
+[exit 1]
+
+$ sulky ws archiv web/feat
+sulky: unknown command "archiv" for "sulky ws"
+
+Did you mean this?
+	archive
+[exit 1]
+
+$ sulky status extra
+sulky: unknown command "extra" for "sulky status"
+[exit 1]
+
+$ sulky ws archive web/feat -y
+sulky: unknown shorthand flag: 'y' in -y
+[exit 1]
+

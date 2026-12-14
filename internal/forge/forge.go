@@ -1,0 +1,128 @@
+// Package forge talks to code hosting services (pull requests) over their
+// REST APIs, without their command line tools: GitHub, GitLab (merge
+// requests) and Forgejo. The interface keeps the rest of sulky independent
+// of them (§10.3).
+package forge
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"slices"
+	"strings"
+)
+
+// Repo identifies a repository on a forge. Owner is the whole namespace,
+// which on GitLab may hold subgroups (group/sub).
+type Repo struct {
+	Host  string `json:"host"`
+	Owner string `json:"owner"`
+	Name  string `json:"name"`
+}
+
+func (r Repo) String() string { return r.Owner + "/" + r.Name }
+
+// PR is a pull request (a merge request on GitLab).
+type PR struct {
+	Number int    `json:"number"`
+	URL    string `json:"url"`
+	State  string `json:"state"` // open | closed | merged
+	// HeadSHA is the commit the pull request's branch pointed to (for a
+	// merged one: what was merged).
+	HeadSHA string `json:"head_sha,omitempty"`
+	Draft   bool   `json:"draft,omitempty"`
+	Title   string `json:"title,omitempty"`
+	// Mergeable: whether the forge can merge it now: not a draft, no
+	// conflicts, nothing branch protection waits for (nil: it does not
+	// know yet; GitHub computes it after a change).
+	Mergeable *bool `json:"mergeable,omitempty"`
+}
+
+// Check states of a commit, all its checks taken together.
+const (
+	ChecksNone    = "none"
+	ChecksPending = "pending"
+	ChecksSuccess = "success"
+	ChecksFailure = "failure"
+)
+
+// NewPR describes a pull request to open.
+type NewPR struct {
+	Title string
+	Body  string
+	Head  string // branch with the changes
+	Base  string // target branch
+	Draft bool
+}
+
+// Forge is one code hosting service.
+type Forge interface {
+	Name() string
+	// Handles reports whether a remote host belongs to this forge.
+	Handles(host string) bool
+	// FindPR returns the open pull request for head → base, or nil.
+	FindPR(ctx context.Context, r Repo, head, base string) (*PR, error)
+	CreatePR(ctx context.Context, r Repo, p NewPR) (*PR, error)
+	UpdateBody(ctx context.Context, r Repo, number int, body string) error
+	GetPR(ctx context.Context, r Repo, number int) (*PR, error)
+	// DefaultBranch is the repository's default branch as the forge has
+	// it: what pull requests go into when the clone does not know
+	// (no refs/remotes/origin/HEAD).
+	DefaultBranch(ctx context.Context, r Repo) (string, error)
+	// Checks returns the state of every check on a commit taken together:
+	// failure if one failed, else pending if one runs, else success, or
+	// none without checks.
+	Checks(ctx context.Context, r Repo, sha string) (string, error)
+	// User returns the login the token belongs to (for `sulky forge status`).
+	User(ctx context.Context) (string, error)
+	// Ref names a pull request the way the forge links it in text
+	// (owner/name#3, group/name!3).
+	Ref(r Repo, number int) string
+}
+
+// ErrNoToken means no credentials are available for the forge.
+var ErrNoToken = errors.New("no token")
+
+// Redact removes credentials from a remote URL (https://user:token@host/…),
+// for messages.
+func Redact(remote string) string {
+	u, err := url.Parse(strings.TrimSpace(remote))
+	if err != nil || u.User == nil || u.Scheme == "" {
+		return remote // scp-like remotes (git@host:path) carry no password
+	}
+	u.User = nil
+	if s, ok := strings.CutPrefix(u.String(), u.Scheme+"://"); ok {
+		return u.Scheme + "://***@" + s
+	}
+	return u.String()
+}
+
+// ParseRemote extracts host, owner and name from a git remote URL:
+// https://host/owner/name(.git), ssh://git@host/owner/name.git and
+// scp-like git@host:owner/name.git. Everything before the name is the
+// owner, so GitLab's subgroups stay in it.
+func ParseRemote(remote string) (Repo, bool) {
+	remote = strings.TrimSpace(remote)
+	var host, path string
+	switch {
+	case strings.Contains(remote, "://"):
+		u, err := url.Parse(remote)
+		if err != nil {
+			return Repo{}, false
+		}
+		host, path = u.Hostname(), u.Path
+	case strings.Contains(remote, "@") && strings.Contains(remote, ":"):
+		at := strings.Index(remote, "@")
+		rest := remote[at+1:]
+		h, p, _ := strings.Cut(rest, ":")
+		host, path = h, p
+	default:
+		return Repo{}, false
+	}
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	parts := strings.Split(path, "/")
+	if host == "" || len(parts) < 2 || slices.Contains(parts, "") {
+		return Repo{}, false
+	}
+	return Repo{Host: strings.ToLower(host), Owner: strings.Join(parts[:len(parts)-1], "/"), Name: parts[len(parts)-1]}, true
+}

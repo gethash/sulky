@@ -1,0 +1,14 @@
+{
+  "match": "Rebuild the search index",
+  "cost": 1.12,
+  "context": 96000,
+  "steps": [
+    {"say": "I'll rebuild the index from the products table with the new analyzer."},
+    {"read": "config/search.yml"},
+    {"run": {
+      "command": "npm run reindex -- --analyzer=v2",
+      "output": "indexed 41200 of 128000 documents"
+    }},
+    {"ratelimit": 1380}
+  ]
+}

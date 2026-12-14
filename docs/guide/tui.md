@@ -1,0 +1,495 @@
+# The terminal UI
+
+`sulky ui` is a terminal UI for everything the daemon does; every key is in [the key reference](../reference/tui-keys.md). It only talks to the daemon, so you can close and reopen it at any time.
+
+## Reading the screen
+
+### Views and scope
+
+`sulky ui` has four views, as the app does: **Inbox**, **Board**, **Git** and **Activity**; `1`–`4` switch between them.
+
+A project is a scope, not a place: Board, Git and Activity show every project or one, and keep it when you switch between them.
+
+Line 1 says it all: `sulky_ · needs you 5   1 Inbox  2 Board  3 Git  4 Activity   │ shop`. It shows:
+
+- what needs you (or `nothing waits for you`);
+- the views with their keys (the shown one bold);
+- after `│`, the scope: `every project` in the Inbox, which is never narrowed, else `all projects` or the project; Activity adds its range (`all projects · last 4 hours`).
+
+Below 100 columns the views shrink to their keys (`1 2 3 4`), and where even that does not fit the scope goes.
+
+- `enter` on a row of the Inbox (a project line or a workspace) narrows to its project and opens its Board on that workspace's pane.
+- `[` and `]` in Board, Git and Activity step to the previous and next project in the order of Projects; after the last, and before the first, comes every project again.
+- `esc` there widens a narrowed view to every project; on every project it goes back to the Inbox. `q` goes back to the Inbox, and quits in the Inbox. `ctrl+c` quits from everywhere.
+
+## Four views
+
+### Inbox
+
+#### Needs you and Projects
+
+On the left are **Needs you** (the inbox: one entry per thing that waits for you, with the state in capitals, the workspace's title, its project and age, and on the second line what it wants) and **Projects**: each project as a line with `▼` and its counts in the colour of its most urgent state, a facts line (open pull requests, a running dev server), then one row per workspace with its title, state and age.
+
+A worktree whose work landed reads `landed` in its row: every git repo has nothing left against its base (the branch's commits are in it, nothing uncommitted) and at least one landed work of its own (commits, or a merged pull request), from the daemon's git check.
+
+`space` on a project line folds it to that line (`►`) and back; `tab` jumps between Needs you and Projects.
+
+#### Titles and shared folders
+
+Workspaces show by their title: the one the agent gave the session, or yours (`e` renames it; an empty title follows the agent's again).
+
+Direct workspaces say under their row who else works in the same folder, and a turn whose changes may include that workspace's says so under its end (`the folder is shared: these changes may include …`); below the transcript a warning says that rewinding (`z`) goes back with the conversation only while the other works there.
+
+#### The selected workspace
+
+On the right is the selected workspace: its title, state and age; a chip line with the agent and model, the branch with commits ahead and `+`/`−` lines (`direct main` for a workspace in the project folder), the pull request in words (`PR #12 passing`), the dev server, overlaps with other workspaces and the number of subagents; then what waits for you and its keys, then the transcript.
+
+Money (`API key $4.37`) and a mode that turns approvals off in a project with `approvals = "ask"` show in yellow. The harness version and billing are in the header of `m`.
+
+#### Messages as Markdown
+
+An agent's message is drawn as Markdown, in the terminal's own colours: text stays ink, `**bold**`, `*italic*`, `~~strikethrough~~` and links are bold, italic, struck and underlined without their marks, and every structure keeps a glyph in dim ink.
+
+- a `#` title is bold and underlined, deeper headings bold;
+- lists use `•` and `◦` (numbers stay as written, tasks read `[✓]` and `[ ]`) and wrap under their text;
+- a quote has `│` at its left;
+- a rule is a dim line across the pane;
+- a fenced block shows its language and then a `┃` gutter (no syntax colours, long lines are cut, not wrapped);
+- a table is drawn with box lines, its header in bold and its columns aligned as the separator row says, and in a narrow pane its widest columns shrink and end in `…`;
+- an image is a dim `image <path> · <alt>`;
+- `code` keeps its backticks, dimmed.
+
+A link is clickable (OSC 8) in iTerm2, Ghostty, WezTerm, kitty, Windows Terminal, VS Code and other VTE-based terminals; anywhere else (also inside tmux and screen) its host follows the text in dim ink (`VAT rounding rules (example.org)`).
+
+With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay. Your own prompts and the agent's thoughts stay plain.
+
+#### The transcript
+
+The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └`, a decision sits under its call (`✓ allowed once`), a failed call says `failed`, a call that asks shows `⏸`.
+
+- An edit of the current run shows the lines it added and removed, `+` green and `−` red (`Edit src/cart/tax.ts +12 −3`), once its turn has ended: the lines of its file that its turn wrote or removed as the file stands now, counted by the daemon over the turn snapshots. Only for an edit that names one file and is its turn's one edit of that file; two edits of one file in a turn, or a turn whose start is no longer in the transcript, show no numbers.
+- A call of sulky's own tools says what it did, with a dim line of its answer under it (`Started workspace shop/tax-tests · Codex · gpt-6.2-sol`, `Waited for 3 workspaces`; see [Agents that start workspaces](workspaces.md#agents-that-start-workspaces)).
+- A prompt, a message or a turn end ends the run; a turn ends in words (`turn ended after 1m 12s · 2 files`).
+- Up to two earlier runs of the workspace stand above the current one, a divider with the agent and the start before each (`restarted · OpenCode · today 14:02`); an agent process started again within a run (a reclaim) draws none.
+- A fork's divider names when the run it came from started (`forked from today 13:40 · Claude Code · today 14:02`); its transcript starts with that run's, so that run is not shown again.
+- In a restored workspace the runs of the archived workspace it came from stand above `restored from archive · archived Dec 3`.
+
+#### Plan windows
+
+At the footer's right are the plan windows the harnesses report, when there is room: `5h 62% · 7d 31%` for one account; with several, each is named, Claude first, then Codex, Antigravity and the rest (`Claude 5h 62% · 7d 31%  Codex 5h 34% · 7d 12%`); Antigravity reports only its week (`Antigravity 7d 10%`).
+
+- A limit beside an account's main one (Claude's week for Opus, a Codex model, an Antigravity model group) shows only when it is the one that stops work first (`5h 62% · 7d 31% · Opus 7d 81%`).
+- A window the harness reports without a share is `not near the limit`; one that refused further work shows `100%`.
+- When room is short the weeks go first, except the one that binds (`Claude 5h 62%  Codex 5h 34%  Antigravity 7d 10%`), then the accounts with the most reserve; an account at its limit always stays, and when even that does not fit, the windows go altogether.
+
+### Board
+
+Up to four panes side by side, the most urgent first (as the inbox orders them: approval, error, setup failed, rate limit, stalled, waiting, running, then the idle ones); `←`/`→` (`h`/`l`) move the focus (`▶`), and every key of the Inbox works on the focused pane.
+
+- Narrowed to a project, they are its workspaces, and a rule under them says how many more it has (`+1 more workspace – in the Inbox under shop`).
+- Across every project the panes come from all projects at once, each chip line starting with its project, and the rule says where the rest are and what `]` narrows to (`+6 more workspaces in shop, blog and infra – ] narrows to shop`).
+
+### Git
+
+One row per repo of every workspace with a branch: workspace, repo, `branch → base`, commits ahead and behind, `+`/`−` lines, the pull request with its checks (`#12 open · checks passing`) and a state (`ahead`, `not committed`, `landed`).
+
+Overlapping changes come first, each with the files two workspaces both change, then branches behind origin, then the rest, then what landed (`landed – w cleans up` once the whole workspace has) and, narrowed to a project, orphaned folders.
+
+Under the table: the forge and who its token belongs to (or how to add one: `sulky forge login github`), and narrowed, when the daemon checks git next.
+
+Across every project each project gets a section.
+
+- `↑`/`↓` pick a row;
+- `enter` opens its workspace in the Inbox, `d` its diff, `P` pushes and opens pull requests, `w` cleans up, `C` commits, as in the Inbox.
+
+Narrower than 120 columns, Repo and Behind go first, then the pull request shortens. Room the State column does not need goes to long branch names.
+
+### Activity
+
+One lane per workspace on a time axis that ends now: a line where its agent was working, the state since in its colour, `●` for commits.
+
+The range is the last hour, the last 4 hours (the start) or today; `t` steps through them, and the range stays when the scope changes.
+
+Lanes are ordered as the inbox is: what needs you, then what runs, then the last thing that happened.
+
+`↑`/`↓` pick a lane, `←`/`→` its turns and commits; the band under the lanes shows the selected one's trail (`at 14:00 · 1h 30m · turn 1 of 1`). `enter` opens the lane's workspace in the Inbox, `d` the diff of the selected turn on the turn rail (`esc` comes back).
+
+Git and Activity load when you open them, when the scope changes and on `g`, and again when the daemon reports a change.
+
+## The footer follows the selection
+
+The footer names the keys for what is selected in bold, then navigation in dim, then (where there is room) the plan windows.
+
+The keys follow the selection:
+
+- `a allow · A always · x deny · p prompt` on an approval;
+- `i read plan · a exit plan · x keep planning · p prompt · d diff` on a request to leave plan mode;
+- `p answer · ⇧⇥ stop · d diff · C commit` on a waiting session;
+- `p prompt · c cancel · ⇧⇥ stop · d diff` while it works;
+- `p write · t terminals · d diff · e rename` on an idle workspace;
+- `p write · R reclaim · s dismiss` after a crash;
+- `u rerun setup · t terminals · d diff` after a failed setup;
+- `space fold · enter narrow · N new workspace` on a project line;
+- `d diff · R restore · D purge` on an archived workspace;
+- `w clean up` leads on a landed workspace;
+- `v subagents` follows when the run has some.
+
+- Navigation is `? help · 1–4 view`, then in the Inbox `n next waiting` (when something waits), `space fold · enter narrow` and `q quit`;
+- in Board, Git and Activity the view's own (`←/→ pane` in the Board), `[ ] project`, `esc all projects` (`esc Inbox` on every project) and `q Inbox`.
+
+The terminal picker and the subagent views name their own keys.
+
+- After an action, the footer shows the result (`✓ allowed once: …`) and gives the keys back after five seconds or with the next key.
+- Errors stay until the next key.
+- When an entry leaves Needs you because you answered it, the selection stays with its workspace; `n` takes you to the next waiting entry.
+
+## Writing to the agent
+
+### Prompts with p
+
+`p` writes to the selected workspace's agent:
+
+- A waiting agent gets the answer at once. While a turn runs (also one waiting for an approval or stalled), the prompt is queued and goes out when the turn ends.
+- An idle workspace starts its agent with the prompt. A leading `@opencode …` (or another harness) picks the harness for this start only; it means nothing to an agent that runs. During setup the agent starts once the setup is done; but if the workspace's first prompt from `N` still waits for the setup, `p` refuses rather than replace it.
+- After a crash, `p` brings the agent back with its conversation (reclaim, as `R` does) and the prompt follows once it can take it; the harness stays the one that crashed.
+- A handed-off session needs `R` first.
+- If a prompt cannot be sent, the composer opens again with your text and attachments and says why.
+
+### New workspace
+
+`N` opens a small form: the project (`←`/`→`, preset from the selection), the place (`tab`: a new branch from the default branch, an existing branch, or directly in the project folder; the default is the project's `branching`, a project without git always works directly) and the first prompt, which names the workspace and starts its agent once setup is done.
+
+A dim line says what the daemon will do (the branch, setup, ports; a shared folder).
+
+On an existing branch a list opens, newest first, `↑`/`↓` and `enter` pick one; the folder's own branch makes the place direct, and a branch open in another workspace goes there instead (`enter` selects it and sends the prompt to it).
+
+### Composer
+
+Prompts and commit messages are written in a composer that grows to six lines.
+
+- `enter` sends, `alt+enter` (or `ctrl+j`) starts a new line, and so does `shift+enter` in terminals that tell it from `enter`, `esc` cancels;
+- The first line of a commit message is its subject;
+- `ctrl+o` attaches a file (an image, a spec; a path dragged in from the Finder works); attached files are named above the composer, `ctrl+x` removes them;
+- After `/` the composer suggests the agent's slash commands and skills; `tab` completes.
+
+### Failed setup
+
+A workspace whose setup failed is an entry in Needs you too: its pane shows the end of the setup output, and `u` runs setup again.
+
+### Agent options
+
+`m` opens the model, mode, effort and whatever else the agent offers for a running session, under the harness, its version and billing.
+
+- `↑`/`↓` pick an option;
+- `←`/`→` its value;
+- `enter` applies all changes at once;
+- `esc` cancels.
+
+Modes marked `*` still ask before edits and commands; choosing another one in a project with `approvals = "ask"` asks you first.
+
+### Project options
+
+`m` on a project's line in Projects opens the project's options: Agent workspaces, `propose`, `start` or `off` (`agent_workspaces`, see [agents that start workspaces](workspaces.md#agents-that-start-workspaces)), with a line under it on what the chosen value does, and Workspace limit (`max_agent_workspaces`: 1 to 5, 10 or no limit, plus a number set by hand), which counts under `start` only.
+
+In a project with `approvals = "ask"`, `start` says that an agent whose tools run without asking (a harness with `ask_skips_mcp`) still proposes; you can pick it all the same.
+
+- `enter` writes the change to `config.toml` with `project.update`, as `sulky project set` does (comments stay);
+- `esc` sends nothing.
+
+### Stops
+
+`shift+tab` moves the selected session to the next stop on the ring Plan · Ask · Edits · Auto (see [stops](sessions.md#mode-model-and-effort)), skipping those its harness cannot do; in a project with `approvals = "ask"`, Edits and Auto ask first.
+
+The header says the stop unless it is Ask, and so do the session's rows (“Edits · …”).
+
+### Commit
+
+`C` opens the commit composer, in any workspace with a git repo (a direct one too).
+
+The line above it shows what the commit will take: the number of files, the `copy_files` it leaves out and the `Assisted-by:` lines.
+
+### Proposals
+
+A pull request an agent proposed is a PROPOSED row in Needs you, with the agent's title; its pane shows the title and the start of the description.
+
+- `P` opens it (pushes, then the pull request with the agent's title, description and draft flag);
+- `x` declines it and asks for an optional reason the agent gets after its turn.
+
+If opening pull requests for several repos fails part-way, the result line includes the links already returned.
+
+### Workspaces an agent proposes
+
+A workspace a planning agent proposed ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) is a PROPOSED row in Needs you too: the proposed title, then `new workspace on OpenCode · Qwen 3.6 27B: <prompt>` (`the project's agent` when it names none).
+
+The planner's pane lists each proposal under its chips: the title, the agent and model (`API key $` in yellow where the harness bills per key), the place (`new branch from <the planner's branch>`) and up to four lines of the prompt.
+
+The keys act on the selected Needs you row, and on the planner's row in Projects, where they take its oldest proposal (the footer names it: `y start “Coupon tests” (the oldest of 2)`; after `y` the status line says how many more wait; `x` there answers a pending approval or declines a pull request proposal of the planner first):
+
+- `y` starts it as proposed (an agent that is not installed is refused before anything is sent);
+- `m` opens a form with the agent and the model for this start only (`←`/`→` on Agent lists that agent's models, `enter` starts, `esc` sends nothing);
+- `x` declines it with an optional reason the planner gets after its turn.
+
+After `y` the new workspace is selected in Projects.
+
+A proposal whose planner's workspace was archived stays, dim, with `decline only: its planner was archived`: `y` and `m` say why instead of starting it, `x` declines it (no reason: no agent of the planner runs to hear one).
+
+### Workspaces an agent started
+
+They are workspaces like any other. In Projects they stand directly under their planner's row, one level in (`↳ <title>`), in the board's order among themselves; one whose planner is no longer listed (archived) stays where the board puts it, with a dim `↳ <planner>` line under its row.
+
+Its chip line ends in `started by <planner>`, and the planner's chip line counts them (`started 3 workspaces · 1 waiting for you`).
+
+A prompt the planner sent into one of them (its first prompt and every `send_prompt`) is not in your colour and leads with a dim `from <planner's title> ·`; yours stay as they were. A live prompt does not say who sent it, so the TUI fetches such a workspace's transcript again after each prompt.
+
+### Reading a plan
+
+`i` opens the agent's plan full screen, in Claude Code's plan mode, Codex' plan review and Antigravity's `implementation_plan.md` (OpenCode writes none).
+
+On a request to leave plan mode (Approve Plan; Codex: Implement this plan?) the row in Needs you names it (`Approve Plan · Round tax once per order · 38 lines`: the plan's first heading and its length) and the pane says `i read plan · a exit plan, keep asking · x keep planning · p prompt`: `a` is the first option that keeps approvals on, `x` keeps planning, and there is no `A`, a plan has no “always”.
+
+The pager shows the plan as Markdown drawn like an agent's message (see [Messages as Markdown](#messages-as-markdown); 120 columns at most) under a line with the agent, model, when it wrote the plan and how long the workspace has been in its state, with the position (`lines 1–23 of 36 · 63%`) above the foot.
+
+#### Deciding
+
+At the foot are the request's options, numbered in the order of their kinds:
+
+- for Claude `1 Exit Plan, Keep Asking` (approvals stay on), `2 Exit Plan, Auto` and `3 Exit Plan, Bypass` (approvals off), `4 Keep Planning`;
+- for Codex `1 Implement Plan`, `2 Keep Planning`.
+
+`1`–`4` answer with that option (inside the pager only: on a row they are the views).
+
+The two that turn approvals off ask first in a project with `approvals = "ask"`: `approvals off for this workspace – asks to confirm – go ahead?`, answered with `y` or `enter`; any other key cancels and leaves the pager open.
+
+`x` sends the plan back: one line for the reason, then `enter` answers Keep Planning and sends the words as a prompt the agent reads after its turn (an empty line sends Keep Planning alone); `esc` cancels.
+
+#### Reading
+
+`j`/`k`, `space`/`f`, `b`, `g`/`G` scroll; `q` and `esc` close and decide nothing; `enter` does nothing. `?` shows the pager's keys first.
+
+#### After the decision
+
+The plan stays readable until a newer one replaces it: the pane under the header says `plan · <heading> · 38 lines · approved 14:02 · i reads it`, the footer offers `i read plan`, and the pager shows the plan without options and with how it ended (`✓ approved · Exit Plan, Keep Asking · 14:02`, `sent back · Keep Planning · 14:03`).
+
+The same holds for a request answered elsewhere while the pager is open.
+
+A newer plan arriving while you read does not replace the text; the foot says `a newer plan replaced this one – q closes, i shows it`, and the options stop answering.
+
+#### Antigravity
+
+Antigravity asks nothing: its pager says `Antigravity waits for your reply – there is no approval to answer.`, and `p` closes it and opens the prompt.
+
+### Start warnings
+
+Start warnings, including an unavailable model or mode, appear with the session in its pane.
+
+## Diff and rewind
+
+### Diff view
+
+`d` opens the workspace's diff. With an agent's run it starts with all turns of the current run (everything since its first turn began) on a **turn rail**: all turns, then each turn that changed files, newest first, with its number, the start of its prompt and its files, the turns that changed nothing folded into one dim line (`turns 1–3, 5 and 8 changed no files`), and last the branch against its base.
+
+`t` steps down the rail and `T` up, both wrapping; one turn shows only what it changed, from the snapshot where the turn before ended to the one where it ended.
+
+A workspace without a run, or a run without snapshots (an older daemon), shows the branch against its base, as before.
+
+- The header names what is compared (`all turns`, `turn 7`, `the branch against main`) and the file you are in; each repo's line says it too (`turns 1–8 of this run · before turn 1 → now`).
+- `]` and `[` jump between files across repos.
+- `j`/`k`, `space`/`b` and `g`/`G` scroll.
+- From 100 columns on, the rail and a file list sit beside the patch; below, the header counts the turns (`turn 7 of 8`) and `t`/`T` still step.
+- Each hunk's head names, in dim, the turns that wrote its added lines, from the turn snapshots: the current run's by number (`turn 3`, `turns 2, 5`; counted from the run's first turn), an earlier run's of the workspace as `earlier run`. Hunks only you wrote stay unnamed; one turn's hunks need no names.
+
+### History and Timeline
+
+#### History
+
+In the diff view `h` shows History under the file list, in the turn rail's place: the commits of the current file's repo as a graph, newest first, each with its subject, age, author or the session that made it, and its refs (the branch, its upstream, the base, tags); the working tree's changes stand on top.
+
+`s` switches the scope: Branch (its own commits since the base), Branch + base (the base's too, the ones it gained since marked `○` as incoming) and All (every local branch).
+
+Keys:
+
+- `enter` opens a commit into its files (on a file: that file's patch in the commit at the right);
+- `c` shows the commit against the merge-base with the base;
+- `y` copies its hash;
+- `o` opens it on the forge;
+- `t` opens the workspace of the session that made it and names the turn.
+
+`]`/`[` change the file, and History follows its repo.
+
+#### Timeline
+
+`l` shows the current file's **Timeline** in the same place:
+
+- `◌` its uncommitted state;
+- `□` each turn that edited it (“Edited in turn 4”);
+- `●` each commit that changed it, renames followed.
+
+Keys:
+
+- `enter` shows an entry's diff against the one before it (a turn's only once it has ended);
+- `y` and `t` work as in History;
+- `]`/`[` move the Timeline to the next file.
+
+#### Switching and reloading
+
+`h` and `l` switch between the two; the same key or `esc` closes. Below 100 columns either one covers the patch, and a diff opened from it covers the list until `esc`.
+
+Both reload when a commit, checkout, fetch or push moves the refs and after a resync; the Timeline also when a turn is recorded, so a running turn's edits show at the latest when it ends.
+
+A commit names its session only when it carries sulky's trailers (the agent committed it; see [`commit_trailer`](../reference/configuration.md#projectid)); any other shows its author.
+
+The keys are under [History and Timeline](../reference/tui-keys.md#history-h).
+
+### Rewind
+
+`z` goes back to before an earlier prompt, over the pane as `v` opens the subagents (as the app's Rewind and `sulky s fork` do; see [rewinding a session](workspaces.md#rewinding-a-session)).
+
+It lists the run's turns newest first, each with its number, the start of its prompt and the files it changed.
+
+`enter` on one asks what goes back, each choice with a line on what it does: conversation and files (the default), conversation only, files only (not while a turn runs).
+
+The first turn, listed last when its snapshot is there, offers a new run and files, a new run only, or files only, since there is no conversation before it to fork.
+
+A choice with files asks first in the footer (`rewind 3 files to where turn 6 ended? the files as they are now move to <name>-before-rewind`), since what the files hold now moves to a new workspace.
+
+Then the old run stops and stays readable, a new one continues after the turn before, the footer says what happened, and the rewound prompt waits in the composer to send or change.
+
+In a folder another workspace works in, and in a folder without git, only the conversation is offered, with a line why.
+
+`esc` goes back to the turns, then closes; `q` closes.
+
+## Archive
+
+### Archive with w
+
+`w` archives any workspace, main too, in the Inbox and the Board, after a confirm that shows the daemon's dry run (`workspace.archive_check`) above the footer: a line with `✓` in green for each check that passes (`✓ agent waits – w stops it   ✓ web clean`), `!` for what archiving would discard (`! web: uncommitted changes – archiving discards them`), and which branches go and which stay (`web: sulky/coupon-api landed in PR #41, sulky deletes it · api: fix/coupon-limits stays`).
+
+- All clear: `archive? [y/N]`. Something would be lost: `archive anyway (--force)? [y/N]`, and `y` archives with force.
+- An agent that waits for you is stopped first, without another question. One in the middle of a turn shows a yellow `! agent working – w stops it mid-turn` and asks `stop and archive? [y/N]`; the turn breaks off where it is. Afterwards the status line adds `· agent stopped`.
+- A refusal names the reason and what clears it: `✕ an approval waits – answer it first, then w again`, or `✕ handed off to your terminal – reclaim it first`; any key closes it, nothing happens.
+- A worktree whose work landed says `landed in main – clean up with w` under its transcript (`landed in PR #9` when a merged pull request is what landed it); its `w` also deletes the branches sulky made for it, as `sulky ws archive --delete-branch` does. The daemon checks again (its landed rule, live from the forge); a branch it does not count as landed stays, and force never deletes one.
+- A direct workspace says that the folder and its branch stay as they are: only the workspace goes, and no teardown runs.
+- Main asks `archive main?  it is your project folder:`: the folders stay as they are, its runs move to archived, and a fresh, empty main takes its place (`· a fresh main takes its place`). The archived main restores as a direct workspace in the project folder, under another name.
+- Afterwards the workspace leaves the project's rows for its archived line: `archived Coupon endpoint – its history stays under archived`. The Git view keeps its own `w`, which only cleans up landed workspaces (and stops their agent as archive does).
+
+#### Several at once
+
+`M` marks the selected workspace in Projects (an accent `*` before its title; `M` again unmarks, `esc` clears every mark); the footer then reads `3 marked · w archive them`. `w` runs one dry run per marked workspace and shows them together: `archive 2, keep Tax on discounted items? [y/N] · F all 3 (--force)`. `y` archives the ones that pass, `F` all of them with force; one that fails does not stop the rest, and what stays is still marked (`archived 2 workspaces – Tax on discounted items stays marked`).
+
+`M` marks archived rows the same way (see [Archived workspaces](#archived-workspaces)). With both kinds marked the footer counts both, `2 marked · 1 archive marked · w archive 2 · D purge 1`: `w` takes only the marked workspaces and `D` only the marked archives, and neither touches the other's marks.
+
+### Archived workspaces
+
+Each open project in Projects ends with a dim `► archived · 7` line (`50+` while more may follow). `space` or `enter` unfolds it (`workspace.list {archived}`): one dim row per archived workspace with the day it was archived, newest first; more load as the selection reaches the last row. `space` on a row folds them again. `enter` on an archived lane in Activity opens its row here.
+
+- An archived workspace's pane is read only: its title with `archived Dec 3`, a chip line (each branch `kept` or `deleted`, the pull request, the runs and their agents), `d diff · R restore`, then every run from the first, each behind its divider, ending with `archived Dec 3 18:40 · branch kept`. `pgup` and `pgdown` scroll the runs; at the first run loaded, the runs before it load.
+- `d` shows its last run's turns on the turn rail (all turns, each turn), from the snapshots the archive kept; there is no row for the branch, since the worktree is gone.
+
+- `R` restores it as a new workspace, after one confirm that says what each repo does (`web, api: continue sulky/tax-export`, or `deleted when archived – sulky/tax-export new from main`).
+  - `enter` restores;
+  - `e` changes the name;
+  - `tab` moves the place as in `N` (`new branch`, `existing branch`, `direct in the project folder`, where the work stays on its branch: `site: the project folder – the work stays on sulky/tax-export`);
+  - `b` types the branch every repo works on (`enter` then shows the dry run for it, `site: tax-redo new at the archived commit`, and a second `enter` restores; a branch with other work opens the field again with a free name);
+  - `p` adds a first prompt, and an agent starts with it after the setup (without one none starts: your first prompt starts it).
+  - A name an active workspace holds opens a small form with the next free one (`the name tax-export is taken by an active workspace`); a branch checked out in another workspace refuses, saying where.
+  - The restored workspace is selected; the archived workspace's last runs stand above `restored from archive · archived Dec 3`, right away (before any agent runs) and then above its own runs.
+
+- `D` opens the purge confirmation. Only `y` deletes the selected archive’s sessions, turn history and snapshots. Branches and their commits stay.
+- `M` marks an archived row (an accent `*`; `M` again unmarks, `esc` clears every mark); the footer reads `3 archives marked · D purge them`. Marks hold while the lists reload and fall away for an archive that is gone. `D` then asks once, whatever row is selected, with a line per marked archive (the day, its runs when its pane was loaded, each branch kept or deleted; past what fits, `… and 4 more`):
+
+  ```
+  purge history for 3 marked archives?
+    Export tax per order     archived Dec 3  · 2 runs · sulky/tax-export kept
+    Try a faster cart        archived Nov 28 · 1 run  · sulky/spike-x deleted
+    …
+    removes their sessions, turn history and snapshots; branches and their commits stay
+  purge 3?  [y/N]
+  ```
+
+  `y` purges them one after the other, never all-or-nothing: the status line reads `purged history for 3 archives`, a purge that fails is named (`not purged: Try a faster cart: …`) and its archive stays listed and marked. `enter` does not confirm.
+- Every other key on an archived row says `archived – read only`.
+
+## Subagents and terminals
+
+### Subagents
+
+#### On the trail
+
+When an agent hands work to a subagent (Claude's Task tool, Codex' and OpenCode's subagents), the transcript shows it as a node on the trail: `subagent · <task> · <status> · N tools · M files`, with its own calls on an inner trail while it works (the last six; earlier ones are counted) and folded to the first line of its report once it is done.
+
+#### Approvals
+
+An approval the subagent asks for says `asked by a subagent: <task>` in the pane and `via subagent` in Needs you (also in `sulky inbox` and `sulky approve`); it is answered like any other, and your rules apply.
+
+#### The line under the pane
+
+While subagents run or wait, also after the agent's turn ended (a background subagent works on alone), the pane's last line (under a rule) names them: `subagents ⏸ <task> <time> · <newest call>  │  ● <task> <time> · <newest call>  │  +2 done` – the ones that wait for you first (`⏸` in the signal colour), then the running ones (`●` green) by their start, and while a turn runs the ones that ended during it counted. A running subagent that sent nothing for a minute shows `quiet 1m 40s` in yellow instead of its call. A narrow pane drops the calls first, then shortens the tasks, then the times, and at last only counts them; the line leaves once no subagent runs or waits.
+
+#### The list and the timeline
+
+`v` lists the run's subagents, newest first, two rows each (the task; its status, time, tools and files), the ones a subagent started indented under it, again newest first.
+
+`t` switches the list to a timeline of the turn and back (the choice stays while `sulky ui` runs): the agent's row first, then one row per subagent in the same order, each with a `━` bar from its start to its end, `◆` where it asked you, `┄` from where it went quiet, `○` at its end (`✕` failed) and `│` now; the axis is labelled every 30 seconds or coarser, and a legend line names the marks.
+
+#### One subagent
+
+`enter` in either shows one subagent: its task as the agent gave it, its own trail, its report and the files it changed (`d` shows their diff).
+
+From 120 columns it opens beside the workspace's pane: the list on the left yields, the pane (its head, chips, what waits, the transcript) takes the left half and the subagent the right, with a breadcrumb (`<workspace> › ▶ subagent · esc closes`), its task and status, a chip line (agent, model, time, tools, `tokens not reported per subagent` where the harness reports none) and its keys at its foot; in the transcript its head reads `beside →`.
+
+`tab` switches the side that has the keys (`▶` marks it):
+
+- on the workspace's side `a`, `A`, `x` and `p` answer the call that waits and prompt the agent;
+- on the subagent's side `x` stops it, `w` widens it over the whole screen (`w` or `esc` goes back to the split), `[` and `]` step to the previous and next subagent in the list's order.
+
+A subagent it started opens in its place, and `esc` steps back to it; otherwise `esc` closes it and the list comes back.
+
+Below 120 columns the subagent covers the pane, and `esc` goes back.
+
+#### Reports
+
+The report shows in the trail once the subagent ended (done, failed or cancelled): its first line stands under the node, in place of its calls; the subagent view shows its own messages in full.
+
+#### Writing and stopping
+
+You can't write to a subagent. While a subagent runs or waits and the agent can stop it alone (Claude), `x stop` is among the keys of the list and of its own view: `x` stops it at once, the row then reads cancelled and the agent goes on; elsewhere `x` says why it can't.
+
+#### What sulky sees
+
+`sulky s attach` shows subagents as `◇ subagent · <task>` with their calls indented under `│`.
+
+sulky asks each harness to report subagents as sessions of their own, so it sees a subagent's messages, nesting and real end, also when it works on after the agent's turn: the session then waits for you while the subagent still runs.
+
+#### For clients
+
+For clients, `session.subagents` lists them with task, prompt, report, status (running, waits, done, failed, cancelled or unknown), the files their edits named (`files`) and every file their own tool calls named (`paths`: reads and edits, relative to the workspace when inside it; a nested subagent's are in its own row), and `session.transcript` with `subagent` shows one alone.
+
+#### Ends and tokens
+
+A session started before this, or a harness that does not report subagents this way, gives no end: such a subagent reads unknown once the run that started it ends, never done; only a Claude subagent the agent waited for reads done, since Claude reports its end with its result.
+
+Tokens per subagent appear only where the harness reports them; sulky never estimates them.
+
+#### Cancelling one subagent
+
+Where the harness offers it (Claude), one subagent can be cancelled alone: `sulky s cancel <target> --subagent <id>` (the ID from `sulky s subagents`; `session.cancel_subagent`, offered while `session.subagents` says `cancellable`) stops only it and answers its approvals (and those of subagents it started) cancelled; the agent goes on and its turn ends as the agent ends it.
+
+An OpenCode subagent's approval names the agent's session, not its own; sulky still shows it as the subagent's.
+
+### Terminals
+
+`t` lists the workspace's terminals (setup, run, shells, commands) with their name, `● running` or their exit code, what they run and their age.
+
+- `enter` attaches one (`Ctrl-]` returns to the TUI);
+- `n` opens a new one (a command, or nothing for a shell, named after the command's first word);
+- `e` renames it in place (the daemon keeps the name across restarts);
+- `x` stops it after asking;
+- `r` attaches the run script (dev server), starting it if it is not running.
+
+## Help
+
+`?` shows every key in a frame over the view it was opened from, which stays behind it in dim, the current view's keys first; at 160 columns the sheet has two columns, narrower one. Below 80 columns help takes the screen. When the keys do not fit, `j`/`k`, `space`/`b` and `g`/`G` scroll; `?`, `esc` and any other key close it, and no key reaches the view behind. The same list is in [docs/reference/tui-keys.md](../reference/tui-keys.md), generated from the key table the TUI uses.
+
+## Colors
+
+`sulky ui --theme dark|light` (or `SULKY_THEME`) sets the colors if they don't fit your terminal; the default `auto` uses `COLORFGBG` or the macOS appearance. The signal colour marks what needs you; everything else is ink, dim and the state colours. With `NO_COLOR` (or `TERM=dumb`), a `>` marks the selection.

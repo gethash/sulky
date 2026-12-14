@@ -1,0 +1,629 @@
+package tui
+
+import (
+	"cmp"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/workspace"
+)
+
+// newForm is N: a new workspace in one small form – the project, the
+// place (a new branch, an existing one, the project folder directly) and
+// the prompt. There is no name: the daemon makes it from the prompt.
+type newForm struct {
+	projects []string
+	pi       int
+	place    string // api.PlaceNew, PlaceBranch, PlaceDirect
+	noGit    bool   // the project has no git repo: always direct
+	base     string // the default branch new branches start from
+
+	// The existing branches (place branch): filtered by what is typed,
+	// newest first; picking: the filter has the keys, else the prompt.
+	branches []workspace.Branch
+	filter   textinput.Model
+	bsel     int
+	picking  bool
+	chosen   *workspace.Branch
+
+	preview  []string            // what the dry run says, in words
+	holder   *store.BranchHolder // the dry run: a workspace that has the branch (place branch)
+	portSize int                 // ports per workspace ([daemon] port_block)
+
+	loaded     bool   // the project's config and branches are in
+	branchErr  string // why the branches could not be listed
+	submitting bool   // create was sent: enter waits for its answer
+}
+
+// placeOrder is what tab cycles through.
+var placeOrder = []string{api.PlaceNew, api.PlaceBranch, api.PlaceDirect}
+
+type formConfigMsg struct {
+	project   string
+	cfg       api.ProjectConfig
+	branches  []workspace.Branch
+	branchErr string
+	portSize  int
+}
+
+type formPreviewMsg struct {
+	gen    int
+	lines  []string
+	holder *store.BranchHolder
+}
+
+// formFailedMsg: create failed; the form stays open with the prompt.
+type formFailedMsg struct{ err string }
+
+type formTickMsg struct{ gen int }
+
+func (f *newForm) project() string { return f.projects[f.pi] }
+
+// openForm starts N in the selection's project.
+func (m *Model) openForm(projectID string) tea.Cmd {
+	f := &newForm{place: api.PlaceNew}
+	for _, p := range m.status.Projects {
+		f.projects = append(f.projects, p.ID)
+		if p.ID == projectID {
+			f.pi = len(f.projects) - 1
+		}
+	}
+	if len(f.projects) == 0 {
+		return flash("no project yet – sulky project add", true)
+	}
+	f.filter = newInput()
+	f.filter.Prompt = ""
+	f.filter.CharLimit = 200
+	m.form = f
+	m.mode, m.inputTarget = inputNewForm, item{projectID: f.project()}
+	m.attachments, m.attaching, m.composeNote = nil, false, ""
+	m.ta.Reset()
+	m.resizeComposer()
+	return tea.Batch(m.ta.Focus(), m.loadFormConfig())
+}
+
+// loadFormConfig reads the project's branching, its git repos and their
+// branches, then asks for the preview.
+func (m *Model) loadFormConfig() tea.Cmd {
+	project := m.form.project()
+	return func() tea.Msg {
+		msg := formConfigMsg{project: project, portSize: 10}
+		_ = m.call(api.MProjectConfig, api.ProjectRef{Project: project}, &msg.cfg)
+		var d api.DaemonConfig
+		if m.call(api.MConfigDaemon, nil, &d) == nil && d.PortBlock > 0 {
+			msg.portSize = d.PortBlock
+		}
+		if !msg.cfg.NoGit {
+			var b api.ProjectBranchesResult
+			if err := m.call(api.MProjectBranches, api.ProjectBranchesParams{Project: project, Limit: 100}, &b); err != nil {
+				msg.branchErr = err.Error()
+			} else {
+				msg.branches, msg.branchErr = mergeBranches(b.Repos)
+			}
+		}
+		return msg
+	}
+}
+
+// mergeBranches puts the branches of every repo in one list, newest
+// first: a branch is where any repo has it checked out. A repo that
+// could not be listed is named in the error.
+func mergeBranches(repos []api.RepoBranches) ([]workspace.Branch, string) {
+	var out []workspace.Branch
+	at := map[string]int{}
+	var errs []string
+	for _, r := range repos {
+		if r.Error != "" {
+			errs = append(errs, r.Repo+": "+r.Error)
+			continue
+		}
+		for _, b := range r.Branches {
+			i, ok := at[b.Name]
+			switch {
+			case !ok:
+				at[b.Name] = len(out)
+				out = append(out, b)
+			case out[i].CheckedOut == nil && b.CheckedOut != nil:
+				out[i].CheckedOut = b.CheckedOut
+			}
+			if ok && b.CommittedAt > out[i].CommittedAt {
+				out[i].CommittedAt = b.CommittedAt
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CommittedAt > out[j].CommittedAt })
+	return out, strings.Join(errs, "; ")
+}
+
+func (m *Model) applyFormConfig(msg formConfigMsg) tea.Cmd {
+	f := m.form
+	if f == nil || f.project() != msg.project {
+		return nil
+	}
+	f.noGit, f.branches, f.portSize, f.base = msg.cfg.NoGit, msg.branches, msg.portSize, ""
+	f.loaded, f.branchErr = true, msg.branchErr
+	for _, r := range msg.cfg.Repos {
+		if r.DefaultBranch != "" {
+			f.base = r.DefaultBranch
+			break
+		}
+	}
+	for _, b := range f.branches {
+		if b.Default && f.base == "" {
+			f.base = b.Name
+		}
+	}
+	f.chosen, f.picking = nil, false
+	switch {
+	case f.noGit:
+		f.place = api.PlaceDirect
+	case msg.cfg.Branching == "pick":
+		f.place = api.PlaceBranch
+		f.picking = true
+	case msg.cfg.Branching == api.PlaceDirect:
+		f.place = api.PlaceDirect
+	default:
+		f.place = api.PlaceNew
+	}
+	m.focusForm()
+	return m.formPreview()
+}
+
+// focusForm gives the keys to the branch filter while a branch is picked,
+// else to the prompt.
+func (m *Model) focusForm() {
+	if m.form.picking {
+		m.ta.Blur()
+		m.form.filter.Focus()
+		return
+	}
+	m.form.filter.Blur()
+	m.ta.Focus()
+}
+
+// visibleBranches are the branches the filter lets through.
+func (f *newForm) visibleBranches() []workspace.Branch {
+	q := strings.ToLower(strings.TrimSpace(f.filter.Value()))
+	var out []workspace.Branch
+	for _, b := range f.branches {
+		if q == "" || strings.Contains(strings.ToLower(b.Name), q) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// goesTo is the workspace that has the chosen branch checked out (in any
+// repo, as the list or the dry run says): enter selects it instead of
+// making a second one.
+func (f *newForm) goesTo() *store.BranchHolder {
+	if f.place != api.PlaceBranch || f.chosen == nil {
+		return nil
+	}
+	for _, h := range []*store.BranchHolder{f.chosen.CheckedOut, f.holder} {
+		if h != nil && h.Workspace != "" && !h.Main {
+			return h
+		}
+	}
+	return nil
+}
+
+// formPreview asks the daemon what the form would create (a dry run).
+func (m *Model) formPreview() tea.Cmd {
+	f := m.form
+	if f == nil {
+		return nil
+	}
+	m.formGen++
+	gen, q, prompt := m.formGen, m.formParams(), strings.TrimSpace(m.ta.Value())
+	shares := m.sharers(f.project(), "")
+	portSize := f.portSize
+	f.holder = nil
+	if f.place == api.PlaceBranch && f.chosen == nil {
+		return func() tea.Msg { return formPreviewMsg{gen: gen} }
+	}
+	if h := f.goesTo(); h != nil {
+		title := m.titleOfRef(h.Workspace)
+		return func() tea.Msg {
+			return formPreviewMsg{gen: gen, lines: []string{"open in " + title + " – enter goes there"}, holder: h}
+		}
+	}
+	titles := map[string]string{}
+	for _, r := range m.status.Rows {
+		titles[r.Workspace.Ref()] = wsTitle(r.Workspace)
+	}
+	return func() tea.Msg {
+		q.DryRun, q.Prompt = true, cmp.Or(prompt, "new workspace")
+		var w store.Workspace
+		if err := m.call(api.MWorkspaceCreate, q, &w); err != nil {
+			return formPreviewMsg{gen: gen, lines: []string{"! " + err.Error()}}
+		}
+		for _, r := range w.Repos {
+			if h := r.CheckedOut; h != nil && h.Workspace != "" && !h.Main {
+				return formPreviewMsg{gen: gen, lines: []string{"open in " + cmp.Or(titles[h.Workspace], h.Title, h.Workspace) + " – enter goes there"}, holder: h}
+			}
+		}
+		return formPreviewMsg{gen: gen, lines: previewLines(w, q.Place, prompt != "", portSize, shares)}
+	}
+}
+
+// previewLines put the dry run in words.
+func previewLines(w store.Workspace, place string, named bool, portSize int, shares []string) []string {
+	var parts []string
+	ports := ""
+	if w.PortBase > 0 {
+		ports = fmt.Sprintf("ports %d–%d", w.PortBase, w.PortBase+max(1, portSize)-1)
+	}
+	if w.Kind == store.KindDirect || place == api.PlaceDirect {
+		where := "works in " + w.Path
+		for _, r := range w.Repos {
+			if r.IsGit && r.Branch != "" {
+				where += " on " + r.Branch
+				break
+			}
+		}
+		parts = append(parts, where, "no setup, no copy_files")
+		if ports != "" {
+			parts = append(parts, "own "+ports)
+		}
+		lines := []string{strings.Join(parts, " · ")}
+		if len(shares) > 0 {
+			also := " · both diffs show its changes"
+			if len(shares) > 1 {
+				also = " · every diff shows the others' changes"
+			}
+			lines = append(lines, "shares the folder with "+strings.Join(shares, ", ")+also)
+		}
+		return lines
+	}
+	for _, r := range w.Repos {
+		if !r.IsWorktree {
+			continue
+		}
+		branch := r.Branch
+		if !named && place != api.PlaceBranch {
+			branch = "sulky/<from the prompt>"
+		}
+		switch {
+		case r.CheckedOut != nil:
+			parts = append(parts, "branch "+r.Branch+" is checked out in "+cmp.Or(r.CheckedOut.Title, r.CheckedOut.Workspace, r.CheckedOut.Path))
+		case place == api.PlaceBranch:
+			parts = append(parts, "works on "+branch)
+		case r.Reused:
+			parts = append(parts, "continues branch "+branch)
+		default:
+			parts = append(parts, "branch "+branch)
+		}
+		break
+	}
+	if w.State == store.WSSettingUp {
+		parts = append(parts, "setup runs")
+	}
+	if ports != "" {
+		parts = append(parts, ports)
+	}
+	return []string{strings.Join(parts, " · ")}
+}
+
+// sharers are the titles of the workspaces whose agent works in the
+// project folder now (main and direct ones), but for ref.
+func (m *Model) sharers(projectID, ref string) []string {
+	var out []string
+	for _, r := range m.status.Rows {
+		w := r.Workspace
+		if w.ProjectID != projectID || w.Ref() == ref || (w.Kind != store.KindMain && w.Kind != store.KindDirect) {
+			continue
+		}
+		if r.Session != nil && r.Session.EndedAt == 0 {
+			out = append(out, wsTitle(w))
+		}
+	}
+	return out
+}
+
+// formParams is workspace.create for what the form holds.
+func (m *Model) formParams() api.WorkspaceCreateParams {
+	f := m.form
+	q := api.WorkspaceCreateParams{Project: f.project(), Place: f.place}
+	if f.place == api.PlaceBranch && f.chosen != nil {
+		q.Branch = f.chosen.Name // a remote's: the daemon makes the local branch tracking it
+	}
+	return q
+}
+
+// formKey handles a key while N is open.
+func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	f := m.form
+	key := k.String()
+	switch key {
+	case "esc":
+		if f.place == api.PlaceBranch && f.chosen != nil && !f.picking {
+			f.chosen, f.picking = nil, true // back to the list
+			m.focusForm()
+			return m, m.formPreview()
+		}
+		m.closeForm()
+		return m, nil
+	case "tab":
+		if f.noGit {
+			return m, flash("project "+f.project()+" has no git repo: its workspaces work in the folder directly", false)
+		}
+		i := 0
+		for j, p := range placeOrder {
+			if p == f.place {
+				i = j
+			}
+		}
+		f.place = placeOrder[(i+1)%len(placeOrder)]
+		f.chosen, f.picking = nil, f.place == api.PlaceBranch
+		f.filter.SetValue("")
+		f.bsel = 0
+		m.focusForm()
+		return m, m.formPreview()
+	case "left", "right":
+		if (f.picking || strings.TrimSpace(m.ta.Value()) == "") && len(f.projects) > 1 {
+			d := map[string]int{"left": -1, "right": 1}[key]
+			f.pi = (f.pi + d + len(f.projects)) % len(f.projects)
+			f.branches, f.chosen = nil, nil
+			m.inputTarget = item{projectID: f.project()}
+			return m, m.loadFormConfig()
+		}
+	case "ctrl+o":
+		m.attaching = true
+		m.ta.Blur()
+		m.input.Prompt = "attach file: "
+		m.input.SetWidth(max(10, m.width-16))
+		m.input.SetValue("")
+		return m, m.input.Focus()
+	case "ctrl+x":
+		if len(m.attachments) > 0 {
+			m.attachments = nil
+			return m, nil
+		}
+	}
+	if f.picking {
+		vis := f.visibleBranches()
+		switch key {
+		case "up", "ctrl+p":
+			f.bsel = max(0, f.bsel-1)
+			return m, nil
+		case "down", "ctrl+n":
+			f.bsel = min(max(0, len(vis)-1), f.bsel+1)
+			return m, nil
+		case "enter":
+			if len(vis) == 0 {
+				return m, nil
+			}
+			b := vis[min(f.bsel, len(vis)-1)]
+			switch {
+			case b.CheckedOut != nil && b.CheckedOut.Main:
+				f.place, f.chosen = api.PlaceDirect, nil // the folder's own branch: work there directly
+			case b.CheckedOut != nil && b.CheckedOut.Workspace == "":
+				return m, flash("branch "+b.Name+" is checked out in "+b.CheckedOut.Path+", outside sulky", true)
+			default:
+				f.chosen = &b
+			}
+			f.picking = false
+			m.focusForm()
+			return m, m.formPreview()
+		}
+		var cmd tea.Cmd
+		f.filter, cmd = f.filter.Update(k)
+		f.bsel = min(f.bsel, max(0, len(f.visibleBranches())-1))
+		return m, cmd
+	}
+	if key == "enter" {
+		return m, m.submitForm()
+	}
+	m.ta.SetHeight(composerMaxLines)
+	var cmd tea.Cmd
+	m.ta, cmd = m.ta.Update(k)
+	m.resizeComposer()
+	m.formGen++
+	gen := m.formGen
+	return m, tea.Batch(cmd, m.after(400*time.Millisecond, func(time.Time) tea.Msg { return formTickMsg{gen} }))
+}
+
+func (m *Model) closeForm() {
+	m.form = nil
+	m.closeInput()
+}
+
+// submitForm creates the workspace with the prompt (the daemon starts the
+// agent once it is ready), or goes to the workspace that has the chosen
+// branch and sends the prompt there.
+func (m *Model) submitForm() tea.Cmd {
+	f := m.form
+	if f.submitting {
+		return nil
+	}
+	text := strings.TrimSpace(m.ta.Value())
+	paths := m.attachments
+	atts := apiAttachments(paths)
+	if h := f.goesTo(); h != nil {
+		m.closeForm()
+		m.selectRef = h.Workspace
+		m.view = viewOverview
+		m.rebuild()
+		it, ok := m.selected()
+		cmds := []tea.Cmd{m.afterSelection()}
+		if ok && it.ref == h.Workspace && (text != "" || len(atts) > 0) {
+			cmds = append(cmds, m.send(it, draft{text: text, paths: paths}))
+		}
+		return tea.Batch(cmds...)
+	}
+	if f.place == api.PlaceBranch && f.chosen == nil {
+		return flash("pick a branch first (enter in the list), or tab to another place", true)
+	}
+	if text == "" && len(atts) == 0 {
+		return flash("write the first prompt: it names the workspace and starts the agent", true)
+	}
+	q := m.formParams()
+	q.Prompt, q.Attachments = text, atts
+	f.submitting = true // the form stays until the daemon answers
+	return func() tea.Msg {
+		var w store.Workspace
+		if err := m.call(api.MWorkspaceCreate, q, &w); err != nil {
+			return formFailedMsg{err.Error()}
+		}
+		msg := "workspace " + w.Ref() + " created"
+		if w.State == store.WSSettingUp {
+			msg += ", setup is running – the agent starts after it"
+		}
+		return createdMsg{w.Ref(), msg}
+	}
+}
+
+// formView is N in the footer: project, place, what will happen, then the
+// composer.
+func (m *Model) formView() string {
+	f := m.form
+	w := m.width
+	var lines []string
+	proj := sDim.Render("project") + "  " + sBold.Render("‹ "+f.project()+" ›")
+	if len(f.projects) > 1 && (f.picking || strings.TrimSpace(m.ta.Value()) == "") {
+		proj += sDim.Render("   ← → projects")
+	}
+	lines = append(lines, proj)
+	var place string
+	switch f.place {
+	case api.PlaceNew:
+		place = "new branch from " + cmp.Or(f.base, "the default branch")
+	case api.PlaceBranch:
+		place = "existing branch"
+		if f.chosen != nil {
+			place += " " + f.chosen.Name
+		}
+	default:
+		place = "direct in the project folder"
+	}
+	pl := sDim.Render("place  ") + "  " + sBold.Render("‹ "+place+" ›")
+	if f.noGit {
+		pl += sDim.Render("   no git repo: always direct")
+	} else {
+		pl += sDim.Render("   tab: new branch · existing branch · direct")
+	}
+	lines = append(lines, pl)
+	indent := strings.Repeat(" ", 10)
+	if f.picking {
+		lines = append(lines, indent+sDim.Render("filter ")+f.filter.View()+sDim.Render("   newest first"))
+		vis := f.visibleBranches()
+		start := 0
+		if f.bsel >= 6 {
+			start = f.bsel - 5
+		}
+		for i := start; i < len(vis) && i < start+6; i++ {
+			b := vis[i]
+			note := branchNote(b, m)
+			if i == f.bsel {
+				lines = append(lines, sSel.Render(padRight(ansi.Strip(truncate("        › "+cell(b.Name, 20)+note, w)), w)))
+			} else {
+				lines = append(lines, indent+cell(b.Name, 20)+sDim.Render(note))
+			}
+		}
+		if f.branchErr != "" {
+			lines = append(lines, indent+sErr.Render(truncate("! could not list the branches: "+f.branchErr, w-len(indent))))
+		}
+		if len(vis) == 0 {
+			note := "loading branches…"
+			switch {
+			case len(f.branches) > 0:
+				note = "no branch matches"
+			case f.loaded && f.branchErr == "":
+				note = "no branches"
+			case f.loaded:
+				note = ""
+			}
+			if note != "" {
+				lines = append(lines, indent+sDim.Render(note))
+			}
+		}
+	}
+	for _, p := range f.preview {
+		if strings.HasPrefix(p, "! ") {
+			lines = append(lines, indent+sErr.Render(p))
+			continue
+		}
+		lines = append(lines, indent+sDim.Render(p))
+	}
+	if len(m.attachments) > 0 {
+		var names []string
+		for _, a := range m.attachments {
+			names = append(names, filepath.Base(a))
+		}
+		lines = append(lines, sDim.Render("attached "+strings.Join(names, ", ")+"  ctrl+x removes them"))
+	}
+	if m.flash != "" { // why enter did nothing, why create failed
+		lines = append(lines, m.flashText())
+	}
+	label := "new workspace in " + f.project()
+	keys := []string{hint(scopeForm, "enter"), hint(scopeForm, "alt+enter")}
+	switch {
+	case f.picking:
+		keys = []string{hint(scopeForm, "up"), hint(scopeForm, "enter", "use it")}
+	case f.goesTo() != nil:
+		label = "go to " + m.titleOfRef(f.goesTo().Workspace)
+		keys = []string{hint(scopeForm, "enter", "goes there")}
+	}
+	keys = append(keys, hint(scopeForm, "tab"), hint(scopeForm, "esc"))
+	lines = append(lines, composerRule(label, strings.Join(keys, " · "), w))
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString(truncate(l, w) + "\n")
+	}
+	b.WriteString(m.ta.View())
+	if m.attaching {
+		b.WriteString("\n" + m.input.View())
+	}
+	return b.String()
+}
+
+// branchNote says what choosing a branch does: its age and remote, or
+// where it is checked out.
+func branchNote(b workspace.Branch, m *Model) string {
+	if h := b.CheckedOut; h != nil {
+		switch {
+		case h.Main:
+			return "→ direct"
+		case h.Workspace != "":
+			return "open in " + m.titleOfRef(h.Workspace) + " → enter goes there"
+		}
+		return "checked out outside sulky"
+	}
+	parts := []string{}
+	if a := ago(b.CommittedAt, m.now()); a != "" {
+		parts = append(parts, a)
+	}
+	if b.Remote != "" {
+		parts = append(parts, b.Remote)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// composerRule: the label, a rule and the keys on one line.
+func composerRule(label, hint string, w int) string {
+	l := sAccent.Render(label)
+	h := sDim.Render(hint)
+	fill := w - lipgloss.Width(l) - lipgloss.Width(h) - 2
+	return truncate(l+" "+lipgloss.NewStyle().Foreground(cBorder).Render(strings.Repeat("─", max(1, fill)))+" "+h, w)
+}
+
+// titleOfRef is the title of the workspace ref, or the ref.
+func (m *Model) titleOfRef(ref string) string {
+	for _, r := range m.status.Rows {
+		if r.Workspace.Ref() == ref {
+			return wsTitle(r.Workspace)
+		}
+	}
+	return ref
+}

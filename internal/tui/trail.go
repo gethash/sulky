@@ -1,0 +1,742 @@
+package tui
+
+import (
+	"cmp"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/store"
+)
+
+// The transcript stands on a step trail (foundation Glyphs, option A
+// "tree"): the tool calls, permissions and decisions of one run hang on
+// "┌ ├ └", "│" carries the line past a decision and a subagent's rows. A
+// message, a thought, a prompt or a turn end ends a run. A subagent is a
+// node whose head is the bold word; its own calls hang under it as a second
+// trail. The trail depends on the neighbours of an entry, so the entries
+// are grouped first and drawn after.
+
+// maxSubCalls is how many of a running subagent's calls its branch shows;
+// the earlier ones are counted on one line.
+const maxSubCalls = 6
+
+// tnode is one step of a trail.
+type tnode struct {
+	kind     string // call, decision, sub
+	callID   string
+	text     string
+	failed   bool
+	denied   bool     // kind decision: it did not let the call run
+	perm     bool     // asked for an answer
+	permSeq  int64    // the request's seq (an approval id's <seq>)
+	stale    bool     // asked, but its turn or process ended unanswered
+	notes    []string // styled lines under the node (its decision)
+	sub      *subHead // kind sub
+	children []*tnode
+	hidden   int    // earlier children left out
+	result   string // a finished subagent's report, first line; a call of sulky's tools: its answer
+	sulky    *attention.SulkyCall
+	status   string  // a call of sulky's tools: its tool status
+	lines    *[2]int // an edit: the lines it added and removed (trailCtx.edits)
+}
+
+// subHead is what a subagent's head says.
+type subHead struct {
+	task, status string
+	since        int64 // running: when it started (unix ms)
+	tools        int
+	files        int  // -1: unknown
+	beside       bool // open beside the pane
+}
+
+// tblock is a run of steps, one entry that stands alone, or the divider
+// before a run.
+type tblock struct {
+	run     []*tnode
+	entry   *attention.Entry
+	divider string // the divider's words
+	turnEnd string // the words of a turn end
+	// shared: the turn's end snapshot was taken while another workspace's
+	// agent worked in the same folder (Turn.shared).
+	shared bool
+}
+
+// run is one session of a workspace (PROJECT.md §4: a run is a session,
+// however often its harness process was started again): its entries and
+// the divider before it ("" none).
+type run struct {
+	entries []attention.Entry
+	divider string
+}
+
+// trailCtx is what drawing a transcript needs besides its entries.
+type trailCtx struct {
+	agents map[string]attention.Subagent // by subagent id
+	// shared are the turns of the last run whose snapshot holds another
+	// workspace's edits too (by the seq that ended them); sharedWith names
+	// the workspaces that share the folder now ("" unknown).
+	shared     map[int64]bool
+	sharedWith string
+	now        time.Time // for how long a subagent runs (zero: the wall clock)
+	// beside is the subagent open beside the pane: its head reads
+	// "beside →" and its calls stay folded (they are on the right).
+	beside string
+	// model names a model as its harness lists it (nil: as passed); the
+	// start-workspace call shows it.
+	model func(harness, model string) string
+	// edits are the lines the last run's edits added and removed, by tool
+	// call id (Model.editCounts): only edits whose lines can be named.
+	edits map[string][2]int
+}
+
+func (c trailCtx) agent(id string) (attention.Subagent, bool) {
+	a, ok := c.agents[id]
+	return a, ok && id != ""
+}
+
+// agentNames are the harnesses as people know them.
+var agentNames = map[string]string{"claude": "Claude Code", "opencode": "OpenCode", "codex": "Codex", "antigravity": "Antigravity CLI"}
+
+func agentName(harness string) string { return cmp.Or(agentNames[harness], harness) }
+
+// isStart reports whether a system entry marks a new harness process.
+// Within a run it draws nothing: a reclaim goes on with the same
+// conversation; only the requests asked before it wait no more.
+func isStart(e attention.Entry) bool {
+	return e.Kind == attention.KindSystem && strings.HasPrefix(e.Text, "harness started")
+}
+
+// runDivider is the divider before a run, worded as the app does:
+// "restarted · OpenCode · today 14:02"; a fork names when its source run
+// started: "forked from today 13:40 · Claude Code · today 14:02".
+func runDivider(s store.Session, source *store.Session, now time.Time) string {
+	when := runTime(s.CreatedAt, now)
+	switch {
+	case s.ForkedFrom == "":
+		return "restarted · " + agentName(s.Harness) + " · " + when
+	case source == nil || source.CreatedAt == 0:
+		return "forked from an earlier run · " + agentName(s.Harness) + " · " + when
+	}
+	return "forked from " + runTime(source.CreatedAt, now) + " · " + agentName(s.Harness) + " · " + when
+}
+
+// runTime: "today 14:02", "Dec 7 14:02", "Dec 7 2025 14:02".
+func runTime(ms int64, now time.Time) string {
+	t := time.UnixMilli(ms).In(now.Location())
+	switch {
+	case t.Year() == now.Year() && t.YearDay() == now.YearDay():
+		return "today " + t.Format("15:04")
+	case t.Year() == now.Year():
+		return t.Format("Jan 2 15:04")
+	}
+	return t.Format("Jan 2 2006 15:04")
+}
+
+// buildBlocks groups runs of entries into blocks. root is the parent whose
+// entries count as top level: "" for the agent, a subagent's spawn for its
+// own transcript.
+func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
+	spawns := map[string]bool{}
+	for _, r := range runs {
+		for _, e := range r.entries {
+			if e.Kind == attention.KindSubagent && e.ToolCallID != "" {
+				spawns[e.ToolCallID] = true
+			}
+		}
+	}
+	var blocks []tblock
+	for ri, r := range runs {
+		from := len(blocks)
+		var ends []int64 // seqs where a turn or the process ended
+		byParent := map[string][]attention.Entry{}
+		var top []attention.Entry
+		for _, e := range r.entries {
+			if e.Parent != root && spawns[e.Parent] {
+				byParent[e.Parent] = append(byParent[e.Parent], e)
+				continue
+			}
+			top = append(top, e)
+		}
+		var cur []*tnode
+		flush := func() {
+			if len(cur) > 0 {
+				blocks = append(blocks, tblock{run: cur})
+				cur = nil
+			}
+		}
+		if r.divider != "" {
+			blocks = append(blocks, tblock{divider: r.divider})
+		}
+		last := ri == len(runs)-1
+		var promptTS int64
+		files := map[string]bool{}
+		for i := range top {
+			e := top[i]
+			noteFiles(e, files)
+			switch e.Kind {
+			case attention.KindToolCall, attention.EntryToolFailed, attention.KindPermission, attention.KindDecision, attention.KindSubagent:
+				cur = addNode(cur, e, byParent, ac)
+				for _, c := range byParent[e.ToolCallID] {
+					noteFiles(c, files)
+				}
+				continue
+			}
+			flush()
+			switch {
+			case isStart(e):
+				ends = append(ends, e.Seq)
+			case e.Kind == attention.KindSystem && e.Text == "terminate requested":
+			case e.Kind == attention.KindPrompt:
+				promptTS, files = e.TS, map[string]bool{}
+				blocks = append(blocks, tblock{entry: &top[i]})
+			case e.Kind == attention.KindTurnEnd:
+				ends = append(ends, e.Seq)
+				// Seqs count per session: ac.shared names the last run's.
+				blocks = append(blocks, tblock{entry: &top[i], turnEnd: turnEndText(e, promptTS, len(files)), shared: last && ac.shared[e.Seq]})
+			case e.Kind == attention.KindError:
+				ends = append(ends, e.Seq)
+				blocks = append(blocks, tblock{entry: &top[i]})
+			default:
+				blocks = append(blocks, tblock{entry: &top[i]})
+			}
+		}
+		flush()
+		// A request nobody answered before its turn or its process ended
+		// waits no more: an earlier run's, or one before a later end.
+		for _, b := range blocks[from:] {
+			walkNodes(b.run, func(n *tnode) {
+				// Tool call ids are the session's own: the counts are the
+				// last run's.
+				if c, ok := ac.edits[n.callID]; ok && last && n.kind == "call" && !n.failed && n.sulky == nil && !hasCounts(n.text) {
+					n.lines = &c
+				}
+				if !n.perm {
+					return
+				}
+				if !last {
+					n.stale = true
+				}
+				for _, end := range ends {
+					if end > n.permSeq {
+						n.stale = true
+					}
+				}
+			})
+		}
+	}
+	return blocks
+}
+
+// walkNodes calls fn for every node of a trail, children included.
+func walkNodes(nodes []*tnode, fn func(*tnode)) {
+	for _, n := range nodes {
+		fn(n)
+		walkNodes(n.children, fn)
+	}
+}
+
+// noteFiles adds the files an edit names.
+func noteFiles(e attention.Entry, files map[string]bool) {
+	switch e.ToolKind {
+	case "edit", "delete", "move":
+		for _, f := range e.Files {
+			files[f.Path] = true
+		}
+	}
+}
+
+// addNode adds an entry to a run: a call, a permission (on its call when
+// the agent named it first), a decision (under the request it answers), a
+// failure (on its call), a subagent with its own calls.
+func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.Entry, ac trailCtx) []*tnode {
+	find := func(id string) *tnode {
+		if id == "" {
+			return nil
+		}
+		for _, n := range nodes {
+			if n.callID == id {
+				return n
+			}
+		}
+		return nil
+	}
+	text := firstLine(e.Text)
+	switch e.Kind {
+	case attention.KindToolCall:
+		if find(e.ToolCallID) != nil {
+			return nodes
+		}
+		n := &tnode{kind: "call", callID: e.ToolCallID, text: text, failed: e.ToolStatus == "failed", sulky: e.Sulky, status: e.ToolStatus}
+		if n.sulky != nil {
+			n.text, n.result = sulkyWords(n.sulky, n.status, n.failed, ac.model)
+		}
+		return append(nodes, n)
+	case attention.EntryToolFailed:
+		text = strings.TrimSpace(strings.TrimPrefix(text, "failed"))
+		if n := find(e.ToolCallID); n != nil {
+			n.failed, n.text = true, cmp.Or(text, n.text)
+			if n.sulky != nil {
+				n.text, n.result = sulkyWords(n.sulky, n.status, true, ac.model)
+			}
+			return nodes
+		}
+		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, failed: true})
+	case attention.KindPermission:
+		if n := find(e.ToolCallID); n != nil {
+			n.perm, n.permSeq = true, e.Seq
+			return nodes
+		}
+		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, perm: true, permSeq: e.Seq})
+	case attention.KindDecision:
+		kind, _, _ := strings.Cut(e.Text, ": ")
+		if e.DecidedBy == attention.DecidedByReviewer {
+			// The harness's own reviewer: no request of sulky's to answer.
+			return append(nodes, &tnode{kind: "decision", text: reviewerText(e), denied: !strings.HasPrefix(kind, "allow")})
+		}
+		if n := answered(nodes, e); n != nil {
+			n.perm, n.stale = false, false
+			n.notes = append(n.notes, decisionNote(kind))
+			return nodes
+		}
+		return append(nodes, &tnode{kind: "decision", text: decisionText(text)})
+	case attention.KindSubagent:
+		return append(nodes, subNode(e, byParent, ac))
+	}
+	return nodes
+}
+
+// answered is the request a decision answers: by its approval id (the
+// request's seq), by its tool call, else the last one still asking –
+// subagents' requests included.
+func answered(nodes []*tnode, e attention.Entry) *tnode {
+	var seq int64
+	if i := strings.LastIndexByte(e.Approval, ':'); i >= 0 {
+		seq, _ = strconv.ParseInt(e.Approval[i+1:], 10, 64)
+	}
+	var byID, byCall, lastAsking *tnode
+	walkNodes(nodes, func(n *tnode) {
+		if !n.perm {
+			return
+		}
+		switch {
+		case seq > 0 && n.permSeq == seq:
+			byID = n
+		case e.ToolCallID != "" && n.callID == e.ToolCallID:
+			byCall = n
+		}
+		lastAsking = n
+	})
+	switch {
+	case byID != nil:
+		return byID
+	case byCall != nil:
+		return byCall
+	}
+	return lastAsking
+}
+
+// decisionNote is a decision under its request: "✓ allowed once".
+func decisionNote(kind string) string {
+	w := cmp.Or(decisionWords[kind], kind)
+	if strings.HasPrefix(kind, "allow") {
+		return sOK.Render("✓ " + w)
+	}
+	return sDim.Render("✓ " + w)
+}
+
+// reviewerText words a decision of the harness's own reviewer: "echo:
+// whoami allowed by the agent's reviewer (risk low)".
+func reviewerText(e attention.Entry) string {
+	kind, title, _ := strings.Cut(e.Text, ": ")
+	how := "allowed"
+	if !strings.HasPrefix(kind, "allow") {
+		how = "denied"
+	}
+	t := title + " " + how + " by the agent's reviewer"
+	if e.Rule != "" {
+		t += " (risk " + e.Rule + ")"
+	}
+	return t
+}
+
+// subNode is a subagent with its calls: open while it works, folded to its
+// report's first line once it ended.
+func subNode(e attention.Entry, byParent map[string][]attention.Entry, ac trailCtx) *tnode {
+	n := &tnode{kind: "sub", callID: e.ToolCallID}
+	h := &subHead{task: firstLine(e.Text), status: cmp.Or(e.AgentStatus, attention.SubagentRunning), since: e.TS, files: -1}
+	a, known := ac.agent(e.Spawns)
+	if known {
+		h.task, h.status, h.since, h.tools, h.files = cmp.Or(firstLine(a.Task), h.task), a.Status, a.StartedAt, a.Tools, len(a.Files)
+	}
+	n.sub = h
+	var kids []*tnode
+	lastMsg := ""
+	for _, c := range byParent[e.ToolCallID] {
+		switch c.Kind {
+		case attention.KindMessage:
+			if t := strings.TrimSpace(c.Text); t != "" {
+				lastMsg = t
+			}
+		case attention.KindToolCall, attention.EntryToolFailed, attention.KindPermission, attention.KindDecision, attention.KindSubagent:
+			kids = addNode(kids, c, byParent, ac)
+		}
+	}
+	if !known {
+		for _, k := range kids {
+			if k.kind != "decision" {
+				h.tools++
+			}
+		}
+	}
+	if ac.beside != "" && e.Spawns == ac.beside {
+		h.beside = true // its calls and its report are on the right
+		return n
+	}
+	switch h.status {
+	case attention.SubagentDone, attention.SubagentFailed, attention.SubagentCancelled:
+		n.result = firstLine(cmp.Or(a.Report, lastMsg))
+		return n
+	}
+	if len(kids) > maxSubCalls {
+		n.hidden, kids = len(kids)-maxSubCalls, kids[len(kids)-maxSubCalls:]
+	}
+	n.children = kids
+	return n
+}
+
+// renderNodes draws a trail; prefix is what stands before its glyphs.
+func renderNodes(nodes []*tnode, prefix string, w int, now time.Time) []string {
+	var out []string
+	for i, n := range nodes {
+		last := i == len(nodes)-1
+		g := "├"
+		switch {
+		case last:
+			g = "└"
+		case i == 0:
+			g = "┌"
+		}
+		bar := "│"
+		if last {
+			bar = " "
+		}
+		lead := sDim.Render(prefix)
+		switch {
+		case n.kind == "sub":
+			out = append(out, truncate(lead+sDim.Render(g+" ")+subHeadText(n.sub, now), w))
+		case n.perm && n.stale:
+			out = append(out, truncate(lead+sDim.Render(g+" ⏸ "+n.text+" – not answered"), w))
+		case n.perm:
+			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+n.text), w))
+		case n.failed:
+			out = append(out, truncate(lead+sErr.Render(g+" failed "+n.text), w))
+		case n.kind == "decision" && n.denied:
+			out = append(out, truncate(lead+sDim.Render(g+" ✗ "+n.text), w))
+		case n.kind == "decision":
+			out = append(out, truncate(lead+sDim.Render(g+" ")+sOK.Render("✓ "+n.text), w))
+		default:
+			line := sDim.Render(prefix + g + " " + n.text)
+			// The counts stay; the call's words give way to them.
+			if n.lines != nil {
+				if c := lineCounts(*n.lines); c != "" && lipgloss.Width(c)+12 < w {
+					line = truncate(line, w-lipgloss.Width(c)-1) + " " + c
+				}
+			}
+			out = append(out, truncate(line, w))
+		}
+		under := prefix + bar
+		for _, note := range n.notes {
+			out = append(out, truncate(sDim.Render(under+"   ")+note, w))
+		}
+		if n.hidden > 0 {
+			out = append(out, truncate(sDim.Render(fmt.Sprintf("%s … %d earlier", under+" ", n.hidden)), w))
+		}
+		out = append(out, renderNodes(n.children, under+" ", w, now)...)
+		if n.result != "" {
+			out = append(out, truncate(sDim.Render(under+"   "+n.result), w))
+		}
+	}
+	return out
+}
+
+// subHeadText: "subagent · task · running 2m · 9 tools · 0 files".
+func subHeadText(h *subHead, now time.Time) string {
+	st := subStatus(h.status, h.since, 0, now)
+	meta := fmt.Sprintf("%d tools", h.tools)
+	if h.tools == 1 {
+		meta = "1 tool"
+	}
+	if h.files >= 0 {
+		meta += " · " + plural(h.files, "file")
+	}
+	task := sDim.Render(" · " + h.task)
+	if h.beside { // board 94b: open beside the pane
+		task += sDim.Render(" · ") + sAccent.Render("beside →")
+	}
+	return sBold.Render("subagent") + task + sDim.Render(" · ") + st + sDim.Render(" · "+meta)
+}
+
+// subStatus names a subagent's status in words, styled: "waits for you"
+// in the signal colour, "running 2m", "done 1m 05s" with its end.
+func subStatus(status string, started, ended int64, now time.Time) string {
+	switch status {
+	case attention.SubagentWaits:
+		return sSignal.Render("waits for you")
+	case attention.SubagentRunning:
+		if a := ago(started, now); a != "" {
+			return sDim.Render("running " + a)
+		}
+		return sDim.Render("running")
+	case attention.SubagentFailed:
+		return sErr.Render("failed")
+	case attention.SubagentDone:
+		if ended > started && started > 0 {
+			return sDim.Render("done " + duration(time.Duration(ended-started)*time.Millisecond))
+		}
+		return sDim.Render("done")
+	}
+	return sDim.Render(cmp.Or(status, "unknown"))
+}
+
+// turnEndText words a turn's end: "turn ended after 1m 12s · 2 files".
+func turnEndText(e attention.Entry, promptTS int64, files int) string {
+	reason := strings.TrimSpace(e.Text)
+	text := "turn ended"
+	switch reason {
+	case "", "end_turn":
+	case "cancelled":
+		text = "turn cancelled"
+	case "max_tokens":
+		text = "turn ended at the token limit"
+	case "max_turn_requests":
+		text = "turn ended at the request limit"
+	case "refusal":
+		text = "the agent refused"
+	case "self-started":
+		text = "the agent's own run ended"
+	default:
+		text = "turn ended (" + reason + ")"
+	}
+	if promptTS > 0 && e.TS > promptTS && reason != "self-started" {
+		text += " after " + duration(time.Duration(e.TS-promptTS)*time.Millisecond)
+	}
+	if files > 0 {
+		text += " · " + plural(files, "file")
+	}
+	return text
+}
+
+// duration: 40s, 1m 12s, 2h 05m.
+func duration(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm %02ds", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%dh %02dm", int(d.Hours()), int(d.Minutes())%60)
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSpace(s)
+}
+
+// renderBlock draws one block in w cells.
+func renderBlock(b tblock, ac trailCtx, w int) []string {
+	switch {
+	case b.divider != "":
+		return []string{divider(b.divider, w)}
+	case b.run != nil:
+		return renderNodes(b.run, " ", w, ac.now)
+	}
+	e := *b.entry
+	text := strings.TrimRight(e.Text, "\n ")
+	var s string
+	switch e.Kind {
+	case attention.KindPrompt:
+		if e.From != nil {
+			// The planning agent sent it through sulky's tools: its words,
+			// not the person's, so not in their colour, with a dim lead
+			// naming the agent's workspace.
+			who := truncate(cmp.Or(oneLine(e.From.Title), e.From.Workspace), max(10, w/2))
+			s = wrap(sDim.Render("» from "+who+" ·")+" "+text, w)
+		} else {
+			s = lipgloss.NewStyle().Foreground(cCyan).Bold(true).Render(wrap("» "+text, w))
+		}
+		if len(e.Attachments) > 0 {
+			s += "\n" + sDim.Render(truncate("attached "+strings.Join(e.Attachments, ", "), w))
+		}
+	case attention.KindMessage:
+		s = strings.Join(renderMarkdown(text, w), "\n")
+	case attention.KindThought:
+		s = lipgloss.NewStyle().Foreground(cDim).Italic(true).Render(wrap(truncate(oneLine(text), 3*w), w))
+	case attention.KindTurnEnd:
+		s = sDim.Render(truncate("· "+b.turnEnd, w))
+		if b.shared {
+			// The turn's diff may hold the other agent's edits.
+			s += "\n" + sDim.Render(indent(wrap(sharedNote(ac.sharedWith), max(10, w-2)), "  "))
+		}
+	case attention.KindError:
+		s = sErr.Render(wrap("! "+text, w))
+	case attention.KindSystem:
+		s = sDim.Render(truncate("· "+text, w))
+	default:
+		return nil
+	}
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+// sharedNote is the note under a turn whose end snapshot may hold another
+// workspace's edits.
+func sharedNote(with string) string {
+	return "the folder is shared: these changes may include " + cmp.Or(with, "another workspace") + "'s"
+}
+
+// indent puts prefix before every line of s.
+func indent(s, prefix string) string {
+	ls := strings.Split(s, "\n")
+	for i, l := range ls {
+		ls[i] = prefix + strings.TrimRight(l, " ")
+	}
+	return strings.Join(ls, "\n")
+}
+
+// divider is a rule with words in its middle: "──── restarted · OpenCode ────".
+func divider(text string, w int) string {
+	t := " " + text + " "
+	if lipgloss.Width(t)+2 > w {
+		return sDim.Render(truncate(strings.TrimSpace(t), w))
+	}
+	n := (w - lipgloss.Width(t)) / 2
+	return sDim.Render(strings.Repeat("─", n) + t + strings.Repeat("─", w-n-lipgloss.Width(t)))
+}
+
+// renderRuns draws the end of a transcript into at most h lines.
+func renderRuns(runs []run, root string, ac trailCtx, w, h int) string {
+	blocks := buildBlocks(runs, root, ac)
+	var parts [][]string
+	used := 0
+	for i := len(blocks) - 1; i >= 0 && used < h; i-- {
+		ls := renderBlock(blocks[i], ac, w)
+		if len(ls) == 0 {
+			continue
+		}
+		parts = append(parts, ls)
+		used += len(ls)
+	}
+	var lines []string
+	for i := len(parts) - 1; i >= 0; i-- {
+		lines = append(lines, parts[i]...)
+	}
+	if len(lines) > h {
+		lines = lines[len(lines)-h:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// renderTranscript draws a session's entries alone (no earlier runs).
+func renderTranscript(entries []attention.Entry, w, h int) string {
+	return renderRuns([]run{{entries: entries}}, "", trailCtx{}, w, h)
+}
+
+// sessionRuns are the runs a pane shows: the earlier sessions of its
+// workspace that are loaded, then the current one, with a divider between
+// two runs. The oldest one shown has a divider of its own only when it is
+// a fork with nothing older left (the app's forkAtTop), or when older runs
+// exist and its start is in view.
+func (m *Model) sessionRuns(s *store.Session, entries []attention.Entry) []run {
+	hist := m.history[s.ID]
+	if hist == nil || hist.loading {
+		return []run{{entries: entries}}
+	}
+	runs, div := m.earlierRuns(hist, s)
+	return append(runs, run{entries: entries, divider: div})
+}
+
+// restoredRuns are what the pane of a workspace restored from the archive
+// shows before its first agent: the archived workspaces' last runs and,
+// under them, the "restored from archive" divider the new runs start at
+// (as in the app). Nil while loading, and when the archive had no runs.
+func (m *Model) restoredRuns(it item) []run {
+	if it.session != nil {
+		return nil
+	}
+	hist := m.history[historyKey(it)]
+	if hist == nil || hist.loading || len(hist.runs) == 0 {
+		return nil
+	}
+	runs, div := m.earlierRuns(hist, nil)
+	if div == "" {
+		return runs
+	}
+	return append(runs, run{divider: div})
+}
+
+// earlierRuns are hist's runs with their dividers, and the divider above
+// the run after them: cur's, or (cur nil, a restored workspace before its
+// first agent) the one where the archive's runs end.
+func (m *Model) earlierRuns(hist *history, cur *store.Session) ([]run, string) {
+	now := m.now()
+	top := func(p store.Session, cut bool) string {
+		if (hist.complete && p.ForkedFrom != "") || (!hist.complete && !cut) {
+			return runDivider(p, hist.source(p), now)
+		}
+		return ""
+	}
+	// Where the runs cross from an archived workspace into the one
+	// restored from it, the divider says so.
+	restored := func(prev, cur store.Session) bool {
+		return prev.WorkspaceID != cur.WorkspaceID && prev.WorkspaceID != "" && cur.WorkspaceID != ""
+	}
+	var runs []run
+	for i, p := range hist.runs {
+		div := runDivider(p.sess, hist.source(p.sess), now)
+		switch {
+		case i == 0:
+			div = top(p.sess, p.cut)
+		case restored(hist.runs[i-1].sess, p.sess):
+			div = restoredDivider(hist.restored[hist.runs[i-1].sess.WorkspaceID], now)
+		}
+		runs = append(runs, run{entries: p.entries, divider: div})
+	}
+	n := len(hist.runs)
+	if cur == nil {
+		if n == 0 {
+			return runs, ""
+		}
+		if from, ok := hist.restored[hist.runs[n-1].sess.WorkspaceID]; ok {
+			return runs, restoredDivider(from, now)
+		}
+		return runs, ""
+	}
+	div := runDivider(*cur, hist.source(*cur), now)
+	switch {
+	case n == 0:
+		// The current run is the oldest shown. Its transcript keeps the
+		// newest entries only, so its start may be out of view: a divider
+		// there says no more than the chip line.
+		div = top(*cur, true)
+	case restored(hist.runs[n-1].sess, *cur):
+		div = restoredDivider(hist.restored[hist.runs[n-1].sess.WorkspaceID], now)
+	}
+	return runs, div
+}

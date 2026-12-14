@@ -1,0 +1,12 @@
+{
+  "match": "Fix the redirect after login",
+  "cost": 0.31,
+  "context": 33800,
+  "steps": [
+    {"say": "I'll trace where the original URL gets lost between the login form and the redirect."},
+    {"read": "src/auth/login.ts"},
+    {"read": "src/auth/session.ts"},
+    {"say": "The `next` parameter is dropped when the session cookie is set. I'm checking the middleware that reads it."},
+    {"hang": true}
+  ]
+}

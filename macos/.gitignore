@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+build/
+DerivedData/
+SulkyKit/Package.resolved

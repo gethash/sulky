@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
+<plist version="1.0">
+<!-- Keys the generated Info.plist cannot carry (GENERATE_INFOPLIST_FILE
+     merges this file in). Sparkle checks the appcast of the latest GitHub
+     release; SUPublicEDKey comes from the build setting
+     SULKY_SPARKLE_PUBLIC_KEY, which only `make release` sets: without a key
+     the app starts no updater (development builds). Updates are never
+     installed silently (SUAllowsAutomaticUpdates): the app unregisters the
+     daemon's agent before an update and registers it again when the new
+     version starts, so an update must end in a relaunch. SulkyVersion is
+     the version of the Go helper inside (git describe), which the app
+     compares with the daemon's. -->
+<dict>
+	<key>SUFeedURL</key>
+	<string>https://github.com/gethash/sulky/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SULKY_SPARKLE_PUBLIC_KEY)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SulkyVersion</key>
+	<string>$(SULKY_VERSION)</string>
+</dict>
+</plist>

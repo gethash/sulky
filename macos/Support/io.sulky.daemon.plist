@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
+<plist version="1.0">
+<!-- The daemon as a launch agent of the release build (bundle id
+     io.sulky, `make release`), registered with SMAppService.agent(plistName:).
+     Development builds (io.sulky.dev) ship io.sulky.dev.daemon.plist; the
+     build phase Copy Launch Agent picks the one named after the bundle id.
+     No environment here: the daemon takes its PATH from [daemon] path in
+     config.toml and writes its own log (daemon --log). -->
+<dict>
+	<key>Label</key>
+	<string>io.sulky.daemon</string>
+	<key>BundleProgram</key>
+	<string>Contents/Helpers/sulky</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>sulky</string>
+		<string>daemon</string>
+		<string>--log</string>
+	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>io.sulky</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

@@ -1,0 +1,1089 @@
+import SulkyKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The selected workspace's session: header, note, transcript, then the
+/// approval bar or the composer.
+struct SessionView: View {
+    @Environment(AppModel.self) private var model
+    /// Files dragged over the session.
+    @State private var dropping = false
+    /// Where the session ends in the window, as wide as the window unless
+    /// the files sidebar takes the right: below 1100 pt a subagent's lane
+    /// covers the chat column instead of squeezing it.
+    @State private var windowWidth: CGFloat = SubagentLaneColumn.besideFrom
+
+    var body: some View {
+        let s = model.session
+        VStack(spacing: 0) {
+            if let draft = model.creating {
+                // The composer creates a workspace in the session's place.
+                NewWorkspaceView(draft: draft)
+            } else if let history = model.history {
+                // An archived workspace's history, read only.
+                HistoryView(history: history).id(history.id)
+            } else if let row = s.row, SetupView.shows(row) {
+                SetupView(row: row)
+            } else if model.needsYou.isEmpty, model.selection == nil, model.isOnline {
+                if (model.status?.rows ?? []).contains(where: { $0.session != nil }) || model.projects.isEmpty {
+                    CaughtUpView()
+                } else {
+                    // No session at all yet (CaughtUp README: EmptyStates instead).
+                    EmptyState(message: String(localized: "No workspaces yet – N starts one", comment: "Empty state")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else if let row = s.row {
+                // Above the transcript: the mode ring drops below the header.
+                SessionHeaderView(row: row).zIndex(1)
+                Divider()
+                // The chat column, then a subagent's lane beside
+                // it (below 1100 pt over it, from the trailing edge).
+                let beside = windowWidth >= SubagentLaneColumn.besideFrom
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        // Files open as tabs beside Chat; everything
+                        // below stays docked.
+                        FileTabsHost(row: row) {
+                            if let id = model.lanes.open, model.lanes.widened {
+                                // ⌘↩: the lane in the transcript's place.
+                                SubagentLane(id: id, row: row, widened: true, scrollTo: model.laneScrollTo).id(id)
+                            } else {
+                                TranscriptView()
+                            }
+                        }
+                        // 2-window.md › Bottom of the detail: the plan while a
+                        // turn runs, the cards, the result line, the composer –
+                        // always docked, a widened lane or not; a draft and its
+                        // attachments belong to one workspace. The activity
+                        // line stands at the end of the running turn's spine,
+                        // in the transcript.
+                        // The agent's plan pinned above the cards
+                        // and the composer while a turn runs.
+                        PlanRow()
+                        // The live strip of the turn's subagents.
+                        SubagentStrip(row: row)
+                        SessionCard(row: row)
+                        // The stale warning, open sidebar or not.
+                        StaleCard(row: row)
+                        ResultSlot(ref: row.ref)
+                        Composer().id(row.ref)
+                        // The terminal drawer under the composer (⌃`).
+                        TerminalDrawerMount(row: row)
+                    }
+                    .frame(maxWidth: .infinity)
+                    if beside, !model.lanes.widened {
+                        SubagentLaneColumn(row: row)
+                    }
+                }
+                .overlay(alignment: .trailing) {
+                    if !beside, !model.lanes.widened {
+                        SubagentLaneColumn(row: row)
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { windowWidth = $0 }
+            } else {
+                EmptyState.noSelection().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        // Inside the safe area: the toolbar's glass shows above.
+        .background(Palette.window, ignoresSafeAreaEdges: [])
+        // Drop files anywhere on the session: they join the composer's
+        // attachments, with a visible target while you drag.
+        .dropDestination(for: URL.self) { urls, _ in
+            guard model.session.row != nil else { return false }
+            for url in urls where url.isFileURL {
+                NotificationCenter.default.post(name: .prefillComposer, object: nil, userInfo: ["attach": url.path])
+            }
+            return true
+        } isTargeted: { dropping = $0 && model.session.row != nil }
+        .overlay {
+            if dropping, let row = model.session.row {
+                RoundedRectangle(cornerRadius: Radius.panel)
+                    .strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    .overlay {
+                        Text("Drop to attach to \(row.workspace.displayTitle)", comment: "Session: files dragged over it")
+                            .font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
+                            .padding(.horizontal, Space.s4).padding(.vertical, Space.s2)
+                            .background(Palette.raised, in: Capsule())
+                    }
+                    .padding(Space.s3)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+// MARK: - Header
+
+/// The header component with this session's data and actions.
+struct SessionHeaderView: View {
+    @Environment(AppModel.self) private var model
+    let row: BoardRow
+
+    var body: some View {
+        let session = model.session.session ?? row.session
+        SessionHeader(
+            workspace: row.workspace.displayTitle, project: row.project.name.isEmpty ? row.project.id : row.project.name,
+            session: session, options: model.session.options,
+            tooltip: row.workspace.tooltip(),
+            daemonVersion: model.version?.daemon ?? "",
+            buttons: HeaderButton.applicable(session),
+            perform: { b in
+                switch b {
+                case .diff: model.showDiff(ref: row.ref)
+                case .handOff: model.session.confirmHandOff()
+                case .reclaim: Task { await model.session.reclaim() }
+                case .cancelTurn: Task { await model.session.cancelTurn() }
+                case .rerunSetup:
+                    Task { await model.retrySetup(ref: row.ref) }
+                }
+            },
+            configure: { kind, value in Task { await model.session.configure(kind: kind, value: value) } },
+            showInfo: Binding(get: { model.showAgent }, set: { model.showAgent = $0 }),
+            showContext: Binding(get: { model.showContext }, set: { model.showContext = $0 }),
+            contextPopover: {
+                guard let s = session else { return AnyView(EmptyView()) }
+                let compact = model.session.commands.first { $0.name == "compact" }
+                return AnyView(ContextPopover(workspace: row.workspace.displayTitle, session: s, turns: model.session.history, canCompact: compact != nil && s.isActive) {
+                    model.showContext = false
+                    Task { _ = await model.session.send("/compact", attachments: []) }
+                }
+                .task { await model.session.loadHistory() })
+            },
+            // The mode button lives in the composer's status line.
+            focusMenu: model.agentFocusesMenu,
+            compactedAt: ContextFill.compaction(in: model.session.history, reported: session?.compactedAt ?? 0),
+            weekSpend: { await model.weekSpend(project: row.project.id) },
+            loading: model.session.isStale && !model.session.entries.isEmpty,
+            chips: { AnyView(HeaderChips(row: row)) },
+            renaming: Binding(get: { model.renamingRef == row.ref }, set: { model.renamingRef = $0 ? row.ref : nil }),
+            shortName: row.workspace.name,
+            rename: { t in Task { await model.rename(ref: row.ref, title: t) } })
+        // The turns' context, for “compacted 14:02”: again when a report
+        // changes it. A new session's snapshot loads it already.
+        .task(id: session?.contextUsed ?? 0) {
+            guard session?.contextSize ?? 0 > 0, !model.session.loading else { return }
+            await model.session.loadHistory()
+        }
+    }
+}
+
+// MARK: - Transcript
+
+struct TranscriptView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var position = ScrollPosition(edge: .bottom)
+    /// Following the output, “New output” and the pinned prompt
+    /// (`TranscriptFollow`).
+    @State private var follow = TranscriptFollowing()
+    /// A click or Tab gives the transcript focus: ⇧⇥ then moves through the
+    /// mode ring as in the composer (scope `.composer`).
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let entries = model.session.entries
+        let blocks = model.session.blocks
+        let stale = model.session.isStale && !entries.isEmpty
+        let activity = model.session.row.flatMap { row in ActivityRow.activity(model.session, workspace: row.workspace.displayTitle, modelName: { model.modelName(harness: $0, value: $1) }) }
+        // Finished turns folded, the activity line at the running turn's end.
+        let shown = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, info: model.session.subagentsByID,
+                                           keepOpen: model.session.expandToolOutput, activity: activity != nil)
+        let hit = model.session.revealSeq.flatMap { TranscriptBlock.id(of: $0, in: shown) }
+        let ids = shown.map(\.id)
+        // The turn ended, a background subagent works on (and may
+        // ask): the sentence stands under the turn's end.
+        let turnEnded: Bool = if case .turnEnd? = blocks.last { true } else { false }
+        let works = [SessionState.running, SessionState.needsApproval].contains(model.session.session?.state ?? "")
+        let outlived = turnEnded && works && blocks.contains { b in
+            if case .subagent(let spawn, _, let ended, _) = b { !TranscriptBlock.ended(spawn, ended, model.session.subagentsByID) } else { false }
+        }
+        let list = ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                // The top in view loads what came before – the
+                // run's older entries, then the workspace's earlier runs.
+                if model.session.canLoadEarlier, !blocks.isEmpty {
+                    Text("earlier runs load as you scroll up", comment: "Transcript: the top, where earlier runs load")
+                        .font(.style(.meta)).foregroundStyle(Palette.faint)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        // Again after each load while the row stays in view:
+                        // a short run above does not push it out.
+                        .task(id: model.session.earlierLoads) { await model.session.loadEarlier() }
+                        .accessibilityIdentifier("transcript.loadEarlier")
+                }
+                if let top = model.session.forkAtTop {
+                    RunDividerView(text: model.session.divider(top))
+                }
+                // Earlier runs pin no prompt: their blocks are no targets of
+                // the scroll, and the band stands for the shown run.
+                ForEach(model.session.earlierRuns.reversed()) { run in
+                    EarlierRunView(run: run)
+                }
+                if let first = model.session.earlierRuns.first {
+                    RunDividerView(text: model.session.divider(first))
+                }
+                ForEach(shown) { b in
+                    if case .activity(let trail) = b, let activity {
+                        // The activity line stands under the running turn;
+                        // a turn that ended stands above it with its note.
+                        if outlived { outlivedNote }
+                        ActivityRow(activity: activity, trail: trail)
+                    } else {
+                        TranscriptBlockView(block: b, marks: b.id == hit ? model.session.revealWords : []).modifier(HitMark(on: b.id == hit && !b.underlines))
+                            .modifier(PromptFrame(id: b.id, on: b.isPrompt, follow: follow))
+                    }
+                }
+                .environment(\.turnFacts, model.session.turnFacts)
+                .environment(\.sharedFolderWith, (model.session.session?.sharedWith ?? []).map { model.title(of: $0) })
+                .environment(\.editHunks, model.session.editHunks)
+                .environment(\.editPatches, model.session.editPatches)
+                .environment(\.editLines, model.session.editLines)
+                .environment(\.modelNames, model.modelNames)
+                .environment(\.editFolds, model.session.editFolds)
+                .environment(\.turnChanges, model.session.turnChanges)
+                .environment(\.openTurnDiff, model.session.turnDiffAction)
+                .environment(\.openTurnFile, model.session.turnFileAction)
+                .environment(\.markdownMemo, model.session.markdown)
+                .environment(\.streamingMessage, TranscriptBlock.streaming(blocks, running: model.session.turnRunning))
+                .environment(\.expandToolOutput, model.session.expandToolOutput)
+                .environment(\.subagentInfo, model.session.subagentsByID)
+                .environment(\.subagentFolds, model.session.subagentFolds)
+                .environment(\.turnFolds, model.session.turnFolds)
+                .environment(\.waitingRequests, Set(model.session.openApprovals.map(\.requestSeq)))
+                .environment(\.openSubagent, EnvironmentAction(id: ObjectIdentifier(model)) { model.focusSubagent($0) })
+                .environment(\.subagentInLane, model.lanes.open)
+                .environment(\.subagentHeadFocus, EnvironmentAction(id: ObjectIdentifier(model)) { model.headFocused($0.id, $0.focused) })
+                if outlived, activity == nil { outlivedNote }
+                // The handoff as the transcript's last line (an
+                // overlay of the daemon, not an entry of the log).
+                if let s = model.session.session, s.state == SessionState.external {
+                    Text("handed off at \(clockTime(unixSeconds: s.stateSince / 1000)) after the turn ended", comment: "Transcript: the session was handed off")
+                        .font(.style(.meta)).foregroundStyle(Palette.dim)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+            }
+            .scrollTargetLayout()
+            .font(.style(.body))
+            .textSelection(.enabled)
+            .padding(.horizontal, Space.s6)
+            .padding(.vertical, Space.s4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The previous session's transcript while the new one loads:
+            // dimmed, swapped in one frame when it arrives.
+            .opacity(stale ? 0.6 : 1)
+        }
+        .accessibilityIdentifier("transcript.scroll")
+        .coordinateSpace(.named(TranscriptFollowing.space))
+        // Short transcripts start at the top; long ones open at their end.
+        // Following the output is ours (TranscriptFollow), not a size
+        // anchor's: a view let go stays where the person reads.
+        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollPosition($position)
+        let followed = follows(list, shown: shown, ids: ids, entries: entries)
+        chrome(followed, shown: shown, hit: hit, entries: entries)
+    }
+
+    /// Following the output (TranscriptFollow) and the pinned prompt's inputs.
+    private func follows(_ list: some View, shown: [TranscriptBlock], ids: [Int], entries: [Entry]) -> some View {
+        list
+            .onScrollGeometryChange(for: TranscriptFollowing.Measure.self) { g in
+                TranscriptFollowing.Measure(g)
+            } action: { _, m in
+                scroll(follow.update(m))
+            }
+            // Only the person's own hand lets go (interacting, then its momentum).
+            .onScrollPhaseChange { _, phase in
+                scroll(follow.phase(person: phase == .interacting || phase == .decelerating))
+            }
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { follow.visible($0) }
+            .onChange(of: ids, initial: true) {
+                follow.layout(ids: ids, prompts: TranscriptFollowing.places(shown))
+            }
+            // Output arrived: an entry, or the last one grew (streaming).
+            .onChange(of: TranscriptFollowing.outputKey(entries)) { follow.outputArrived() }
+            // A prompt of yours went out: follow again.
+            .onChange(of: TranscriptFollowing.lastPrompt(entries)) { old, new in
+                if new > old, old >= 0 { scroll(follow.promptSent()) }
+            }
+            // Entries loaded above (older ones, an earlier run): the view stays.
+            .onChange(of: TranscriptFollowing.headKey(entries, runs: model.session.earlierRuns.count, fork: model.session.forkAtTop?.id)) {
+                follow.headGrew(reveal: model.session.revealToken)
+            }
+            // Another session: it opens at its end, following again.
+            .onChange(of: model.session.session?.id) {
+                follow.reset(letGo: model.session.revealSeq != nil)
+                if model.session.revealSeq == nil { position.scrollTo(edge: .bottom) }
+            }
+    }
+
+    /// Focus, keys, a search hit, ⌘↑ ⌘↓, the band and the pill.
+    private func chrome(_ list: some View, shown: [TranscriptBlock], hit: Int?, entries: [Entry]) -> some View {
+        list
+            .focusable(interactions: .edit)
+            .focusEffectDisabled()
+            .focused($focused)
+            .onChange(of: focused) { _, f in model.transcriptFocused = f }
+            // ⇥ from the transcript into the terminal strip; ⇧⇥
+            // stays the mode ring's.
+            .onKeyPress(.tab, phases: .down) { press in
+                press.modifiers.isEmpty && model.terminalDrawer.focusStrip() ? .handled : .ignored
+            }
+            .onAppear { model.transcriptShown = true }
+            .onDisappear {
+                model.transcriptFocused = false
+                model.transcriptShown = false
+            }
+            // The edits' hunks: again when a turn with edits ends.
+            .task(id: model.session.editHunksKey) { await model.session.loadEditHunks() }
+            // A search hit: to its entry once it is loaded; a fold that hides
+            // it opens first, and the hit moves to its own block then. It moves
+            // you elsewhere on purpose, so the view lets go of the output.
+            .onChange(of: "\(model.session.revealToken)#\(hit ?? -1)", initial: true) {
+                if let seq = model.session.revealSeq { model.session.turnFolds.reveal(seq, in: shown) }
+                if let hit {
+                    follow.letGo(reveal: model.session.revealToken)
+                    position.scrollTo(id: hit, anchor: .center)
+                }
+            }
+            // ⌘↑ / ⌘↓ (scope `.transcript`).
+            .onReceive(NotificationCenter.default.publisher(for: .transcriptTop)) { _ in
+                follow.letGo(reveal: model.session.revealToken)
+                animate { position.scrollTo(edge: .top) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .transcriptEnd)) { _ in scroll(follow.jumpToEnd()) }
+            .overlay(alignment: .top) {
+                PromptBandView(follow: follow, shown: shown) { jump(to: $0) }
+            }
+            .overlay(alignment: .bottom) {
+                NewOutputPill(follow: follow) { scroll(follow.jumpToEnd()) }
+            }
+            .overlay {
+                if entries.isEmpty, model.session.loading {
+                    ProgressView().controlSize(.small)
+                }
+            }
+    }
+
+    /// Carries out the scroll the follow state asks for. Output that
+    /// streams in never animates; the person's jumps do, unless Reduce
+    /// Motion is on.
+    private func scroll(_ s: TranscriptFollow.Scroll?) {
+        switch s {
+        case .toEnd(let animated)?:
+            if animated {
+                animate { position.scrollTo(edge: .bottom) }
+                // The lazy list may have grown while it ran: the rest of the way.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    if let rest = follow.settledAtEnd() { scroll(rest) }
+                }
+            } else {
+                position.scrollTo(edge: .bottom)
+            }
+        case .by(let d)?:
+            position.scrollTo(y: follow.contentOffset + d)
+        case nil: break
+        }
+    }
+
+    private func animate(_ body: () -> Void) {
+        if reduceMotion { body() } else { withAnimation(.smooth(duration: 0.3), body) }
+    }
+
+    /// The pinned prompt, clicked: back to the whole prompt, a little room
+    /// above it; the view lets go of the output.
+    private func jump(to id: Int) {
+        follow.letGo(reveal: model.session.revealToken)
+        if let y = follow.contentY(of: id) {
+            animate { position.scrollTo(y: max(0, y - Space.s3)) }
+        } else {
+            animate { position.scrollTo(id: id, anchor: .top) }
+        }
+    }
+
+    private var outlivedNote: some View {
+        Text("turn ended – a background subagent keeps working, so the agent stays running and still takes a prompt", comment: "Transcript: a subagent outlives the turn")
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The transcript's follow state (`TranscriptFollow`) and its pinned
+/// prompt (`PromptBand`) for one `TranscriptView`. The scroll's geometry
+/// arrives every frame: only what the band and the pill draw is observed,
+/// so scrolling never runs the transcript's body again.
+@MainActor @Observable final class TranscriptFollowing {
+    /// The scroll view's coordinate space: prompt rows measure their place
+    /// from its top.
+    nonisolated static let space = "transcript"
+    /// The band's height: one line of `body` with room around it.
+    static let bandHeight: CGFloat = 30
+
+    /// “New output” shows.
+    private(set) var pill = false
+    /// The pinned prompt and how far the next one pushed it up.
+    private(set) var band: PromptBand.Pin?
+
+    @ObservationIgnored private var state = TranscriptFollow()
+    /// The scroll view's own `contentOffset.y`, for `scrollTo(y:)`.
+    @ObservationIgnored private(set) var contentOffset: CGFloat = 0
+    @ObservationIgnored private var order: [Int: Int] = [:]
+    @ObservationIgnored private var prompts: [PromptBand.Place] = []
+    @ObservationIgnored private var frames: [Int: ClosedRange<Double>] = [:]
+    @ObservationIgnored private var firstVisible: Int?
+    /// The search-hit token at the last jump of ours: entries a search hit
+    /// fetched above are its own, not a load to keep the view for.
+    @ObservationIgnored private var revealSeen: Int?
+
+    /// What the follow state needs of the scroll geometry.
+    struct Measure: Equatable {
+        let geometry: TranscriptFollow.Geometry
+        let contentOffset: CGFloat
+
+        init(_ g: ScrollGeometry) {
+            let insets = g.contentInsets.top + g.contentInsets.bottom
+            geometry = .init(contentHeight: g.contentSize.height + insets, viewportHeight: g.containerSize.height,
+                             offset: g.contentOffset.y + g.contentInsets.top)
+            contentOffset = g.contentOffset.y
+        }
+    }
+
+    /// The entries' count and the last one's length: it changes as output
+    /// arrives, streaming included.
+    static func outputKey(_ entries: [Entry]) -> [Int] {
+        [entries.count, entries.last?.seq ?? -1, entries.last?.text.utf8.count ?? 0]
+    }
+
+    /// The seq of your last prompt (not another agent's); -1 for none.
+    static func lastPrompt(_ entries: [Entry]) -> Int {
+        entries.last { $0.kind == "prompt" && $0.from == nil }?.seq ?? -1
+    }
+
+    /// What stands at the top: the first entry, the earlier runs, the
+    /// fork's divider. It changes when entries load above.
+    static func headKey(_ entries: [Entry], runs: Int, fork: String?) -> String {
+        "\(entries.first?.seq ?? -1)#\(runs)#\(fork ?? "")"
+    }
+
+    /// The prompts among the shown blocks, with their places.
+    static func places(_ shown: [TranscriptBlock]) -> [PromptBand.Place] {
+        shown.indices.compactMap { shown[$0].isPrompt ? PromptBand.Place(id: shown[$0].id, index: $0) : nil }
+    }
+
+    func update(_ m: Measure) -> TranscriptFollow.Scroll? {
+        contentOffset = m.contentOffset
+        defer { publish() }
+        return state.update(m.geometry)
+    }
+
+    func phase(person: Bool) -> TranscriptFollow.Scroll? {
+        state.scrollPhase(person: person)
+    }
+
+    func outputArrived() {
+        state.outputArrived()
+        publish()
+    }
+
+    func promptSent() -> TranscriptFollow.Scroll {
+        defer { publish() }
+        return state.promptSent()
+    }
+
+    func jumpToEnd() -> TranscriptFollow.Scroll {
+        defer { publish() }
+        return state.jumpToEnd()
+    }
+
+    /// The animation of a jump to the end is over (`TranscriptFollow.settledAtEnd`).
+    func settledAtEnd() -> TranscriptFollow.Scroll? { state.settledAtEnd() }
+
+    /// A jump elsewhere on purpose; `reveal` is the search-hit token now.
+    func letGo(reveal: Int) {
+        state.letGo()
+        revealSeen = reveal
+        publish()
+    }
+
+    /// Entries arrived above: kept in place, unless a search hit fetched
+    /// them (it scrolls to its entry itself).
+    func headGrew(reveal: Int) {
+        if let seen = revealSeen, seen == reveal { return }
+        state.headGrew()
+    }
+
+    /// Another session: following, nothing unread, nothing pinned.
+    func reset(letGo: Bool) {
+        state = TranscriptFollow()
+        if letGo { state.letGo() }
+        frames = [:]
+        firstVisible = nil
+        publish()
+        pin()
+    }
+
+    func layout(ids: [Int], prompts: [PromptBand.Place]) {
+        order = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        self.prompts = prompts
+        pin()
+    }
+
+    func visible(_ ids: [Int]) {
+        firstVisible = ids.compactMap { order[$0] }.min()
+        pin()
+    }
+
+    /// A prompt row's place from the view's top; nil once it left the
+    /// lazy list.
+    func frame(_ id: Int, _ f: ClosedRange<Double>?) {
+        guard frames[id] != f else { return }
+        frames[id] = f
+        pin()
+    }
+
+    /// A laid-out prompt's top in the content, for `scrollTo(y:)`.
+    func contentY(of id: Int) -> CGFloat? {
+        frames[id].map { contentOffset + $0.lowerBound }
+    }
+
+    private func publish() {
+        let p = state.showsNewOutput
+        if pill != p { pill = p }
+    }
+
+    private func pin() {
+        let p = PromptBand.pin(prompts: prompts, firstVisible: firstVisible, frames: frames,
+                               height: Self.bandHeight, gap: StepTrail.blockGap)
+        if band != p { band = p }
+    }
+}
+
+extension TranscriptBlock {
+    /// Your prompt (or another agent's): a turn's start, pinned once it
+    /// scrolled away.
+    var isPrompt: Bool { if case .prompt = self { true } else { false } }
+}
+
+/// A prompt row tells the band where it stands.
+private struct PromptFrame: ViewModifier {
+    let id: Int
+    let on: Bool
+    let follow: TranscriptFollowing
+
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .onGeometryChange(for: ClosedRange<Double>.self) { p in
+                    let f = p.frame(in: .named(TranscriptFollowing.space))
+                    let top = Double(f.minY).rounded()
+                    return top...max(top, Double(f.maxY).rounded())
+                } action: { follow.frame(id, $0) }
+                .onDisappear { follow.frame(id, nil) }
+        } else {
+            content
+        }
+    }
+}
+
+/// The prompt of the turn being read, pinned in one line at the top once
+/// its bubble scrolled away: opaque `window`, a 0.5 pt `line` hairline
+/// below, “Turn 4” and its time in `meta` `dim`. A click goes back to the
+/// whole prompt.
+private struct PromptBandView: View {
+    let follow: TranscriptFollowing
+    let shown: [TranscriptBlock]
+    let jump: (Int) -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let pin = follow.band, let i = shown.firstIndex(where: { $0.id == pin.id }), case .prompt(let e) = shown[i] {
+            let number = Self.number(after: i, in: shown, facts: model.session.turnFacts)
+            Button { jump(pin.id) } label: {
+                HStack(spacing: Space.s3) {
+                    if let number {
+                        Text("Turn \(number)", comment: "Transcript: the pinned prompt's turn").font(.style(.meta)).foregroundStyle(Palette.dim)
+                            .fixedSize()
+                    }
+                    Text(verbatim: Self.oneLine(e.text))
+                        .font(.style(.body))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if e.ts > 0 {
+                        Text(verbatim: clockTime(unixSeconds: e.ts / 1000)).font(.style(.meta)).foregroundStyle(Palette.dim)
+                            .fixedSize()
+                    }
+                }
+                .padding(.horizontal, Space.s6)
+                .frame(maxWidth: .infinity)
+                .frame(height: TranscriptFollowing.bandHeight)
+                .background(Palette.window)
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 0.5) }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .offset(y: pin.y)
+            // Pushed up by the next prompt: never over the header above.
+            .clipped()
+            .help(Text("Back to this prompt", comment: "Transcript: the pinned prompt's tooltip"))
+            .accessibilityLabel(number.map { Text("Back to the prompt of turn \($0): \(e.text)", comment: "Transcript for VoiceOver: the pinned prompt") }
+                                ?? Text("Back to the prompt: \(e.text)", comment: "Transcript for VoiceOver: the pinned prompt of the running turn"))
+            .accessibilityIdentifier("transcript.pinnedPrompt")
+        }
+    }
+
+    /// The number of the turn a prompt starts: its turn end's, once the
+    /// turn ended (the running turn has none yet).
+    static func number(after i: Int, in shown: [TranscriptBlock], facts: [Int: TurnFact]) -> Int? {
+        for b in shown[(i + 1)...] {
+            switch b {
+            case .prompt: return nil
+            case .turnEnd(let e, _, _): return facts[e.seq]?.number
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// The prompt in one line: its line breaks as spaces.
+    static func oneLine(_ s: String) -> String {
+        s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+/// “New output” above the composer while the view is let go and output
+/// arrived: `raised`, a 0.5 pt `line-strong` edge, no shadow. A click or
+/// ⌘↓ jumps to the end and follows again.
+private struct NewOutputPill: View {
+    let follow: TranscriptFollowing
+    let jump: () -> Void
+
+    var body: some View {
+        if follow.pill {
+            Button(action: jump) {
+                HStack(spacing: Space.s1 + 2) {
+                    Image(systemName: "arrow.down").accessibilityHidden(true)
+                    Text("New output", comment: "Transcript: the pill that jumps to output that arrived below")
+                }
+                .font(.style(.meta))
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, Space.s3)
+                .frame(height: 24)
+                .background(Palette.raised, in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.lineStrong, lineWidth: 0.5))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, Space.s3)
+            .help(AppCommand.command(.transcriptEnd).tooltip)
+            .accessibilityLabel(Text("Jump to new output", comment: "Transcript for VoiceOver: the New output pill"))
+            .accessibilityIdentifier("transcript.newOutput")
+        }
+    }
+}
+
+/// An earlier run's blocks, followed by the divider of the
+/// run after it – except after the newest, whose divider stands before the
+/// shown run's entries.
+private struct EarlierRunView: View {
+    @Environment(AppModel.self) private var model
+    let run: EarlierRun
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: StepTrail.blockGap) {
+            ForEach(TranscriptBlock.folded(run.blocks, open: model.session.turnFolds.open, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
+        }
+        .environment(\.markdownMemo, model.session.markdown)
+        .environment(\.turnFolds, model.session.turnFolds)
+        .opacity(0.85)
+        if run.id != model.session.earlierRuns.first?.id {
+            RunDividerView(text: model.session.divider(run))
+        }
+    }
+}
+
+/// “restarted · OpenCode · today 14:02” between two runs, in `meta`.
+struct RunDividerView: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: Space.s2) {
+            Rectangle().fill(Palette.line).frame(height: 1)
+            Text(verbatim: text).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
+            Rectangle().fill(Palette.line).frame(height: 1)
+        }
+        .padding(.vertical, Space.s1)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("transcript.runDivider")
+    }
+}
+
+// MARK: - Cards
+
+/// The card above the composer: the approval card, or the ask card of a
+/// state that needs you.
+struct SessionCard: View {
+    @Environment(AppModel.self) private var model
+    let row: BoardRow
+
+    var body: some View {
+        let s = model.session
+        let keys = model.settings.singleKeyShortcuts
+        Group {
+            if let approval = s.openApprovals.first {
+                ApprovalCard(approval: approval, count: s.openApprovals.count, showKeys: keys,
+                             decide: { kind, option in Task { await model.decide(approval, decision: kind, optionID: option) } },
+                             denyWithReason: { NotificationCenter.default.post(name: .denyWithReason, object: nil) },
+                             consequence: { kind, _ in model.planConsequence(ref: row.ref, kind: kind) },
+                             readPlan: model.canReadPlan(row.ref) ? { model.readPlan(ref: row.ref) } : nil)
+            } else if let offer = model.shownRuleOffer {
+                // Where the approval you just answered was (SuggestedRule).
+                SuggestedRuleCard(offer: offer, showKeys: keys,
+                                  create: { Task { await model.createRule() } }, notNow: { model.declineRule() }, edit: { model.editRule() })
+            } else {
+                VStack(spacing: 10) {
+                    if let session = s.session ?? row.session { askCard(session, keys: keys) }
+                    // An agent's pull request proposal: Open or Decline.
+                    if let p = model.proposal(for: row.ref), !p.isSnoozed { ProposalCard(entry: p) }
+                    // A workspace its agent proposed: one card at a time.
+                    if let p = model.shownWorkspaceProposal(for: row.ref) {
+                        let all = model.workspaceProposals(for: row.ref)
+                        WorkspaceProposalCard(entry: p, index: (all.firstIndex { $0.id == p.id } ?? 0) + 1, count: all.count,
+                                              parentBranch: row.workspace.repos.first(where: \.isGit)?.branch ?? "")
+                            .id(p.id)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Space.s6)
+        .padding(.bottom, 10)
+    }
+
+    /// “The last event was terraform plan at 13:45. The agent
+    /// may be stuck.”
+    private var stalledText: String? {
+        guard let last = model.session.entries.last(where: { $0.kind == "tool_call" }), !last.text.isEmpty else {
+            return String(localized: "The agent may be stuck.", comment: "Ask card: stalled")
+        }
+        // Backticks: the command in SF Mono (AskCard codeSpans).
+        let command = stripGlyph(last.text).replacingOccurrences(of: "`", with: "'")
+        return String(localized: "The last event was `\(command)` at \(clockTime(unixSeconds: last.ts / 1000)). The agent may be stuck.", comment: "Ask card: stalled; the backticks set the command in SF Mono")
+    }
+
+    @ViewBuilder private func askCard(_ session: Session, keys: Bool) -> some View {
+        let since = String(localized: "\(age(since: session.stateSince)) ago", comment: "Ask card: since when")
+        switch session.state {
+        case SessionState.setupFailed:
+            AskCard(state: session.state, label: LocalizedStringResource("Setup failed", comment: "Ask card"),
+                    meta: [row.workspace.stateMessage?.args["command"] ?? Ask.failedCommand(row.workspace.stateDetail), age(since: session.stateSince)].filter { !$0.isEmpty },
+                    code: session.lastError.isEmpty ? nil : session.lastError,
+                    actions: [
+                        // The same card as before a session existed.
+                        CardAction(title: LocalizedStringResource("Open Setup Terminal", comment: "Ask card"),
+                                   key: AppCommand.command(.openTerminal).shortcut?.display) { model.openTerminal(ref: row.ref, name: "setup") },
+                        CardAction(title: LocalizedStringResource("Rerun Setup", comment: "Ask card"), key: "u", role: .primary) {
+                            Task { await model.retrySetup(ref: row.ref) }
+                        },
+                    ], showKeys: keys)
+        case SessionState.rateLimited:
+            // When it resets in the head, the agent's words and
+            // what sulky can do in the body; Show Usage and Send at Reset… p.
+            AskCard(state: session.state, label: LocalizedStringResource("Rate limit", comment: "Ask card"),
+                    meta: [session.rateLimitResetsAt > 0 ? Ask.resetPhrase(session.rateLimitResetsAt) : since],
+                    text: [Ask.lastLine(session.lastError), session.rateLimitResetsAt > 0
+                        ? String(localized: "sulky can hold your next prompt and send it when the window resets.", comment: "Ask card: rate limit") : ""]
+                        .filter { !$0.isEmpty }.joined(separator: " "),
+                    actions: [
+                        CardAction(title: LocalizedStringResource("Show Usage", comment: "Ask card"), key: AppCommand.command(.usage).shortcut?.display) {
+                            AppCommand.command(.usage).run(model)
+                        },
+                    ] + (session.rateLimitResetsAt > 0 && session.promptQueuedFor == 0 ? [
+                        CardAction(title: LocalizedStringResource("Send at Reset…", comment: "Ask card: write what to send when the limit resets"), key: "p", role: .primary) {
+                            NotificationCenter.default.post(name: .focusComposer, object: nil)
+                        },
+                    ] : []), showKeys: keys)
+        case SessionState.stalled:
+            // How long it has been quiet and the last thing it did;
+            // Nudge… writes to it after the turn, Cancel Turn stops it.
+            AskCard(state: session.state, label: LocalizedStringResource("Stalled", comment: "Ask card"),
+                    meta: [String(localized: "no output for \(age(since: session.stateSince))", comment: "Ask card: stalled")],
+                    text: stalledText,
+                    actions: [
+                        CardAction(title: LocalizedStringResource("Nudge…", comment: "Ask card: write to a stalled agent"), key: "p", identifier: "ask.nudge") {
+                            NotificationCenter.default.post(name: .focusComposer, object: nil)
+                        },
+                        CardAction(title: LocalizedStringResource("Cancel Turn", comment: "Ask card"), key: "c", role: .primary, identifier: "ask.cancelTurn") {
+                            Task { await model.session.cancelTurn() }
+                        },
+                    ], showKeys: keys, codeSpans: true)
+        case SessionState.error where session.endedAt > 0:
+            // The next prompt brings it back; Reclaim does it
+            // without one.
+            AskCard(state: session.state, label: LocalizedStringResource("The agent exited", comment: "Ask card: the harness ended by itself"), meta: [since],
+                    text: [session.lastError.isEmpty ? nil : said(session.lastErrorMessage, else: Ask.lastLine(session.lastError)) + ".",
+                           String(localized: "Your next prompt starts \(harnessName(session.harness)) again and loads the conversation.", comment: "Ask card: an error that ended the harness")]
+                        .compactMap { $0 }.joined(separator: " "),
+                    actions: [
+                        CardAction(title: LocalizedStringResource("Open Log", comment: "Ask card")) { AppCommand.command(.openLog).run(model) },
+                        CardAction(title: LocalizedStringResource("Reclaim", comment: "Ask card"), key: "R") {
+                            Task { await model.session.reclaim() }
+                        },
+                    ], showKeys: keys)
+        case SessionState.error:
+            AskCard(state: session.state, label: LocalizedStringResource("Error", comment: "Ask card"), meta: [since],
+                    text: session.lastError.isEmpty ? nil : said(session.lastErrorMessage, else: Ask.lastLine(session.lastError)),
+                    actions: [
+                        CardAction(title: LocalizedStringResource("Open Log", comment: "Ask card")) { AppCommand.command(.openLog).run(model) },
+                        CardAction(title: LocalizedStringResource("Reclaim", comment: "Ask card"), key: "R", role: .primary) {
+                            Task { await model.session.reclaim() }
+                        },
+                    ], showKeys: keys)
+        case SessionState.external:
+            AskCard(state: session.state, label: LocalizedStringResource("Handed off to your terminal", comment: "Ask card"),
+                    meta: [String(localized: "since \(clockTime(unixSeconds: session.stateSince / 1000))", comment: "Ask card: handed off since a time")],
+                    text: String(localized: "Continue there; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off"),
+                    code: session.resumeHint.isEmpty ? nil : session.resumeHint,
+                    actions: [
+                        CardAction(title: LocalizedStringResource("Copy", comment: "Ask card"), identifier: "ask.copy") {
+                            AppRuntime.pasteboard.clearContents()
+                            AppRuntime.pasteboard.setString(session.resumeHint, forType: .string)
+                        },
+                        CardAction(title: LocalizedStringResource("Reclaim", comment: "Ask card"), key: "R", role: .primary, identifier: "ask.reclaim") { Task { await model.session.reclaim() } },
+                    ], showKeys: keys)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Composer
+
+// The composer is `Composer` in Components/Composer.swift.
+
+/// The agent's plan of the shown session, pinned above the cards and the
+/// composer: its checklist while a turn runs, its markdown plan also after
+/// the decision (the last plan, until a newer one replaces it); nothing
+/// without a plan.
+struct PlanRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let s = model.session.session, PlanList.shows(s, turnRunning: model.session.turnRunning) {
+            let running = model.session.turnRunning
+            let plan = PlanReader.plan(of: s)
+            let ref = model.session.row?.ref ?? model.selectedRef ?? ""
+            PlanList(entries: running ? s.plan : [], markdown: plan?.markdown ?? "",
+                     outcome: plan?.decided.map(PlanReaderText.lineOutcome),
+                     read: plan != nil && model.isOnline ? { model.readPlan(ref: ref) } : nil)
+                .id(s.id)
+                .padding(.horizontal, Space.s6)
+                .padding(.bottom, 6)
+        }
+    }
+}
+
+/// The activity line of the shown session while a turn runs, under the
+/// running turn, off its spine (ActivityLine).
+struct ActivityRow: View {
+    let activity: ActivityLine.Activity
+    var trail = TrailLink.none
+
+    var body: some View {
+        ActivityLine(activity: activity)
+            .joinedOnTrail(trail)
+            .accessibilityIdentifier("transcript.activity")
+    }
+
+    /// What the agent does now; nil while no turn runs and while a
+    /// permission waits on you: the waiting call ends the spine then, and
+    /// the card below says the rest.
+    static func activity(_ session: SessionModel, workspace: String, modelName: ((String, String) -> String?)? = nil) -> ActivityLine.Activity? {
+        guard let s = session.session,
+              var a = ActivityLine.Activity.from(session.entries, session: s, approval: session.openApprovals.first, modelName: modelName),
+              !a.waitingForYou else { return nil }
+        a.workspace = workspace
+        return a
+    }
+}
+
+extension Foundation.Notification.Name {
+    /// Deny with Reason…: the composer sends its text as the reason.
+    static let denyWithReason = Foundation.Notification.Name("io.sulky.denyWithReason")
+    /// Send at Reset and the like: the composer sends what it holds.
+    static let sendComposer = Foundation.Notification.Name("io.sulky.sendComposer")
+    /// Tell another workspace…, Add to Prompt, Ask the Agent About This
+    /// File…: text to add to the composer (`text`) and a file to attach
+    /// (`attach`, an absolute path); nothing is sent.
+    static let prefillComposer = Foundation.Notification.Name("io.sulky.prefillComposer")
+    /// A prompt sent after a confirmation: the composer empties.
+    static let composerSent = Foundation.Notification.Name("io.sulky.composerSent")
+    /// ⇧⌘D: start or stop dictation in the composer.
+    static let toggleDictation = Foundation.Notification.Name("io.sulky.toggleDictation")
+    /// ⌘↑: the transcript to its top; it lets go of the output.
+    static let transcriptTop = Foundation.Notification.Name("io.sulky.transcriptTop")
+    /// ⌘↓: the transcript to its end; it follows the output again.
+    static let transcriptEnd = Foundation.Notification.Name("io.sulky.transcriptEnd")
+}
+
+/// The result line in the session: between the cards and the composer,
+/// where the action happened.
+struct ResultSlot: View {
+    @Environment(AppModel.self) private var model
+    let ref: String
+
+    var body: some View {
+        let warnings = model.session.row?.ref == ref ? model.session.session?.warnings ?? [] : []
+        VStack(spacing: 0) {
+            ForEach(warnings, id: \.self) { warning in
+                ResultLine(message: ResultMessage(ok: false, text: warning), warning: true)
+                    .accessibilityIdentifier("session.startWarning")
+            }
+            if let result = model.result, !warnings.contains(result.text) {
+                ResultLine(message: result)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, Space.s2)
+    }
+}
+
+/// A workspace whose setup runs or failed: the setup terminal's
+/// tail live; while it runs a session held for it waits (`start_pending`:
+/// the daemon starts it when setup is ready, after a failure once a rerun
+/// succeeds), a failure says what failed and offers the terminal and a
+/// rerun.
+struct SetupView: View {
+    @Environment(AppModel.self) private var model
+    let row: BoardRow
+    @State private var tail = ""
+
+    /// Setup runs or failed before any run, or the held start failed and
+    /// nothing runs (the card offers Retry).
+    static func shows(_ row: BoardRow) -> Bool {
+        if row.workspace.startFailed { return row.session?.isActive != true }
+        return row.session == nil && (row.workspace.state == WorkspaceState.settingUp || row.workspace.state == WorkspaceState.error)
+    }
+
+    var body: some View {
+        let failed = row.workspace.state == WorkspaceState.error
+        let startFailed = row.workspace.startFailed
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: row.workspace.displayTitle).font(.style(.title)).foregroundStyle(Palette.ink)
+                    HStack(spacing: 6) {
+                        if startFailed {
+                            Dot(color: Palette.red, size: Layout.dot)
+                            Text("agent did not start", comment: "Session header: a held start failed").fontWeight(.medium).foregroundStyle(Palette.ink)
+                        } else if failed {
+                            StateBadge(state: SessionState.setupFailed, variant: .header)
+                        } else {
+                            Dot(color: Palette.gray, size: Layout.dot, hollow: true)
+                            Text("setting up", comment: "Session header while setup runs").fontWeight(.medium).foregroundStyle(Palette.ink)
+                        }
+                        Text(verbatim: "·")
+                        Text(verbatim: age(since: row.workspace.stateSince)).monospacedDigit()
+                        Text(verbatim: "·")
+                        Text(verbatim: row.project.name.isEmpty ? row.project.id : row.project.name)
+                    }
+                    .font(.style(.meta))
+                    .foregroundStyle(Palette.dim)
+                }
+                Spacer()
+                if failed {
+                    Button { AppCommand.command(.rerunSetup).run(model) } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28) }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Palette.dim)
+                        .help(Text(verbatim: AppCommand.command(.rerunSetup).tooltip))
+                }
+            }
+            .padding(.horizontal, Space.s6)
+            .padding(.top, Space.s4)
+            .padding(.bottom, 14)
+            ScrollView {
+                if !tail.isEmpty {
+                    CodeBlock(text: tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .defaultScrollAnchor(.bottom)
+            .padding(.horizontal, Space.s6)
+            .padding(.vertical, Space.s4)
+            if startFailed {
+                // The held start was refused when it was due (an unknown
+                // harness, a missing key): setup is fine, the agent did not
+                // start. Retry starts it again with the held prompt.
+                AskCard(state: SessionState.setupFailed, label: LocalizedStringResource("Agent did not start", comment: "Ask card: a held start failed"),
+                        meta: [String(localized: "\(age(since: row.workspace.stateSince)) ago", comment: "Ask card: when")],
+                        text: [said(row.workspace.stateMessage, else: row.workspace.stateDetail),
+                               String(localized: "Your prompt is kept; Retry starts the agent with it.", comment: "Ask card: a held start failed")].joined(separator: " "),
+                        actions: [
+                            CardAction(title: LocalizedStringResource("Settings…", comment: "Ask card: a held start failed, fix the harness")) {
+                                model.settingsTab = .harnesses
+                                model.openSettings?()
+                            },
+                            CardAction(title: LocalizedStringResource("Retry", comment: "Ask card: start the agent again"), key: "u", role: .primary,
+                                       identifier: "setup.retryStart") {
+                                Task { await model.retrySetup(ref: row.ref) }
+                            },
+                        ], showKeys: model.settings.singleKeyShortcuts)
+                    .padding(.horizontal, Space.s6)
+                    .padding(.bottom, Space.s4)
+            } else if failed {
+                AskCard(state: SessionState.setupFailed, label: LocalizedStringResource("Setup failed", comment: "Ask card"),
+                        meta: [String(localized: "\(age(since: row.workspace.stateSince)) ago", comment: "Ask card: when")],
+                        text: failureText,
+                        actions: [
+                            CardAction(title: LocalizedStringResource("Open Setup Terminal", comment: "Ask card"),
+                                       key: AppCommand.command(.openTerminal).shortcut?.display) { model.openTerminal(ref: row.ref, name: "setup") },
+                            CardAction(title: LocalizedStringResource("Rerun Setup", comment: "Ask card"), key: "u", role: .primary) {
+                                AppCommand.command(.rerunSetup).run(model)
+                            },
+                        ], showKeys: model.settings.singleKeyShortcuts)
+                    .padding(.horizontal, Space.s6)
+                    .padding(.bottom, Space.s4)
+            } else {
+                Rectangle().fill(Palette.line).frame(height: 1)
+                Group {
+                    if row.workspace.startPending {
+                        Text("the agent starts when setup is ready", comment: "Bottom of a workspace whose setup runs")
+                    } else {
+                        Text("you can write to the agent once setup is ready", comment: "Bottom of a workspace whose setup runs, no session waits for it")
+                    }
+                }
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+                .padding(.horizontal, Space.s6)
+                .padding(.vertical, Space.s3)
+            }
+        }
+        .task(id: row.workspace.state) { await follow() }
+    }
+
+    /// What failed, and that a held session waits for a rerun that succeeds.
+    private var failureText: String? {
+        let failed = row.workspace.stateDetail.isEmpty ? nil : said(row.workspace.stateMessage, else: row.workspace.stateDetail)
+        guard row.workspace.startPending else { return failed }
+        let waits = String(localized: "The agent starts once a rerun of setup succeeds.", comment: "Ask card: setup failed, a session start waits for it")
+        return [failed, waits].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The setup terminal's output, read again while setup runs.
+    private func follow() async {
+        let id = row.workspace.id + ":setup"
+        repeat {
+            if let r = try? await model.client.call(SulkyMethods.terminalRead, TerminalID(id: id)) {
+                tail = Self.lastLines(String(decoding: r.output, as: UTF8.self), 12)
+            }
+            if row.workspace.state != WorkspaceState.settingUp { return }
+            try? await Task.sleep(for: .seconds(1))
+        } while !Task.isCancelled
+    }
+
+    /// The last lines of terminal output, without escape sequences.
+    static func lastLines(_ s: String, _ n: Int) -> String {
+        let plain = s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[ -/]*[@-~]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        return plain.split(separator: "\n", omittingEmptySubsequences: false).suffix(n).joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

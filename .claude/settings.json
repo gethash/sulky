@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(glab mr view *)",
+      "Bash(docker compose ps)",
+      "Bash(docker compose ps *)",
+      "Bash(bin/sulky s subagents *)",
+      "Bash(SULKY_HOME=/tmp/skdev bin/sulky s subagents *)",
+      "Bash(glab ci status *)",
+      "Bash(bin/sulky project check *)",
+      "Bash(SULKY_HOME=/tmp/skdev bin/sulky project check *)",
+      "Bash(staticcheck *)",
+      "Bash(glab auth status)",
+      "Bash(gofmt -l *)",
+      "Bash(go vet ./*)",
+      "Bash(bin/sulky s attach *)",
+      "Bash(SULKY_HOME=/tmp/skdev bin/sulky s attach *)",
+      "Bash(bin/sulky status)",
+      "Bash(SULKY_HOME=/tmp/skdev bin/sulky status)",
+      "Bash(bin/sulky inbox)",
+      "Bash(SULKY_HOME=/tmp/skdev bin/sulky inbox)",
+      "Bash(mdfind *)",
+      "mcp__claude-in-chrome__tabs_context_mcp"
+    ],
+    "deny": [
+      "Bash(xcodebuild)",
+      "Bash(xcodebuild *)",
+      "Read(**/macos/build/**)",
+      "Read(**/DerivedData*/**)",
+      "Read(**/*.xcresult/**)"
+    ]
+  }
+}

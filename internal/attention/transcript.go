@@ -1,0 +1,719 @@
+package attention
+
+import (
+	"cmp"
+	"encoding/json"
+	"slices"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gethash/sulky/internal/acp"
+	"github.com/gethash/sulky/internal/eventlog"
+)
+
+// Entry is one readable line of a session transcript: consecutive message
+// chunks are merged, protocol noise is dropped. UIs render this instead of
+// raw ACP frames.
+type Entry struct {
+	Seq  int64  `json:"seq"`
+	TS   int64  `json:"ts"`
+	Kind string `json:"kind"` // prompt | message | thought | tool_call | tool_failed | subagent | permission | decision | turn_end | error | system
+	Text string `json:"text"`
+	// ToolCallID is the tool call of a tool_call, tool_failed, subagent or
+	// permission entry (for a subagent the harness started without a tool
+	// call, the subagent's child session); Parent the tool call id of the
+	// subagent entry that started the subagent it comes from (empty: the
+	// agent itself), also on a subagent's messages and thoughts where the
+	// harness sends them.
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	Parent     string `json:"parent,omitempty"`
+	// Subagent is the subagent the entry comes from (Subagent.id; empty:
+	// the agent), Spawns on a subagent entry the subagent it starts, and
+	// AgentStatus that subagent's status as it now stands (Subagent.status:
+	// a start that completed at once does not mean the subagent is done).
+	Subagent    string `json:"subagent,omitempty"`
+	Spawns      string `json:"spawns,omitempty"`
+	AgentStatus string `json:"agent_status,omitempty"`
+	// ToolKind is the tool call's ACP kind: read, edit, delete, move,
+	// search, execute, think, fetch, switch_mode or other.
+	ToolKind string `json:"tool_kind,omitempty"`
+	// Attachments names the files and images sent with a prompt entry.
+	Attachments []string `json:"attachments,omitempty"`
+	// From is the agent that sent a prompt entry (nil: the person): a
+	// planning agent in the workspace that started this one, through
+	// sulky's tools start_workspace and send_prompt.
+	From *EntryFrom `json:"from,omitempty"`
+	// Files are the files a tool call (tool_call, subagent, permission)
+	// reads or changes, as the agent names them in its locations and diffs:
+	// absolute paths, with a line where given. Later updates of the call
+	// add to its entry.
+	Files []acp.Location `json:"files,omitempty"`
+	// ToolStatus is the last status the agent reported for the tool call
+	// of a tool_call or subagent entry: pending, in_progress, completed or
+	// failed (empty: it named none).
+	ToolStatus string `json:"tool_status,omitempty"`
+	// Output is what the tool call of a tool_call or subagent entry put
+	// out, as text (ToolOutput): its last MaxOutputLines lines, at most
+	// MaxOutputBytes; OutputCut counts the lines cut before it.
+	// session.transcript leaves both out unless asked (output).
+	Output    string `json:"output,omitempty"`
+	OutputCut int    `json:"output_cut,omitempty"`
+	// Sulky is set on the tool_call entry of a call of sulky's own MCP
+	// tools (wait, start_workspace, send_prompt, …): the tool, what the
+	// agent passed and the start of the answer, so a UI can word the call
+	// ("Started workspace shop/tax-tests"). Calls of other MCP servers
+	// carry only their title. Small (texts cut), so always sent.
+	Sulky *SulkyCall `json:"sulky,omitempty"`
+	// Approval is the id (<session>:<seq>) of the request a decision entry
+	// answers. DecidedBy (user or policy) and Rule (the deciding rule's
+	// name, else its pattern) come from the daemon's approval rows, not
+	// from the log: the agent never sees who answered. A decision the
+	// harness's own reviewer made (Codex's Guardian Review, no request
+	// reached sulky) has no Approval, DecidedBy "reviewer" and as Rule the
+	// risk level it named.
+	Approval  string `json:"approval,omitempty"`
+	DecidedBy string `json:"decided_by,omitempty"`
+	Rule      string `json:"rule,omitempty"`
+}
+
+// DecidedByReviewer is Entry.DecidedBy of a decision the harness's own
+// reviewer made.
+const DecidedByReviewer = "reviewer"
+
+// EntryFrom names the agent that sent a prompt: its session, its
+// workspace (project/name) and that workspace's title when it was sent.
+// The daemon writes it into the prompt's frame in the log (acp.MetaFrom),
+// the agent never sees it.
+type EntryFrom struct {
+	Session   string `json:"session"`
+	Workspace string `json:"workspace"`
+	Title     string `json:"title,omitempty"`
+}
+
+// Meta returns the _meta of a session/prompt that carries f.
+func (f *EntryFrom) Meta() json.RawMessage {
+	if f == nil {
+		return nil
+	}
+	b, _ := json.Marshal(map[string]*EntryFrom{acp.MetaFrom: f})
+	return b
+}
+
+// promptFrom reads the sender from a prompt's _meta (nil: none, or not a
+// sender: a session is needed).
+func promptFrom(meta json.RawMessage) *EntryFrom {
+	if len(meta) == 0 {
+		return nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(meta, &m) != nil || m[acp.MetaFrom] == nil {
+		return nil
+	}
+	var f EntryFrom
+	if json.Unmarshal(m[acp.MetaFrom], &f) != nil || f.Session == "" {
+		return nil
+	}
+	return &f
+}
+
+// Turn is one finished turn, or a run the agent started itself: when it
+// ended, when it began, what the agent reported after it (context and
+// cost, see State) and what it did.
+type Turn struct {
+	Seq          int64   `json:"seq"`
+	TS           int64   `json:"ts"`
+	StartedAt    int64   `json:"started_at,omitempty"`
+	StartSeq     int64   `json:"start_seq,omitempty"` // the envelope that began it (0 in rows recorded before it was)
+	ContextUsed  int64   `json:"context_used,omitempty"`
+	ContextSize  int64   `json:"context_size,omitempty"`
+	Cost         float64 `json:"cost,omitempty"`
+	CostCurrency string  `json:"cost_currency,omitempty"`
+	Files        int     `json:"files,omitempty"`
+	Tools        int     `json:"tools,omitempty"`
+	// Tokens the turn spent, as the prompt's answer reported them (0:
+	// none; runs the agent started itself report none). OutputTokens
+	// includes the thinking for every harness (acp.TokenUsage.OutputWithThought).
+	InputTokens      int64 `json:"input_tokens,omitempty"`
+	OutputTokens     int64 `json:"output_tokens,omitempty"`
+	CacheReadTokens  int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int64 `json:"cache_write_tokens,omitempty"`
+	ThoughtTokens    int64 `json:"thought_tokens,omitempty"` // of which thinking, as reported (0: not reported)
+}
+
+// StateEnded marks in StateChange the end of a harness process.
+const StateEnded = "ended"
+
+// StateChange is a session entering a status at an envelope.
+type StateChange struct {
+	Seq   int64
+	TS    int64
+	State string
+}
+
+// EntryToolFailed is the kind of the entry a failed tool call adds.
+const EntryToolFailed = "tool_failed"
+
+// maxEntryFiles caps the files of one entry (a search may touch hundreds).
+const maxEntryFiles = 50
+
+// MaxEntryText caps the text of a single entry.
+const MaxEntryText = 20000
+
+// MaxOutputLines and MaxOutputBytes cap a tool call's output (Entry.Output):
+// the end of it is kept, where a command says how it went.
+const (
+	MaxOutputLines = 200
+	MaxOutputBytes = 16 << 10
+)
+
+// TranscriptBuilder folds envelopes into transcript entries.
+type TranscriptBuilder struct {
+	state   *State
+	Entries []Entry
+	// LastSeq is the highest envelope seq processed; live updates continue after it.
+	LastSeq int64
+	// AtRest: after the envelope last added, nothing is half done – a turn
+	// (or the agent's own run) ended or the process did, no prompt awaits
+	// its answer, no history is being replayed. Entries up to here are
+	// whole, so a reader that stops here and starts a new builder after it
+	// (the search index) neither splits a message nor takes a replay for
+	// new work.
+	AtRest bool
+	// States are the session's status changes, in order: the fold's own,
+	// not the overlays (stalled, handed off) that only the live session
+	// knows.
+	States []StateChange
+	// Turns are the turns that ended, with the context and cost reported
+	// up to the next turn's start (agents report after or just before the
+	// end). Report is such a report while no turn of this builder has
+	// ended yet: it belongs to the turn before the builder's start.
+	Turns  []Turn
+	Report *Turn
+	ended  bool
+	spawns map[string]int    // subagent entry by tool call id
+	starts map[string][]int  // subagent entries by the subagent they start, when it has another key (a merge)
+	kinds  map[string]string // tool kind by tool call id (updates rarely repeat it)
+	calls  map[string]int    // tool_call or subagent entry by tool call id
+	files  map[string][]acp.Location
+	outNL  map[string]bool // the output of a tool call ended in a newline
+	// open is the message or thought entry each speaker (a subagent's id,
+	// "" for the agent) is still writing, while nothing else of its own
+	// came after: running subagents stream in between the agent's chunks
+	// (OpenCode wakes the agent while they work), which must not split it.
+	open map[string]openText
+}
+
+// openText is a speaker's message or thought entry and the messageId its
+// chunks carry ("" when the agent names none).
+type openText struct {
+	entry int
+	msgID string
+}
+
+func NewTranscript(sessionID string) *TranscriptBuilder {
+	return &TranscriptBuilder{state: New(sessionID, 0), spawns: map[string]int{}, starts: map[string][]int{}, kinds: map[string]string{},
+		calls: map[string]int{}, files: map[string][]acp.Location{}, outNL: map[string]bool{}, open: map[string]openText{}}
+}
+
+// Seed tells a builder that starts inside a process's log (at a point at
+// rest) the status there, whether the agent marks the end of its runs, so
+// a run the agent starts itself right there counts as a turn too, and the
+// agent's own session (acpSession, if known), so a subagent's child
+// session that works on there is not taken for the agent.
+func (b *TranscriptBuilder) Seed(status string, closesRuns bool, acpSession string) {
+	if status != "" {
+		b.state.Status = status
+	}
+	b.state.closesRuns = closesRuns
+	if acpSession != "" {
+		b.state.root = acpSession
+	}
+}
+
+// Resume returns what Seed needs, for the builder after this one.
+func (b *TranscriptBuilder) Resume() (status string, closesRuns bool, acpSession string) {
+	return b.state.Status, b.state.closesRuns, b.state.root
+}
+
+// Subagents returns the session's subagents so far (State.Subagents).
+func (b *TranscriptBuilder) Subagents() []Subagent { return b.state.Subagents() }
+
+// SubagentTree returns a subagent and the ids of it and every subagent it
+// started (State.SubagentTree).
+func (b *TranscriptBuilder) SubagentTree(id string) (Subagent, map[string]bool, bool) {
+	return b.state.SubagentTree(id)
+}
+
+// Add processes one envelope.
+func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
+	if e.Seq > b.LastSeq {
+		b.LastSeq = e.Seq
+	}
+	r := b.state.Fold(e)
+	k := r.Index.Kind
+	if r.StatusChanged {
+		b.States = append(b.States, StateChange{Seq: e.Seq, TS: e.TS, State: b.state.Status})
+	}
+	if b.state.Ended && !b.ended {
+		// the process is gone: whatever status it left is no time spent
+		b.States = append(b.States, StateChange{Seq: e.Seq, TS: e.TS, State: StateEnded})
+	}
+	b.ended = b.state.Ended
+	if t := r.Turn; t != nil {
+		b.Turns = append(b.Turns, Turn{Seq: e.Seq, TS: e.TS, StartedAt: t.StartedAt, StartSeq: t.StartSeq, Files: t.Files, Tools: t.Tools,
+			InputTokens: t.Tokens.InputTokens, OutputTokens: t.Tokens.OutputWithThought(), CacheReadTokens: t.Tokens.CachedReadTokens, CacheWriteTokens: t.Tokens.CachedWriteTokens, ThoughtTokens: t.Tokens.ThoughtTokens})
+		b.report(&b.Turns[len(b.Turns)-1])
+	} else if r.ReportChanged && b.state.TurnStartedAt == 0 {
+		if n := len(b.Turns); n > 0 {
+			b.report(&b.Turns[n-1])
+		} else {
+			b.Report = &Turn{}
+			b.report(b.Report)
+		}
+	}
+	// Not Busy, and something just ended. A builder started at an earlier
+	// point at rest does not know that the agent marks its runs, so the
+	// mark itself counts (with nothing open, the run it ends is over).
+	b.AtRest = !b.state.Busy() && b.state.Status != Running &&
+		(k == KindTurnEnd || r.RunEnded || r.StatusChanged || b.state.Ended)
+	defer b.noteAgents(r)
+	defer b.noteOpen(len(b.Entries))
+	switch k {
+	case KindMessage, KindThought:
+		text, msgID := chunkOf(e.Frame)
+		// The entry right before goes on as ever; one further back only
+		// when the chunk names the same message, so two answers in a row
+		// with others' work between them stay two.
+		o, ok := b.open[r.Subagent]
+		if ok && b.Entries[o.entry].Kind == k && (o.entry == len(b.Entries)-1 || msgID != "" && msgID == o.msgID) {
+			last := &b.Entries[o.entry]
+			if len(last.Text) < MaxEntryText {
+				last.Text = cutText(last.Text + text)
+			}
+			return
+		}
+		b.add(e, k, text)
+		b.Entries[len(b.Entries)-1].Subagent, b.Entries[len(b.Entries)-1].Parent = r.Subagent, r.Parent
+		b.open[r.Subagent] = openText{entry: len(b.Entries) - 1, msgID: msgID}
+	case KindPrompt:
+		if r.Index.Method != acp.MethodSessionPrompt {
+			return // user_message_chunk echo
+		}
+		b.add(e, k, promptText(e.Frame))
+		b.Entries[len(b.Entries)-1].Attachments = r.Attachments
+		b.Entries[len(b.Entries)-1].From = r.From
+	case KindToolCall:
+		b.noteFiles(e, r)
+		b.calls[r.ToolCallID] = len(b.Entries)
+		b.addTool(e, k, r.Index.Summary, r)
+		b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
+		b.Entries[len(b.Entries)-1].Sulky = r.Sulky
+		b.noteOutput(e, r)
+	case KindSubagent:
+		b.noteFiles(e, r)
+		b.spawns[r.ToolCallID] = len(b.Entries)
+		b.calls[r.ToolCallID] = len(b.Entries)
+		b.addTool(e, k, cmp.Or(r.Spawned, r.Index.Summary), r)
+		b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
+		b.Entries[len(b.Entries)-1].Spawns = r.Spawns
+		b.noteOutput(e, r)
+	case KindToolUpdate:
+		if i, ok := b.calls[r.ToolCallID]; ok && r.ToolStatus != "" && i < len(b.Entries) {
+			b.Entries[i].ToolStatus = r.ToolStatus
+		}
+		if i, ok := b.calls[r.ToolCallID]; ok && r.Sulky != nil && i < len(b.Entries) {
+			b.Entries[i].Sulky = r.Sulky
+		}
+		b.noteOutput(e, r)
+		if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawned != "" && i < len(b.Entries) {
+			b.Entries[i].Text = r.Spawned // the task's description came later
+		}
+		if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawns != "" && i < len(b.Entries) && b.Entries[i].Spawns != r.Spawns {
+			b.Entries[i].Spawns = r.Spawns // merged into the subagent of its child session
+			b.starts[r.Spawns] = append(b.starts[r.Spawns], i)
+		}
+		if b.noteFiles(e, r) {
+			if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) {
+				b.Entries[i].Files = b.files[r.ToolCallID]
+			}
+		}
+		if strings.HasPrefix(r.Index.Summary, "failed") {
+			b.addTool(e, EntryToolFailed, r.Index.Summary, r)
+		}
+	case KindPermission:
+		b.noteFiles(e, r)
+		text := r.Index.Summary
+		if r.Opened != nil && r.Opened.Detail != "" && !strings.Contains(text, r.Opened.Detail) {
+			text += "\n" + r.Opened.Detail
+		}
+		b.addTool(e, k, text, r)
+	case KindDecision:
+		if r.Index.Summary != "" {
+			b.add(e, k, r.Index.Summary)
+			last := &b.Entries[len(b.Entries)-1]
+			last.Subagent, last.Parent = r.Subagent, r.Parent // of the request
+			for id := range r.Closed {                        // a response closes one request
+				last.Approval = id
+			}
+			if r.Reviewer {
+				last.DecidedBy, last.Rule = DecidedByReviewer, r.ReviewerRisk
+			}
+		}
+	case KindTurnEnd, KindError, KindSystem:
+		if r.Index.Summary != "" {
+			b.add(e, k, r.Index.Summary)
+		}
+	}
+}
+
+// noteOpen closes the open text of each speaker that has an entry other
+// than a message or thought from index from on.
+func (b *TranscriptBuilder) noteOpen(from int) {
+	for i := from; i < len(b.Entries); i++ {
+		if e := &b.Entries[i]; e.Kind != KindMessage && e.Kind != KindThought {
+			delete(b.open, e.Subagent)
+		}
+	}
+}
+
+// noteAgents brings the subagent entries of the subagents that changed up
+// to date.
+func (b *TranscriptBuilder) noteAgents(r Result) {
+	for _, a := range r.Agents {
+		if i, ok := b.spawns[a.Spawn]; ok && i < len(b.Entries) {
+			b.Entries[i].Spawns, b.Entries[i].AgentStatus = a.ID, a.Status
+		}
+		for _, i := range b.starts[a.ID] {
+			b.Entries[i].AgentStatus = a.Status
+		}
+	}
+}
+
+// report copies the context and cost the agent last reported to t.
+func (b *TranscriptBuilder) report(t *Turn) {
+	s := b.state
+	t.ContextUsed, t.ContextSize = s.ContextUsed, s.ContextSize
+	if s.Cost != nil {
+		t.Cost, t.CostCurrency = s.Cost.Amount, s.Cost.Currency
+	}
+}
+
+func (b *TranscriptBuilder) add(e eventlog.Envelope, kind, text string) {
+	b.Entries = append(b.Entries, Entry{Seq: e.Seq, TS: e.TS, Kind: kind, Text: cutText(text)})
+}
+
+// cutText caps text at MaxEntryText bytes, at a rune boundary.
+func cutText(text string) string { return cutBytes(text, MaxEntryText) }
+
+func (b *TranscriptBuilder) addTool(e eventlog.Envelope, kind, text string, r Result) {
+	b.add(e, kind, text)
+	last := &b.Entries[len(b.Entries)-1]
+	last.ToolCallID, last.Parent, last.Subagent = r.ToolCallID, r.Parent, r.Subagent
+	if r.ToolKind != "" {
+		b.kinds[r.ToolCallID] = r.ToolKind
+	}
+	last.ToolKind = b.kinds[r.ToolCallID]
+	last.Files = b.files[r.ToolCallID]
+}
+
+// noteFiles adds the files a tool call frame names to what is known of
+// that call, and reports whether something new came.
+func (b *TranscriptBuilder) noteFiles(e eventlog.Envelope, r Result) bool {
+	if r.ToolCallID == "" {
+		return false
+	}
+	have := b.files[r.ToolCallID]
+	added := false
+	for _, l := range FrameFiles(e.Frame) {
+		if len(have) >= maxEntryFiles || slices.ContainsFunc(have, func(x acp.Location) bool { return x.Path == l.Path }) {
+			continue
+		}
+		have, added = append(slices.Clip(have), l), true
+	}
+	b.files[r.ToolCallID] = have
+	return added
+}
+
+// noteOutput takes the output a tool call frame carries into its entry.
+func (b *TranscriptBuilder) noteOutput(e eventlog.Envelope, r Result) {
+	i, ok := b.calls[r.ToolCallID]
+	if !ok || i >= len(b.Entries) {
+		return
+	}
+	text, appendTo, ok := ToolOutput(e.Frame)
+	if !ok {
+		return
+	}
+	en := &b.Entries[i]
+	cut := 0
+	if appendTo {
+		prev := en.Output
+		if b.outNL[r.ToolCallID] { // capOutput took the newline off the end
+			prev += "\n"
+		}
+		text, cut = prev+text, en.OutputCut
+	}
+	b.outNL[r.ToolCallID] = strings.HasSuffix(text, "\n")
+	en.Output, en.OutputCut = capOutput(text)
+	en.OutputCut += cut
+}
+
+// ToolOutput returns the output text a tool call frame (tool_call or
+// tool_call_update) carries, and whether it continues what came before
+// instead of replacing it. ACP's content replaces a call's content, so its
+// text blocks replace the output; the agent's rawOutput counts when no
+// text came (a string, or the output, stdout and stderr fields of an
+// object: OpenCode, Codex); Codex' terminal_output (or
+// terminal_output_delta) in _meta adds to it. A
+// tool_call that has not finished does not count: Claude puts the
+// command's description there, not its output. A Markdown fence around
+// the whole text (Claude: ```console) is taken off.
+func ToolOutput(frame json.RawMessage) (text string, appendTo, ok bool) {
+	m, err := acp.Parse(frame)
+	if err != nil {
+		return "", false, false
+	}
+	u, ok := frameUpdate(m)
+	if !ok {
+		return "", false, false
+	}
+	switch u.SessionUpdate {
+	case "tool_call":
+		if u.Status != "completed" && u.Status != "failed" {
+			return "", false, false
+		}
+	case "tool_call_update":
+	default:
+		return "", false, false
+	}
+	if t, ok := contentText(u.Content); ok {
+		return unfence(t), false, true
+	}
+	if t, ok := rawOutputText(u.RawOutput); ok {
+		return unfence(t), false, true
+	}
+	// Codex' terminal output: terminal_output, and from codex-acp 2.13.0 on
+	// terminal_output_delta, each a piece to add.
+	var meta struct {
+		Out *struct {
+			Data string `json:"data"`
+		} `json:"terminal_output"`
+		Delta *struct {
+			Data string `json:"data"`
+		} `json:"terminal_output_delta"`
+	}
+	if json.Unmarshal(u.Meta, &meta) == nil {
+		for _, o := range []*struct {
+			Data string `json:"data"`
+		}{meta.Out, meta.Delta} {
+			if o != nil && o.Data != "" {
+				return o.Data, true, true
+			}
+		}
+	}
+	return "", false, false
+}
+
+// contentText joins the text of a tool call's content blocks ({type:
+// content, content: {type: text}}); ok when there is one.
+func contentText(content json.RawMessage) (string, bool) {
+	var blocks []struct {
+		Type    string           `json:"type"`
+		Content acp.ContentBlock `json:"content"`
+	}
+	if json.Unmarshal(content, &blocks) != nil {
+		return "", false
+	}
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == "content" && b.Content.Type == "text" {
+			parts = append(parts, b.Content.Text)
+		}
+	}
+	return strings.Join(parts, "\n"), len(parts) > 0
+}
+
+// rawOutputText reads a rawOutput: a string, or an object's output,
+// formatted_output, aggregated_output, stdout and stderr.
+func rawOutputText(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 {
+		return "", false
+	}
+	var str string
+	if json.Unmarshal(raw, &str) == nil {
+		return str, str != ""
+	}
+	var o map[string]json.RawMessage
+	if json.Unmarshal(raw, &o) != nil {
+		return "", false
+	}
+	field := func(k string) string {
+		var v string
+		_ = json.Unmarshal(o[k], &v)
+		return v
+	}
+	if t := cmp.Or(field("output"), field("formatted_output"), field("aggregated_output")); t != "" {
+		return t, true
+	}
+	t := strings.Trim(field("stdout")+"\n"+field("stderr"), "\n")
+	return t, t != ""
+}
+
+// unfence takes off a Markdown code fence around the whole text: an
+// opening line of ``` and a language, a closing line of ```, no fence
+// between.
+func unfence(t string) string {
+	s := strings.TrimSpace(t)
+	open, body, ok := strings.Cut(s, "\n")
+	if !ok || !strings.HasPrefix(open, "```") || strings.Contains(open[3:], "`") {
+		return t
+	}
+	body, ok = strings.CutSuffix(body, "```")
+	if !ok || (body != "" && !strings.HasSuffix(body, "\n")) || strings.Contains(body, "\n```") || strings.HasPrefix(body, "```") {
+		return t
+	}
+	return strings.TrimRight(body, "\n")
+}
+
+// capOutput keeps the last MaxOutputLines lines of text, at most
+// MaxOutputBytes, and counts the lines it cut (a line cut in part
+// counts).
+func capOutput(text string) (string, int) {
+	text = strings.TrimRight(text, "\n")
+	cut := 0
+	if n := strings.Count(text, "\n") + 1; n > MaxOutputLines {
+		i := len(text)
+		for range MaxOutputLines {
+			i = strings.LastIndexByte(text[:i], '\n')
+		}
+		cut, text = n-MaxOutputLines, text[i+1:]
+	}
+	if len(text) > MaxOutputBytes {
+		from := len(text) - MaxOutputBytes
+		if nl := strings.IndexByte(text[from:], '\n'); nl >= 0 {
+			from += nl + 1
+		} else {
+			for from < len(text) && !utf8.RuneStart(text[from]) {
+				from++
+			}
+		}
+		cut += strings.Count(text[:from], "\n")
+		if from > 0 && text[from-1] != '\n' {
+			cut++ // the line it starts in
+		}
+		text = text[from:]
+	}
+	return text, cut
+}
+
+// FrameFiles returns the files one tool call frame (tool_call,
+// tool_call_update or a permission request) names in its locations and
+// diff content; nil for other frames.
+func FrameFiles(frame json.RawMessage) []acp.Location {
+	m, err := acp.Parse(frame)
+	if err != nil {
+		return nil
+	}
+	var content, locations json.RawMessage
+	switch m.Method {
+	case acp.MethodRequestPermission:
+		var p acp.RequestPermissionParams
+		if json.Unmarshal(m.Params, &p) != nil {
+			return nil
+		}
+		content, locations = p.ToolCall.Content, p.ToolCall.Locations
+	case acp.MethodSessionUpdate, acp.MethodChildUpdate:
+		u, ok := frameUpdate(m)
+		if !ok {
+			return nil
+		}
+		content, locations = u.Content, u.Locations
+	}
+	if len(content) == 0 && len(locations) == 0 {
+		return nil
+	}
+	return acp.ToolLocations(content, locations)
+}
+
+// TailBefore returns the last n entries that start before seq (all entries
+// for seq <= 0), and whether older ones remain: a page further back.
+func (b *TranscriptBuilder) TailBefore(seq int64, n int) ([]Entry, bool) {
+	end := len(b.Entries)
+	if seq > 0 {
+		end = sort.Search(len(b.Entries), func(i int) bool { return b.Entries[i].Seq >= seq })
+	}
+	start := 0
+	if n > 0 && end > n {
+		start = end - n
+	}
+	return b.Entries[start:end], start > 0
+}
+
+// chunkOf returns a message or thought chunk's text and its messageId.
+func chunkOf(frame json.RawMessage) (text, msgID string) {
+	m, err := acp.Parse(frame)
+	if err != nil {
+		return "", ""
+	}
+	u, _ := frameUpdate(m)
+	return u.ContentText(), u.MessageID
+}
+
+// frameUpdate returns the session update a notification carries: a
+// session/update's, or the one OpenCode's child_update wraps.
+func frameUpdate(m *acp.Message) (acp.SessionUpdate, bool) {
+	var u acp.SessionUpdate
+	switch m.Method {
+	case acp.MethodSessionUpdate, acp.MethodChildUpdate:
+	default:
+		return u, false
+	}
+	var n struct {
+		Update json.RawMessage `json:"update"`
+	}
+	if json.Unmarshal(m.Params, &n) != nil || json.Unmarshal(n.Update, &u) != nil {
+		return u, false
+	}
+	return u, true
+}
+
+// TailBeforeFunc is TailBefore over the entries keep takes (all for nil);
+// the entries returned are a copy.
+func (b *TranscriptBuilder) TailBeforeFunc(seq int64, n int, keep func(*Entry) bool) ([]Entry, bool) {
+	if keep == nil {
+		es, more := b.TailBefore(seq, n)
+		return slices.Clone(es), more
+	}
+	var out []Entry
+	for i := range b.Entries {
+		e := &b.Entries[i]
+		if seq > 0 && e.Seq >= seq {
+			break
+		}
+		if keep(e) {
+			out = append(out, *e)
+		}
+	}
+	start := 0
+	if n > 0 && len(out) > n {
+		start = len(out) - n
+	}
+	return out[start:], start > 0
+}
+
+func promptText(frame json.RawMessage) string {
+	m, err := acp.Parse(frame)
+	if err != nil {
+		return ""
+	}
+	var p acp.PromptRef
+	_ = json.Unmarshal(m.Params, &p)
+	var parts []string
+	for _, b := range p.Prompt {
+		if b.Type == "text" && !b.AgentOnly() {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}

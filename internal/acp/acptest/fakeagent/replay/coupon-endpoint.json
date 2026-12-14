@@ -1,0 +1,15 @@
+{
+  "match": "Add a POST /coupons endpoint",
+  "cost": 0.18,
+  "context": 21400,
+  "steps": [
+    {"limits": {"five_hour": 0.44, "seven_day": 0.27}},
+    {"say": "I'll look at how the cart routes are wired before adding the endpoint."},
+    {"read": "src/routes/cart.ts"},
+    {"read": "src/cart/pricing.ts"},
+    {"run": {"command": "npm run lint -- src/routes", "ask": true, "output": "> shop@1.0.0 lint\n> eslint src/routes\n"}},
+    {"run": {"command": "make typecheck", "ask": true, "output": "tsc --noEmit\n"}},
+    {"say": "The route and the validation are straightforward, but one rule is not in the code. Should coupons stack with sale prices?"},
+    {"title": "Coupon endpoint"}
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "match": "Round VAT per order",
+  "cost": 0.42,
+  "context": 48200,
+  "tokens": {"In": 12400, "Out": 3100, "CacheRead": 86000, "CacheWrite": 9800},
+  "steps": [
+    {"read": "src/cart/tax.ts"},
+    {"subagent": {
+      "title": "Find VAT rounding call sites",
+      "task": "List every call site that rounds a VAT amount in src/ and the invoice templates",
+      "tools": [
+        {"kind": "search", "title": "grep roundVat"},
+        {"kind": "search", "title": "grep toFixed(2)"},
+        {"kind": "read", "title": "Read src/cart/round.ts"},
+        {"kind": "read", "title": "Read templates/invoice.html"},
+        {"kind": "read", "title": "Read templates/credit-note.html"},
+        {"kind": "read", "title": "Read src/cart/tax.ts"}
+      ],
+      "result": "Rounding happens in round.ts and in two invoice templates.",
+      "seconds": 14
+    }},
+    {"plan": [
+      {"content": "Round VAT once per order in roundVat", "status": "in_progress", "priority": "high"},
+      {"content": "Add a test for the new rounding", "status": "pending", "priority": "medium"},
+      {"content": "Run the cart tests", "status": "pending", "priority": "medium"}
+    ]},
+    {"edit": {
+      "path": "src/cart/round.ts",
+      "line": 8,
+      "old": "export function roundVat(lines: Line[], rate: number): number {\n  return lines.reduce((sum, l) => sum + round(l.net * rate, 2), 0)\n}",
+      "new": "export function roundVat(lines: Line[], rate: number): number {\n  // VAT is due on the order, so round once on the summed net amount.\n  const net = lines.reduce((sum, l) => sum + l.net, 0)\n  return round(net * rate, 2)\n}"
+    }},
+    {"edit": {
+      "path": "src/cart/round.test.ts",
+      "new": "import { describe, expect, it } from 'vitest'\nimport { roundVat } from './round'\n\ndescribe('roundVat', () => {\n  it('rounds once per order, not per line item', () => {\n    const lines = [{ net: 3.33 }, { net: 3.33 }, { net: 3.34 }]\n    expect(roundVat(lines, 0.19)).toBe(1.9)\n  })\n})\n"
+    }},
+    {"say": "Both edits are in. I'll run the cart tests before I call this done."},
+    {"run": {
+      "command": "npm test -- --watch=false",
+      "ask": true,
+      "options": [
+        {"id": "allow-once", "name": "Yes", "kind": "allow_once"},
+        {"id": "allow-always", "name": "Yes, and don't ask again for npm test commands", "kind": "allow_always"},
+        {"id": "reject", "name": "No, and tell Claude what to do differently", "kind": "reject_once"}
+      ],
+      "output": " RUN  v2.1.4\n\n ✓ src/cart/round.test.ts (1 test) 3ms\n ✓ src/cart/tax.test.ts (6 tests) 9ms\n\n Test Files  2 passed (2)\n      Tests  7 passed (7)"
+    }},
+    {"say": "VAT is now rounded once per order in `roundVat`, and `round.test.ts` covers the three-line case. The two invoice templates still round per line; they need the same change."},
+    {"title": "Round tax per order"}
+  ]
+}

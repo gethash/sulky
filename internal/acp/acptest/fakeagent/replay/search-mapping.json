@@ -1,0 +1,11 @@
+{
+  "match": "Check the search index mapping",
+  "cost": 0.74,
+  "context": 61000,
+  "tokens": {"In": 38000, "Out": 5200, "CacheRead": 210000, "CacheWrite": 14000},
+  "steps": [
+    {"read": "config/search.yml"},
+    {"read": "src/search/analyzers.ts"},
+    {"say": "The mapping already names the v2 analyzer for `title` and `description`. Only the existing documents still use v1, so a rebuild is all it needs."}
+  ]
+}

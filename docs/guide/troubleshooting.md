@@ -1,0 +1,37 @@
+# Troubleshooting
+
+Where sulky keeps its files, and what to check when something does not work.
+
+## Where things are
+
+```
+~/.sulky/
+  config.toml                 projects and harnesses
+  sulky.db                    state and index (SQLite)
+  run/sulky.sock              API socket of the daemon
+  run/s/<session>.sock        socket of each session shim
+  run/t/                      terminal shim sockets
+  sessions/<session>/         events.jsonl (full ACP log), shim.log, harness.stderr.log
+  worktrees/<project>/<ws>/   git worktrees of the workspaces, one directory per repo
+  logs/sulky.log              daemon log (launchd or systemd user service)
+```
+
+`SULKY_HOME` moves all of it. Keep that path short: macOS limits socket paths to 104 bytes, and the daemon refuses to start if the shim sockets would not fit.
+
+## What to check
+
+Start with `sulky doctor`: it checks the daemon, its `PATH`, git, Node.js and every harness, and prints a fix for each problem.
+
+| Symptom | What to check |
+|---|---|
+| `sulky status` cannot reach the daemon | Check the service that starts the daemon. For a CLI installation, use `systemctl --user status sulky.service` on Linux or `launchctl print gui/$(id -u)/local.sulky.daemon` on macOS. For an app-managed daemon, open Settings › Daemon. Check `~/.sulky/logs/sulky.log`. |
+| a harness is "not installed" or `npx` is not found | `sulky path` shows the daemon's `PATH`; run `sulky path --save` from a shell where `npx`/`opencode` work; `sulky harness ls` shows what it finds |
+| the daemon refuses to start because of the socket path | `SULKY_HOME` is too long; use a short path such as `/tmp/sk` |
+| `make app-uitest` fails at once, the app never opens | macOS asks once to let the test runner control the computer; allow it under System Settings › Privacy & Security › Automation (and Accessibility) for Terminal or Xcode, then run it again |
+| a warning about `ANTHROPIC_API_KEY` | it is set in the daemon's environment but not passed to subscription sessions; remove it, or set `auth = "api_key"` if you want API billing |
+| a session is `stalled` | the agent sent nothing for `stalled_after`; look at it with `sulky s attach`, cancel the turn or stop it |
+| a session is in `error` | `sulky s show` gives the last error; `sessions/<id>/harness.stderr.log` and `shim.log` have the details; `sulky s reclaim` continues it |
+| `setup failed` | `sulky ws term <workspace> setup` shows the output; fix it and run `sulky ws setup <workspace>` |
+| model or mode is ignored, with a warning | the agent does not offer that value; the warning lists what it offers |
+| `ws archive` refuses | an active session (`--stop` stops it; an open approval or a handoff refuses even then: answer or reclaim it), uncommitted changes (commit, or `--force`), or a branch that has not landed (keep it, or `--force` with `--delete-branch`); a branch sulky did not create is always kept |
+| `ws pr` fails | `sulky forge status`; the repo needs an `origin` on a host listed in `[forge.github]`, `[forge.gitlab]` or `[forge.forgejo] hosts` |

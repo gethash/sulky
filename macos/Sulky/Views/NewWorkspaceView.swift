@@ -1,0 +1,567 @@
+import SulkyKit
+import SwiftUI
+
+/// New workspace (N, ⌘N, the toolbar's + and a Board column's
+/// +): the session's place shows a composer whose head says where the
+/// workspace goes – project, place, agent – and what the dry run says will
+/// happen. The first prompt names it and starts the agent: no sheet, no
+/// name field. ↩ creates, ⇧↩ adds a line, ⌥⌘P opens the place menu, Esc
+/// leaves.
+struct NewWorkspaceView: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var draft: NewWorkspaceDraft
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The words sit above the composer, where the eye already is.
+            Spacer(minLength: Space.s6)
+            VStack(alignment: .leading, spacing: Space.s2) {
+                Text("New workspace in \(projectName(draft.project))", comment: "New workspace: the heading")
+                    .font(.style(.title)).foregroundStyle(Palette.ink)
+                Text("Say what to do. Your first prompt names the workspace and starts the agent; it picks a title as it goes, and you can rename it.",
+                     comment: "New workspace: what the first prompt does")
+                    .font(.style(.body)).foregroundStyle(Palette.dim)
+                if let refusal = draft.refusal {
+                    Text(verbatim: refusal).font(.style(.meta)).foregroundStyle(Palette.red)
+                } else if !draft.plan.isEmpty {
+                    Text(verbatim: draft.plan).font(.style(.meta)).foregroundStyle(Palette.dim)
+                        .accessibilityIdentifier("newWorkspace.plan")
+                }
+            }
+            // No fixedSize on these lines: the split view asks its columns
+            // for their least size at almost no width, where a fixed text
+            // wraps after each word and grows thousands of points tall –
+            // the window then laid every column out beyond its edges.
+            // Their priority lets the spacer above give way first.
+            .layoutPriority(1)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, Space.s6)
+            .padding(.bottom, Space.s4)
+            CreatingComposer(draft: draft)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: draft.project) {
+            guard !AppRuntime.isTesting else { return }
+            await draft.load()
+        }
+        .task(id: previewKey) {
+            guard !AppRuntime.isTesting else { return }
+            // Typing: ask once the words rest a moment.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            await draft.refreshPreview(prompt: draft.composer.promptText)
+        }
+    }
+
+    /// What the dry run depends on: the place and the prompt's first words.
+    private var previewKey: String {
+        let words = draft.composer.plainText.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ")
+        return [draft.project, draft.place.rawValue, draft.base, draft.branch, words].joined(separator: "\u{0}")
+    }
+
+    private func projectName(_ id: String) -> String {
+        model.projects.first { $0.id == id }.map { $0.name.isEmpty ? $0.id : $0.name } ?? id
+    }
+}
+
+/// The composer of a new workspace: its head (project, place, agent), the
+/// field, the status line with the stop and Create.
+struct CreatingComposer: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var draft: NewWorkspaceDraft
+    @State private var focused = false
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        let c = draft.composer
+        let shape = RoundedRectangle(cornerRadius: Radius.panel)
+        VStack(alignment: .leading, spacing: 6) {
+            CreatingHead(draft: draft)
+            ComposerChips(c: c)
+            ComposerTextField(composer: c, placeholder: placeholder, editable: c.editorApp == nil && !draft.busy, shell: c.mode == .shell,
+                              vim: model.settings.vimKeys, revision: c.revision, focusToken: c.focusToken, popover: c.popover) { on in
+                focused = on
+                model.composerFocused = on
+            }
+            .accessibilityLabel(Text("First prompt of the new workspace", comment: "New workspace: the field for VoiceOver"))
+            HStack(spacing: Space.s2) {
+                StopMenu(draft: draft)
+                if let words = draft.agentWords(model.harnessOptions[draft.harness]) {
+                    // The model and effort the agent starts with:
+                    // the project's until the Agent chip picks others.
+                    Text(verbatim: words).lineLimit(1).foregroundStyle(Palette.ink)
+                        .help(Text("The model and effort the agent starts with – the Agent chip changes them", comment: "New workspace: tooltip of the model and effort"))
+                        .accessibilityIdentifier("newWorkspace.agentWords")
+                }
+                if let billing = StartAuth.billing(harness) {
+                    Text(verbatim: billing).lineLimit(1).truncationMode(.tail)
+                }
+                Spacer(minLength: Space.s2)
+                Text(draft.goesThere ? LocalizedStringResource("this branch is already checked out", comment: "New workspace: the chosen branch is open elsewhere")
+                                     : LocalizedStringResource("↩ creates · ⇧↩ new line", comment: "New workspace: keys"))
+                    .lineLimit(1)
+                SendButton(title: draft.goesThere ? LocalizedStringResource("Go There", comment: "New workspace: open the workspace that has the branch")
+                                                  : LocalizedStringResource("Create", comment: "New workspace: the button"),
+                           enabled: !draft.busy && (draft.goesThere || c.canSend)) {
+                    // Go There needs no words: it takes what is typed along.
+                    if draft.goesThere { draft.goThere() } else { Task { _ = await c.send() } }
+                }
+                .accessibilityIdentifier("newWorkspace.create")
+            }
+            .font(.style(.meta))
+            .foregroundStyle(Palette.dim)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .background(Palette.window, in: shape)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(focused ? Palette.ink : Palette.lineStrong, lineWidth: ComposerEdge.width(displayScale)))
+        .padding(.horizontal, Space.s6)
+        .padding(.bottom, Space.s4)
+        .disabled(!model.isOnline)
+        .onDisappear { model.composerFocused = false }
+        .onAppear { c.focus() }
+        .task(id: draft.start.harness) {
+            let h = draft.start.harness.isEmpty ? draft.config?.harness ?? "" : draft.start.harness
+            guard !h.isEmpty, model.harnessOptions[h] == nil, !AppRuntime.isTesting else { return }
+            await model.loadOptions(harness: h)
+        }
+    }
+
+    private var harness: HarnessInfo? {
+        model.harnesses.first { $0.name == draft.harness }
+    }
+
+    private var placeholder: String {
+        String(localized: "Message the agent…", comment: "Composer placeholder")
+    }
+}
+
+/// “New workspace in [shop ▾] [new branch from main ▾] [Claude Code ▾] ·
+/// note”: the head row.
+private struct CreatingHead: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var draft: NewWorkspaceDraft
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("New workspace in", comment: "New workspace: before the chips").foregroundStyle(Palette.dim)
+            if draft.fixed {
+                HeadChip(title: projectName(draft.project), menu: false)
+            } else {
+                Menu {
+                    ForEach(model.projects, id: \.id) { p in
+                        Button { draft.setProject(p.id) } label: {
+                            if p.id == draft.project { Label(name(p), systemImage: "checkmark") } else { Text(verbatim: name(p)) }
+                        }
+                    }
+                } label: {
+                    HeadChip(title: projectName(draft.project))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(Text("Project, \(projectName(draft.project))", comment: "New workspace: the project chip for VoiceOver"))
+                .accessibilityIdentifier("newWorkspace.project")
+            }
+            Button { draft.placeOpen.toggle() } label: { HeadChip(title: draft.placeTitle) }
+                .buttonStyle(.plain)
+                .help(Text(verbatim: AppCommand.command(.choosePlace).tooltip))
+                .accessibilityLabel(Text("Place, \(draft.placeTitle)", comment: "New workspace: the place chip for VoiceOver"))
+                .accessibilityIdentifier("newWorkspace.place")
+                .popover(isPresented: $draft.placeOpen, arrowEdge: .bottom) { PlaceMenu(draft: draft) }
+            CreatingAgentChip(draft: draft)
+            if let note = draft.placeNote {
+                Text(verbatim: "· " + note).foregroundStyle(Palette.dim).lineLimit(1).truncationMode(.tail)
+                    .accessibilityIdentifier("newWorkspace.placeNote")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.style(.meta))
+    }
+
+    private func name(_ p: ProjectSummary) -> String { p.name.isEmpty ? p.id : p.name }
+
+    private func projectName(_ id: String) -> String {
+        model.projects.first { $0.id == id }.map(name) ?? id
+    }
+}
+
+/// A chip of the head: the value in `ink`, a chevron when it opens a menu.
+private struct HeadChip: View {
+    let title: String
+    var menu = true
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(verbatim: title).foregroundStyle(Palette.ink).lineLimit(1)
+            if menu { Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.dim) }
+        }
+        .font(.style(.meta))
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+        .background(Palette.fill1, in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
+/// The agent chip: one menu for the first run's agent – every
+/// harness the daemon knows with how it bills, the chosen harness's models
+/// and its effort. Defaults are the project's.
+private struct CreatingAgentChip: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var draft: NewWorkspaceDraft
+
+    var body: some View {
+        let current = draft.harness
+        Button { draft.agentOpen.toggle() } label: { HeadChip(title: harnessName(current)) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Agent, \(harnessName(current))", comment: "New workspace: the agent chip for VoiceOver"))
+            .accessibilityValue(Text(verbatim: draft.agentWords(model.harnessOptions[current]) ?? ""))
+            .accessibilityIdentifier("newWorkspace.agent")
+            .popover(isPresented: $draft.agentOpen, arrowEdge: .bottom) { AgentMenu(draft: draft) }
+    }
+}
+
+/// The Agent chip's menu: Agent (harness and billing), Model ·
+/// <harness>, Effort as a segmented row.
+struct AgentMenu: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var draft: NewWorkspaceDraft
+
+    var body: some View {
+        let options = model.harnessOptions[draft.harness]
+        VStack(alignment: .leading, spacing: 2) {
+            head(String(localized: "Agent", comment: "Agent chip menu: the harness section"))
+            ForEach(names, id: \.self) { h in
+                row(on: h == draft.harness, trailing: auth(h)) {
+                    draft.choose(harness: h)
+                } label: {
+                    Text(verbatim: harnessName(h))
+                }
+            }
+            Divider().padding(.vertical, 4)
+            head(String(localized: "Model · \(harnessName(draft.harness))", comment: "Agent chip menu: the model section, with the harness"))
+            // Default: the project's model for its own harness, else the
+            // agent's own; Create then sends none.
+            row(on: draft.start.model.isEmpty, trailing: defaultWords(options, OptionKind.model, draft.defaultModel)) {
+                draft.start.model = ""
+            } label: {
+                Text("Default", comment: "Agent chip menu: the project's (or the agent's own) model or effort; nothing is sent")
+            }
+            .accessibilityIdentifier("newWorkspace.model.default")
+            ForEach(values(options, OptionKind.model, draft.start.model), id: \.value) { v in
+                row(on: v.value == draft.start.model) { draft.start.model = v.value } label: { Text(verbatim: StartPickers.name(v)) }
+            }
+            let efforts = values(options, OptionKind.effort, draft.start.effort)
+            if !efforts.isEmpty {
+                Divider().padding(.vertical, 4)
+                head(String(localized: "Effort", comment: "Start pickers"))
+                // The first segment is Default ("" sends none), as for the model.
+                Picker(selection: Binding(get: { draft.start.effort }, set: { draft.start.effort = $0 })) {
+                    Text("Default", comment: "Agent chip menu: the project's (or the agent's own) model or effort; nothing is sent").tag("")
+                    ForEach(efforts, id: \.value) { v in Text(verbatim: StartPickers.name(v)).tag(v.value) }
+                } label: {
+                    Text("Effort", comment: "Start pickers")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Space.s2)
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("newWorkspace.effort")
+            }
+        }
+        .padding(Space.s2)
+        // At least 300 pt, wider when the effort row needs it: a segmented
+        // control never shrinks below its segments, and a fixed width let
+        // six of them push every row out of the popover's left edge.
+        .frame(minWidth: 300)
+        .fixedSize()
+        .font(.style(.body))
+    }
+
+    private var names: [String] {
+        var n = model.harnesses.map(\.name)
+        if !draft.harness.isEmpty, !n.contains(draft.harness) { n.insert(draft.harness, at: 0) }
+        return n
+    }
+
+    /// What the harness offers; the current value first when it is not
+    /// among them (before the harness's first session).
+    private func values(_ options: SessionOptions?, _ kind: String, _ current: String) -> [OptionValue] {
+        var vs = options?.options.first { $0.kind == kind }?.values ?? []
+        if !current.isEmpty, !vs.contains(where: { $0.value == current }) { vs.insert(OptionValue(value: current), at: 0) }
+        return vs
+    }
+
+    /// What Default stands for: the project's value by its name, or the
+    /// agent's own.
+    private func defaultWords(_ options: SessionOptions?, _ kind: String, _ value: String) -> String {
+        value.isEmpty ? String(localized: "agent's own", comment: "Agent chip menu: Default means the agent's own model")
+            : StartPickers.label(options, kind, value)
+    }
+
+    /// “subscription”, “API key $”.
+    private func auth(_ h: String) -> String {
+        guard let info = model.harnesses.first(where: { $0.name == h }), !info.auth.isEmpty else { return "" }
+        if info.auth == "api_key" { return String(localized: "API key $", comment: "Agent chip: the harness bills a key") }
+        return info.auth == "subscription" ? String(localized: "subscription", comment: "Start pickers: the harness's auth") : info.auth
+    }
+
+    private func head(_ title: String) -> some View {
+        Text(verbatim: title).font(.style(.meta)).foregroundStyle(Palette.dim).padding(.horizontal, 6).padding(.top, 2)
+    }
+
+    private func row<L: View>(on: Bool, trailing: String = "", _ action: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
+        Button(action: action) {
+            HStack(spacing: Space.s2) {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).opacity(on ? 1 : 0).frame(width: 18)
+                label().foregroundStyle(Palette.ink)
+                Spacer(minLength: Space.s2)
+                if !trailing.isEmpty {
+                    Text(verbatim: trailing).font(.style(.meta)).foregroundStyle(trailing.contains("$") ? Palette.money : Palette.dim)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The stop the agent starts in: the ring's stops; in a project that asks,
+/// Edits and Auto are not offered (they answer requests themselves).
+private struct StopMenu: View {
+    @Bindable var draft: NewWorkspaceDraft
+
+    var body: some View {
+        let current = draft.stop
+        let guarded = draft.config?.guarded == true
+        Menu {
+            Button { draft.start.stop = "" } label: {
+                if draft.start.stop.isEmpty { Label { Text("Project's stop", comment: "New workspace: the stop of the project") } icon: { Image(systemName: "checkmark") } }
+                else { Text("Project's stop", comment: "New workspace: the stop of the project") }
+            }
+            Divider()
+            ForEach(StopRing.order, id: \.self) { id in
+                Button { draft.start.stop = id } label: {
+                    if draft.start.stop == id { Label(StopRing.word(id), systemImage: "checkmark") } else { Text(verbatim: StopRing.word(id)) }
+                }
+                .disabled(guarded && ProjectEditor.asksLess(id))
+            }
+        } label: {
+            Text(verbatim: current.isEmpty ? String(localized: "default mode", comment: "Start pickers: the agent's own mode") : StopRing.word(current))
+                .foregroundStyle(Palette.ink)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(Text("Mode, \(current.isEmpty ? String(localized: "default mode", comment: "Start pickers: the agent's own mode") : StopRing.word(current))", comment: "New workspace: the stop for VoiceOver"))
+    }
+}
+
+/// The place menu (⌥⌘P): a new branch from a base, an existing
+/// branch with a filter, or the project folder itself.
+struct PlaceMenu: View {
+    @Bindable var draft: NewWorkspaceDraft
+    @State private var branches = false
+    @State private var filter = ""
+    @FocusState private var filterFocused: Bool
+
+    init(draft: NewWorkspaceDraft) {
+        self.draft = draft
+    }
+
+    /// The gallery's menu: the branch list open, filtered.
+    init(staged draft: NewWorkspaceDraft, list: Bool, filter: String = "") {
+        self.draft = draft
+        _branches = State(initialValue: list)
+        _filter = State(initialValue: filter)
+    }
+
+    var body: some View {
+        let list = branches && !draft.noGit
+        VStack(alignment: .leading, spacing: 0) {
+            if list {
+                branchList
+            } else {
+                choices
+            }
+        }
+        .padding(6)
+        // The menu is 400 pt wide, the branch list 460.
+        .frame(width: list ? 460 : 400)
+        // Use an opaque raised surface so the window and desktop do not show
+        // through the menu.
+        .background(Palette.raised)
+        .font(.style(.body))
+        .onAppear { branches = draft.place == .branch && draft.branch.isEmpty }
+    }
+
+    /// Radio rows: the same geometry as every menu, the
+    /// highlight 6 pt in and the text 16 pt in, rows 26 pt.
+    @ViewBuilder private var choices: some View {
+        if !draft.noGit {
+            PlaceRow(on: draft.place == .new, action: {
+                draft.chosenPlace = .new
+                draft.placeOpen = false
+            }, label: {
+                newBranchTitle(draft.base.isEmpty ? draft.defaultBase : draft.base)
+            }, trailing: {
+                HStack(spacing: Space.s2) {
+                    Text("base", comment: "Place menu: the base of a new branch").font(.style(.meta)).foregroundStyle(Palette.dim)
+                    Picker(selection: $draft.base) {
+                        Text(verbatim: draft.defaultBase).tag("")
+                        ForEach(draft.branchList.filter { $0.name != draft.defaultBase }, id: \.name) { b in Text(verbatim: b.name).tag(b.name) }
+                    } label: {
+                        Text("Base", comment: "Place menu")
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                    .onChange(of: draft.base) { draft.chosenPlace = .new }
+                }
+            })
+            PlaceRow(on: draft.place == .branch, action: { branches = true }, label: {
+                Text("Existing branch…", comment: "Place menu")
+            }, trailing: { EmptyView() })
+        }
+        PlaceRow(on: draft.place == .direct, action: {
+            draft.chosenPlace = .direct
+            draft.placeOpen = false
+        }, label: {
+            Text("Direct in the project folder", comment: "Place menu")
+        }, trailing: {
+            Text("no setup", comment: "Place menu: direct skips setup").font(.style(.meta)).foregroundStyle(Palette.dim)
+        })
+        .accessibilityIdentifier("place.direct")
+        if !draft.noGit {
+            Rectangle().fill(Palette.line).frame(height: 0.5).padding(.vertical, Space.s1).padding(.horizontal, Space.s2)
+            // 11 pt `dim` like a head, 16 pt in; it wraps to a second line
+            // and never truncates. Before the first letter: sulky/…
+            TextRuns()
+                .adding(String(localized: "The branch is named from your prompt:", comment: "Place menu: how the new branch is named, then the branch"), Palette.dim)
+                .adding(" ", Palette.dim)
+                .adding(draft.newBranchName ?? "sulky/…", Palette.dim, font: .system(size: 11, design: .monospaced))
+                .text
+                .font(.style(.meta))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+                .padding(.bottom, Space.s1)
+                .accessibilityIdentifier("place.branchName")
+        }
+    }
+
+    /// “New branch from main”, the base in mono.
+    private func newBranchTitle(_ base: String) -> Text {
+        var a = AttributedString(String(localized: "New branch from \(base)", comment: "Place menu: a new branch"))
+        if let r = a.range(of: base, options: .backwards) { a[r].font = .system(size: 12, design: .monospaced) }
+        return Text(a)
+    }
+
+    @ViewBuilder private var branchList: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.dim)
+            TextField(text: $filter, prompt: Text("Filter branches", comment: "Place menu: the branch filter")) { Text("Filter", comment: "Place menu") }
+                .textFieldStyle(.plain)
+                .focused($filterFocused)
+                .onSubmit { if let b = shown.first { use(b) } }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 26)
+        .background(Palette.fill1, in: RoundedRectangle(cornerRadius: Radius.row))
+        .onAppear { filterFocused = true }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(shown, id: \.name) { b in
+                    Button { use(b) } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: b.name).font(.style(.code)).foregroundStyle(Palette.ink)
+                            Text(verbatim: meta(b)).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(b.name == draft.branch ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if shown.isEmpty {
+                    Text("no branch matches", comment: "Place menu: the filter found nothing").font(.style(.meta)).foregroundStyle(Palette.dim).padding(6)
+                }
+            }
+        }
+        .frame(maxHeight: 260)
+        .padding(.top, Space.s1)
+        Text("↩ use · esc back", comment: "Place menu: keys of the branch list").font(.style(.meta)).foregroundStyle(Palette.dim)
+            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, Space.s1)
+            .onKeyPress(.escape) { branches = false; return .handled }
+    }
+
+    private var shown: [Branch] {
+        let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        return draft.branchList.filter { f.isEmpty || $0.name.lowercased().contains(f) }
+    }
+
+    /// “3d · origin”, “open in Fix login redirect → go there”, “checked
+    /// out in the project folder → direct”.
+    private func meta(_ b: Branch) -> String {
+        if let h = b.checkedOut {
+            return h.main ? String(localized: "checked out in the project folder → direct", comment: "Place chip: the branch is the project folder's own")
+                : String(localized: "open in \(draft.holderTitle(h)) → go there", comment: "Place menu: a branch checked out in another workspace")
+        }
+        var parts: [String] = []
+        if b.committedAt > 0 { parts.append(age(since: b.committedAt)) }
+        if !b.remote.isEmpty { parts.append(b.remote) }
+        if b.default { parts.append(String(localized: "default", comment: "Place menu: the default branch")) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func use(_ b: Branch) {
+        draft.chosenPlace = .branch
+        draft.branch = b.name
+        draft.placeOpen = false
+    }
+}
+
+/// A radio row of the place menu: the radio, the label, and
+/// on the trailing side what goes with it. The highlight is 6 pt from the
+/// menu's edge, the text 16 pt in, the row 26 pt tall. The label is the
+/// button; the trailing part keeps its own controls.
+private struct PlaceRow<Label: View, Trailing: View>: View {
+    let on: Bool
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @ViewBuilder let trailing: () -> Trailing
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: Space.s2) {
+            Button(action: action) {
+                HStack(spacing: Space.s2) {
+                    Circle()
+                        .strokeBorder(on ? Palette.accent : Palette.lineStrong, lineWidth: on ? 4 : 1)
+                        .frame(width: 12, height: 12)
+                    label().foregroundStyle(Palette.ink).lineLimit(1)
+                    Spacer(minLength: Space.s4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
+            trailing()
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(hover ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .onHover { hover = $0 }
+    }
+}

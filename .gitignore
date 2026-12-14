@@ -1,0 +1,13 @@
+/bin/
+/dist/
+/spike/m0/*.jsonl
+/spike/m0/agent.stderr.log
+*.test
+.DS_Store
+/.cover/
+/.gallery/
+/.app-gallery/
+/.artifact/
+/.claude/worktrees/
+/.claude/settings.local.json
+/.linux-check/

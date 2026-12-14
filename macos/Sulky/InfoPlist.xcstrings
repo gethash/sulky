@@ -1,0 +1,42 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSMicrophoneUsageDescription": {
+      "comment": "Privacy - Microphone Usage Description",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky nutzt das Mikrofon nur, während du diktierst; die Sprache wird auf diesem Mac zu Text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "sulky uses the microphone only while you dictate; speech is turned into text on this Mac."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "comment": "Privacy - Speech Recognition Usage Description",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky nutzt das Mikrofon nur, während du diktierst; die Sprache wird auf diesem Mac zu Text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "sulky uses the microphone only while you dictate; speech is turned into text on this Mac."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

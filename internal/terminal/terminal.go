@@ -1,0 +1,596 @@
+// Package terminal manages the PTY processes of workspaces: an interactive
+// shell, the run script (dev server) and setup/teardown. Each runs in its
+// own terminal shim (`sulky tshim`, RunShim), which owns the PTY and the
+// process, so they outlive the daemon like agent sessions do; the Manager
+// in the daemon is a client of those shims and reattaches to them after a
+// restart (Recover). Any number of API clients can attach to a terminal; a
+// ring buffer replays recent output. Output is addressed by byte offsets
+// since the terminal started, so a client sees what it missed and can
+// resume from where it was; subscribers get it coalesced (BatchWindow).
+package terminal
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// BufferSize is the replay buffer per terminal.
+const BufferSize = 256 << 10
+
+// BatchWindow is how long output is gathered before it goes to a
+// subscriber: a busy dev server writes many small chunks, and each is a
+// notification to every client. maxBatch sends earlier.
+var BatchWindow = 16 * time.Millisecond
+
+const maxBatch = 64 << 10
+
+// Info describes a terminal.
+type Info struct {
+	ID          string   `json:"id"` // "<workspace-id>:<name>"
+	WorkspaceID string   `json:"workspace_id"`
+	Name        string   `json:"name"` // shell | run | setup | teardown | …
+	Command     []string `json:"command"`
+	PID         int      `json:"pid"`
+	Running     bool     `json:"running"`
+	ExitCode    *int     `json:"exit_code,omitempty"`
+	StartedAt   int64    `json:"started_at"`
+	EndedAt     int64    `json:"ended_at,omitempty"`
+	// Title is what the person called the terminal (terminal.rename; ""
+	// none: show Name). The daemon keeps it, not the terminal's shim.
+	Title string `json:"title,omitempty"`
+}
+
+// Spec describes how to start a terminal.
+type Spec struct {
+	WorkspaceID string
+	Name        string
+	Command     []string
+	Dir         string
+	Env         []string
+	Rows, Cols  uint16
+}
+
+type Term struct {
+	m    *Manager
+	conn net.Conn
+
+	encMu sync.Mutex
+	enc   *json.Encoder
+
+	mu    sync.Mutex
+	info  Info
+	buf   []byte
+	total int64 // offset after the last byte received; buf ends there
+	subs  map[*Sub]struct{}
+	done  chan struct{}
+}
+
+// Sub receives output of one terminal.
+type Sub struct {
+	C    chan Chunk
+	Exit chan int // receives the exit code once, after the last chunk
+	t    *Term
+
+	// Output gathered for the next chunk (guarded by t.mu).
+	pending   []byte
+	pendingAt int64
+	timer     *time.Timer
+}
+
+// Chunk is output from Offset on. A chunk that does not start where the
+// previous one ended follows output dropped for a slow subscriber.
+type Chunk struct {
+	Offset int64
+	Data   []byte
+}
+
+type Manager struct {
+	// Dir holds the shims' sockets and specs.
+	Dir string
+	// Spawn starts the terminal shim for a spec file and returns once it
+	// runs (it serves its socket shortly after). Default: none; the daemon
+	// sets it to start `sulky tshim <spec>`, tests run RunShim in process.
+	Spawn func(specPath string) error
+	// OnExit is called after a terminal's process ended.
+	OnExit func(Info)
+
+	mu       sync.Mutex
+	terms    map[string]*Term
+	starting map[string]*sync.Mutex // one Start at a time per terminal id
+	detached bool
+	titles   sync.Map // terminal id → title
+}
+
+// SetTitle gives the terminal id a title its Info carries ("" removes it),
+// also one that starts later under that id.
+func (m *Manager) SetTitle(id, title string) {
+	if title == "" {
+		m.titles.Delete(id)
+		return
+	}
+	m.titles.Store(id, title)
+}
+
+// NewManager returns a manager whose shims live in dir.
+func NewManager(dir string, spawn func(specPath string) error) *Manager {
+	return &Manager{Dir: dir, Spawn: spawn, terms: map[string]*Term{}, starting: map[string]*sync.Mutex{}}
+}
+
+// ID builds a terminal id.
+func ID(workspaceID, name string) string { return workspaceID + ":" + name }
+
+// key is a terminal's file name in Dir: readable when the id is plain, a
+// hash otherwise (names come from clients).
+func key(id string) string {
+	ok := id != ""
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == ':' || r == '.') {
+			ok = false
+		}
+	}
+	if ok && len(id) <= 60 {
+		return strings.ReplaceAll(id, ":", "-")
+	}
+	h := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(h[:12])
+}
+
+// Start launches a terminal. If one with the same id is still running it is
+// returned unchanged (restart=false) or killed and replaced (restart=true).
+func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
+	id := ID(s.WorkspaceID, s.Name)
+	// Without this, two concurrent starts of one id both spawn, and the
+	// first process drops out of the map where Kill and archive find it.
+	m.mu.Lock()
+	lock := m.starting[id]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		m.starting[id] = lock
+	}
+	m.mu.Unlock()
+	lock.Lock()
+	defer lock.Unlock()
+	m.mu.Lock()
+	old := m.terms[id]
+	m.mu.Unlock()
+	if old != nil && old.Running() {
+		if !restart {
+			return old, nil
+		}
+		old.Kill()
+		select {
+		case <-old.done:
+		case <-time.After(5 * time.Second):
+			return nil, fmt.Errorf("terminal %s did not stop", id)
+		}
+	}
+	if old != nil {
+		_ = old.send(clientMsg{Op: "ack"}) // an ended one's shim may go now
+	}
+	if len(s.Command) == 0 {
+		return nil, errors.New("terminal: empty command")
+	}
+	if m.Spawn == nil {
+		return nil, errors.New("terminal: no way to start a terminal shim")
+	}
+	if err := os.MkdirAll(m.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	// Each shim gets files of its own: one that is still lingering removes
+	// only its own socket and spec when it goes.
+	rnd := make([]byte, 4)
+	_, _ = rand.Read(rnd)
+	k := key(id) + "-" + hex.EncodeToString(rnd)
+	spec := ShimSpec{Info: Info{ID: id, WorkspaceID: s.WorkspaceID, Name: s.Name, Command: s.Command},
+		Dir: s.Dir, Env: s.Env, Rows: s.Rows, Cols: s.Cols, Socket: filepath.Join(m.Dir, k+".sock")}
+	b, _ := json.Marshal(spec)
+	specPath := filepath.Join(m.Dir, k+".json")
+	if err := os.WriteFile(specPath, b, 0o600); err != nil {
+		return nil, err
+	}
+	_ = os.Remove(spec.Socket) // a dead shim's; the new one listens there
+	if err := m.Spawn(specPath); err != nil {
+		return nil, err
+	}
+	var conn net.Conn
+	var err error
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		if conn, err = net.Dial("unix", spec.Socket); err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("terminal %s: shim did not come up: %w", id, err)
+	}
+	return m.attach(conn)
+}
+
+// attach reads a shim's first message (its info) and registers the term.
+func (m *Manager) attach(conn net.Conn) (*Term, error) {
+	t := &Term{m: m, conn: conn, enc: json.NewEncoder(conn), subs: map[*Sub]struct{}{}, done: make(chan struct{})}
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 64<<10), 2*BufferSize+(1<<20))
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if !sc.Scan() {
+		conn.Close()
+		return nil, fmt.Errorf("terminal shim: no info: %v", sc.Err())
+	}
+	var first shimMsg
+	if err := json.Unmarshal(sc.Bytes(), &first); err != nil || first.Type != "info" || first.Info == nil {
+		conn.Close()
+		return nil, fmt.Errorf("terminal shim: unexpected %q", sc.Bytes())
+	}
+	t.info = *first.Info
+	// The replay buffer always follows: read it here, so a reattached
+	// terminal has its output at once.
+	if !sc.Scan() {
+		conn.Close()
+		return nil, fmt.Errorf("terminal shim: no replay: %v", sc.Err())
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+	var replay shimMsg
+	if json.Unmarshal(sc.Bytes(), &replay) == nil && replay.Type == "out" {
+		t.buf = replay.Data
+		// A shim older than the total: offsets start at its buffer.
+		t.total = max(replay.Total, int64(len(replay.Data)))
+	}
+	m.mu.Lock()
+	// After a restart two shims may serve one id: a lingering ended one and
+	// the one started after it. The running one is the terminal.
+	if cur := m.terms[t.info.ID]; cur == nil || !cur.Running() || t.info.Running {
+		m.terms[t.info.ID] = t
+	}
+	m.mu.Unlock()
+	go t.read(sc)
+	return t, nil
+}
+
+// read follows the shim: output into the buffer and to subscribers, the
+// exit to waiters and OnExit, then acknowledges it so the shim may go.
+func (t *Term) read(sc *bufio.Scanner) {
+	exited := false
+	for sc.Scan() {
+		var msg shimMsg
+		if json.Unmarshal(sc.Bytes(), &msg) != nil {
+			continue
+		}
+		switch msg.Type {
+		case "info":
+			if msg.Info != nil {
+				t.mu.Lock()
+				t.info = *msg.Info
+				t.mu.Unlock()
+			}
+		case "out":
+			t.mu.Lock()
+			off := t.total
+			t.total += int64(len(msg.Data))
+			t.buf = append(t.buf, msg.Data...)
+			if len(t.buf) > BufferSize {
+				t.buf = append([]byte(nil), t.buf[len(t.buf)-BufferSize:]...)
+			}
+			for s := range t.subs {
+				s.add(off, msg.Data)
+			}
+			t.mu.Unlock()
+		case "exit":
+			exited = true
+			t.finish(msg.Code)
+			t.send(clientMsg{Op: "ack"})
+		}
+	}
+	t.m.mu.Lock()
+	detached := t.m.detached
+	t.m.mu.Unlock()
+	if !exited && !detached {
+		// The shim went without telling the exit (killed): nothing more
+		// comes from it.
+		t.finish(-1)
+	}
+	t.conn.Close()
+}
+
+func (t *Term) finish(code int) {
+	t.mu.Lock()
+	select {
+	case <-t.done:
+		t.mu.Unlock()
+		return
+	default:
+	}
+	t.info.Running = false
+	if t.info.ExitCode == nil {
+		t.info.ExitCode = &code
+	}
+	if t.info.EndedAt == 0 {
+		t.info.EndedAt = time.Now().UnixMilli()
+	}
+	for s := range t.subs {
+		s.flush()
+		s.Exit <- *t.info.ExitCode
+	}
+	t.mu.Unlock()
+	close(t.done)
+	if t.m.OnExit != nil {
+		t.m.OnExit(t.Info())
+	}
+}
+
+func (t *Term) send(m clientMsg) error {
+	t.encMu.Lock()
+	defer t.encMu.Unlock()
+	_ = t.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	return t.enc.Encode(m)
+}
+
+// Recover reattaches to the terminal shims left in Dir (the daemon
+// restarted); a socket nobody serves any more is removed with its spec.
+func (m *Manager) Recover() []Info {
+	socks, _ := filepath.Glob(filepath.Join(m.Dir, "*.sock"))
+	var out []Info
+	for _, s := range socks {
+		conn, err := net.Dial("unix", s)
+		if err != nil {
+			_ = os.Remove(s)
+			_ = os.Remove(strings.TrimSuffix(s, ".sock") + ".json")
+			continue
+		}
+		t, err := m.attach(conn)
+		if err != nil {
+			continue
+		}
+		out = append(out, t.Info())
+	}
+	return out
+}
+
+// Get returns a terminal by id.
+func (m *Manager) Get(id string) (*Term, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.terms[id]
+	if !ok {
+		return nil, fmt.Errorf("no terminal %s", id)
+	}
+	return t, nil
+}
+
+// List returns the terminals of a workspace ("" for all).
+func (m *Manager) List(workspaceID string) []Info {
+	m.mu.Lock()
+	ts := make([]*Term, 0, len(m.terms))
+	for _, t := range m.terms {
+		ts = append(ts, t)
+	}
+	m.mu.Unlock()
+	var out []Info
+	for _, t := range ts {
+		if i := t.Info(); workspaceID == "" || i.WorkspaceID == workspaceID {
+			out = append(out, i)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// KillWorkspace kills all terminals of a workspace and forgets them.
+func (m *Manager) KillWorkspace(workspaceID string) {
+	m.mu.Lock()
+	var ts []*Term
+	for id, t := range m.terms {
+		if t.Info().WorkspaceID == workspaceID {
+			ts = append(ts, t)
+			delete(m.terms, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, t := range ts {
+		t.Kill()
+		select {
+		case <-t.done:
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+// Close kills all terminals (tests; the daemon detaches instead).
+func (m *Manager) Close() {
+	m.mu.Lock()
+	var ws []string
+	for _, t := range m.terms {
+		ws = append(ws, t.Info().WorkspaceID)
+	}
+	m.mu.Unlock()
+	for _, w := range ws {
+		m.KillWorkspace(w)
+	}
+}
+
+// Detach leaves every terminal running in its shim and closes the
+// connections: the daemon is going, a new one reattaches.
+func (m *Manager) Detach() {
+	m.mu.Lock()
+	m.detached = true
+	ts := make([]*Term, 0, len(m.terms))
+	for _, t := range m.terms {
+		ts = append(ts, t)
+	}
+	m.mu.Unlock()
+	for _, t := range ts {
+		t.conn.Close()
+	}
+}
+
+func (t *Term) Info() Info {
+	t.mu.Lock()
+	i := t.info
+	t.mu.Unlock()
+	if t.m != nil {
+		if v, ok := t.m.titles.Load(i.ID); ok {
+			i.Title = v.(string)
+		}
+	}
+	return i
+}
+
+func (t *Term) Running() bool { return t.Info().Running }
+
+// Done is closed when the process has exited.
+func (t *Term) Done() <-chan struct{} { return t.done }
+
+// Write sends input to the terminal.
+func (t *Term) Write(p []byte) error {
+	if !t.Running() {
+		return errors.New("terminal has exited")
+	}
+	return t.send(clientMsg{Op: "write", Data: p})
+}
+
+// Resize changes the window size.
+func (t *Term) Resize(rows, cols uint16) error {
+	if !t.Running() {
+		return nil
+	}
+	return t.send(clientMsg{Op: "resize", Rows: rows, Cols: cols})
+}
+
+// Kill ends the terminal's process group: SIGHUP and SIGTERM, SIGKILL after
+// 3s (done by the shim).
+func (t *Term) Kill() {
+	if !t.Running() {
+		return
+	}
+	_ = t.send(clientMsg{Op: "kill"})
+}
+
+// Subscribe returns the buffered output so far and a subscription for new
+// output. If the terminal already exited, Exit receives the code at once.
+func (t *Term) Subscribe() ([]byte, *Sub) {
+	snap, _, _, s := t.SubscribeFrom(0)
+	return snap, s
+}
+
+// SubscribeFrom is Subscribe with the replay from offset on (see
+// OutputFrom); next is where the first chunk on C starts.
+func (t *Term) SubscribeFrom(offset int64) (snap []byte, start, next int64, s *Sub) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s = &Sub{C: make(chan Chunk, 256), Exit: make(chan int, 1), t: t}
+	snap, start = t.outputFrom(offset)
+	if !t.info.Running && t.info.ExitCode != nil {
+		s.Exit <- *t.info.ExitCode
+	} else {
+		t.subs[s] = struct{}{}
+	}
+	return snap, start, t.total, s
+}
+
+// add gathers output for the subscriber; the chunk goes after BatchWindow
+// or once maxBatch bytes are waiting. Caller holds t.mu.
+func (s *Sub) add(off int64, data []byte) {
+	if len(s.pending) == 0 {
+		s.pendingAt = off
+		s.timer = time.AfterFunc(BatchWindow, func() {
+			s.t.mu.Lock()
+			defer s.t.mu.Unlock()
+			if _, ok := s.t.subs[s]; ok {
+				s.flush()
+			}
+		})
+	}
+	s.pending = append(s.pending, data...)
+	if len(s.pending) >= maxBatch {
+		s.flush()
+	}
+}
+
+// flush sends what was gathered; a subscriber that cannot keep up loses
+// it rather than block the terminal (the next chunk's offset shows the
+// gap). Caller holds t.mu.
+func (s *Sub) flush() {
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	if len(s.pending) == 0 {
+		return
+	}
+	select {
+	case s.C <- Chunk{Offset: s.pendingAt, Data: s.pending}:
+	default:
+	}
+	s.pending = nil
+}
+
+// Close ends the subscription.
+func (s *Sub) Close() {
+	s.t.mu.Lock()
+	delete(s.t.subs, s)
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.t.mu.Unlock()
+}
+
+// Output returns the buffered output.
+func (t *Term) Output() []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]byte(nil), t.buf...)
+}
+
+// OutputFrom returns the buffered output from offset on and where it
+// starts: at the buffer's start when offset is older than the buffer, or
+// later than everything written (an offset from before a restart).
+func (t *Term) OutputFrom(offset int64) ([]byte, int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.outputFrom(offset)
+}
+
+func (t *Term) outputFrom(offset int64) ([]byte, int64) {
+	first := t.total - int64(len(t.buf))
+	if offset < first || offset > t.total {
+		offset = first
+	}
+	return append([]byte(nil), t.buf[offset-first:]...), offset
+}
+
+// Offset is where the next output will start (bytes written so far).
+func (t *Term) Offset() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.total
+}
+
+// Wait blocks until the process exits or the timeout passes.
+func (t *Term) Wait(timeout time.Duration) (int, error) {
+	return t.WaitContext(context.Background(), timeout)
+}
+
+// WaitContext is Wait that also ends when ctx does.
+func (t *Term) WaitContext(ctx context.Context, timeout time.Duration) (int, error) {
+	select {
+	case <-t.done:
+		return *t.Info().ExitCode, nil
+	case <-time.After(timeout):
+		return -1, fmt.Errorf("terminal %s still running after %s", t.Info().ID, timeout)
+	case <-ctx.Done():
+		return -1, ctx.Err()
+	}
+}
