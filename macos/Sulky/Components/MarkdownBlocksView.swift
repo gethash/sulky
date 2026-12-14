@@ -170,9 +170,8 @@ struct MessageBlockView: View {
     }
 
     private func paragraph(_ a: AttributedString) -> some View {
-        // Every line, always: a stack that is short of height (a window
-        // fitted before a table measured its cells) must not cut the words
-        // to their first line.
+        // Every line, always: a stack that is short of height must not
+        // cut the words to their first line.
         Text(linked(underlined(a, marks)))
             .foregroundStyle(dim ? Palette.dim : Palette.ink)
             .lineSpacing(TypeStyle.body.lineSpacing)
@@ -552,13 +551,20 @@ private struct FadingScroll<Content: View>: View {
 /// Its content at most `cap` wide: up to its ideal width, wrapping beyond.
 /// Asked for its ideal size (a grid in a sideways scroll), a Text would
 /// otherwise take one line however long.
+///
+/// The width ignores the proposal, so a table is the same size wherever it
+/// stands, and when it is too wide the sideways scroll takes over. If a
+/// cell yielded to the proposal, the grid would split a narrow offer
+/// evenly (a URL column squeezed to a fifth of the message), and the
+/// transcript's stacks, measuring with different offers, would get
+/// different heights for one row. The text then ran past its row's end
+/// and under the turn divider.
 private struct CappedWidth: SwiftUI.Layout {
     let cap: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let s = subviews.first else { return .zero }
-        let ideal = s.sizeThatFits(.unspecified).width
-        let width = min(ideal, cap, proposal.width ?? .infinity)
+        let width = min(s.sizeThatFits(.unspecified).width, cap)
         return CGSize(width: width, height: s.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
     }
 

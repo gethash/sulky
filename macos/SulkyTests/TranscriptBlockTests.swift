@@ -456,6 +456,33 @@ import Testing
         }
     }
 
+    /// A table of long links is one size wherever it stands, and its message
+    /// one height however the transcript measures it. If a cell yields to
+    /// the offered width, the grid squeezes the link column and the stacks
+    /// get different heights, so the text runs under the turn divider.
+    @Test func tablesKeepTheirSize() {
+        let sites = ["osmc", "protectprevent", "proxtalks", "nws_netways_de"]
+        let rows = sites.enumerated().map { i, s in "| \(s) | 2026.12.135 | 16 | 0 | https://git.example.com/web/sites/\(s)/-/merge_requests/\(i + 17) |" }
+        let text = "All four merge requests are open:\n\n| Site | Version | Files | Conflicts | Merge request |\n|---|---|--:|--:|---|\n"
+            + rows.joined(separator: "\n") + "\n\nBefore merging, each merge request still needs the hand steps."
+        guard case .table(let table)? = messageBlocks(text).first(where: { if case .table = $0 { true } else { false } }) else {
+            Issue.record("no table in \(text)")
+            return
+        }
+        func size(_ width: CGFloat) -> CGSize {
+            NSHostingController(rootView: MessageTableView(table: table)).sizeThatFits(in: CGSize(width: width, height: 10_000))
+        }
+        let wide = size(10_000)
+        #expect(size(640) == wide)
+        // The link column takes its cap, not a fifth of the room.
+        #expect(wide.width > MessageTableView.cellCap + 300)
+
+        let e = Entry(seq: 1, ts: 0, kind: "message", text: text)
+        let view = TranscriptBlockView(block: .message(e)).frame(width: 900, alignment: .topLeading)
+        let proposed = NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: 900, height: 10_000)).height
+        #expect(proposed == NSHostingView(rootView: view).fittingSize.height)
+    }
+
     @Test func wideBlocksScrollSideways() {
         func scrollViews(_ text: String) -> (count: Int, width: CGFloat) {
             let view = MessageBody(blocks: messageBlocks(text), marks: ["b"])
