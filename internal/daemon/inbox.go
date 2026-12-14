@@ -59,7 +59,7 @@ func sessionBusy(state string) bool {
 // inboxEntries lists the inbox with what a person put aside applied;
 // without all, only what waits (no pull requests, nothing snoozed).
 func (d *Daemon) inboxEntries(all bool) ([]api.InboxEntry, error) {
-	rows, err := d.store.Board()
+	rows, err := d.board()
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +388,7 @@ func (d *Daemon) registerInbox() {
 // inboxEntry finds an entry of the inbox as it is without holds (one
 // snoozed or acknowledged can be put aside again).
 func (d *Daemon) inboxEntry(id string) ([]store.BoardRow, api.InboxEntry, error) {
-	rows, err := d.store.Board()
+	rows, err := d.board()
 	if err != nil {
 		return nil, api.InboxEntry{}, err
 	}
@@ -469,7 +469,7 @@ func (d *Daemon) endHolds() time.Duration {
 	if err != nil || len(holds) == 0 {
 		return wait
 	}
-	rows, err := d.store.Board()
+	rows, err := d.board()
 	if err != nil {
 		return time.Minute
 	}

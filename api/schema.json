@@ -3165,6 +3165,33 @@
       ],
       "type": "object"
     },
+    "ProjectArrangeParams": {
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/ProjectGroup"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "projects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "projects",
+        "groups"
+      ],
+      "type": "object"
+    },
     "ProjectBranchesParams": {
       "properties": {
         "limit": {
@@ -3372,6 +3399,54 @@
       ],
       "type": "object"
     },
+    "ProjectGroup": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "projects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "projects"
+      ],
+      "type": "object"
+    },
+    "ProjectLayout": {
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/ProjectGroup"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "projects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "projects",
+        "groups"
+      ],
+      "type": "object"
+    },
     "ProjectRef": {
       "properties": {
         "project": {
@@ -3454,6 +3529,9 @@
             "object",
             "null"
           ]
+        },
+        "group": {
+          "type": "string"
         },
         "id": {
           "type": "string"
@@ -8204,6 +8282,14 @@
         "$ref": "#/$defs/ProjectConfig"
       }
     },
+    "project.arrange": {
+      "params": {
+        "$ref": "#/$defs/ProjectArrangeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectLayout"
+      }
+    },
     "project.branches": {
       "params": {
         "$ref": "#/$defs/ProjectBranchesParams"
@@ -8240,6 +8326,12 @@
       },
       "result": {
         "$ref": "#/$defs/ProjectFetchResult"
+      }
+    },
+    "project.layout": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/ProjectLayout"
       }
     },
     "project.list": {

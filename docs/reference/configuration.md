@@ -3,6 +3,7 @@
 `~/.sulky/config.toml` is the source of truth for projects and harnesses.
 - `sulky project add`, `project set`, `project rm`, `project repo add|rm`, `sulky policy add|set|rm|mv` and `sulky harness update` edit it as text, so your comments survive; so do the app's settings for notifications and the daemon. Each change is checked before it is written: one that would not load is refused, and the file stays as it was.
 - Running sessions keep their harness, model, mode and effort; the next start or reclaim uses the new settings.
+- `sulky project move` and `sulky project group rename|rm` (API `project.arrange`) write the `[sidebar]` table: the order of the projects and their groups. Everything else in the file stays, comments included; an arrangement that reads like no `[sidebar]` at all (every project by id, no groups) removes the table again.
 - `sulky project rm` and the app's Settings › Projects (−) remove a project (API `project.remove`): its `[project.<id>]` table and the tables under it leave the file, comments elsewhere stay. A project with an active session or a workspace that is not archived asks first; worktrees and branches stay on disk, and adding the project again with the same id brings its workspaces back.
 - After editing it by hand, run `sulky project reload` or send `SIGHUP` to the daemon.
 - An invalid file is rejected as a whole, with the reasons, and the previous configuration stays in effect.
@@ -34,6 +35,13 @@ hosts   = ["gitlab.com", "git.example.org"]   # each host has its API at https:/
 
 [forge.forgejo]                 # sulky forge login forgejo --host <host>
 hosts   = ["codeberg.org"]      # API at https://<host>/api/v1
+
+[sidebar]                       # the order of the projects, and groups (sulky project move)
+projects = ["notes"]            # ungrouped projects first, in this order
+
+[[sidebar.group]]               # then the groups, in this order
+name     = "Work"
+projects = ["shop", "api"]
 
 [project.shop]
 name       = "Shop"
@@ -160,6 +168,25 @@ The token comes from the keychain (`sulky forge login github`), else from `GH_TO
 |---|---|---|
 | `hosts` | `["gitlab.com"]` / `["codeberg.org"]` | the instances; each has its own token and its API at `https://<host>/api/v4` (GitLab) or `/api/v1` (Forgejo). A host belongs to one forge. |
 | `api_url` | – | the API of the only host, when it is not at the default place (an instance under a path or on another port) |
+
+## `[sidebar]`
+
+The order in which clients list the projects (the app's sidebar, `sulky ui`, `sulky project ls`, `status`), and one level of named groups. The ungrouped projects come first, then the groups, each in the order written. A client changes it with `project.arrange`; written by hand it needs `sulky project reload`.
+
+| Key | Meaning |
+|---|---|
+| `projects` | the ungrouped projects, by id, in order |
+| `[[sidebar.group]]` | one group: `name` (not empty, at most 64 characters, unique) and `projects`, the ids in it, in order |
+
+How it is read:
+
+- A project that no list names goes to the end of the ungrouped ones, in id order among those; a project you add this way needs no entry.
+- An id that is no project is skipped, an id listed twice counts at its first place, and a group without a project is dropped. None of this is an error: removing a project by hand does not break the file.
+- Without `[sidebar]` the projects are listed by id, none grouped.
+- sulky writes the whole table, in one place: where it stood, else right before the first `[project.…]` table. It writes the order it reads (every project named once, no empty group, no unknown id), and removes the table when that is the default order.
+- `sulky project rm` takes the project's id out of it.
+
+A project's workspaces are listed `main` first, then the newest first.
 
 ## `[project.<id>]`
 

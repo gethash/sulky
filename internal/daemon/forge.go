@@ -1042,7 +1042,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 		}
 		olderThan = v
 	}
-	projects := d.config().ProjectIDs()
+	projects := d.config().ProjectOrder()
 	if q.Project != "" {
 		if _, ok := d.config().Project[q.Project]; !ok {
 			return nil, fmt.Errorf("unknown project %q", q.Project)

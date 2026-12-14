@@ -731,6 +731,10 @@ type ProjectSummary struct {
 	Counts map[string]int `json:"counts"`
 	Label  string         `json:"label,omitempty"` // "3 running · 1 approval · 1 waiting"
 	Inbox  int            `json:"inbox"`
+	// Group is the name of the sidebar group the project is in; empty for an
+	// ungrouped one. Projects come in layout order: the ungrouped ones, then
+	// each group's.
+	Group string `json:"group,omitempty"`
 }
 
 // InboxEntry is one session waiting for the user (§7.3).
@@ -971,6 +975,8 @@ const (
 	MProjectAddRepo    = "project.add_repo"    // params ProjectAddRepoParams; result ProjectConfig
 	MProjectRemoveRepo = "project.remove_repo" // params ProjectRemoveRepoParams; result ProjectConfig
 	MProjectRemove     = "project.remove"      // params ProjectRemoveParams; result ProjectRemoveResult; error CodeConfirm without confirm
+	MProjectLayout     = "project.layout"      // no params; result ProjectLayout
+	MProjectArrange    = "project.arrange"     // params ProjectArrangeParams; result ProjectLayout
 	MHarnessSetKey     = "harness.set_key"     // params HarnessKeyParams; result HarnessInfo
 	MHarnessDeleteKey  = "harness.delete_key"  // params HarnessKeyParams (no key); result HarnessInfo
 	MForgeSetToken     = "forge.set_token"     // params ForgeTokenParams; result ForgeStatusResult
@@ -1122,6 +1128,34 @@ type ProjectRemoveRepoParams struct {
 type ProjectRemoveParams struct {
 	Project string `json:"project"`
 	Confirm bool   `json:"confirm,omitempty"`
+}
+
+// ProjectGroup is one named group of the sidebar layout: its projects in
+// order.
+type ProjectGroup struct {
+	Name     string   `json:"name"`
+	Projects []string `json:"projects"`
+}
+
+// ProjectLayout is how clients list the projects: the ungrouped ones in
+// order, then the groups in order, every active project exactly once
+// (config.toml's [sidebar], read with its rules: what no list names is
+// added to the ungrouped ones, in id order).
+type ProjectLayout struct {
+	Projects []string       `json:"projects"`
+	Groups   []ProjectGroup `json:"groups"`
+}
+
+// ProjectArrangeParams is the whole new layout, in the shape of
+// ProjectLayout: project.arrange replaces [sidebar] with it. An unknown
+// project id, an id given twice, and a group name that is empty, longer
+// than 64 characters or used twice are refused (invalid params, with a
+// message id the client can say itself); a project the layout does not
+// name goes to the end of the ungrouped ones, and an empty group is not
+// kept. The result is the layout as it now reads.
+type ProjectArrangeParams struct {
+	Projects []string       `json:"projects"`
+	Groups   []ProjectGroup `json:"groups"`
 }
 
 // ProjectRemoveResult names the project that left config.toml; Note says

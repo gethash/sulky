@@ -44,6 +44,7 @@ type Config struct {
 	Forge   Forges             `toml:"forge"`
 	Harness map[string]Harness `toml:"harness"`
 	Project map[string]Project `toml:"project"`
+	Sidebar Sidebar            `toml:"sidebar"`
 }
 
 type Daemon struct {
@@ -1133,6 +1134,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	errs = append(errs, c.Forge.validate()...)
+	errs = append(errs, c.Sidebar.validate()...)
 	for _, id := range c.ProjectIDs() {
 		p := c.Project[id]
 		if !ids.ValidProjectID(id) {

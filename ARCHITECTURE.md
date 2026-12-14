@@ -269,7 +269,7 @@ Besides what blocks, the inbox lists finished work as review entries: a turn tha
 - The daemon loads it, validates it as a whole and syncs projects and repos into the store: on start, on `SIGHUP` and on `config.reload`.
 - An invalid file is rejected and the previous configuration stays in effect.
 - Reloads run one at a time.
-- Every write edits the file as text, so comments survive. This covers `project add`, `project.update`, `.add_repo`, `.remove_repo`, `project.remove`, `policy.*`, `config.set_notify`, `config.set_daemon`, `harness update` and `config.set_path`. Values the daemon would silently replace by a default (a duration it cannot parse, a port range smaller than one block) are refused instead.
+- Every write edits the file as text, so comments survive. This covers `project add`, `project.update`, `.add_repo`, `.remove_repo`, `project.arrange` (`[sidebar]`), `project.remove`, `policy.*`, `config.set_notify`, `config.set_daemon`, `harness update` and `config.set_path`. Values the daemon would silently replace by a default (a duration it cannot parse, a port range smaller than one block) are refused instead.
   - `config.Edit` holds the file lock (`config.LockFile`), applies text edits and checks that the result loads and validates. It then writes atomically (temporary file and rename, `config.WriteFile`), and the daemon reloads.
   - The edits: `SetKeyText` and `DeleteKeyText` work on keys, multi-line values included. `EditBlocksText` works on `[[…]]` blocks such as repos and policies: unchanged blocks keep their text, comments between blocks stay.
   - Their parsing of TOML's layout is fuzzed (`FuzzEditText`).
@@ -336,7 +336,7 @@ The daemon must never wait on an agent, and slow parts must not stall fast ones.
 | Group | Methods |
 |---|---|
 | overview | `api.version`, `status`, `inbox.list`, `inbox.snooze`, `inbox.acknowledge`, `digest` |
-| projects | `project.list`, `project.add`, `project.config`, `project.update`, `project.add_repo`, `project.remove_repo`, `project.remove`, `project.check`, `project.usage`, `project.activity`, `project.branches`, `config.reload` |
+| projects | `project.list`, `project.add`, `project.config`, `project.update`, `project.add_repo`, `project.remove_repo`, `project.remove`, `project.layout`, `project.arrange`, `project.check`, `project.usage`, `project.activity`, `project.branches`, `config.reload` |
 | workspaces | `workspace.list`, `.create`, `.setup`, `.run`, `.open`, `.diff`, `.files`, `.file`, `.grep`, `.archive`, `.archive_check`, `.restore`, `.commit`, `.commit_check`, `.push`, `.pr`, `.propose_pr`, `.prune`, `.conflicts`, `.rename`, `.sessions`, `.history`, `.watch`, `.file_history` |
 | sessions | `session.start`, `.prompt` (also held back until a rate limit resets or the turn ends), `.unqueue`, `.requeue`, `.cancel`, `.cancel_subagent`, `.stop`, `.get`, `.events`, `.transcript`, `.context_history`, `.files_read`, `.handoff`, `.reclaim`, `.fork`, `.options`, `.configure`, `.commands`, `.search`, `.subagents` |
 | approvals | `approval.list`, `approval.decide`; rules: `policy.list`, `.add`, `.update`, `.remove`, `.move`, `.test` |

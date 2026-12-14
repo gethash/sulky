@@ -3547,6 +3547,27 @@ public struct ProjectAddRepoParams: Codable, Sendable, Equatable {
     }
 }
 
+public struct ProjectArrangeParams: Codable, Sendable, Equatable {
+    public var projects: [String]
+    public var groups: [ProjectGroup]
+
+    public init(projects: [String] = [], groups: [ProjectGroup] = []) {
+        self.projects = projects
+        self.groups = groups
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case projects
+        case groups
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try c.decodeIfPresent([String].self, forKey: .projects) ?? []
+        groups = try c.decodeIfPresent([ProjectGroup].self, forKey: .groups) ?? []
+    }
+}
+
 public struct ProjectBranchesParams: Codable, Sendable, Equatable {
     public var project: String
     public var limit: Int
@@ -3748,6 +3769,48 @@ public struct ProjectFetchResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct ProjectGroup: Codable, Sendable, Equatable {
+    public var name: String
+    public var projects: [String]
+
+    public init(name: String = "", projects: [String] = []) {
+        self.name = name
+        self.projects = projects
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case projects
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        projects = try c.decodeIfPresent([String].self, forKey: .projects) ?? []
+    }
+}
+
+public struct ProjectLayout: Codable, Sendable, Equatable {
+    public var projects: [String]
+    public var groups: [ProjectGroup]
+
+    public init(projects: [String] = [], groups: [ProjectGroup] = []) {
+        self.projects = projects
+        self.groups = groups
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case projects
+        case groups
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try c.decodeIfPresent([String].self, forKey: .projects) ?? []
+        groups = try c.decodeIfPresent([ProjectGroup].self, forKey: .groups) ?? []
+    }
+}
+
 public struct ProjectRef: Codable, Sendable, Equatable {
     public var project: String
 
@@ -3860,14 +3923,16 @@ public struct ProjectSummary: Codable, Sendable, Equatable {
     public var counts: [String: Int]
     public var label: String
     public var inbox: Int
+    public var group: String
 
-    public init(id: String = "", name: String = "", state: String = "", counts: [String: Int] = [:], label: String = "", inbox: Int = 0) {
+    public init(id: String = "", name: String = "", state: String = "", counts: [String: Int] = [:], label: String = "", inbox: Int = 0, group: String = "") {
         self.id = id
         self.name = name
         self.state = state
         self.counts = counts
         self.label = label
         self.inbox = inbox
+        self.group = group
     }
 
     enum CodingKeys: String, CodingKey {
@@ -3877,6 +3942,7 @@ public struct ProjectSummary: Codable, Sendable, Equatable {
         case counts
         case label
         case inbox
+        case group
     }
 
     public init(from decoder: Decoder) throws {
@@ -3887,6 +3953,7 @@ public struct ProjectSummary: Codable, Sendable, Equatable {
         counts = try c.decodeIfPresent([String: Int].self, forKey: .counts) ?? [:]
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
         inbox = try c.decodeIfPresent(Int.self, forKey: .inbox) ?? 0
+        group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
     }
 }
 
@@ -8540,6 +8607,8 @@ public enum SulkyMethods {
     public static let projectAddRepo = SulkyMethod<ProjectAddRepoParams, ProjectConfig>("project.add_repo")
     public static let projectRemoveRepo = SulkyMethod<ProjectRemoveRepoParams, ProjectConfig>("project.remove_repo")
     public static let projectRemove = SulkyMethod<ProjectRemoveParams, ProjectRemoveResult>("project.remove")
+    public static let projectLayout = SulkyMethod<Empty, ProjectLayout>("project.layout")
+    public static let projectArrange = SulkyMethod<ProjectArrangeParams, ProjectLayout>("project.arrange")
     public static let projectCheck = SulkyMethod<WorkspaceRef, [InstructionFinding]>("project.check")
     public static let projectUsage = SulkyMethod<ProjectUsageParams, ProjectUsageResult>("project.usage")
     public static let projectActivity = SulkyMethod<ProjectActivityParams, ProjectActivityResult>("project.activity")

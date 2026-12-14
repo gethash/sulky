@@ -402,7 +402,11 @@ func (d *Daemon) registerClients() {
 	})
 	h(api.MStatus, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		rev := d.bus.Rev()
-		rows, err := d.store.Board()
+		rows, err := d.board()
+		if err != nil {
+			return nil, err
+		}
+		projects, err := d.projects()
 		if err != nil {
 			return nil, err
 		}
@@ -414,7 +418,7 @@ func (d *Daemon) registerClients() {
 			d.withGit(&r.Workspace, branches)
 			out[i] = api.BoardRow{BoardRow: r, Terminals: d.terms.List(r.Workspace.ID), ApprovalsOff: approvalsOff(cfg, r.Session)}
 		}
-		return api.StatusResult{Rev: rev, Projects: summarize(rows, waitedOn(rows, d.sup.Waits())), Rows: out, Conflicts: conflicts, GitCheckedAt: at, Recovering: d.sup.Recovering()}, nil
+		return api.StatusResult{Rev: rev, Projects: summarize(projects, rows, waitedOn(rows, d.sup.Waits()), cfg.Layout()), Rows: out, Conflicts: conflicts, GitCheckedAt: at, Recovering: d.sup.Recovering()}, nil
 	})
 	h(api.MInboxList, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		rev := d.bus.Rev()
@@ -454,12 +458,16 @@ func (d *Daemon) registerClients() {
 func (d *Daemon) registerConfig() {
 	h := d.api.Handle
 	h(api.MProjectList, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
-		return d.store.Projects()
+		return d.projects()
 	})
 	h(api.MConfigReload, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		return struct{}{}, d.reload()
 	})
 	h(api.MProjectAdd, d.projectAdd)
+	h(api.MProjectArrange, d.projectArrange)
+	h(api.MProjectLayout, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		return layoutResult(d.config()), nil
+	})
 	h(api.MConfigPath, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		return d.pathResult(), nil
 	})
@@ -885,19 +893,24 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	return d.store.Project(q.ID)
 }
 
-// summarize rolls up board rows per project (§7.2). The inbox count
+// summarize rolls up board rows per project (§7.2), for every project given
+// (in layout order, so also one without rows) with its group. The inbox count
 // leaves out the sessions a planner's wait holds back (waitedOn); their
 // state still counts.
-func summarize(rows []store.BoardRow, waitedOn map[string]bool) []api.ProjectSummary {
-	var out []api.ProjectSummary
+func summarize(projects []store.Project, rows []store.BoardRow, waitedOn map[string]bool, layout config.Sidebar) []api.ProjectSummary {
+	out := make([]api.ProjectSummary, 0, len(projects))
 	idx := map[string]int{}
 	states := map[string][]string{}
+	for _, p := range projects {
+		idx[p.ID] = len(out)
+		out = append(out, api.ProjectSummary{ID: p.ID, Name: p.Name, Counts: map[string]int{}, Group: layout.GroupOf(p.ID)})
+	}
 	for _, r := range rows {
 		i, ok := idx[r.Project.ID]
 		if !ok {
 			i = len(out)
 			idx[r.Project.ID] = i
-			out = append(out, api.ProjectSummary{ID: r.Project.ID, Name: r.Project.Name, Counts: map[string]int{}})
+			out = append(out, api.ProjectSummary{ID: r.Project.ID, Name: r.Project.Name, Counts: map[string]int{}, Group: layout.GroupOf(r.Project.ID)})
 		}
 		// A failed setup waits for a person like a session in the inbox; a
 		// session of the same workspace (setup can be rerun under it) counts

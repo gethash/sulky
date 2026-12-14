@@ -54,6 +54,7 @@ The agent also gets `SULKY_HOME` and `SULKY_SESSION_ID`.
 
 ### Looking at the work
 
+- Workspaces are listed `main` first, then the newest first (`sulky ws ls`, the board, the TUI and the app).
 - `sulky ws diff <workspace>` shows the changes per repo against the base branch: committed, uncommitted and untracked. `--stat` lists lines added and deleted per file with git's letter (`A`dded, `M`odified, `D`eleted, `R`enamed with its old path) and marks `copy_files` and untracked files.
 - `--scope uncommitted` shows only what differs from the last commit; `--turn <seq>` what one turn changed, `--scope session` everything since the session began, `--commit <sha>` one commit against its parent, `--scope commits` what the branch committed without what is not committed yet (`--repo` keeps any of these to one repo). `sulky s turns <workspace>` lists the turns with their seq.
 

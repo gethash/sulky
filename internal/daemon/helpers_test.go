@@ -31,7 +31,7 @@ func TestSummarizeAndInbox(t *testing.T) {
 		// setup rerun under a waiting session, and failed: both wait
 		{Project: q, Workspace: store.Workspace{ID: "q-db", ProjectID: "q", Name: "db", State: store.WSError, StateDetail: "setup failed (exit 1)"}, Session: sess("d", attention.NeedsApproval, 9)},
 	}
-	sum := summarize(rows, nil)
+	sum := summarize([]store.Project{p, q}, rows, nil, config.Sidebar{})
 	if len(sum) != 2 || sum[0].ID != "p" || sum[0].State != attention.NeedsApproval || sum[0].Inbox != 2 || sum[0].Counts[attention.Running] != 1 {
 		t.Fatalf("summary p: %+v", sum)
 	}
@@ -100,7 +100,7 @@ func TestWaitedOn(t *testing.T) {
 	if got := strings.Join(refs, " "); got != "shop/ask shop/gone shop/other shop/mine" {
 		t.Fatalf("inbox while the plan waits: %s", got)
 	}
-	sum := summarize(rows, hidden)
+	sum := summarize([]store.Project{p}, rows, hidden, config.Sidebar{})
 	if sum[0].Inbox != 4 || sum[0].Counts[attention.AwaitingInput] != 5 {
 		t.Fatalf("counts while the plan waits: %+v", sum[0])
 	}

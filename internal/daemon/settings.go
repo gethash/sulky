@@ -349,7 +349,8 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 		if _, ok := parsed.Project[q.Project]; ok {
 			return nil, fmt.Errorf("project %s is not all written as [%s] tables: edit config.toml by hand", q.Project, table)
 		}
-		return out, nil
+		// Its id leaves [sidebar] too, so adding it again does not bring back an old place.
+		return config.RemoveFromSidebarText(out, q.Project)
 	})
 	if err != nil {
 		return nil, err

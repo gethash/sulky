@@ -19,7 +19,7 @@ Line 1 says it all: `sulky_ · needs you 5   1 Inbox  2 Board  3 Git  4 Activity
 Below 100 columns the views shrink to their keys (`1 2 3 4`), and where even that does not fit the scope goes.
 
 - `enter` on a row of the Inbox (a project line or a workspace) narrows to its project and opens its Board on that workspace's pane.
-- `[` and `]` in Board, Git and Activity step to the previous and next project in the order of Projects; after the last, and before the first, comes every project again.
+- `[` and `]` in Board, Git and Activity step to the previous and next project in the order of Projects (the order of `[sidebar]`, which `sulky project move` sets); after the last, and before the first, comes every project again.
 - `esc` there widens a narrowed view to every project; on every project it goes back to the Inbox. `q` goes back to the Inbox, and quits in the Inbox. `ctrl+c` quits from everywhere.
 
 ## Four views

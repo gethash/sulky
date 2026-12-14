@@ -193,17 +193,21 @@ func projectCmd() *cobra.Command {
 	add.Flags().BoolVar(&trailer, "commit-trailer", true, "add Assisted-by trailers to commits; =false for none")
 	ls := &cobra.Command{
 		Use:   "ls",
-		Short: "List projects",
+		Short: "List projects in their order, with their groups",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var ps []store.Project
 			if err := call(api.MProjectList, nil, &ps); err != nil {
 				return err
 			}
+			layout, err := currentLayout()
+			if err != nil {
+				return err
+			}
 			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tNAME\tHARNESS\tMODEL\tMODE")
+			fmt.Fprintln(tw, "ID\tNAME\tGROUP\tHARNESS\tMODEL\tMODE")
 			for _, p := range ps {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.ID, p.Name, p.Harness, p.Model, p.Mode)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.Name, groupOf(layout, p.ID), p.Harness, p.Model, p.Mode)
 			}
 			return tw.Flush()
 		},
@@ -253,7 +257,7 @@ func projectCmd() *cobra.Command {
 			return call(api.MConfigReload, nil, nil)
 		},
 	}
-	c.AddCommand(add, ls, rm, reload, projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
+	c.AddCommand(add, ls, rm, reload, projectMoveCmd(), projectGroupCmd(), projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
 	return c
 }
 

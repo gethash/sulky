@@ -64,6 +64,8 @@ sulky project add shop --repo site=~/git/shop-site --repo api=~/git/shop-api
 
 This appends a block to `~/.sulky/config.toml`, which stays the source of truth: edit it by hand any time.
 
+Projects are listed in id order. `sulky project move shop --before blog` puts one where you want it, and `sulky project move shop --group Work` collects projects under a name (`sulky project group rename|rm` change the groups, `sulky project ls` shows them); the order and groups live in the `[sidebar]` table of `config.toml`, see the [configuration reference](../reference/configuration.md#sidebar).
+
 ### 2. Start a task
 
 ```bash

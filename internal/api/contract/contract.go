@@ -57,6 +57,8 @@ var Methods = []Method{
 	{api.MProjectAddRepo, api.ProjectAddRepoParams{}, api.ProjectConfig{}},
 	{api.MProjectRemoveRepo, api.ProjectRemoveRepoParams{}, api.ProjectConfig{}},
 	{api.MProjectRemove, api.ProjectRemoveParams{}, api.ProjectRemoveResult{}},
+	{api.MProjectLayout, nil, api.ProjectLayout{}},
+	{api.MProjectArrange, api.ProjectArrangeParams{}, api.ProjectLayout{}},
 	{api.MProjectCheck, api.WorkspaceRef{}, []harness.Finding{}},
 	{api.MProjectUsage, api.ProjectUsageParams{}, api.ProjectUsageResult{}},
 	{api.MProjectActivity, api.ProjectActivityParams{}, api.ProjectActivityResult{}},

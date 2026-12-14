@@ -1059,7 +1059,9 @@ Commands:
 - [`sulky project branches`](#sulky-project-branches): List each repo's branches and where they are checked out
 - [`sulky project check`](#sulky-project-check): Check that a project's instructions suit every harness
 - [`sulky project fetch`](#sulky-project-fetch): Fetch origin in a project's git repos
-- [`sulky project ls`](#sulky-project-ls): List projects
+- [`sulky project group`](#sulky-project-group): Rename and remove project groups
+- [`sulky project ls`](#sulky-project-ls): List projects in their order, with their groups
+- [`sulky project move`](#sulky-project-move): Move a project in the list, or into a group
 - [`sulky project reload`](#sulky-project-reload): Reload config.toml
 - [`sulky project repo`](#sulky-project-repo): Add or remove a project's repos
 - [`sulky project rm`](#sulky-project-rm): Remove a project from config.toml
@@ -1157,13 +1159,70 @@ Flags:
 
 - `--repo repo`: fetch only this repo (repeatable; default: every git repo of the project)
 
+### sulky project group
+
+Rename and remove project groups
+
+Groups come to be when a project is moved into one (`sulky project move --group`) and go when they have no project left.
+
+Commands:
+
+- [`sulky project group rename`](#sulky-project-group-rename): Rename a group
+- [`sulky project group rm`](#sulky-project-group-rm): Remove a group, keeping its projects
+
+### sulky project group rename
+
+Rename a group
+
+```
+sulky project group rename <old> <new>
+```
+
+### sulky project group rm
+
+Remove a group, keeping its projects
+
+```
+sulky project group rm <name>
+```
+
+The group's projects go to the end of the ungrouped ones, in their order.
+
 ### sulky project ls
 
-List projects
+List projects in their order, with their groups
 
 ```
 sulky project ls
 ```
+
+### sulky project move
+
+Move a project in the list, or into a group
+
+```
+sulky project move <project> --before|--after <project> | --group <name> | --no-group [flags]
+```
+
+The projects are listed in the order you give them, ungrouped ones first, then the groups. --before and --after put the project next to another one, in that one's group. --group &lt;name&gt; puts it at the end of that group, --no-group at the end of the ungrouped ones; a group that does not exist yet is made, at the end of the groups, and a group left without projects goes.
+
+The layout is the \[sidebar] table of config.toml, which these commands write as text. A project that no list names follows the ungrouped ones, by id.
+
+Examples:
+
+```
+sulky project move shop --before blog
+sulky project move shop --group Work
+sulky project move shop --after api --group Work
+sulky project move shop --no-group
+```
+
+Flags:
+
+- `--after project`: put it after this project
+- `--before project`: put it before this project
+- `--group group`: put it in this group; with no --before or --after at its end
+- `--no-group`: take it out of its group
 
 ### sulky project reload
 

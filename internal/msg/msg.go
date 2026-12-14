@@ -93,6 +93,14 @@ const (
 	// workspace.open found no editor to open the workspace in: editor
 	// (the id that was asked for, absent when any would do).
 	NoEditor = "no_editor"
+	// project.arrange refused a layout: project (the id no project has, or
+	// the one given twice); name (the group name used twice, or longer than
+	// max characters); an empty group name has no args.
+	ArrangeUnknownProject = "arrange_unknown_project"
+	ArrangeProjectTwice   = "arrange_project_twice"
+	ArrangeGroupEmpty     = "arrange_group_empty"
+	ArrangeGroupTooLong   = "arrange_group_too_long"
+	ArrangeGroupTwice     = "arrange_group_twice"
 	// Notifications, one Message per line of the body.
 	ApprovalNeeded  = "approval_needed"   // title, detail
 	WaitingForInput = "waiting_for_input" // summary

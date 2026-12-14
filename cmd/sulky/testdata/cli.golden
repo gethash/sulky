@@ -6,7 +6,57 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
   main  -  
 
 $ sulky project ls
-ID  NAME  HARNESS  MODEL  MODE
+ID  NAME  GROUP  HARNESS  MODEL  MODE
+ops  ops  fake  
+web  Web shop  fake  
+
+$ sulky project move web --before ops
+project web moved
+
+$ sulky project move ops --group Side
+project ops moved, in group Side
+
+$ sulky project ls
+ID  NAME  GROUP  HARNESS  MODEL  MODE
+web  Web shop  fake  
+ops  ops  Side  fake  
+
+$ sulky project group rename Side Other
+group Side is now Other
+
+$ sulky project move web --before ops --no-group
+sulky: ops is in group Other, not where you asked to put web
+[exit 1]
+
+$ sulky project move web --after web
+sulky: a project cannot go before or after itself
+[exit 1]
+
+$ sulky project move ghost --no-group
+sulky: no project "ghost"
+[exit 1]
+
+$ sulky project move web
+sulky: say where: --before <project>, --after <project>, --group <name> or --no-group
+[exit 1]
+
+$ sulky project group rm Other
+group Other removed; its projects are ungrouped
+
+$ sulky project group rm Other
+sulky: no group "Other"
+[exit 1]
+
+$ sulky project ls
+ID  NAME  GROUP  HARNESS  MODEL  MODE
+web  Web shop  fake  
+ops  ops  fake  
+
+$ sulky project move ops --before web
+project ops moved
+
+$ sulky project ls
+ID  NAME  GROUP  HARNESS  MODEL  MODE
 ops  ops  fake  
 web  Web shop  fake  
 
@@ -571,9 +621,9 @@ workspace web/wire-the-footer created at $SULKY_HOME/worktrees/web/wire-the-foot
 $ sulky ws ls web
 WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
 web/main  main  ready  <port>  $REPO  site@main
-web/fix-the-login-form  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
-web/fix-the-login-form-2  Fake session  direct  ready  <port>  $REPO  site@main
 web/wire-the-footer  worktree  ready  <port>  $SULKY_HOME/worktrees/web/wire-the-footer/site  site@sulky/wire-the-footer
+web/fix-the-login-form-2  Fake session  direct  ready  <port>  $REPO  site@main
+web/fix-the-login-form  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
 
 $ sulky s prompt web/fix-the-login-form SUBAGENT NESTED
 
@@ -886,7 +936,7 @@ project ops removed from config.toml
 its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
 
 $ sulky project ls
-ID  NAME  HARNESS  MODEL  MODE
+ID  NAME  GROUP  HARNESS  MODEL  MODE
 web  Web shop  fake  
 
 $ sulky nosuchcommand
