@@ -23,7 +23,10 @@ struct SegmentBarTests {
         let natural = c.natural
         #expect(natural > 100 && natural < 260, "as wide as the words: \(natural)")
         let fitted = (0..<4).map { c.width(forSegment: $0) }
-        #expect(abs(fitted.reduce(0, +) - natural) <= 1, "fitted, the segments add up to the natural width: \(fitted)")
+        // The control's own border lies outside the segments (2–3 pt on
+        // macOS 26, none on 27): the whole cell, not the segments' sum,
+        // is as wide as the words.
+        #expect(abs((c.cell?.cellSize.width ?? 0) - natural) <= 1, "fitted, the bar is its natural width: \(fitted)")
         c.frame = NSRect(x: 0, y: 0, width: natural + 40, height: 22)
         let stretched = (0..<4).map { c.width(forSegment: $0) }
         for i in 0..<4 {
@@ -63,8 +66,8 @@ struct SegmentBarTests {
         }
         let c = try #require(find(host))
         #expect(c.frame.width == 300 - 2 * Layout.lensSurface)
-        let sum = (0..<c.segmentCount).map { c.width(forSegment: $0) }.reduce(0, +)
-        #expect(abs(sum - c.frame.width) <= 1, "the segments fill the bar: \(sum)")
+        let widths = (0..<c.segmentCount).map { c.width(forSegment: $0) }
+        #expect(abs((c.cell?.cellSize.width ?? 0) - c.frame.width) <= 1, "the segments fill the bar: \(widths)")
     }
 
     /// The narrow pop-up's title starts on the rows' text line,

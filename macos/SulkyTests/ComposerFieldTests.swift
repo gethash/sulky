@@ -25,6 +25,14 @@ struct ComposerFieldTests {
             }
         }
 
+        /// Settles until `done` holds or two seconds pass: the field
+        /// follows a new width a run loop turn after the text view, and a
+        /// slow runner needs more turns than `settle()` gives.
+        func settle(until done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(2)
+            while !done(), Date() < deadline { settle() }
+        }
+
         func type(_ s: String) {
             text.insertText(s, replacementRange: text.selectedRange())
             settle()
@@ -153,7 +161,9 @@ struct ComposerFieldTests {
         #expect(lines >= 2 && lines <= 6, "wraps into a few lines: \(lines)")
         #expect(abs(h.scroll.frame.height - h.height(lines: lines)) <= 1, "\(lines) wrapped lines: \(h.scroll.frame.height)")
         h.resize(width: 420)
-        let narrow = Int((h.text.layoutManager.map { usedLines($0, h.text) }) ?? 0)
+        func wrapped() -> Int { Int((h.text.layoutManager.map { usedLines($0, h.text) }) ?? 0) }
+        h.settle { wrapped() > lines && abs(h.scroll.frame.height - h.height(lines: min(wrapped(), 6))) <= 1 }
+        let narrow = wrapped()
         #expect(narrow > lines, "narrower: more lines (\(lines) → \(narrow))")
         #expect(abs(h.scroll.frame.height - h.height(lines: min(narrow, 6))) <= 1, "narrower: \(h.scroll.frame.height) for \(narrow) lines")
     }

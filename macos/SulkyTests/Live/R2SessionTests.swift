@@ -91,7 +91,18 @@ struct R2SessionTests {
             try await waitUntil("infra/g done") { model.row("infra/g")?.session?.state == SessionState.awaitingInput }
             try await retitle(api, model, "infra/g", "Guarded rollout")
             model.select(ref: "infra/g")
-            try await waitUntil("its stops") { model.session.session?.id == model.row("infra/g")?.session?.id && model.session.stops.count == 4 }
+            do {
+                try await waitUntil("its stops") { model.session.session?.id == model.row("infra/g")?.session?.id && model.session.stops.count == 4 }
+            } catch {
+                // Failed once on CI's runner only: say which half was missing.
+                let s = model.session
+                Issue.record("""
+                    shown \(s.session?.id ?? "-") (\(s.session?.state ?? "-"), active \(s.session?.isActive ?? false)), \
+                    row \(model.row("infra/g")?.session?.id ?? "-"), options \(s.options == nil ? "not loaded" : "\(s.options?.stops.count ?? 0) stops"), \
+                    loading \(s.loading), stale \(s.isStale)
+                    """)
+                throw error
+            }
             #expect(model.session.currentStop == StopID.ask)
             #expect(model.session.stops.filter(\.locked).map(\.id) == [StopID.edits, StopID.auto])
             try await press(.nextStop, model, expect: StopID.plan)
@@ -275,7 +286,9 @@ struct R2SessionTests {
     @Test func devServerStartStopRestart() async throws {
         var o = DaemonFixture.Options()
         var web = DaemonFixture.Project.web
-        web.run = "exec python3 -m http.server $PORT --bind 127.0.0.1"
+        // The fake agent serves like python's http.server, so the runner
+        // needs nothing installed besides the binaries under test.
+        web.run = "exec '\(try DaemonFixture.binaries())/fakeagent' serve 127.0.0.1:$PORT"
         o.projects = [web]
         try await withApp(o) { d, model, api in
             #expect(await model.createWorkspace(project: "web", name: "srv", start: nil))
@@ -305,7 +318,7 @@ struct R2SessionTests {
                 drawer.attached && drawer.text(of: first.id).contains("Serving HTTP")
             }
             #expect(drawer.attachLog.first.map { $0.id == first.id && $0.offset == 0 } == true)
-            // http.server logs each request to stderr: live output appends.
+            // The server logs each request to stderr: live output appends.
             @MainActor func requests() -> Int { drawer.text(of: first.id).components(separatedBy: "GET / HTTP").count - 1 }
             let seen = requests()
             _ = await status()
