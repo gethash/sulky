@@ -298,7 +298,7 @@ Antigravity asks nothing: its pager says `Antigravity waits for your reply – t
 
 ### Start warnings
 
-Start warnings, including an unavailable model or mode, appear with the session in its pane.
+Start warnings, including an unavailable model or mode, appear in the trail at the start of their run as yellow `!` lines. Only a warning from a shim too old to log it shows in the pane's header instead.
 
 ## Diff and rewind
 
@@ -438,6 +438,8 @@ Each open project in Projects ends with a dim `► archived · 7` line (`50+` wh
 When an agent hands work to a subagent (Claude's Task tool, Codex' and OpenCode's subagents), the transcript shows it as a node on the trail: `subagent · <task> · <status> · N tools · M files`, with its own calls on an inner trail while it works (the last six; earlier ones are counted) and folded to the first line of its report once it is done.
 
 #### Approvals
+
+A call of an MCP tool reads as the tool, not as a command, in Needs you and in the pane: sulky's own in its words (`Approve · propose pull request “…”`), another server's as `server: tool`, with its arguments as `key: value` lines under it (at most six, then `… and N more`).
 
 An approval the subagent asks for says `asked by a subagent: <task>` in the pane and `via subagent` in Needs you (also in `sulky inbox` and `sulky approve`); it is answered like any other, and your rules apply.
 

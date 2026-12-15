@@ -146,7 +146,7 @@ The strip keeps whole tiles as the chat column narrows. Finished tiles fold into
 
 ### Below the transcript
 
-The agent's plan (while a turn runs its checklist; a written plan as one line with its first heading, its length and, once decided, how it ended – “approved 14:02” –, which opens to the whole plan and stays until a newer plan replaces it, with Read Plan at its end), its approvals, the composer, which is always there, and the terminal strip.
+While a turn runs, the agent's checklist; then what needs you (approvals, proposals), the composer, which is always there, and the terminal strip. A written plan is not pinned here: the header's Plan chip (“Plan · approved 14:02”, “Plan · to approve”, “Plan · sent back 14:03”) opens it, and the transcript shows it once at the end of the turn that wrote it, as one line with its first heading, its length and how it ended, which opens to the whole plan, with Read Plan at its end. It stays until a newer plan replaces it.
 
 ### Views and the project
 
@@ -190,7 +190,7 @@ There is no name to type: ↩ (or ⌘↩) creates the workspace with the prompt,
 - The draft stays until you choose something yourself (a click or ↩ on a row, the palette, a notification, ⌘N in another project; not ↑↓ in the sidebar or `n`), and words left in it come back with the next ⌘N.
 - Go There takes what you typed into that workspace's composer, unsent.
 - A held start that fails (an unknown harness, a missing key) shows as “Agent did not start” with Retry, which starts the agent with the kept prompt.
-- Start warnings, such as a requested model the agent cannot use, stay above the composer with the session, including after a restart or reclaim.
+- Start warnings, such as a model the account cannot use, show in the transcript at the start of their run, with a yellow dot, including after a restart or reclaim.
 
 ## Writing to the agent
 
@@ -248,13 +248,13 @@ Settings › Keyboard has Vim keys for the composer and Show Composer Hints, whi
 
 ### In the workspace
 
-A card above the composer asks for what needs you, so nothing that asks you to act lives only in the files sidebar: the stale warning (below) and an agent's proposals are cards too. An approval shows as a card above the composer: Allow Once, Always Allow, Deny (`a`, `A`, `x`), Deny with Reason… (with an empty field it asks you to write the reason first; Esc then drops that wait and leaves the turn running); Approve Plan lists its options with what each leads to (`1`–`4`) and has Read Plan (Space).
+A card above the composer asks for what needs you, so nothing that asks you to act lives only in the files sidebar: the stale warning (below) and an agent's proposals are cards too. An approval shows as a card above the composer: Allow Once, Always Allow, Deny (`a`, `A`, `x`), Deny with Reason… (with an empty field it asks you to write the reason first; Esc then drops that wait and leaves the turn running); Approve Plan lists its options with what each leads to (`1`–`4`) and has Read Plan (Space). A call of an MCP tool reads as the tool, not as a command: sulky's own in its words (“propose pull request “…””), another server's as `server: tool` (“github: create_issue”), with its arguments as `key: value` lines; a suggested rule for it names the tool.
 
 After the third alike approval in a project, the workspace suggests a narrow rule with a preview (Create Rule ⌘↩), never applied on its own.
 
 ### Reading a plan
 
-Read Plan opens the plan in a window of its own, one per workspace, beside the workspace (never by itself – a plan arriving only changes the row, the card and the plan line). Open it from the Approve Plan card (Read Plan, or Space), from the plan line above the composer, from Workspace › Read Plan (⌃⌘P), from the inbox row's menu or from the peek.
+Read Plan opens the plan in a window of its own, one per workspace, beside the workspace (never by itself – a plan arriving only changes the row, the card and the Plan chip). Open it from the Approve Plan card (Read Plan, or Space), from the header's Plan chip, from the plan's line in the transcript, from Workspace › Read Plan (⌃⌘P), from the inbox row's menu or from the peek.
 
 The window shows the plan as Markdown (its text is yours to select; ⌘C with nothing selected copies the whole plan, as does Copy Plan in the toolbar), who wrote it and when (state, harness and model, the workspace, “turn 7 · written 14:01 · 21 lines”) and, when the harness wrote a file on this Mac (not with a daemon on another machine), Open in `<editor>` (⌘O).
 
@@ -384,7 +384,7 @@ Push (⇧⌘P, or Push in Changes) pushes and opens pull requests; the PR chip t
 
 ### An agent's proposal
 
-An agent's proposal (sulky's [tools for agents](workspaces.md#sulkys-tools-for-agents)) shows under Review as “Pull request proposed” and as a card above the composer with Open Pull Request and Decline… (an optional reason goes to the agent after its turn); selecting the row does not decline it, and its menu says Decline Proposal where others say Acknowledge.
+An agent's proposal (sulky's [tools for agents](workspaces.md#sulkys-tools-for-agents)) shows under Review as “Pull request proposed” and as a card above the composer with its title, the description's first line (Description opens all of it), Open Pull Request and Decline… (an optional reason goes to the agent after its turn); selecting the row does not decline it, and its menu says Decline Proposal where others say Acknowledge.
 
 ### A proposed workspace
 

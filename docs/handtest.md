@@ -41,6 +41,8 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] Sources chip row: the cited sites' icons load live; a site that refuses the request shows a letter tile (open-points)
 - [ ] Claude, Codex and OpenCode tool output each looks right in a real session (open-points: tool output)
 - [ ] Rewind before turn 1 is not offered for a reclaimed history, the agent's own turns made outside sulky before the first snapshot (the fake agent cannot make one; a folder without git is automated: `testRewindBeforeTurnOneNotWithoutGit`, a fork too) (today, guide/workspaces.md)
+- [ ] The bottom of the session in a real Codex session with a plan and a pull request proposal: the header's Plan chip opens the plan, the plan's line sits at the end of its turn in the transcript, no plan line above the composer after the turn, the proposal card is title + first line with Description, start warnings at the run start (open-points: bottom of the session)
+- [ ] An MCP approval (Codex in Ask calling sulky's `pull_request`): the inbox row, the peek and the card read “propose pull request “…”” with the arguments as lines, no JSON, and Allow answers it (open-points: bottom of the session)
 
 ## App: files sidebar and Diff window
 
@@ -71,6 +73,7 @@ These items moved out of the hand test; the test named after each checks them. L
 
 ## Real harnesses: Codex
 
+- [ ] A start with `effort = "high"` on an account that cannot use Codex's default model: no “no effort option – ignored” warning, the composer shows High (open-points: bottom of the session)
 - [ ] Plan windows and model-specific limits (`rateLimitsByLimitId`) on an account that reports more than the main limit (open-points)
 - [ ] An `api_key` login, and a second account through `CODEX_HOME` in `[harness.*] env` (open-points)
 
