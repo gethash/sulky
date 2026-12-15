@@ -42,7 +42,8 @@ import (
 type galleryConn struct {
 	status      api.StatusResult
 	inbox       []api.InboxEntry
-	transcripts map[string][]attention.Entry // by session id
+	transcripts map[string][]attention.Entry           // by session id
+	toolOuts    map[string]api.SessionToolOutputResult // session.tool_output by session id and "/" and tool call id
 	diffs       map[string][]workspace.RepoDiff
 	terms       map[string][]terminal.Info          // by workspace ref
 	outputs     map[string]string                   // terminal output by terminal id
@@ -104,6 +105,17 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 			}
 		}
 		res = r
+	case api.MSessionToolOutput:
+		var tp api.SessionToolOutputParams
+		json.Unmarshal(b, &tp)
+		out, ok := g.toolOuts[tp.Session+"/"+tp.ToolCallID]
+		for _, e := range g.transcripts[tp.Session] { // a call that put out nothing answers empty
+			ok = ok || (e.ToolCallID == tp.ToolCallID && e.ToolCallID != "")
+		}
+		if !ok {
+			return &api.Error{Code: api.CodeNotFound, Message: "no such tool call"}
+		}
+		res = out
 	case api.MSessionSubagents:
 		res = api.SessionSubagentsResult{Subagents: g.subagents[p.Session]}
 	case api.MWorkspaceSessions:
@@ -313,13 +325,14 @@ type wsSpec struct {
 	sess                      *store.Session
 	approvals                 []store.Approval
 	transcript                []attention.Entry
-	proposal                  *api.InboxReview     // the agent's pull request proposal
-	message                   *msg.Message         // the workspace's state message (start_failed)
-	wsProposals               []api.InboxReview    // the agent's proposals of new workspaces
-	startedBy                 string               // the planner's ref: an agent started this workspace
-	turns                     []store.Turn         // the session's finished turns (session.context_history)
-	beforeFirst               bool                 // a snapshot from before its first turn (context_history's before_first)
-	diff                      []workspace.RepoDiff // workspace.diff, when not stagedDiff's
+	toolOuts                  map[string]api.SessionToolOutputResult // by tool call id
+	proposal                  *api.InboxReview                       // the agent's pull request proposal
+	message                   *msg.Message                           // the workspace's state message (start_failed)
+	wsProposals               []api.InboxReview                      // the agent's proposals of new workspaces
+	startedBy                 string                                 // the planner's ref: an agent started this workspace
+	turns                     []store.Turn                           // the session's finished turns (session.context_history)
+	beforeFirst               bool                                   // a snapshot from before its first turn (context_history's before_first)
+	diff                      []workspace.RepoDiff                   // workspace.diff, when not stagedDiff's
 }
 
 type projSpec struct {
@@ -750,6 +763,7 @@ func crowded() []projSpec {
 func (g *galleryConn) load(ps []projSpec) {
 	ps = inLayoutOrder(ps)
 	g.transcripts = map[string][]attention.Entry{}
+	g.toolOuts = map[string]api.SessionToolOutputResult{}
 	g.diffs = map[string][]workspace.RepoDiff{}
 	g.terms = map[string][]terminal.Info{}
 	g.status = api.StatusResult{Conflicts: map[string][]workspace.Conflict{}}
@@ -802,6 +816,9 @@ func (g *galleryConn) load(ps []projSpec) {
 					g.options[s.ID] = stagedOptions(s, p.id == "shop")
 				}
 				g.transcripts[s.ID] = w.transcript
+				for call, out := range w.toolOuts {
+					g.toolOuts[s.ID+"/"+call] = out
+				}
 				if w.turns != nil {
 					g.turns[s.ID] = w.turns
 				}

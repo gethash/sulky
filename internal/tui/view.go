@@ -339,6 +339,8 @@ func (m *Model) footer() string {
 		return m.helpFooter()
 	case m.flash != "":
 		return truncate(m.flashText(), m.width)
+	case m.walkOn():
+		return truncate(sDim.Render(hints(scopeWalk, "j", "enter", "h", "O", "y", "Y", "esc")), m.width)
 	case m.sidePanel() && m.tl != nil:
 		return truncate(sDim.Render(hints(scopeTimeline, "j", "enter", "y", "t", "l")), m.width)
 	case m.sidePanel():
@@ -1564,17 +1566,12 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 		if t == nil || (!t.loaded && len(t.entries) == 0) {
 			body = sDim.Render("loading…")
 		} else {
-			entries := t.entries
-			if n := len(entries); n > 0 && entries[n-1].Kind == attention.KindError && s.LastError != "" {
-				entries = entries[:n-1] // the header shows it
+			runs, ac, _ := m.paneTrail(s)
+			ac.outs = m.openOuts(s.ID)
+			if sel := m.walkSel(it); sel != "" {
+				ac.sel, ac.selOut = sel, new(int)
 			}
-			ac := m.agentsOf(s.ID)
-			ac.beside = m.besideID(s.ID)
-			if tf := m.turns[s.ID]; tf != nil {
-				ac.shared, ac.sharedWith = tf.shared, m.titlesOfRefs(s.SharedWith)
-			}
-			ac.edits = m.editCounts(s.ID, t.entries)
-			body = renderRuns(m.sessionRuns(s, entries), "", ac, w, bodyH)
+			body = renderRuns(runs, "", ac, w, bodyH)
 		}
 	} else if len(restored) > 0 && bodyH > 0 {
 		body = renderRuns(restored, "", trailCtx{now: m.now(), model: m.modelLabel}, w, bodyH)
@@ -2241,6 +2238,12 @@ func (m *Model) helpScope() keyScope {
 	}
 	if m.helpFrom == viewDiff && m.tl != nil {
 		return scopeTimeline
+	}
+	if m.helpFrom == viewPlan && m.plan != nil && m.plan.out != nil {
+		return scopeOutput
+	}
+	if it, ok := m.selected(); ok && it.session != nil && m.walkSel(it) != "" {
+		return scopeWalk
 	}
 	return viewScopes[m.helpFrom]
 }

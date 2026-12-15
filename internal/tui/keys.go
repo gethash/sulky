@@ -22,6 +22,8 @@ const (
 	scopeBeside    keyScope = "workspace beside a subagent"
 	scopeRewind    keyScope = "rewind"
 	scopePlan      keyScope = "plan"
+	scopeWalk      keyScope = "tool calls"
+	scopeOutput    keyScope = "tool output"
 	scopeArchived  keyScope = "archived workspace"
 	scopeRestore   keyScope = "restore"
 	scopeComposer  keyScope = "composer"
@@ -90,6 +92,7 @@ var keyTable = []keyRow{
 	{show: "v", keys: []string{"v"}, scopes: inList, section: "Agent", what: "the run's subagents", foot: "v subagents"},
 	{show: "z", keys: []string{"z"}, scopes: inList, section: "Agent", what: "rewind to before an earlier prompt: the conversation, the files or both", foot: "z rewind"},
 	{show: "i", keys: []string{"i"}, scopes: inList, section: "Agent", what: "read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision", foot: "i read plan"},
+	{show: "O", keys: []string{"O"}, scopes: inList, section: "Agent", what: "walk the pane's tool calls: a cursor on the newest, enter opens a call's last 10 lines of output under it (see Tool calls)"},
 	{show: "I", keys: []string{"I"}, scopes: inList, section: "Agent", what: "read the arguments of the MCP call that waits for approval, whole, in the pager (the pane shows the first six, values cut)", foot: "I read arguments"},
 
 	{show: "N", keys: []string{"N"}, scopes: inList, section: "Workspace", what: "new workspace: project, place (new branch, existing branch, direct), first prompt", foot: "N new workspace"},
@@ -210,6 +213,20 @@ var keyTable = []keyRow{
 	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "pick the prompt; then rewind (with the files, after a confirm)", foot: "↩ pick"},
 	{show: "esc", keys: []string{"esc"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "back to the prompts; from the prompts, close", foot: "esc cancel"},
 	{show: "q", keys: []string{"q"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "close"},
+
+	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "the previous / next call; the pane follows the cursor", foot: "↑/↓ call"},
+	{show: "enter l/→", keys: []string{"enter", "l", "right"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "open the call's last 10 lines of output under it (“… n more” above them); on an open call with more, the whole output in the pager; enter closes an open one that has no more", foot: "enter/→ open"},
+	{show: "h/←", keys: []string{"h", "left"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "close the call's output", foot: "← close"},
+	{show: "O", keys: []string{"O"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "open every call's output; again, close them all", foot: "O all"},
+	{show: "y", keys: []string{"y"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "copy the call's whole command (OSC 52, through the terminal)", foot: "y command"},
+	{show: "Y", keys: []string{"Y"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "copy the call's output (OSC 52)", foot: "Y output"},
+	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "leave the walk; the outputs opened stay open", foot: "esc leave"},
+	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeOutput}, section: "Tool output (O)", what: "scroll a line", foot: "j/k scroll"},
+	{show: "space/f pgdown", keys: []string{"space", "f", "pgdown"}, scopes: []keyScope{scopeOutput}, section: "Tool output (O)", what: "a page down", foot: "space/b page"},
+	{show: "b pgup", keys: []string{"b", "pgup"}, scopes: []keyScope{scopeOutput}, section: "Tool output (O)", what: "a page up"},
+	{show: "g/G", keys: []string{"g", "G"}, scopes: []keyScope{scopeOutput}, section: "Tool output (O)", what: "top / end", foot: "g/G top/end"},
+	{show: "y", keys: []string{"y"}, scopes: []keyScope{scopeOutput}, section: "Tool output (O)", what: "copy the whole output (OSC 52, through the terminal)", foot: "y copy"},
+	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeOutput}, section: "Tool output (O)", what: "close the pager; the walk goes on", foot: "q/esc close"},
 
 	{show: "1–4", keys: []string{"1", "2", "3", "4"}, scopes: []keyScope{scopePlan}, section: "Plan (i)", what: "answer the request with that option, by its kind: Exit Plan keeping approvals on, the ones that turn them off (they ask first where the project asks for approvals), Keep Planning; read-only once decided", foot: "1–4 pick"},
 	{show: "x", keys: []string{"x"}, scopes: []keyScope{scopePlan}, section: "Plan (i)", what: "send the plan back: Keep Planning, with a reason the agent gets as a prompt (enter sends, esc cancels; an empty reason sends none)", foot: "x send back with a reason"},

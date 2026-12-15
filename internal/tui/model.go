@@ -258,14 +258,16 @@ type Model struct {
 	// choice stays while sulky ui runs.
 	subTimeline bool
 
-	archived   map[string]*archList       // by project id: its archived workspaces
-	archOpen   map[string]bool            // project id → its archived line unfolded
-	marks      map[string]bool            // M: workspace refs marked in Projects (w archives them) and archMarkPrefix+id of archived rows (D purges them)
-	archMarked map[string]store.Workspace // the archived workspaces marked, by id: a reload that no longer lists a row keeps what D shows
-	archPanes  map[string]*archPane       // by archived workspace id
-	selectArch string                     // select this archived row once it appears
-	restore    *restoreState              // R's confirm
-	plan       *planPager                 // i: the plan being read
+	archived   map[string]*archList           // by project id: its archived workspaces
+	archOpen   map[string]bool                // project id → its archived line unfolded
+	marks      map[string]bool                // M: workspace refs marked in Projects (w archives them) and archMarkPrefix+id of archived rows (D purges them)
+	archMarked map[string]store.Workspace     // the archived workspaces marked, by id: a reload that no longer lists a row keeps what D shows
+	archPanes  map[string]*archPane           // by archived workspace id
+	selectArch string                         // select this archived row once it appears
+	restore    *restoreState                  // R's confirm
+	plan       *planPager                     // i: the plan being read
+	walk       *toolWalk                      // O: the cursor on the pane's tool calls
+	toolOuts   map[string]map[string]*toolOut // by session id, then tool call id: the outputs read with O
 	// editor is what config.editor said at the last snapshot; nil while
 	// unknown (an older daemon), when o still hands over to `sulky ws open`.
 	editor *api.EditorConfig
@@ -803,6 +805,9 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 	}
 	if msg.e.Type == bus.SessionEvent {
 		kind := m.applySessionEvent(msg.e)
+		if cmd := m.toolEvent(msg.e); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		t := m.turns[msg.e.SessionID]
 		if kind == attention.KindTurnEnd && ((t != nil && !t.loading) || m.editLines[msg.e.SessionID] != nil) {
 			// The turn's row and its end snapshot (which says whether
@@ -860,6 +865,16 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 	case subReloadMsg:
 		if m.focus != nil && m.focus.reloading {
 			return m.loadFocus(), true
+		}
+		return nil, true
+
+	case toolOutMsg:
+		return m.applyToolOut(msg), true
+
+	case toolOutReloadMsg:
+		if o := m.toolOuts[msg.sid][msg.call]; o != nil {
+			o.reload = false
+			return m.fetchOuts(msg.sid, []string{msg.call}), true
 		}
 		return nil, true
 
@@ -1641,6 +1656,12 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.walk != nil && (m.view == viewOverview || m.view == viewBoard) {
+		if cmd, ok := m.walkKey(key); ok {
+			return m, cmd
+		}
+	}
+
 	if m.view == viewOverview {
 		// D with archives marked purges them, whatever is selected.
 		if key == "D" && len(m.markedArchives()) > 0 {
@@ -1808,6 +1829,8 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.planOpen(it)
 	case "I":
 		return m, m.argsOpen(it)
+	case "O":
+		return m, m.walkStart(it)
 	case "m", "p", "e", "v", "z", "c", "shift+tab", "s", "H", "R":
 		return m, m.agentKey(key, it)
 	case "C", "P", "u", "t", "r", "o", "d", "w":

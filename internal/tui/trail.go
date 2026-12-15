@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
@@ -45,6 +46,10 @@ type tnode struct {
 	sulky    *attention.SulkyCall
 	status   string  // a call of sulky's tools: its tool status
 	lines    *[2]int // an edit: the lines it added and removed (trailCtx.edits)
+	cmd      string  // a call: its whole title, the command y copies
+	// walkable: a call of the run being read whose output O can open
+	// (session.tool_output names it by this session's tool call id).
+	walkable bool
 }
 
 // subHead is what a subagent's head says.
@@ -100,6 +105,12 @@ type trailCtx struct {
 	// edits are the lines the last run's edits added and removed, by tool
 	// call id (Model.editCounts): only edits whose lines can be named.
 	edits map[string][2]int
+	// outs are the tool outputs opened with O, by tool call id; sel is the
+	// call the walk's cursor stands on ("" no walk) and selOut how many
+	// lines its output took, for the pane to keep both in view.
+	outs   map[string]*toolOut
+	sel    string
+	selOut *int
 }
 
 func (c trailCtx) agent(id string) (attention.Subagent, bool) {
@@ -225,6 +236,7 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 				if c, ok := ac.edits[n.callID]; ok && last && n.kind == "call" && !n.failed && n.sulky == nil && !hasCounts(n.text) {
 					n.lines = &c
 				}
+				n.walkable = last && n.kind == "call" && n.callID != ""
 				if !n.perm {
 					return
 				}
@@ -282,21 +294,22 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		if find(e.ToolCallID) != nil {
 			return nodes
 		}
-		n := &tnode{kind: "call", callID: e.ToolCallID, text: text, failed: e.ToolStatus == "failed", sulky: e.Sulky, status: e.ToolStatus}
+		n := &tnode{kind: "call", callID: e.ToolCallID, text: text, cmd: strings.TrimSpace(e.Text), failed: e.ToolStatus == "failed", sulky: e.Sulky, status: e.ToolStatus}
 		if n.sulky != nil {
 			n.text, n.result = sulkyWords(n.sulky, n.status, n.failed, ac.model)
 		}
 		return append(nodes, n)
 	case attention.EntryToolFailed:
 		text = strings.TrimSpace(strings.TrimPrefix(text, "failed"))
+		full := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(e.Text), "failed"))
 		if n := find(e.ToolCallID); n != nil {
-			n.failed, n.text = true, cmp.Or(text, n.text)
+			n.failed, n.text, n.cmd = true, cmp.Or(text, n.text), cmp.Or(full, n.cmd)
 			if n.sulky != nil {
 				n.text, n.result = sulkyWords(n.sulky, n.status, true, ac.model)
 			}
 			return nodes
 		}
-		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, failed: true})
+		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, cmd: full, failed: true})
 	case attention.KindPermission:
 		words := mcpPermWords(e)
 		if n := find(e.ToolCallID); n != nil {
@@ -428,7 +441,8 @@ func subNode(e attention.Entry, byParent map[string][]attention.Entry, ac trailC
 }
 
 // renderNodes draws a trail; prefix is what stands before its glyphs.
-func renderNodes(nodes []*tnode, prefix string, w int, now time.Time) []string {
+func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
+	now := ac.now
 	var out []string
 	for i, n := range nodes {
 		last := i == len(nodes)-1
@@ -444,6 +458,7 @@ func renderNodes(nodes []*tnode, prefix string, w int, now time.Time) []string {
 			bar = " "
 		}
 		lead := sDim.Render(prefix)
+		at := len(out)
 		switch {
 		case n.kind == "sub":
 			out = append(out, truncate(lead+sDim.Render(g+" ")+subHeadText(n.sub, now), w))
@@ -469,14 +484,24 @@ func renderNodes(nodes []*tnode, prefix string, w int, now time.Time) []string {
 			}
 			out = append(out, truncate(line, w))
 		}
+		if n.walkable && ac.sel == n.callID {
+			out[at] = selectedLine(out[at], w)
+		}
 		under := prefix + bar
 		for _, note := range n.notes {
 			out = append(out, truncate(sDim.Render(under+"   ")+note, w))
 		}
+		if o := ac.outs[n.callID]; n.walkable && o != nil && o.open {
+			rows := o.lines(under, w)
+			out = append(out, rows...)
+			if ac.sel == n.callID && ac.selOut != nil {
+				*ac.selOut = len(rows)
+			}
+		}
 		if n.hidden > 0 {
 			out = append(out, truncate(sDim.Render(fmt.Sprintf("%s … %d earlier", under+" ", n.hidden)), w))
 		}
-		out = append(out, renderNodes(n.children, under+" ", w, now)...)
+		out = append(out, renderNodes(n.children, under+" ", w, ac)...)
 		if n.result != "" {
 			out = append(out, truncate(sDim.Render(under+"   "+n.result), w))
 		}
@@ -583,7 +608,7 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 	case b.divider != "":
 		return []string{divider(b.divider, w)}
 	case b.run != nil:
-		return renderNodes(b.run, " ", w, ac.now)
+		return renderNodes(b.run, " ", w, ac)
 	}
 	e := *b.entry
 	text := strings.TrimRight(e.Text, "\n ")
@@ -605,7 +630,7 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 	case attention.KindMessage:
 		s = strings.Join(renderMarkdown(text, w), "\n")
 	case attention.KindThought:
-		s = lipgloss.NewStyle().Foreground(cDim).Italic(true).Render(wrap(truncate(oneLine(text), 3*w), w))
+		s = strings.Join(thoughtLines(text, w), "\n")
 	case attention.KindTurnEnd:
 		s = sDim.Render(truncate("· "+b.turnEnd, w))
 		if b.shared {
@@ -628,6 +653,26 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 		return nil
 	}
 	return strings.Split(s, "\n")
+}
+
+// thoughtLines draws a thought: dim italic, its inline Markdown (**bold**,
+// `code`, links) drawn instead of shown, on at most three rows.
+func thoughtLines(text string, w int) []string {
+	text = oneLine(text)
+	if text == "" {
+		return nil
+	}
+	if strings.ContainsRune("#>-+", rune(text[0])) {
+		text = "\\" + text // a thought is a line, not a heading, a quote or a list
+	}
+	r := &mdRenderer{src: []byte(text), osc8: mdOSC8}
+	runs := r.runs(mdParser.Parse(mdReader(r.src)), mdRun{italic: true, dim: true})
+	lines := mdWrap(runs, max(w, 8), mdOSC8)
+	if len(lines) > 3 {
+		lines = lines[:3]
+		lines[2] = ansi.Truncate(lines[2], max(w, 8)-1, "") + lipgloss.NewStyle().Foreground(cDim).Italic(true).Render("…")
+	}
+	return lines
 }
 
 // sharedNote is the note under a turn whose end snapshot may hold another
@@ -753,6 +798,9 @@ func divider(text string, w int) string {
 // renderRuns draws the end of a transcript into at most h lines.
 func renderRuns(runs []run, root string, ac trailCtx, w, h int) string {
 	blocks := buildBlocks(runs, root, ac)
+	if ac.sel != "" {
+		return renderFollowing(blocks, ac, w, h)
+	}
 	var parts [][]string
 	used := 0
 	for i := len(blocks) - 1; i >= 0 && used < h; i-- {
@@ -771,6 +819,37 @@ func renderRuns(runs []run, root string, ac trailCtx, w, h int) string {
 		lines = lines[len(lines)-h:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// renderFollowing draws the walk (O): every block, so the call under the
+// cursor is found, then the h lines that hold it and its output; the tail
+// where the cursor stands on the newest call.
+func renderFollowing(blocks []tblock, ac trailCtx, w, h int) string {
+	var lines []string
+	for _, b := range blocks {
+		lines = append(lines, renderBlock(b, ac, w)...)
+	}
+	sel := -1
+	for i, l := range lines {
+		if rest, ok := strings.CutPrefix(l, selMark); ok {
+			lines[i] = rest
+			if sel < 0 {
+				sel = i
+			}
+		}
+	}
+	if len(lines) <= h {
+		return strings.Join(lines, "\n")
+	}
+	end := len(lines)
+	if sel >= 0 {
+		out := 0
+		if ac.selOut != nil {
+			out = *ac.selOut
+		}
+		end = min(end, max(sel+1+out+2, h))
+	}
+	return strings.Join(lines[end-h:end], "\n")
 }
 
 // renderTranscript draws a session's entries alone (no earlier runs).

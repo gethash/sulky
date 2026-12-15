@@ -39,6 +39,9 @@ type planPager struct {
 	// args is set when the pager shows an MCP call's arguments instead of
 	// a plan (I); md is unused then.
 	args *argsPager
+	// out is set when the pager shows one tool call's whole output (the
+	// walk's enter on an open call, O); md is unused then.
+	out *outPager
 }
 
 // planOption is an option of an Approve Plan request as the pager offers
@@ -316,6 +319,9 @@ func (m *Model) planScreen(w, h int) string {
 	if m.plan != nil && m.plan.args != nil {
 		return m.argsScreen(w)
 	}
+	if m.plan != nil && m.plan.out != nil {
+		return m.outScreen(w)
+	}
 	info, ok := m.planLive()
 	if !ok {
 		return sDim.Render("the plan is gone – q closes")
@@ -361,6 +367,9 @@ func (m *Model) planKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := m.plan
 	if p != nil && p.args != nil {
 		return m.argsKey(key)
+	}
+	if p != nil && p.out != nil {
+		return m.outKey(key)
 	}
 	info, ok := m.planLive()
 	if !ok || p == nil {

@@ -41,6 +41,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `v` | the run's subagents | Inbox, Board |
 | `z` | rewind to before an earlier prompt: the conversation, the files or both | Inbox, Board |
 | `i` | read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision | Inbox, Board |
+| `O` | walk the pane's tool calls: a cursor on the newest, enter opens a call's last 10 lines of output under it (see Tool calls) | Inbox, Board |
 | `I` | read the arguments of the MCP call that waits for approval, whole, in the pager (the pane shows the first six, values cut) | Inbox, Board |
 
 ## Workspace
@@ -218,6 +219,29 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `enter` | pick the prompt; then rewind (with the files, after a confirm) | rewind |
 | `esc` | back to the prompts; from the prompts, close | rewind |
 | `q` | close | rewind |
+
+## Tool calls (O)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the previous / next call; the pane follows the cursor | tool calls |
+| `enter l/→` | open the call's last 10 lines of output under it (“… n more” above them); on an open call with more, the whole output in the pager; enter closes an open one that has no more | tool calls |
+| `h/←` | close the call's output | tool calls |
+| `O` | open every call's output; again, close them all | tool calls |
+| `y` | copy the call's whole command (OSC 52, through the terminal) | tool calls |
+| `Y` | copy the call's output (OSC 52) | tool calls |
+| `esc/q` | leave the walk; the outputs opened stay open | tool calls |
+
+## Tool output (O)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | scroll a line | tool output |
+| `space/f pgdown` | a page down | tool output |
+| `b pgup` | a page up | tool output |
+| `g/G` | top / end | tool output |
+| `y` | copy the whole output (OSC 52, through the terminal) | tool output |
+| `esc/q` | close the pager; the walk goes on | tool output |
 
 ## Plan (i)
 

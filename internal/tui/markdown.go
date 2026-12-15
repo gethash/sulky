@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -32,7 +33,11 @@ import (
 // ~~strikethrough~~ and task lists. A half-written block parses as what
 // it is so far (a table without its separator row is a paragraph), so
 // the same call serves text that is still streaming.
-var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList)).Parser()
+//
+// A bare http(s) address is a link too (Linkify): underlined, and clickable
+// where the terminal draws OSC 8.
+var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList,
+	extension.NewLinkify(extension.WithLinkifyAllowedProtocols([]string{"http:", "https:"})))).Parser()
 
 // mdOSC8 says the terminal draws OSC 8 hyperlinks: a link's text is then
 // underlined and clickable, and without it the link's host follows the
@@ -485,6 +490,51 @@ func (r *mdRenderer) inline(n ast.Node, base mdRun, out *[]mdRun) {
 	}
 }
 
+// urlRe finds the bare http(s) addresses of plain text (tool output).
+var urlRe = regexp.MustCompile(`https?://[^\s<>"'\x60]+`)
+
+// linkified draws a plain line in base with its http(s) addresses
+// underlined, and clickable where the terminal draws OSC 8; trailing
+// punctuation (and a closing bracket nothing opened) is not part of one.
+func linkified(line string, base lipgloss.Style, osc8 bool) string {
+	locs := urlRe.FindAllStringIndex(line, -1)
+	if len(locs) == 0 {
+		return base.Render(line)
+	}
+	var b strings.Builder
+	at := 0
+	for _, loc := range locs {
+		from, to := loc[0], loc[0]+urlLen(line[loc[0]:loc[1]])
+		b.WriteString(base.Render(line[at:from]))
+		u := base.Underline(true)
+		if osc8 {
+			u = u.Hyperlink(line[from:to])
+		}
+		b.WriteString(u.Render(line[from:to]))
+		at = to
+	}
+	b.WriteString(base.Render(line[at:]))
+	return b.String()
+}
+
+// urlLen is how much of a matched address is the address: without the
+// sentence's punctuation after it.
+func urlLen(u string) int {
+	for len(u) > 0 {
+		c := u[len(u)-1]
+		switch {
+		case strings.IndexByte(".,;:!?", c) >= 0,
+			c == ')' && strings.Count(u, "(") < strings.Count(u, ")"),
+			c == ']' && strings.Count(u, "[") < strings.Count(u, "]"),
+			c == '}' && strings.Count(u, "{") < strings.Count(u, "}"):
+			u = u[:len(u)-1]
+			continue
+		}
+		break
+	}
+	return len(u)
+}
+
 func mdPlain(runs []mdRun) string {
 	var b strings.Builder
 	for _, r := range runs {
@@ -674,3 +724,6 @@ func (r mdRun) sameMarks(o mdRun) bool {
 	r.text, o.text = "", ""
 	return r == o
 }
+
+// mdReader reads src for mdParser.
+func mdReader(src []byte) text.Reader { return text.NewReader(src) }

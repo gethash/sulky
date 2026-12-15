@@ -74,20 +74,34 @@ An agent's message is drawn as Markdown, in the terminal's own colours: text sta
 - an image is a dim `image <path> · <alt>`;
 - `code` keeps its backticks, dimmed.
 
-A link is clickable (OSC 8) in iTerm2, Ghostty, WezTerm, kitty, Windows Terminal, VS Code and other VTE-based terminals; anywhere else (also inside tmux and screen) its host follows the text in dim ink (`VAT rounding rules (example.org)`).
+A bare `http://` or `https://` address in a message, a thought or a tool's output is a link too: underlined, and clickable where the terminal draws OSC 8; the full stop or bracket that ends the sentence is not part of it. A link is clickable (OSC 8) in iTerm2, Ghostty, WezTerm, kitty, Windows Terminal, VS Code and other VTE-based terminals; anywhere else (also inside tmux and screen) its host follows the text in dim ink (`VAT rounding rules (example.org)`).
 
-With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay. Your own prompts and the agent's thoughts stay plain.
+With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay. Your own prompts stay plain; a thought is dim italic, and its own Markdown is drawn too (`**Starting check**` is bold without the asterisks), on at most three rows.
 
 #### The transcript
 
-The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └`, a decision sits under its call (`✓ allowed once`), a failed call says `failed`, a call that asks shows `⏸`, a plan the agent put in front of you is one line `▤ plan · <heading>` at its turn (the Markdown itself is read with `i`, see [Reading a plan](#reading-a-plan)). Earlier runs and archived workspaces show their plans the same way; `i` opens the newest one only.
+The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └`, a decision sits under its call (`✓ allowed once`), a failed call reads `failed <its command>` on its own row, a call that asks shows `⏸`, a plan the agent put in front of you is one line `▤ plan · <heading>` at its turn (the Markdown itself is read with `i`, see [Reading a plan](#reading-a-plan)). Earlier runs and archived workspaces show their plans the same way; `i` opens the newest one only.
 
 - An edit of the current run shows the lines it added and removed, `+` green and `−` red (`Edit src/cart/tax.ts +12 −3`), once its turn has ended: the lines of its file that its turn wrote or removed as the file stands now, counted by the daemon over the turn snapshots. Only for an edit that names one file and is its turn's one edit of that file; two edits of one file in a turn, or a turn whose start is no longer in the transcript, show no numbers.
+- A shell call reads as its command (`npm test -- cart`), also Claude Code's, whose adapter names the command only after the call has started.
 - A call of sulky's own tools says what it did, with a dim line of its answer under it (`Started workspace shop/tax-tests · Codex · gpt-6.2-sol`, `Waited for 3 workspaces`; see [Agents that start workspaces](workspaces.md#agents-that-start-workspaces)).
 - A prompt, a message or a turn end ends the run; a turn ends in words (`turn ended after 1m 12s · 2 files`).
 - Up to two earlier runs of the workspace stand above the current one, a divider with the agent and the start before each (`restarted · OpenCode · today 14:02`); an agent process started again within a run (a reclaim) draws none.
 - A fork's divider names when the run it came from started (`forked from today 13:40 · Claude Code · today 14:02`); its transcript starts with that run's, so that run is not shown again.
 - In a restored workspace the runs of the archived workspace it came from stand above `restored from archive · archived Dec 3`.
+
+#### Tool output with O
+
+`O` walks the pane's tool calls: the trail's call lines get a cursor, on the newest call, and the pane follows it (the footer then names the walk's keys).
+
+- `↑`/`↓` (or `j`/`k`) move between calls only.
+- `enter`, `l` or `→` opens the call's last 10 lines under it, behind a dim `│` guide and never wrapped; `… n more` stands first when the call put out more (the lines above them and what the daemon cut). `←` or `h` closes it. A call that put out nothing says so instead of opening.
+- `enter` on an open call with more opens its whole kept output in the pager (`j`/`k`, `space`/`b`, `g`/`G`, `q`); a call that is still running shows what it has put out so far there and in the pane.
+- `O` again opens every call that has output, the app's `⌥⌘O`; once all are open it closes them.
+- `y` copies the call's whole command and `Y` its output through the terminal (OSC 52; some terminals ask first), `y` also in the pager.
+- `esc` or `q` leaves the walk; the outputs opened stay open while the workspace's pane shows. With `NO_COLOR` the cursor is a `>` where the line starts.
+
+Output is read from the daemon with `session.tool_output` when a call opens, so the pane only holds what was opened. The daemon keeps the last 200 lines (16 KB) of each call; the escape sequences and carriage returns of a terminal program are dropped.
 
 #### Plan windows
 

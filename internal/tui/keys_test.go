@@ -117,7 +117,10 @@ var keyScenes = map[keyScope]keyScene{
 	}},
 	scopeConfirm: {concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "s") }},
 	// 140 x 24: the plan is taller than the pager's body.
-	scopePlan:   {concept: true, data: planWindowDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/cart-tax"); key(t, m, "i") }},
+	scopePlan: {concept: true, data: planWindowDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/cart-tax"); key(t, m, "i") }},
+	scopeWalk: {concept: true, data: toolOutDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O") }},
+	// The pager over the npm run's 42 lines.
+	scopeOutput: {concept: true, data: toolOutDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter", "enter") }},
 	scopeRewind: {concept: true, data: rewindDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "z") }},
 	scopeHelp:   {cols: 80, rows: 24, setup: func(t *testing.T, m *Model) { key(t, m, "?") }},
 	// 140 × 24: the archived pane's runs are taller than the pane.
@@ -178,6 +181,17 @@ var keyPre = map[string]func(t *testing.T, m *Model){
 	"Timeline in the diff|pgup":   func(t *testing.T, m *Model) { key(t, m, "j", "j", "enter", "pgdown") },
 	"Timeline in the diff|k":      func(t *testing.T, m *Model) { key(t, m, "j") },
 	"Timeline in the diff|up":     func(t *testing.T, m *Model) { key(t, m, "j") },
+	// The walk starts on the newest call: up first, and a call open to close.
+	"tool calls|j":    func(t *testing.T, m *Model) { key(t, m, "k") },
+	"tool calls|down": func(t *testing.T, m *Model) { key(t, m, "k") },
+	"tool calls|h":    func(t *testing.T, m *Model) { key(t, m, "enter") },
+	"tool calls|left": func(t *testing.T, m *Model) { key(t, m, "enter") },
+	// The pager starts at the top.
+	"tool output|k":    func(t *testing.T, m *Model) { key(t, m, "j") },
+	"tool output|up":   func(t *testing.T, m *Model) { key(t, m, "j") },
+	"tool output|b":    func(t *testing.T, m *Model) { key(t, m, "j") },
+	"tool output|pgup": func(t *testing.T, m *Model) { key(t, m, "j") },
+	"tool output|g":    func(t *testing.T, m *Model) { key(t, m, "j") },
 	// Enter does nothing in the pager but in the reason line.
 	"plan|enter": func(t *testing.T, m *Model) { key(t, m, "x") },
 }
@@ -257,6 +271,14 @@ func fingerprint(m *Model, c *countConn) string {
 	}
 	if p := m.plan; p != nil {
 		fmt.Fprintf(&b, " plan=%s/%d", p.ref, p.scroll)
+	}
+	if w := m.walk; w != nil {
+		fmt.Fprintf(&b, " walk=%s/%s", w.ref, w.sel)
+	}
+	for sid, byCall := range m.toolOuts {
+		for id, o := range byCall {
+			fmt.Fprintf(&b, " out=%s/%s/%v/%v", sid, id, o.open, o.loaded)
+		}
 	}
 	if r := m.diffRail; r != nil {
 		fmt.Fprintf(&b, " rail=%d", r.at)
@@ -349,6 +371,8 @@ var handlerScopes = map[string][]keyScope{
 	"besideKey":       {scopeBeside},
 	"rewindKey":       {scopeRewind},
 	"planKey":         {scopePlan},
+	"walkKey":         {scopeWalk},
+	"outKey":          {scopeOutput},
 	"argsKey":         {scopePlan},
 	"formKey":         {scopeForm},
 	"updateInput":     {scopeComposer, scopeForm, scopeConfirm},
