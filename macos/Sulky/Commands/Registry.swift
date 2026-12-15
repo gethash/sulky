@@ -364,6 +364,10 @@ extension AppCommand {
         AppCommand(id: .push, title: LocalizedStringResource("Push and Open Pull Requests…", comment: "Menu"), help: HelpRow(.workspace, 4, LocalizedStringResource("push and PR", comment: "Help overlay")),
                    shortcut: Shortcut("p", [.command, .shift]), key: "P", menu: .workspace,
                    isEnabled: { $0.canCommit($0.actionRef) }, perform: { m in if let ref = m.actionRef { m.showPush(ref: ref) } }),
+        // No key of its own (⌃⌘P is Read Plan, ⇧⌘P Push): it fetches every
+        // project in view that has an origin, off when none has.
+        AppCommand(id: .fetch, title: LocalizedStringResource("Fetch", comment: "Menu: fetch the remote-tracking refs of the projects in view"), menu: .workspace,
+                   isEnabled: { $0.canFetch }, perform: { $0.fetchInView() }),
         // The item stays in the menu and turns off without an editor (or with
         // a daemon on another machine); its title names the editor.
         AppCommand(id: .openInEditor, title: LocalizedStringResource("Open in Editor", comment: "Menu"), shortcut: Shortcut("o"), key: "o", menu: .workspace,

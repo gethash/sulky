@@ -64,6 +64,8 @@ struct ResultMessage: Equatable, Identifiable {
     /// What to do next, as a button in the line (“Open PR”, “Restart
     /// Daemon”).
     var action: ResultAction?
+    /// Under way, not done: a hollow ring instead of a dot, never faded.
+    var busy = false
 
     static func == (a: ResultMessage, b: ResultMessage) -> Bool { a.id == b.id }
 }
@@ -392,6 +394,9 @@ struct ResultAction {
         }
     }
     var result: ResultMessage?
+    /// The projects with a `project.fetch` in flight: their Fetch buttons
+    /// read “Fetching…” and Workspace › Fetch is off meanwhile.
+    var fetching: Set<String> = []
     /// A proposed workspace whose Decline… alert is open (the card's
     /// button, the row's menu, z then e): the card asks for a reason.
     var decliningProposal: String?
@@ -1058,6 +1063,13 @@ struct ResultAction {
         resultTask?.cancel()
         guard ok else { return }
         scheduleResultClear()
+    }
+
+    /// What is under way (“fetching shop…”): it stays until the answer
+    /// replaces it.
+    func showBusy(_ text: String) {
+        result = ResultMessage(ok: true, text: text, busy: true)
+        resultTask?.cancel()
     }
 
     /// A hint for the Inbox's composer: it stays until something else

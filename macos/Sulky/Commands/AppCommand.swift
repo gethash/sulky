@@ -258,7 +258,7 @@ enum CommandID: String, CaseIterable, Sendable {
     // Inbox
     case peek, splitAll, splitApprove, splitAsk, splitReview, snooze, acknowledge
     // Workspace
-    case diff, commit, push, openInEditor, openTerminal, toggleDevServer, rerunSetup, archive, prune
+    case diff, commit, push, fetch, openInEditor, openTerminal, toggleDevServer, rerunSetup, archive, prune
     case copyPath, terminalDrawer, rename, useAgentTitle
     // An archived workspace's history: Workspace › Restore….
     case restore

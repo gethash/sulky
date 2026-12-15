@@ -134,7 +134,7 @@ struct ProjectGit: View {
     var body: some View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 0) {
-                table
+                table(width: geo.size.width - GitSectionHead.inset)
                     .frame(minHeight: 140)
                 footer
                     .padding(.horizontal, Space.s5)
@@ -206,7 +206,7 @@ struct ProjectGit: View {
             for r in w.repos where r.isWorktree {
                 let with = (conflicts[ref] ?? []).filter { $0.repo == r.repoId || $0.repo.isEmpty }.map { shortName($0.with) }
                 var l = Line(ref: ref, workspace: w.name, repo: r, overlaps: with)
-                l.rank = !with.isEmpty ? 0 : r.behindOrigin > 0 ? 1 : r.workLanded ? 3 : 2
+                l.rank = !with.isEmpty ? 0 : r.behindOrigin > 0 || r.branchMoved ? 1 : r.workLanded ? 3 : 2
                 group.append(l)
             }
             if !group.isEmpty { groups.append(group) }
@@ -227,9 +227,22 @@ struct ProjectGit: View {
     /// Eight columns as a system table: resizable columns, row selection
     /// with the keyboard, table semantics for VoiceOver; PR and State
     /// take the room German needs.
-    private var table: some View {
-        Table(lines, selection: $selected) { Self.columns }
-            .gitTable(model, line: line)
+    private func table(width: CGFloat) -> some View {
+        // One section, so the project has a head with its Fetch button,
+        // as in Git across every project.
+        let sections = lines.isEmpty ? [] : [GitAcross.Section(project: project, lines: lines, hasOrigin: FetchHints.projectsWithOrigin(data.workspaces, among: [project.id]) == [project.id])]
+        return Table(of: Line.self, selection: $selected) {
+            Self.columns
+        } rows: {
+            ForEach(sections) { s in
+                SwiftUI.Section {
+                    ForEach(s.lines) { TableRow($0) }
+                } header: {
+                    GitSectionHead(section: s, narrowable: false, width: width)
+                }
+            }
+        }
+        .gitTable(model, line: line)
             .overlay {
                 if loaded, lines.isEmpty {
                     Text("No workspaces with a branch in \(project.id)", comment: "Project › Git: empty")
@@ -327,7 +340,7 @@ struct ProjectGit: View {
 
     /// Use the same state priority for each row and its section summary.
     enum RowState: Equatable {
-        case orphaned, landed, overlaps([String]), notMerged, behind, ahead, notCommitted, noChanges
+        case orphaned, landed, overlaps([String]), notMerged, branchMoved, behind, ahead, notCommitted, noChanges
     }
 
     static func state(of l: Line) -> RowState {
@@ -336,6 +349,9 @@ struct ProjectGit: View {
         if r.workLanded { return .landed }
         if !l.overlaps.isEmpty { return .overlaps(l.overlaps) }
         if r.prState == "closed" { return .notMerged }
+        // The pull request's branch has commits the local one lacks (the
+        // forge says so; no count): per row, ranked with behind.
+        if r.branchMoved { return .branchMoved }
         if r.behindOrigin > 0, r.ahead == 0 { return .behind }
         if r.ahead > 0 { return .ahead }
         if r.added > 0 || r.deleted > 0 || r.changed > 0 { return .notCommitted }
@@ -356,6 +372,9 @@ struct ProjectGit: View {
             Text("overlaps \(with.formatted(.list(type: .and)))", comment: "Project › Git: state")
         case .notMerged:
             Text("not merged", comment: "Project › Git: state")
+        case .branchMoved:
+            Text("branch moved", comment: "Project › Git: state, the pull request's branch has new commits on the forge")
+                .accessibilityLabel(Text("branch moved, the pull request's branch has new commits", comment: "Project › Git: state for VoiceOver"))
         case .behind:
             Text("behind", comment: "Project › Git: state")
         case .ahead:

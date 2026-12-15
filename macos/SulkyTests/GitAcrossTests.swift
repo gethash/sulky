@@ -13,6 +13,7 @@ struct GitAcrossTests {
     private func repo(_ id: String = "web", ahead: Int = 0, origin: Int = 0, added: Int = 0, landed: Bool = false, host: String = "github.com") -> WorkspaceRepo {
         var r = WorkspaceRepo(repoId: id, branch: "sulky/x", base: "main", isWorktree: true, ahead: ahead, behindOrigin: origin, added: added,
                               landed: landed, ownCommits: landed)
+        r.isGit = true
         r.forgeHost = host
         return r
     }
@@ -49,6 +50,24 @@ struct GitAcrossTests {
         #expect(s.map(\.id) == ["shop", "blog", "infra"])
         #expect(s[0].lines.map(\.workspace) == ["b", "a"])
         #expect(s[1].failure == "connection refused" && s[1].lines.isEmpty)
+    }
+
+    /// The forge's hints (Fetch, board 40c): a sections' Fetch button needs a
+    /// repo with an origin; “branch moved” is a state per row that ranks
+    /// with behind (after overlaps), the plain counts stay.
+    @Test func testFetchHints() {
+        var moved = repo("api")
+        moved.branchMoved = true
+        let wss = [ws("shop", "a", [repo(ahead: 1)]), ws("shop", "b", [moved]), ws("shop", "c", [repo(ahead: 1, host: "")])]
+        let lines = ProjectGit.lines(workspaces: wss, orphans: [], conflicts: [:])
+        #expect(lines.map(\.workspace) == ["b", "a", "c"], "branch moved ranks first without overlaps")
+        #expect(ProjectGit.state(of: lines[0]) == .branchMoved)
+        #expect(ProjectGit.state(of: lines[1]) == .ahead)
+        let loads: [String: GitAcross.Load] = ["shop": .workspaces(wss), "blog": .workspaces([ws("blog", "x", [repo(host: "")])])]
+        let s = GitAcross.sections(projects: ["shop", "blog"].map { ProjectSummary(id: $0, name: $0) }, loads: loads, conflicts: [:])
+        #expect(s.map(\.hasOrigin) == [true, false])
+        #expect(GitSectionHead.moved(["main", "release"]) == "origin/main moved · origin/release moved")
+        #expect(GitSectionHead.movedSpoken(["sulky/x"]) == "origin sulky x has moved")
     }
 
     /// Each account once, with the projects it serves; “forge” leads only

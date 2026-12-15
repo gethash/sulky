@@ -499,7 +499,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@: Fetch fehlgeschlagen: %2$@"
+            "value": "%1$@: Abrufen fehlgeschlagen: %2$@"
           }
         }
       }
@@ -524,6 +524,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ hat %2$lld Repos: öffnet %3$@-%4$@.code-workspace"
+          }
+        }
+      }
+    },
+    "%@ has no origin": {
+      "comment": "Result line: a repo without an origin remote has nothing to fetch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat keinen origin"
           }
         }
       }
@@ -676,6 +688,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Eingabe · %@ Ausgabe, davon %@ Denken"
+          }
+        }
+      }
+    },
+    "%@ is %lld behind origin/%@ – merge or rebase it into the workspace, then push": {
+      "comment": "Push sheet: after a fetch, the branch lacks commits of its upstream; the repo, the count, the branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist %2$lld hinter origin/%3$@ – führe es im Workspace zusammen oder rebase es, dann pushe"
           }
         }
       }
@@ -8477,6 +8501,42 @@
         }
       }
     },
+    "Fetch": {
+      "comment": "Button: fetch the project's remote-tracking refs",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrufen"
+          }
+        }
+      }
+    },
+    "Fetch %@": {
+      "comment": "Git: the section head's Fetch button for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ abrufen"
+          }
+        }
+      }
+    },
+    "Fetching": {
+      "comment": "History: the hint row's Fetch button while it runs, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird abgerufen"
+          }
+        }
+      }
+    },
     "Fetching %@": {
       "comment": "Activity line: the URL in SF Mono",
       "localizations": {
@@ -8484,6 +8544,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lädt %@"
+          }
+        }
+      }
+    },
+    "Fetching %@…": {
+      "comment": "Git: the section head's Fetch button while it runs, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird abgerufen…"
+          }
+        }
+      }
+    },
+    "Fetching…": {
+      "comment": "Button: a fetch is under way",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird abgerufen…"
           }
         }
       }
@@ -19531,6 +19615,30 @@
         }
       }
     },
+    "branch moved": {
+      "comment": "Project › Git: state, the pull request's branch has new commits on the forge",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch bewegt"
+          }
+        }
+      }
+    },
+    "branch moved, the pull request's branch has new commits": {
+      "comment": "Project › Git: state for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch bewegt, der Branch des Pull Requests hat neue Commits"
+          }
+        }
+      }
+    },
     "by %@": {
       "comment": "History for VoiceOver: who made a commit",
       "extractionState": "manual",
@@ -21520,6 +21628,42 @@
         }
       }
     },
+    "fetched %@": {
+      "comment": "Result line: the repos (or projects) a fetch reached",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ abgerufen"
+          }
+        }
+      }
+    },
+    "fetching %@…": {
+      "comment": "Result line: a fetch is under way; the projects",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird abgerufen…"
+          }
+        }
+      }
+    },
+    "fetching…": {
+      "comment": "Push sheet: the fetch is under way",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wird abgerufen…"
+          }
+        }
+      }
+    },
     "files": {
       "comment": "Composer hint: @ references files",
       "extractionState": "manual",
@@ -22510,6 +22654,18 @@
         }
       }
     },
+    "moved": {
+      "comment": "History's folded head: the forge says origin has new commits",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bewegt"
+          }
+        }
+      }
+    },
     "near the limit · resets %@": {
       "comment": "Plan window without a share",
       "extractionState": "manual",
@@ -23242,6 +23398,18 @@
         }
       }
     },
+    "nothing to fetch": {
+      "comment": "Result line: the projects have no repo with an origin",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nichts abzurufen"
+          }
+        }
+      }
+    },
     "nothing to push in %@": {
       "comment": "Result line",
       "localizations": {
@@ -23533,6 +23701,30 @@
         }
       }
     },
+    "origin %@ has moved": {
+      "comment": "Git: origin/<base> moved, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin %@ hat sich bewegt"
+          }
+        }
+      }
+    },
+    "origin %@ has new commits": {
+      "comment": "History: the pull request's branch has new commits, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin %@ hat neue Commits"
+          }
+        }
+      }
+    },
     "origin on %@": {
       "comment": "Push sheet: where it pushes, e.g. “origin on gitlab.example.com”",
       "extractionState": "manual",
@@ -23541,6 +23733,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "origin auf %@"
+          }
+        }
+      }
+    },
+    "origin/%@ has new commits": {
+      "comment": "History: the forge says the pull request's branch has commits the local branch lacks",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin/%@ hat neue Commits"
+          }
+        }
+      }
+    },
+    "origin/%@ has new commits – fetch first": {
+      "comment": "Push sheet: the forge says the pull request's branch has commits the local branch lacks",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin/%@ hat neue Commits – ruf erst ab"
+          }
+        }
+      }
+    },
+    "origin/%@ moved": {
+      "comment": "Git: the forge says origin/<base> is newer than the local copy",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin/%@ hat sich bewegt"
           }
         }
       }

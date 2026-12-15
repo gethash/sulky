@@ -97,6 +97,9 @@ struct PushSheet: View {
     @State private var draft = false
     @State private var busy = false
     @State private var outcome: [Outcome]?
+    /// Per repo, how far behind its upstream the branch is once a fetch
+    /// made it exact (`workspace.history`'s behind_upstream).
+    @State private var behind: [String: Int] = [:]
 
     /// One line of the outcome: a dot and words.
     struct Outcome: Hashable {
@@ -141,6 +144,7 @@ struct PushSheet: View {
                     }
                 }
             } else {
+                fetchRows
                 Toggle(isOn: $draft) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("Draft", comment: "Push sheet: open the pull requests as drafts")
@@ -175,6 +179,64 @@ struct PushSheet: View {
     }
 
     private var repos: [WorkspaceRepo] { (model.row(for: ref)?.workspace.repos ?? []).filter(\.isWorktree) }
+
+    // MARK: Fetch first
+
+    /// The repos being pushed whose pull request branch the forge says has
+    /// new commits, until a fetch has made the number exact (a hint can be
+    /// stale: Push stays on, and a rejected push says so).
+    private var moved: [WorkspaceRepo] { pushed.filter { $0.branchMoved && behind[$0.repoId] == nil } }
+
+    private var project: String { model.row(for: ref)?.project.id ?? "" }
+
+    /// The row in its three states (board 43): “origin/<branch> has new
+    /// commits – fetch first” with Fetch; while it runs “fetching…” with
+    /// “Fetching…”; afterwards how far behind, without a button.
+    @ViewBuilder private var fetchRows: some View {
+        let running = model.fetching.contains(project)
+        let branches = moved.reduce(into: [String]()) { if !$0.contains($1.branch) { $0.append($1.branch) } }
+        ForEach(branches, id: \.self) { branch in
+            HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                Group {
+                    if running {
+                        Text("fetching…", comment: "Push sheet: the fetch is under way")
+                    } else {
+                        Text("origin/\(branch) has new commits – fetch first", comment: "Push sheet: the forge says the pull request's branch has commits the local branch lacks")
+                    }
+                }
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Space.s2)
+                Button { fetchMoved() } label: {
+                    if running { Text("Fetching…", comment: "Button: a fetch is under way") } else { Text("Fetch", comment: "Button: fetch the project's remote-tracking refs") }
+                }
+                .controlSize(.small)
+                .disabled(running || busy || !model.isOnline)
+                .accessibilityIdentifier("push.fetch")
+            }
+            .accessibilityElement(children: .contain)
+        }
+        ForEach(pushed.filter { (behind[$0.repoId] ?? 0) > 0 }, id: \.repoId) { r in
+            Text("\(repoShortName(r.repoId, path: r.path)) is \(behind[r.repoId] ?? 0) behind origin/\(r.branch) – merge or rebase it into the workspace, then push",
+                 comment: "Push sheet: after a fetch, the branch lacks commits of its upstream; the repo, the count, the branch")
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Fetch the moved repos, then read how far behind each branch is.
+    private func fetchMoved() {
+        let targets = moved
+        guard !targets.isEmpty else { return }
+        Task {
+            // A failed fetch keeps the hint row: nothing new to count.
+            guard await model.fetch([project], repos: targets.map(\.repoId)) else { return }
+            for r in targets {
+                let rows = try? await model.client.call(SulkyMethods.workspaceHistory, WorkspaceHistoryParams(workspace: ref, repo: r.repoId, scope: GitLogScope.branch.rawValue, limit: 1))
+                if let h = rows.flatMap({ GitLogModel.pick($0, r) }) { behind[r.repoId] = h.behindUpstream ?? 0 }
+            }
+        }
+    }
 
     /// The repos that will be pushed; all repos when none has commits
     /// known yet.

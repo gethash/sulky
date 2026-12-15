@@ -162,11 +162,15 @@ A failed setup or start waits, a setup that runs works, a crash waits, a handed-
 
 ### Git (⌘3) and Activity (⌘4)
 
-Its workspaces' repos with branch, ahead, behind, pull request and overlaps; and a lane per workspace over the last hour, four hours or today (the range sits in the toolbar). Typing a search there shows the Board.
+Its workspaces' repos with branch, ahead, behind, pull request and overlaps, under a head with the project's name and a **Fetch** button; and a lane per workspace over the last hour, four hours or today (the range sits in the toolbar). Typing a search there shows the Board.
+
+Fetch brings the project's remote-tracking refs up to date (`git fetch origin`) and nothing else: it never pulls, merges, rebases or prunes, so it asks nothing. The button is there while the project has an origin; while it runs it reads “Fetching…” and the result line says “fetching shop…”, then “fetched web, api”, or what failed. Workspace › Fetch (no shortcut; ⌃⌘P is Read Plan) does the same for every project in view (on All Projects, every project with an origin) and is off when none has one or while a fetch runs.
+
+With a forge token the daemon also asks the forge whether a fetch is worth it, and says so in words, never in a colour: “origin/main moved” in dim before the Fetch button (each base once, “origin/main moved · origin/release moved”; the Behind origin counts stay plain, as of the last fetch), and the state “branch moved” in a row whose pull request's branch has commits the local branch lacks (it ranks with behind). Without a token there are no hints, and Fetch still works. After a fetch the counts are exact and the hints are gone.
 
 ### Git across every project (⌘3 on All Projects)
 
-The same table for every project at once, a section per project headed by its name and its facts (“4 workspaces · 2 overlap · 1 landed”), each project's overlaps below the table and the forges in the foot with the projects they serve. A click on a section's name narrows to that project; ↑↓ move over every section's rows, ↩ or a double click opens a row's diff. Projects without a workspace with a branch are named on the foot's last line.
+The same table for every project at once, a section per project headed by its name, its facts (“4 workspaces · 2 overlap · 1 landed”) and its own Fetch button with the hint before it, each project's overlaps below the table and the forges in the foot with the projects they serve. A click on a section's name narrows to that project; ↑↓ move over every section's rows, ↩ or a double click opens a row's diff. Projects without a workspace with a branch are named on the foot's last line.
 
 ### Activity across every project (⌘4 on All Projects)
 
@@ -321,6 +325,8 @@ Branch | Branch + base | All picks the scope: the branch's own commits, the base
 Only commits with sulky's trailers have a badge (the agent's own commits, where the project keeps [`commit_trailer`](../reference/configuration.md#projectid) on); anything else shows its author. A click or ↩ opens a commit into its files (→ ← too), and a file of it opens its patch in that commit as a tab; the working tree's row on top goes to the uncommitted files.
 
 A commit's menu: Compare with Base and Compare with Upstream (the Diff window on the commit against the merge-base or the upstream), Copy Hash (⌘C), Open on GitHub (GitLab, Forgejo, or Remote), Jump to Turn (⌘T; dimmed while that turn still runs). “Load 50 more” pages on. History follows commits, checkouts, fetches and pushes while it shows, and reloads when a turn ends.
+
+While the forge says the remote has more, a dim row under the head says “origin/main moved” and/or “origin/<branch> has new commits” with one Fetch button for both (it fetches that repo); a fetch makes “origin ↑1 ↓2” exact and the row goes. Folded, the summary ends “· moved” and has no button. The Push sheet shows the same fact for a branch about to be pushed, “origin/<branch> has new commits – fetch first” with Fetch, and after the fetch how far behind it is; Push stays on, since a hint can be stale and a rejected push says so.
 
 ### The Timeline under All
 

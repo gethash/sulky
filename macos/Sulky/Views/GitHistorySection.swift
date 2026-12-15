@@ -195,14 +195,17 @@ struct GitHistorySection: View {
         .accessibilityIdentifier("files.history.fold")
     }
 
-    /// “3 commits · origin ↑1”.
+    /// “3 commits · origin ↑1”, and “· moved” while the forge says the
+    /// remote has more (no button on a folded line).
     private func foldedSummary(_ log: GitLogModel) -> String? {
         guard let h = log.log, h.state != "empty" else { return nil }
+        let moved = log.repo.map { FetchHints.hint($0).isUp } ?? false
+        let tail = moved ? " · " + String(localized: "moved", comment: "History's folded head: the forge says origin has new commits") : ""
         if !h.upstream.isEmpty, let ahead = h.aheadUpstream {
             return String(localized: "\(h.aheadBase) commits · \(GitHistory.remote(h.upstream) + " ↑\(ahead)")",
-                          comment: "History's folded head: the branch's commits and how far it is ahead of its upstream")
+                          comment: "History's folded head: the branch's commits and how far it is ahead of its upstream") + tail
         }
-        return String(localized: "\(h.aheadBase) commits", comment: "Push sheet: a repo's commits")
+        return String(localized: "\(h.aheadBase) commits", comment: "Push sheet: a repo's commits") + tail
     }
 
     @ViewBuilder private func head(_ log: GitLogModel) -> some View {
@@ -234,6 +237,7 @@ struct GitHistorySection: View {
                     .padding(.leading, Layout.lensText - Layout.lensSurface + 20)
                     .padding(.trailing, Layout.lensText - Layout.lensSurface)
             }
+            if let r = log.repo, FetchHints.hint(r).isUp { hintRow(r) }
             if h.state != "empty" {
                 scopeControl(log)
             }
@@ -275,6 +279,46 @@ struct GitHistorySection: View {
         .padding(.horizontal, Layout.lensText - Layout.lensSurface)
         .frame(minHeight: 24)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The hint row under the sub line, only while the forge says so:
+    /// “origin/main moved” and/or “origin/<branch> has new commits” in
+    /// `dim` (no counts; a fetch makes the head's numbers exact), and one
+    /// Fetch button for both.
+    private func hintRow(_ r: WorkspaceRepo) -> some View {
+        let hint = FetchHints.hint(r)
+        let project = row.project.id
+        let busy = model.fetching.contains(project)
+        var spoken: [String] = []
+        if let base = hint.movedBase { spoken.append(GitSectionHead.movedSpoken([base])) }
+        if let branch = hint.movedBranch {
+            spoken.append(String(localized: "origin \(branch.replacingOccurrences(of: "/", with: " ")) has new commits", comment: "History: the pull request's branch has new commits, for VoiceOver"))
+        }
+        return HStack(alignment: .center, spacing: Space.s2) {
+            VStack(alignment: .leading, spacing: 1) {
+                if let base = hint.movedBase { Text(verbatim: GitSectionHead.moved([base])) }
+                if let branch = hint.movedBranch {
+                    Text("origin/\(branch) has new commits", comment: "History: the forge says the pull request's branch has commits the local branch lacks")
+                }
+            }
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Space.s2)
+            Button { Task { await model.fetch([project], repos: [r.repoId]) } } label: {
+                if busy { Text("Fetching…", comment: "Button: a fetch is under way") } else { Text("Fetch", comment: "Button: fetch the project's remote-tracking refs") }
+            }
+            .controlSize(.small)
+            .disabled(busy || !model.isOnline)
+            .accessibilityLabel(busy ? Text("Fetching", comment: "History: the hint row's Fetch button while it runs, for VoiceOver")
+                                     : Text("Fetch", comment: "Button: fetch the project's remote-tracking refs"))
+            .accessibilityIdentifier("files.history.fetch")
+        }
+        .padding(.leading, Layout.lensText - Layout.lensSurface + 20)
+        .padding(.trailing, Layout.lensText - Layout.lensSurface)
+        .padding(.top, Space.s1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: spoken.joined(separator: ", ")))
+        .accessibilityIdentifier("files.history.hint")
     }
 
     private func upstreamWords(_ h: RepoHistory) -> String {

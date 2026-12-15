@@ -47,6 +47,7 @@ enum Scenes {
         + usageWindowScenes
         + planReaderScenes
         + editorScenes
+        + fetchScenes
 
     /// More chips than a narrow column holds (Branch, PR, Run, Subagents),
     /// for the header's clipping.

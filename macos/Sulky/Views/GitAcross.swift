@@ -21,12 +21,14 @@ struct GitAcross: View {
         let project: ProjectSummary
         var lines: [ProjectGit.Line] = []
         var failure: String?
+        /// A git repo of the project has an origin: its Fetch button shows.
+        var hasOrigin = false
     }
 
     var body: some View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 0) {
-                table
+                table(width: geo.size.width - GitSectionHead.inset)
                     .frame(minHeight: 140)
                 if !groups.isEmpty {
                     Divider()
@@ -103,7 +105,7 @@ struct GitAcross: View {
             switch loads[p.id] {
             case .workspaces(let w):
                 let lines = ProjectGit.lines(workspaces: w, orphans: [], conflicts: conflicts)
-                return lines.isEmpty ? nil : Section(project: p, lines: lines)
+                return lines.isEmpty ? nil : Section(project: p, lines: lines, hasOrigin: FetchHints.projectsWithOrigin(w, among: [p.id]) == [p.id])
             case .failed(let why):
                 return Section(project: p, failure: why)
             case nil:
@@ -129,7 +131,7 @@ struct GitAcross: View {
 
     // MARK: Table
 
-    private var table: some View {
+    private func table(width: CGFloat) -> some View {
         let sections = sections
         return Table(of: ProjectGit.Line.self, selection: $selected) {
             ProjectGit.columns
@@ -138,7 +140,7 @@ struct GitAcross: View {
                 SwiftUI.Section {
                     ForEach(s.lines) { TableRow($0) }
                 } header: {
-                    GitSectionHead(section: s)
+                    GitSectionHead(section: s, width: width)
                 }
             }
         }
@@ -265,32 +267,81 @@ struct GitAcross: View {
     }
 }
 
-/// A section's head: the project's name, which narrows to it, and its
-/// facts in words; a project whose workspaces could not be read says why.
-private struct GitSectionHead: View {
+/// A section's head: the project's name (which narrows to it, except in
+/// the narrowed view itself) and its facts in words, then at the trailing
+/// end – only when the forge says so – “origin/main moved” in `dim` (each
+/// base once; one Fetch clears it) and the project's Fetch button, which
+/// is there while the project has an origin. A project whose workspaces
+/// could not be read says why.
+struct GitSectionHead: View {
     @Environment(AppModel.self) private var model
     let section: GitAcross.Section
+    /// A click on the name narrows the view to the project.
+    var narrowable = true
+    /// The table's width less its margins: a table puts a section's head
+    /// in its first column, so the head spans the rest itself, which puts
+    /// Fetch at the trailing end.
+    var width: CGFloat?
+
+    static let inset: CGFloat = 36
 
     var body: some View {
         let name = section.project.name.isEmpty ? section.project.id : section.project.name
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
-                Button { model.narrow(to: section.project.id) } label: {
+                if narrowable {
+                    Button { model.narrow(to: section.project.id) } label: {
+                        Text(verbatim: name).font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .help(Text("Show only \(name)", comment: "Git across every project: a section name's tooltip"))
+                } else {
                     Text(verbatim: name).font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
                 }
-                .buttonStyle(.plain)
-                .help(Text("Show only \(name)", comment: "Git across every project: a section name's tooltip"))
                 if section.failure == nil {
                     Text(verbatim: GitAcross.Facts(section.lines).words).font(.style(.meta)).foregroundStyle(Palette.dim)
                 }
+                Spacer(minLength: Space.s2)
+                if section.failure == nil, section.hasOrigin { fetch(name: name) }
             }
             if let why = section.failure {
                 Text(verbatim: why).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1).truncationMode(.tail)
             }
         }
+        .frame(width: width, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("git.section." + section.project.id)
+    }
+
+    /// “origin/main moved” and Fetch; busy, “Fetching…” and not pressable.
+    @ViewBuilder private func fetch(name: String) -> some View {
+        let id = section.project.id
+        let busy = model.fetching.contains(id)
+        let bases = FetchHints.movedBases(section.lines.filter { !$0.isOrphan }.map(\.repo))
+        if !bases.isEmpty {
+            Text(verbatim: Self.moved(bases)).font(.style(.meta)).foregroundStyle(Palette.dim)
+                .lineLimit(1).truncationMode(.tail)
+                .accessibilityLabel(Text(verbatim: Self.movedSpoken(bases)))
+        }
+        Button { Task { await model.fetch([id]) } } label: {
+            if busy { Text("Fetching…", comment: "Button: a fetch is under way") } else { Text("Fetch", comment: "Button: fetch the project's remote-tracking refs") }
+        }
+        .controlSize(.small)
+        .disabled(busy || !model.isOnline)
+        .accessibilityLabel(busy ? Text("Fetching \(name)…", comment: "Git: the section head's Fetch button while it runs, for VoiceOver")
+                                 : Text("Fetch \(name)", comment: "Git: the section head's Fetch button for VoiceOver"))
+        .accessibilityIdentifier("git.fetch." + id)
+    }
+
+    /// “origin/main moved”, “origin/main moved · origin/release moved”.
+    static func moved(_ bases: [String]) -> String {
+        bases.map { String(localized: "origin/\($0) moved", comment: "Git: the forge says origin/<base> is newer than the local copy") }.joined(separator: " · ")
+    }
+
+    /// “origin main has moved” (VoiceOver reads the slash badly).
+    static func movedSpoken(_ bases: [String]) -> String {
+        bases.map { String(localized: "origin \($0.replacingOccurrences(of: "/", with: " ")) has moved", comment: "Git: origin/<base> moved, for VoiceOver") }.joined(separator: ", ")
     }
 }
 

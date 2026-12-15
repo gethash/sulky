@@ -155,6 +155,7 @@ On a proposed workspace, Acknowledge (and `z` then `e`) opens Decline… with an
 | readPlan | ⌃⌘P | – | main | Read Plan | – |
 | commit | ⇧⌘C | C | main | Commit… | commit |
 | push | ⇧⌘P | P | main | Push and Open Pull Requests… | push and PR |
+| fetch | – | – | main | Fetch | – |
 | openInEditor | ⌘O | o | main | Open in Editor | – |
 | openTerminal | ⌃⌘T | – | main | Open in Terminal | – |
 | toggleDevServer | ⌃⌘R | r | main | Start or Stop Dev Server | – |

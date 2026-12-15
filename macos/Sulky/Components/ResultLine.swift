@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The outcome of the last action: one line at the bottom of the content
-/// area. A 6 pt dot (green worked, red failed) and the statement in words;
-/// no glyph, no symbol, never a floating toast.
+/// area. A 6 pt dot (green worked, red failed; a hollow gray ring while it
+/// is under way) and the statement in words; no glyph, no symbol, never a
+/// floating toast.
 struct ResultLine: View {
     let message: ResultMessage
     var warning = false
@@ -10,7 +11,12 @@ struct ResultLine: View {
 
     var body: some View {
         HStack(spacing: Space.s2) {
-            Dot(color: warning ? Palette.yellow : message.ok ? Palette.ok : Palette.red)
+            if message.busy {
+                // Under way: the idle dot's ring, not a spinner.
+                Dot(color: Palette.gray, hollow: true)
+            } else {
+                Dot(color: warning ? Palette.yellow : message.ok ? Palette.ok : Palette.red)
+            }
             statement.adding(message.ref.isEmpty ? "" : " · " + message.ref, Palette.dim).text
                 .font(.style(.body))
                 .lineLimit(warning ? nil : 1)
@@ -34,6 +40,7 @@ struct ResultLine: View {
     }
 
     private var spoken: Text {
+        if message.busy { return Text(verbatim: message.text) }
         if warning { return Text("Warning: \(message.text)", comment: "VoiceOver: a warning from starting a session") }
         return message.ok ? Text("Done: \(message.text)") : Text("Failed: \(message.text)")
     }
