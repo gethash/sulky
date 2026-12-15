@@ -88,6 +88,20 @@ import Testing
         #expect(StripWords.dot(waits).0 == Palette.attention)
     }
 
+    /// A subagent's MCP ask reads in the approval's words, never the
+    /// harness's title; its symbol comes from the permission's tool kind.
+    @Test func anMCPAskIsInWords() {
+        let ask = Entry(seq: 5, kind: "permission", text: "sulky: pull_request", subagent: "a", toolKind: "other", mcp: "sulky.pull_request")
+        let call = MCPCallWords(permission: Entry(seq: 5, kind: "permission",
+                                                  text: "sulky: pull_request\n" + #"{"title":"Builder 2026.12.139"}"#, mcp: "sulky.pull_request"))
+        let t = Self.tile(SubagentStatus.waits, started: Self.now - 130_000, now: .mcpAsk(call!))
+        #expect(StripWords.symbolKind(t, entries: [ask]) == "other")
+        #expect(call?.lineWords == "Propose pull request “Builder 2026.12.139”")
+        let s = StripWords.spoken(t, nowMs: Self.now)
+        #expect(s.hasSuffix(String(localized: "now: \("Propose pull request “Builder 2026.12.139”")")))
+        #expect(!s.contains("pull_request"))
+    }
+
     /// VoiceOver reads the task, the status, the time and the call.
     @Test func spoken() {
         let t = Self.tile(SubagentStatus.waits, started: Self.now - 130_000, now: .call(kind: "permission", text: "Bash grep -rn lineTax src"))

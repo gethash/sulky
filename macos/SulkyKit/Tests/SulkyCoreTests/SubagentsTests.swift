@@ -262,6 +262,21 @@ struct SubagentsTests {
             == .call(kind: "execute", text: "Run rm -rf build"))
     }
 
+    @Test func waitsOnAnMCPCallShowsTheCallNotTheHarnessTitle() {
+        let subs = [Self.sub("w", status: SubagentStatus.waits, start: turn)]
+        let ask = Entry(seq: 2, ts: turn + 1100, kind: "permission",
+                        text: "sulky: pull_request\n" + #"{"title":"Builder 2026.12.139"}"#, subagent: "w", toolKind: "other",
+                        mcp: "sulky.pull_request")
+        let now = StripTiles.make(subagents: subs, entries: [ask], turnStartMs: turn, nowMs: turn + 5000).tiles[0].now
+        guard case .mcpAsk(let call) = now else { Issue.record("expected an MCP ask, got \(now)"); return }
+        #expect(call.phrase == .pullRequest("Builder 2026.12.139"))
+        // Another server's tool: its label, still not the title's first line.
+        let gh = Entry(seq: 3, ts: turn + 1200, kind: "permission", text: "github: create_issue", subagent: "w", mcp: "github.create_issue")
+        guard case .mcpAsk(let other) = StripTiles.make(subagents: subs, entries: [gh], turnStartMs: turn, nowMs: turn + 5000).tiles[0].now
+        else { Issue.record("expected an MCP ask"); return }
+        #expect(other.label == "github: create_issue")
+    }
+
     @Test func endedShowsItsReportsFirstLine() {
         let subs = [
             Self.sub("d", status: SubagentStatus.done, start: turn, end: turn + 5, report: "\n  Found 3 callers. \nmore"),

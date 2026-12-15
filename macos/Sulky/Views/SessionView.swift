@@ -188,13 +188,18 @@ struct TranscriptView: View {
         // Finished turns folded, the activity line at the running turn's end.
         let folded = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, info: model.session.subagentsByID,
                                             keepOpen: model.session.expandToolOutput, activity: activity != nil)
-        // The last plan once, at the end of the turn that made it.
-        let planRow = model.session.session.flatMap(PlanReader.plan(of:)).map { plan in
+        // Every plan once, at the end of its turn (`TranscriptBlock.blocks`);
+        // the last one with its outcome and Read Plan. An older daemon
+        // writes no plan entries: the last plan is placed by its turn.
+        let lastPlan = model.session.session.flatMap(PlanReader.plan(of:))
+        let planItem = lastPlan.map { plan in
             let asking = model.session.openApprovals.contains { $0.toolKind == "switch_mode" }
-            return (PlanItem(markdown: plan.markdown, outcome: PlanReaderText.rowOutcome(plan, approvalOpen: asking), canRead: model.isOnline),
-                    PlanReader.placement(turn: plan.turn, entries: entries, complete: !model.session.olderInRun))
+            return PlanItem(markdown: plan.markdown, outcome: PlanReaderText.rowOutcome(plan, approvalOpen: asking), canRead: model.isOnline)
         }
-        let shown = planRow.map { TranscriptBlock.placing($0.0, $0.1, in: folded) } ?? folded
+        let shown = TranscriptBlock.placingLast(
+            planItem, entrySeq: PlanReader.lastEntrySeq(in: entries, last: lastPlan),
+            lastPlan.map { PlanReader.placement(turn: $0.turn, entries: entries, complete: !model.session.olderInRun) } ?? .notLoaded,
+            in: folded)
         let hit = model.session.revealSeq.flatMap { TranscriptBlock.id(of: $0, in: shown) }
         let ids = shown.map(\.id)
         // The turn ended, a background subagent works on (and may

@@ -458,12 +458,22 @@ import SwiftUI
     /// What a live frame says at once, before the coalesced
     /// `session.transcript` brings the daemon's fold: a prompt with its
     /// sender (a planner's, `from`), and a call of sulky's tools with its
-    /// state and answer (`sulky`, `tool_status` on its update).
+    /// state and answer (`sulky`, `tool_status` on its update), and a plan
+    /// with its text.
     nonisolated static func applyLive(_ d: SessionEventData, to entries: [Entry]) -> [Entry] {
         var out = entries
         switch d.kind {
         case "prompt" where d.method == "session/prompt" && d.seq > (entries.last?.seq ?? 0):
             out.append(Entry(seq: d.seq, ts: d.ts, kind: "prompt", text: d.summary, attachments: d.attachments, from: d.from))
+        case "plan" where d.turn > 0 && !d.text.isEmpty:
+            // The plan of the turn that started at `turn`: its entry's text
+            // is replaced (a later plan of the turn, a replayed event), else
+            // the entry is new.
+            if let i = out.lastIndex(where: { $0.kind == "plan" && $0.seq >= d.turn }) {
+                out[i].text = d.text
+            } else {
+                out.append(Entry(seq: d.seq, ts: d.ts, kind: "plan", text: d.text))
+            }
         case "tool_update" where d.sulky != nil && !d.toolCallId.isEmpty:
             if let i = out.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == d.toolCallId }) {
                 out[i].sulky = d.sulky

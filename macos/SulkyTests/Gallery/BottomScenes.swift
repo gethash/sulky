@@ -70,17 +70,56 @@ extension Scenes {
             }
             .font(.style(.body)).padding(16))
         },
+        GalleryScene(id: "PlanRows", source: .component, title: "A plan row per plan of the session: an older one readable in place, the last with its outcome and Read Plan", width: 700) {
+            let older = "# Round tax per line\n\n1. Round each line item in `lineTax`.\n2. Update `tax.test.ts`."
+            let plan = Fixtures.lastPlan(markdown: Fixtures.markdownPlan, decided: PlanDecision(kind: "allow_once", name: "Exit Plan, Keep Asking", at: Fixtures.ago(780)))
+            let entries: [Entry] = [
+                Entry(seq: 1, ts: Fixtures.ago(1800), kind: "prompt", text: "Plan the tax rounding."),
+                Entry(seq: 2, ts: Fixtures.ago(1790), kind: "plan", text: older),
+                Entry(seq: 3, ts: Fixtures.ago(1780), kind: "message", text: "Here is a first plan; say if it should round per order instead."),
+                Entry(seq: 4, ts: Fixtures.ago(1770), kind: "turn_end", text: "end_turn"),
+                Entry(seq: 5, ts: Fixtures.ago(900), kind: "prompt", text: "Per order, please."),
+                Entry(seq: 6, ts: Fixtures.ago(890), kind: "plan", text: Fixtures.markdownPlan),
+                Entry(seq: 7, ts: Fixtures.ago(880), kind: "message", text: "The plan is written: round once in `orderTotal()`."),
+                Entry(seq: 8, ts: Fixtures.ago(870), kind: "turn_end", text: "end_turn"),
+            ]
+            let item = PlanItem(markdown: plan.markdown, outcome: PlanReaderText.rowOutcome(plan, approvalOpen: false))
+            let blocks = TranscriptBlock.placingLast(item, entrySeq: PlanReader.lastEntrySeq(in: entries, last: plan),
+                                                     PlanReader.placement(turn: plan.turn, entries: entries, complete: true),
+                                                     in: TranscriptBlock.folded(TranscriptBlock.blocks(entries), keepOpen: true))
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("The first turn's plan: its Markdown opens in place, no outcome, no Read Plan; the second turn's is the last plan")
+                VStack(alignment: .leading, spacing: StepTrail.blockGap) {
+                    ForEach(blocks) { TranscriptBlockView(block: $0) }
+                }
+                .environment(\.readPlan, EnvironmentAction(id: "gallery") { _ in })
+            }
+            .font(.style(.body)).padding(16))
+        },
+        GalleryScene(id: "MCPDecisionRow", source: .component, title: "An MCP call's permission and its decision in words, never “sulky: pull_request” raw", width: 700) {
+            let entries: [Entry] = [
+                Entry(seq: 1, ts: Fixtures.ago(300), kind: "prompt", text: "Open a pull request for this."),
+                Entry(seq: 2, ts: Fixtures.ago(290), kind: "permission", text: "sulky: pull_request\n" + Fixtures.sulkyPRApproval.detail, toolCallId: "m1", toolKind: "execute", mcp: "sulky.pull_request"),
+                Entry(seq: 3, ts: Fixtures.ago(280), kind: "decision", text: "allow_once: sulky: pull_request", toolKind: "execute", mcp: "sulky.pull_request"),
+                Entry(seq: 4, ts: Fixtures.ago(270), kind: "decision", text: "reject_once: github: create_issue", toolKind: "execute", mcp: "github.create_issue"),
+                Entry(seq: 5, ts: Fixtures.ago(260), kind: "decision", text: "allow_once: sulky: commit", toolKind: "execute", mcp: "sulky.commit", decidedBy: "policy", rule: "sulky tools"),
+                Entry(seq: 6, ts: Fixtures.ago(250), kind: "message", text: "The pull request is open."),
+            ]
+            return AnyView(VStack(alignment: .leading, spacing: StepTrail.blockGap) {
+                ForEach(TranscriptBlock.folded(TranscriptBlock.blocks(entries), keepOpen: true)) { TranscriptBlockView(block: $0) }
+            }
+            .font(.style(.body)).padding(16))
+        },
         GalleryScene(id: "StartWarningRow", source: .component, title: "A start warning at its run's start: the result line's look, a yellow dot, never a card", width: 700) {
             let entries = [
                 Entry(seq: 1, ts: Fixtures.ago(300), kind: "system", text: "harness started (pid 4711)"),
-                Entry(seq: 2, ts: Fixtures.ago(300), kind: "system", text: Fixtures.startWarning),
+                Entry(seq: 2, ts: Fixtures.ago(300), kind: "system", text: Fixtures.startWarning, warning: true),
                 Entry(seq: 3, ts: Fixtures.ago(290), kind: "prompt", text: "Tax should be rounded per order, not per line item."),
                 Entry(seq: 4, ts: Fixtures.ago(280), kind: "message", text: "I'll move the rounding into `orderTotal()`."),
             ]
             return AnyView(VStack(alignment: .leading, spacing: StepTrail.blockGap) {
                 ForEach(TranscriptBlock.folded(TranscriptBlock.blocks(entries), keepOpen: true)) { TranscriptBlockView(block: $0) }
             }
-            .environment(\.startWarnings, [Fixtures.startWarning])
             .font(.style(.body)).padding(16))
         },
         GalleryScene(id: "ProposalCard", source: .component, title: "The compact proposal card: title, the body's first line, a Description disclosure", width: 720) {
@@ -108,6 +147,21 @@ extension Scenes {
                 Caption("Above the composer in the inbox: the arguments cut to one line each")
                 ApprovalSubject(approval: Fixtures.githubIssueApproval, maxValue: 60)
             }.padding(16).environment(m))
+        },
+        GalleryScene(id: "MCPPermissionEntry", source: .component, title: "An MCP call's permission entry in the transcript: words instead of the harness's title; ⌥⌘O adds the arguments as key: value lines", width: 720) {
+            let entries = [
+                Entry(seq: 1, ts: Fixtures.ago(60), kind: "permission", text: Fixtures.githubIssueApproval.title + "\n" + Fixtures.githubIssueApproval.detail,
+                      toolCallId: "m1", toolKind: "other", mcp: "github.create_issue"),
+                Entry(seq: 2, ts: Fixtures.ago(50), kind: "permission", text: Fixtures.sulkyPRApproval.title + "\n" + Fixtures.sulkyPRApproval.detail,
+                      toolCallId: "m2", toolKind: "other", mcp: "sulky.pull_request"),
+            ]
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("The line")
+                ForEach(entries, id: \.seq) { ToolLine(entry: $0) }
+                Caption("⌥⌘O: the arguments")
+                VStack(alignment: .leading, spacing: 4) { ForEach(entries, id: \.seq) { ToolLine(entry: $0) } }
+                    .environment(\.expandToolOutput, true)
+            }.font(.style(.body)).padding(16))
         },
     ]
 }

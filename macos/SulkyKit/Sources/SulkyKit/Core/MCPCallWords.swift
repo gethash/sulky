@@ -65,6 +65,30 @@ public struct MCPCallWords: Equatable, Sendable {
         arguments = Self.arguments(of: detail)
     }
 
+    /// The call a transcript's permission entry names: `mcp` is set on the
+    /// entry of an MCP tool call, its `text` is the harness's title, and
+    /// on the lines after it the arguments as compact JSON. nil: no such
+    /// entry.
+    public init?(permission entry: Entry) {
+        guard entry.kind == "permission" else { return nil }
+        let lines = entry.text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        self.init(mcp: entry.mcp, detail: lines.count > 1 ? String(lines[1]) : "")
+    }
+
+    /// The call a decision entry answers: `mcp` is set on the decision of
+    /// an MCP tool call too; its text is only the decision and the harness's
+    /// title (“allow_once: sulky: pull_request”), so no arguments: the
+    /// phrase reads without its subject. nil: no such entry.
+    public init?(decision entry: Entry) {
+        guard entry.kind == "decision" else { return nil }
+        self.init(mcp: entry.mcp, detail: "")
+    }
+
+    /// The call an entry of a transcript names, a permission or its decision.
+    public init?(call entry: Entry) {
+        if let c = Self(permission: entry) ?? Self(decision: entry) { self = c } else { return nil }
+    }
+
     /// “server.tool”: what a tool rule names.
     public var qualified: String { server.isEmpty ? tool : server + "." + tool }
 

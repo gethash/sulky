@@ -30,4 +30,19 @@ struct StartWarningsTests {
         #expect(StartWarnings.uncarried(known: [Self.model], entries: [], complete: true) == [Self.model], "an old shim wrote none")
         #expect(StartWarnings.uncarried(known: [Self.model], entries: [], complete: false).isEmpty, "the run's start may be above what is loaded")
     }
+
+    @Test func theFlagMakesAWarningBeforeTheSessionKnowsIt() {
+        let flagged = Entry(seq: 2, kind: "system", text: Self.model + "\n" + Self.file, warning: true)
+        #expect(StartWarnings.lines(of: flagged, known: []) == [Self.model, Self.file], "Session.warnings has not arrived yet")
+        #expect(StartWarnings.lines(of: flagged, known: ["something else"]) == [Self.model, Self.file], "the flag decides, not the text match")
+        #expect(StartWarnings.lines(of: Entry(seq: 2, kind: "message", text: Self.model, warning: true), known: []).isEmpty, "only a system entry")
+        #expect(StartWarnings.lines(of: Entry(seq: 2, kind: "system", text: Self.model, warning: false), known: []).isEmpty)
+    }
+
+    @Test func aFlaggedEntryCarriesItsLinesInTheSlot() {
+        let flagged = [Entry(seq: 2, kind: "system", text: Self.model, warning: true)]
+        #expect(StartWarnings.uncarried(known: [Self.model], entries: flagged, complete: true).isEmpty)
+        #expect(StartWarnings.uncarried(known: [Self.model, Self.file], entries: flagged, complete: true) == [Self.file])
+        #expect(StartWarnings.uncarried(known: [], entries: flagged, complete: true).isEmpty)
+    }
 }

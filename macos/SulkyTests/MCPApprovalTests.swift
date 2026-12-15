@@ -29,6 +29,16 @@ import Testing
         #expect(Ask.approvalDetail(call("sulky.something_new", "")).plain == "sulky: something_new")
     }
 
+    @Test func aDecisionOfAnMCPCallReadsInWordsToo() throws {
+        let sulky = Entry(seq: 8, kind: "decision", text: "allow_once: sulky: pull_request", mcp: "sulky.pull_request")
+        #expect(try #require(MCPCallWords(call: sulky)).lineWords == "Propose pull request", "no subject: the decision names no arguments")
+        let github = Entry(seq: 9, kind: "decision", text: "reject_once: github: create_issue", mcp: "github.create_issue")
+        #expect(try #require(MCPCallWords(call: github)).lineWords == "github: create_issue")
+        // The decision's own outcome word stays what the decision row says.
+        #expect(ToolLine.decision(sulky.text)?.words == String(localized: "allowed once", comment: "Tool line: a decision"))
+        #expect(ToolLine.decision(github.text)?.allowed == false)
+    }
+
     @Test func aRowCutsTheArgumentsOnOneLineButTheCardShowsThemWhole() {
         let long = String(repeating: "x", count: 200)
         let a = call("github.create_issue", #"{"body":"\#(long)"}"#)

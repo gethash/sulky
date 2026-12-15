@@ -140,6 +140,9 @@ public enum StripNow: Equatable, Sendable {
     /// Its newest call (or the permission it waits on): the call's ACP
     /// kind and the first line of its title.
     case call(kind: String, text: String)
+    /// The permission it waits on is an MCP tool call: the app words it
+    /// like the approval card (`MCPCallWords`), not by the harness's title.
+    case mcpAsk(MCPCallWords)
     /// Nothing from it for `StripTiles.quietAfterMs`; since its last entry.
     case quiet(sinceMs: Int)
     /// An ended one: the first line of its report.
@@ -236,6 +239,7 @@ public enum StripTiles {
         let call = es.last { ["tool_call", "tool_failed", "permission", "subagent"].contains($0.kind) }
         if s.status == SubagentStatus.waits {
             if let p = es.last(where: { $0.kind == "permission" }) {
+                if let call = MCPCallWords(permission: p) { return .mcpAsk(call) }
                 return .call(kind: "permission", text: firstLine(p.text))
             }
             return call.map { .call(kind: $0.toolKind, text: firstLine($0.text)) } ?? .none

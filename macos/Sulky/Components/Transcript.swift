@@ -28,8 +28,9 @@ enum TranscriptBlock: Identifiable {
     /// The activity line under the running turn, off its spine (`folded`
     /// adds it; the transcript draws it).
     case activity(trail: TrailLink = .none)
-    /// The session's last plan, once, at the end of the turn that made it
-    /// (`placing`): the plan line with its disclosure and Read Plan.
+    /// A plan of the session, at the end of the turn that made it: the plan
+    /// line with its disclosure. The session's last plan also has its
+    /// outcome and Read Plan (`placingLast`).
     case plan(PlanItem, trail: TrailLink = .none)
 
     var id: Int {
@@ -59,6 +60,8 @@ enum TranscriptBlock: Identifiable {
         case .prompt(let e), .message(let e, _), .thought(let e, _), .turnEnd(let e, _, _), .error(let e, _), .other(let e): [e.seq]
         case .tools(let es, _): es.map(\.seq)
         case .subagent(let spawn, let children, _, _): [spawn.seq] + children.map(\.seq)
+        // A plan entry shares its seq with the permission entry after it
+        // (Claude), so a plan row claims none: a hit finds the other block.
         case .fold, .activity, .plan: []
         }
     }
@@ -141,6 +144,25 @@ enum TranscriptBlock: Identifiable {
         return linked(out)
     }
 
+    /// The session's last plan on its own row among the blocks: the row of
+    /// the plan entry `entrySeq` (`PlanReader.lastEntrySeq`) gets the
+    /// outcome and Read Plan, the other plan rows stay as they are. Without
+    /// such an entry (an older daemon, which writes none) the row stands
+    /// where `PlanReader.placement` puts it (`placing`).
+    static func placingLast(_ item: PlanItem?, entrySeq: Int?, _ placement: @autoclosure () -> PlanReader.Placement,
+                            in blocks: [TranscriptBlock]) -> [TranscriptBlock] {
+        guard let item else { return blocks }
+        guard let entrySeq, let i = blocks.firstIndex(where: { if case .plan(let p, _) = $0 { p.seq == entrySeq } else { false } }),
+              case .plan(var row, let trail) = blocks[i] else {
+            return placing(item, placement(), in: blocks)
+        }
+        row.outcome = item.outcome
+        row.canRead = item.canRead
+        var out = blocks
+        out[i] = .plan(row, trail: trail)
+        return out
+    }
+
     /// The block that shows the entry `seq`, or the last one before it.
     static func id(of seq: Int, in blocks: [TranscriptBlock]) -> Int? {
         blocks.first { $0.seqs.contains(seq) }?.id ?? blocks.last { $0.id >= 0 && $0.id <= seq }?.id
@@ -160,6 +182,13 @@ enum TranscriptBlock: Identifiable {
         let lastTurnEnd = max(outer ?? Int.min, entries.last { $0.kind == "turn_end" }?.seq ?? Int.min)
         var out: [TranscriptBlock] = []
         var lastPrompt: Entry?
+        // A turn's plan stands at its end, before the turn end, not where
+        // the plan arrived: the entries wait for it.
+        var plans: [Entry] = []
+        func flushPlans() {
+            out += plans.map { TranscriptBlock.plan(PlanItem(markdown: $0.text, canRead: false, anchor: $0.seq, seq: $0.seq)) }
+            plans = []
+        }
         for e in entries {
             // Inside a branch, unless it heads one of a parent cycle.
             if !e.parent.isEmpty, spawns.contains(e.parent), !(e.kind == "subagent" && roots.contains(e.toolCallId)) { continue }
@@ -194,13 +223,20 @@ enum TranscriptBlock: Identifiable {
                 }
                 let status = status(of: e, lastTurnEnd: lastTurnEnd, after: kids.last?.seq ?? e.seq)
                 out.append(.subagent(spawn: e, children: kids, ended: ended(status), trail: .none))
+            case "plan":
+                // Never a dim text entry; a plan without text, or a
+                // subagent's, has no row.
+                if e.parent.isEmpty, !e.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { plans.append(e) }
             case "turn_end":
+                if e.parent.isEmpty { flushPlans() }
                 let secs = lastPrompt.map { max(0, (e.ts - $0.ts) / 1000) }
                 out.append(.turnEnd(e, seconds: secs))
             case "error": out.append(.error(e))
             default: out.append(.other(e))
             }
         }
+        // The running turn's plan: under its work so far.
+        flushPlans()
         return linked(out)
     }
 
@@ -365,6 +401,7 @@ enum TranscriptBlock: Identifiable {
                 let k = es.filter { kept.contains($0.seq) }
                 hidden += es.lazy.filter { !kept.contains($0.seq) }.map(\.seq)
                 if !k.isEmpty { stays.append(.tools(k, trail: .none)) }
+            case .plan: stays.append(b)
             default:
                 if let first = b.seqs.first, kept.contains(first) { stays.append(b) } else { hidden += b.seqs }
             }
@@ -385,6 +422,9 @@ struct PlanItem: Equatable {
     /// The seq of the turn end it stands before (0: under the running
     /// turn), which keeps its identity while the transcript grows above it.
     var anchor = 0
+    /// The seq of the transcript's plan entry it shows (0: the row of
+    /// `Session.last_plan` of an older daemon, which has no such entry).
+    var seq = 0
 }
 
 /// A finished turn's fold row (StepTrail): “Worked 1m 40s · 4 reads ·
@@ -824,6 +864,12 @@ struct ToolLine: View {
     /// The tool call's output (Entry.output, asked for with ⌥⌘O), else
     /// what the entry holds after its first line; nil when nothing.
     private var output: String? {
+        // An MCP call's arguments as `key: value` lines, never the JSON
+        // the entry holds after its title.
+        if let call = mcpCall {
+            let lines = call.lines().joined(separator: "\n")
+            return lines.isEmpty ? nil : lines
+        }
         if !entry.output.isEmpty { return entry.output }
         let lines = entry.text.components(separatedBy: "\n")
         guard lines.count > 1 else { return nil }
@@ -855,7 +901,7 @@ struct ToolLine: View {
                     .frame(width: 13)
                     .foregroundStyle(Palette.dim)
             }
-            (words?.runs.text ?? (isCommand ? commandLine(parts) : line(parts)))
+            (words?.runs.text ?? mcpCall.map(mcpLine) ?? (isCommand ? commandLine(parts) : line(parts)))
                 .lineLimit(1)
                 .truncationMode(.middle)
             if patch != nil {
@@ -874,6 +920,7 @@ struct ToolLine: View {
     /// (“Edit src/cart/tax.ts +12 −3, 1 hunk”, then its state).
     private var spoken: String {
         if let w = words { return [w.plain, w.detail].filter { !$0.isEmpty }.joined(separator: ", ") }
+        if let call = mcpCall { return [call.lineWords, mcpState].filter { !$0.isEmpty }.joined(separator: " · ") }
         var text = stripGlyph(entry.text)
         if let n = daemonLines {
             text += ", " + String(localized: "\(n.added) lines added, \(n.deleted) removed", comment: "Reference list: VoiceOver for “+6 −4”")
@@ -900,6 +947,34 @@ struct ToolLine: View {
     /// A call of sulky's own tools in words, instead of the harness's
     /// title (“sulky: wait”, “execute”).
     private var words: SulkyWords? { entry.sulkyWords(modelName: { modelNames[$0]?[$1] }) }
+
+    /// A permission for an MCP tool, and its decision, in words (subject,
+    /// arguments), instead of the harness's title and the JSON after it.
+    private var mcpCall: MCPCallWords? { MCPCallWords(call: entry) }
+
+    /// What the MCP call's line says after its words: that it waits, or the
+    /// decision's own outcome (“allowed once”, “denied”).
+    private var mcpState: String {
+        switch entry.kind {
+        case "permission": waitingWords
+        case "decision": Self.decision(entry.text, by: entry.decidedBy, rule: entry.rule)?.words ?? ""
+        default: ""
+        }
+    }
+
+    private var waitingWords: String {
+        inSubagent ? String(localized: "waits for you", comment: "Tool line: a subagent's permission waits")
+                   : String(localized: "waiting for you", comment: "Tool line: a permission waits")
+    }
+
+    /// “Propose pull request “Builder 2026.12.139” · waiting for you”, or
+    /// “Propose pull request · allowed once” for its decision.
+    private func mcpLine(_ call: MCPCallWords) -> Text {
+        var runs = TextRuns()
+        runs.add(call.lineWords, Palette.ink)
+        if !mcpState.isEmpty { runs.add(" · " + mcpState, Palette.dim) }
+        return runs.text
+    }
 
     private var failed: Bool { entry.kind == "tool_failed" || entry.toolStatus == "failed" }
 
@@ -1428,8 +1503,9 @@ extension EnvironmentValues {
     /// Opens the Plan window of the shown workspace (the plan row's Read
     /// Plan); nil: not offered.
     @Entry var readPlan: EnvironmentAction<Void>? = nil
-    /// The warnings the shown run began with (`Session.warnings`): a
-    /// `system` entry made of them is drawn as a warning row.
+    /// The warnings the shown run began with (`Session.warnings`): the
+    /// fallback for a daemon that does not flag the entry (`Entry.warning`);
+    /// a `system` entry made of them is drawn as a warning row.
     @Entry var startWarnings: [String] = []
 }
 

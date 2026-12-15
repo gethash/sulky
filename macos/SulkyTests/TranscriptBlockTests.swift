@@ -614,6 +614,120 @@ import Testing
         #expect(item.anchor == 0)
     }
 
+    /// Two turns, a plan in each: the first one arrived mid-turn, before a tool call.
+    private func twoPlanTurns(texts: (String, String) = ("# First", "# Second")) -> [Entry] {
+        [Entry(seq: 2, kind: "prompt", text: "plan it"), Entry(seq: 3, kind: "plan", text: texts.0),
+         Entry(seq: 4, kind: "message", text: "ok"), Entry(seq: 9, kind: "turn_end", text: "end_turn"),
+         Entry(seq: 11, kind: "prompt", text: "again"), Entry(seq: 12, kind: "plan", text: texts.1),
+         Entry(seq: 13, kind: "message", text: "done"), Entry(seq: 20, kind: "turn_end", text: "end_turn")]
+    }
+
+    private func kinds(_ blocks: [TranscriptBlock]) -> [String] {
+        blocks.map { b -> String in
+            switch b {
+            case .prompt: "prompt"
+            case .message: "message"
+            case .turnEnd: "end"
+            case .plan(let p, _): "plan:" + p.markdown
+            case .activity: "activity"
+            case .other: "other"
+            default: "?"
+            }
+        }
+    }
+
+    @Test func everyPlanEntryIsARowAtTheEndOfItsTurn() {
+        let blocks = TranscriptBlock.blocks(twoPlanTurns())
+        #expect(kinds(blocks) == ["prompt", "message", "plan:# First", "end", "prompt", "message", "plan:# Second", "end"],
+                "never a dim text entry, and not where the plan arrived")
+        // The same after folding, and each row is a node on its turn's spine.
+        let folded = TranscriptBlock.folded(blocks)
+        #expect(kinds(folded).filter { $0.hasPrefix("plan:") } == ["plan:# First", "plan:# Second"])
+        for b in folded { if case .plan = b { #expect(b.onTrail && b.trail.joined && b.trail.goesOn) } }
+        // The identity of a row is its entry, which the transcript's growth leaves alone.
+        let ids = blocks.compactMap { b -> Int? in if case .plan = b { b.id } else { nil } }
+        #expect(Set(ids).count == 2 && ids.allSatisfy { $0 < 0 })
+    }
+
+    @Test func aRunningTurnsPlanStandsUnderItsWorkBeforeTheActivityLine() {
+        let entries = Array(twoPlanTurns().prefix(7)) // the second turn runs
+        let blocks = TranscriptBlock.folded(TranscriptBlock.blocks(entries), activity: true)
+        #expect(Array(kinds(blocks).suffix(3)) == ["message", "plan:# Second", "activity"])
+    }
+
+    @Test func aLivePlanEventSetsTheTurnsPlanEntryOrAddsOne() {
+        let prompt = Entry(seq: 2, kind: "prompt", text: "plan it")
+        // New: appended; the same turn again (also a replay): the text replaced in place.
+        var list = SessionModel.applyLive(SessionEventData(seq: 3, kind: "plan", text: "# One", turn: 2), to: [prompt])
+        #expect(list.map(\.kind) == ["prompt", "plan"] && list[1].text == "# One" && list[1].seq == 3)
+        list = SessionModel.applyLive(SessionEventData(seq: 3, kind: "plan", text: "# One v2", turn: 2), to: list)
+        #expect(list.count == 2 && list[1].text == "# One v2")
+        // The next turn's plan is another entry; the permission after a plan may share its seq.
+        list.append(Entry(seq: 3, kind: "permission", text: "Ready to code?"))
+        list.append(Entry(seq: 9, kind: "turn_end", text: "end_turn"))
+        list = SessionModel.applyLive(SessionEventData(seq: 12, kind: "plan", text: "# Two", turn: 10), to: list)
+        #expect(list.filter { $0.kind == "plan" }.map(\.text) == ["# One v2", "# Two"])
+        // An older daemon names no turn: nothing to apply; the refresh brings the fold.
+        #expect(SessionModel.applyLive(SessionEventData(seq: 14, kind: "plan", text: "# X"), to: list) == list)
+    }
+
+    @Test func aPlanRowSharesNoSeqWithThePermissionAfterIt() {
+        let entries = [Entry(seq: 2, kind: "prompt", text: "plan it"), Entry(seq: 3, kind: "plan", text: "# P"),
+                       Entry(seq: 3, kind: "permission", text: "Ready to code?", toolKind: "switch_mode"),
+                       Entry(seq: 9, kind: "turn_end", text: "end_turn")]
+        let blocks = TranscriptBlock.blocks(entries)
+        #expect(TranscriptBlock.id(of: 3, in: blocks) == blocks.first { if case .tools = $0 { true } else { false } }?.id)
+        #expect(Set(blocks.map(\.id)).count == blocks.count, "every block has its own identity")
+    }
+
+    @Test func aPlanEntryWithoutTextOrOfASubagentHasNoRow() {
+        let entries = [Entry(seq: 2, kind: "prompt", text: "go"), Entry(seq: 3, kind: "plan", text: "  \n"),
+                       Entry(seq: 4, kind: "plan", text: "# Sub", parent: "spawn-1"), Entry(seq: 9, kind: "turn_end", text: "end_turn")]
+        #expect(!kinds(TranscriptBlock.blocks(entries)).contains { $0.hasPrefix("plan:") || $0 == "other" })
+    }
+
+    @Test func onlyTheLastPlansRowHasItsOutcomeAndReadPlan() {
+        let entries = twoPlanTurns()
+        let item = PlanItem(markdown: "# Second", outcome: "approved 11:18")
+        let last = PlanReader.lastEntrySeq(in: entries, last: LastPlan(markdown: "# Second", path: "", at: 1, turn: 11, decided: nil))
+        #expect(last == 12)
+        let shown = TranscriptBlock.placingLast(item, entrySeq: last, .notLoaded, in: TranscriptBlock.folded(TranscriptBlock.blocks(entries)))
+        let rows = shown.compactMap { b -> PlanItem? in if case .plan(let p, _) = b { p } else { nil } }
+        #expect(rows.count == 2, "no third row")
+        #expect(rows[0].markdown == "# First" && rows[0].outcome == nil && !rows[0].canRead, "older: readable in place, nothing else")
+        #expect(rows[1].markdown == "# Second" && rows[1].outcome == "approved 11:18" && rows[1].canRead)
+        #expect(rows[1].anchor == 12, "its identity is unchanged by the outcome")
+    }
+
+    @Test func aPlanEntryThatIsNotTheLastPlanIsAnOlderRow() {
+        // The session's last plan is another text than both entries': they are both older rows,
+        // and the last plan stands where its turn puts it.
+        let entries = twoPlanTurns()
+        let plan = LastPlan(markdown: "# Third", path: "", at: 1, turn: 11, decided: nil)
+        let seq = PlanReader.lastEntrySeq(in: entries, last: plan)
+        #expect(seq == nil)
+        let shown = TranscriptBlock.placingLast(PlanItem(markdown: "# Third", outcome: "x"), entrySeq: seq,
+                                                PlanReader.placement(turn: 11, entries: entries, complete: true),
+                                                in: TranscriptBlock.folded(TranscriptBlock.blocks(entries)))
+        #expect(kinds(shown).filter { $0.hasPrefix("plan:") } == ["plan:# First", "plan:# Second", "plan:# Third"])
+        let rows = shown.compactMap { b -> PlanItem? in if case .plan(let p, _) = b { p } else { nil } }
+        #expect(rows.prefix(2).allSatisfy { $0.outcome == nil && !$0.canRead })
+    }
+
+    @Test func withoutPlanEntriesTheLastPlanStandsWhereItsTurnPutsIt() {
+        let entries = twoTurns() // an older daemon: no plan entries
+        let plan = LastPlan(markdown: "# Plan\n- a", path: "", at: 1, turn: 2, decided: nil)
+        let seq = PlanReader.lastEntrySeq(in: entries, last: plan)
+        #expect(seq == nil)
+        let shown = TranscriptBlock.placingLast(PlanItem(markdown: plan.markdown, outcome: "approved 11:18"), entrySeq: seq,
+                                                PlanReader.placement(turn: 2, entries: entries, complete: true),
+                                                in: TranscriptBlock.folded(TranscriptBlock.blocks(entries), keepOpen: true))
+        #expect(kinds(shown) == ["prompt", "message", "plan:# Plan\n- a", "end", "prompt", "message", "end"])
+        guard case .plan(let row, _) = shown[2] else { return }
+        #expect(row.outcome == "approved 11:18" && row.canRead && row.seq == 0 && row.anchor == 9)
+        #expect(TranscriptBlock.placingLast(nil, entrySeq: nil, .atEnd, in: shown).count == shown.count)
+    }
+
     @Test func noPlaceMeansNoRow() {
         let blocks = TranscriptBlock.blocks(twoTurns())
         #expect(TranscriptBlock.placing(PlanItem(markdown: "# P"), .notLoaded, in: blocks).count == blocks.count)
@@ -628,6 +742,13 @@ import Testing
         // Still a block of the transcript off the spine: drawn as a warning by the view.
         guard case .other(let o)? = TranscriptBlock.blocks([e]).first else { Issue.record("not an .other block"); return }
         #expect(o.seq == 3 && !TranscriptBlock.blocks([e])[0].onTrail)
+    }
+
+    @Test func aFlaggedSystemEntryIsAWarningWhileTheSessionHasNone() {
+        let e = Entry(seq: 3, kind: "system", text: "model gone", warning: true)
+        #expect(!StartWarnings.lines(of: e, known: []).isEmpty)
+        guard case .other(let o)? = TranscriptBlock.blocks([e]).first else { Issue.record("not an .other block"); return }
+        #expect(o.warning)
     }
 
     @Test func liveFramesApply() {

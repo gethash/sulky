@@ -20,6 +20,13 @@ extension MCPCallWords {
         return bareWords.prefix(1).uppercased() + bareWords.dropFirst()
     }
 
+    /// A transcript line's words: sulky's phrase sentence-cased (“Propose
+    /// pull request “X””), another server's tool as it is.
+    var lineWords: String {
+        guard phrase != nil else { return label }
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
     private func phraseWords(subject: Bool) -> String? {
         guard let phrase else { return nil }
         switch phrase {

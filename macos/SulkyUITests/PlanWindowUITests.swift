@@ -108,6 +108,14 @@ final class PlanWindowUITests: XCTestCase {
         t.app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(w.waitForNonExistence(timeout: 5))
 
+        // Space with the card focused: the key of the card's scope. Before the
+        // transcript's plan row is clicked: Space in the transcript is its own.
+        t.app.windows.matching(NSPredicate(format: "identifier BEGINSWITH 'main'")).firstMatch.click()
+        t.app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(w.waitForExistence(timeout: 10), "Space on the Approve Plan card opens the window")
+        t.app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(w.waitForNonExistence(timeout: 5))
+
         // The plan row at the end of the transcript (the turn has not ended: under its work).
         let line = t.element("plan.readPlan")
         XCTAssertTrue(line.waitForExistence(timeout: 5), "the plan row's Read Plan")
@@ -124,10 +132,6 @@ final class PlanWindowUITests: XCTestCase {
         t.app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(w.waitForNonExistence(timeout: 5))
 
-        // Space with the card focused: the key of the card's scope.
-        t.app.windows.matching(NSPredicate(format: "identifier BEGINSWITH 'main'")).firstMatch.click()
-        t.app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(w.waitForExistence(timeout: 10), "Space on the Approve Plan card opens the window")
         let open = try await approvals(t, "web/a").last
         XCTAssertEqual(open?.decision, "", "reading decided nothing")
     }

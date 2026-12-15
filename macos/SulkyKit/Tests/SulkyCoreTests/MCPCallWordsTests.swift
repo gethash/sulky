@@ -71,4 +71,33 @@ struct MCPCallWordsTests {
         #expect(try #require(MCPCallWords(mcp: "sulky.something_new", detail: "")).label == "sulky: something_new")
         #expect(try #require(MCPCallWords(mcp: "other.pull_request", detail: "")).phrase == nil, "only sulky's server")
     }
+
+    @Test func aPermissionEntryNamesTheCallAndTheArgumentsAfterItsTitle() throws {
+        let entry = Entry(seq: 7, kind: "permission", text: "sulky: pull_request\n" + #"{"title":"Builder 2026.12.139","draft":true}"#, mcp: "sulky.pull_request")
+        let w = try #require(MCPCallWords(permission: entry))
+        #expect(w.phrase == .pullRequest("Builder 2026.12.139"))
+        #expect(w.lines() == ["title: Builder 2026.12.139", "draft: true"], "key: value lines, never the JSON")
+    }
+
+    @Test func aPermissionEntryWithoutArgumentsHasNone() throws {
+        let w = try #require(MCPCallWords(permission: Entry(seq: 7, kind: "permission", text: "github: list_repos", mcp: "github.list_repos")))
+        #expect(w.label == "github: list_repos" && w.arguments.isEmpty)
+    }
+
+    @Test func onlyAnMCPPermissionEntryIsACall() {
+        #expect(MCPCallWords(permission: Entry(seq: 1, kind: "permission", text: "npm test")) == nil, "no mcp: a command")
+        #expect(MCPCallWords(permission: Entry(seq: 1, kind: "tool_call", text: "sulky: wait", mcp: "sulky.wait")) == nil, "not a permission")
+    }
+
+    @Test func aDecisionEntryNamesTheCallWithoutArguments() throws {
+        let entry = Entry(seq: 8, kind: "decision", text: "allow_once: sulky: pull_request", mcp: "sulky.pull_request")
+        let w = try #require(MCPCallWords(decision: entry))
+        #expect(w.phrase == .pullRequest("") && w.arguments.isEmpty)
+        #expect(MCPCallWords(call: entry) == w)
+        #expect(MCPCallWords(decision: Entry(seq: 8, kind: "decision", text: "allow_once: Run npm test")) == nil, "no mcp: a command")
+        #expect(MCPCallWords(decision: Entry(seq: 8, kind: "permission", text: "x", mcp: "sulky.wait")) == nil, "not a decision")
+        let ask = Entry(seq: 7, kind: "permission", text: "github: list_repos", mcp: "github.list_repos")
+        #expect(MCPCallWords(call: ask)?.label == "github: list_repos")
+        #expect(MCPCallWords(call: Entry(seq: 1, kind: "tool_call", text: "x", mcp: "sulky.wait")) == nil)
+    }
 }

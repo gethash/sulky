@@ -224,6 +224,14 @@ struct SubagentTile: View {
                         .truncationMode(.tail)
                 }
             }
+        case .mcpAsk(let call):
+            // An MCP tool's permission in the approval card's words.
+            HStack(spacing: 6) {
+                Image(systemName: toolSymbol(symbolKind))
+                    .font(.system(size: 10))
+                    .frame(width: 11)
+                Text(verbatim: call.lineWords).truncationMode(.tail)
+            }
         case .quiet(let since):
             Text(StripWords.quiet(sinceMs: since, nowMs: nowMs))
         case .report(let line):
@@ -318,6 +326,7 @@ enum StripWords {
     /// The symbol's kind: a permission names no tool kind in the tile, so
     /// the kind of the call that asks.
     static func symbolKind(_ t: StripTile, entries: [Entry]) -> String {
+        if case .mcpAsk = t.now { return entries.last { $0.subagent == t.id && $0.kind == "permission" }?.toolKind ?? "other" }
         guard case .call(let kind, _) = t.now else { return "" }
         guard kind == "permission" else { return kind }
         return entries.last { $0.subagent == t.id && $0.kind == "permission" }?.toolKind ?? "other"
@@ -350,6 +359,8 @@ enum StripWords {
             let p = call(text)
             let what = p.arg.isEmpty ? p.verb : p.verb + " " + p.arg
             parts.append(String(localized: "now: \(what)", comment: "VoiceOver: what a subagent of the strip does right now"))
+        case .mcpAsk(let call):
+            parts.append(String(localized: "now: \(call.lineWords)", comment: "VoiceOver: what a subagent of the strip does right now"))
         case .quiet(let since):
             parts.append(String(localized: "no output for \(spokenDuration(max(0, nowMs - since) / 1000))",
                                 comment: "Subagent strip: a running subagent said nothing for a while"))

@@ -134,6 +134,26 @@ public enum PlanReader {
         return .atEnd
     }
 
+    // MARK: Plan entries in the transcript
+
+    /// The transcript's plan entries (`kind` "plan": the plan's Markdown at
+    /// the seq where it arrived, one per turn) of the agent itself, with
+    /// text, in seq order.
+    public static func planEntries(in entries: [Entry]) -> [Entry] {
+        entries.filter { $0.kind == "plan" && $0.parent.isEmpty && hasText($0.text) }
+    }
+
+    /// The seq of the plan entry that is the session's last plan: the newest
+    /// whose text is the last plan's Markdown. Only that row has an outcome
+    /// and Read Plan (the Plan window reads the last plan). nil: no plan
+    /// entry says it (an older daemon, or the entry is not loaded): the
+    /// caller places `LastPlan` itself with `placement`.
+    public static func lastEntrySeq(in entries: [Entry], last: LastPlan?) -> Int? {
+        guard let last else { return nil }
+        let want = last.markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        return planEntries(in: entries).last { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == want }?.seq
+    }
+
     // MARK: The foot
 
     /// How an approval's decision reads.

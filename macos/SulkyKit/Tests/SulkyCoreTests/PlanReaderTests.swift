@@ -166,4 +166,31 @@ struct PlanReaderTests {
         es.insert(Entry(seq: 5, kind: "turn_end", text: "end_turn", parent: "spawn-1"), at: 2)
         #expect(PlanReader.placement(turn: 2, entries: es, complete: true) == .beforeTurnEnd(9))
     }
+
+    // MARK: Plan entries
+
+    private func plan(_ seq: Int, _ text: String, parent: String = "") -> Entry {
+        Entry(seq: seq, kind: "plan", text: text, parent: parent)
+    }
+
+    private func last(_ md: String) -> LastPlan {
+        LastPlan(markdown: md, path: "", at: 1, turn: 2, decided: nil)
+    }
+
+    @Test func planEntriesAreTheAgentsOwnWithText() {
+        let es = turns() + [plan(4, "# A"), plan(10, "  \n"), plan(13, "# B"), plan(14, "# Sub", parent: "spawn-1")]
+        #expect(PlanReader.planEntries(in: es).map(\.seq) == [4, 13])
+    }
+
+    @Test func theLastPlansRowIsTheNewestEntryWithItsText() {
+        let es = turns() + [plan(4, "# A"), plan(13, "# B"), plan(15, "# B\n")]
+        #expect(PlanReader.lastEntrySeq(in: es, last: last("# B")) == 15, "the newest of equal texts, trailing whitespace aside")
+        #expect(PlanReader.lastEntrySeq(in: es, last: last("# A")) == 4)
+    }
+
+    @Test func noEntryForTheLastPlanFallsBackToItsPlacement() {
+        #expect(PlanReader.lastEntrySeq(in: turns(), last: last("# A")) == nil, "an older daemon writes no plan entries")
+        #expect(PlanReader.lastEntrySeq(in: turns() + [plan(4, "# A")], last: last("# Z")) == nil, "no entry has this text")
+        #expect(PlanReader.lastEntrySeq(in: turns() + [plan(4, "# A")], last: nil) == nil)
+    }
 }
