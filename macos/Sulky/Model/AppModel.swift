@@ -1228,7 +1228,18 @@ struct ResultAction {
 
     /// `ProcessInfo.hostName` resolves the name by reverse DNS and blocks
     /// for half a minute without a resolver answer (35 s at startup, C0):
-    /// once, off the main actor, never from a view body.
+    /// once per process, on a GCD thread, never from a view body. Not in a
+    /// detached task: a cooperative thread held that long is one of only a
+    /// few (one per core), and on CI's runner the live tests' lookups, one
+    /// per model, starved every other task (Markdown batches never ran).
+    private static let shortHostName = Task<String, Never> {
+        await withCheckedContinuation { c in
+            DispatchQueue.global(qos: .utility).async {
+                c.resume(returning: ProcessInfo.processInfo.hostName.split(separator: ".").first.map(String.init) ?? "")
+            }
+        }
+    }
+
     func lookUpLocalHost() {
         guard localHost == nil, !lookingUpHost else { return }
         // A UI test names another Mac, so that a daemon behind an SSH
@@ -1239,7 +1250,7 @@ struct ResultAction {
         }
         lookingUpHost = true
         Task { [weak self] in
-            let here = await Task.detached { ProcessInfo.processInfo.hostName.split(separator: ".").first.map(String.init) ?? "" }.value
+            let here = await Self.shortHostName.value
             self?.localHost = here
         }
     }

@@ -25,7 +25,7 @@ struct R6ComposerTests {
     @Test func referenceTokensGoAsLinks() async throws {
         try await withApp { d, model, api in
             try d.write("notes.md", "one\ntwo\nthree\n", in: d.repo)
-            try d.commit(in: d.repo, "notes")
+            try await d.commit(in: d.repo, "notes")
             try await startSession(api, workspace: "web/c", prompt: "hello")
             try await waitUntil("idle") { model.row("web/c")?.session?.state == SessionState.awaitingInput }
             model.select(ref: "web/c")
@@ -318,7 +318,7 @@ struct R6ComposerTests {
     @Test func referenceRowsCountLines() async throws {
         try await withApp { d, model, api in
             try d.write("notes.md", "one\ntwo\nthree\n", in: d.repo)
-            try d.commit(in: d.repo, "notes")
+            try await d.commit(in: d.repo, "notes")
             try await startSession(api, workspace: "web/c", prompt: "hello")
             try await waitUntil("idle") { model.row("web/c")?.session?.state == SessionState.awaitingInput }
             let path = try #require(R4cDiffTests.repoPath(model, "web/c", "web"))

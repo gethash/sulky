@@ -45,7 +45,7 @@ struct R4bWorkspacesTests {
             try await waitUntil("the agent's port") { model.row("web/p1")?.session?.lastSummary == "PORT=\(block.lowerBound)" }
 
             // A branch of that name exists (an archived workspace's): reused.
-            _ = try d.git(d.repo, "branch", "sulky/old")
+            _ = try await d.git(d.repo, "branch", "sulky/old")
             let reused = try await NewWorkspacePreview.load(model.client, project: "web", name: "old").get()
             #expect(reused.repos.first?.reused == true)
             #expect(NewWorkspacePreview.repos(reused, name: "old").plain == "web – a worktree on the existing branch sulky/old (reused)")
@@ -106,7 +106,7 @@ struct R4bWorkspacesTests {
     /// folder is referenced; the project's instructions are named.
     @Test func newProjectFolderWithAndWithoutGit() async throws {
         try await withApp { d, model, api in
-            let git = try d.createRepo("shop")
+            let git = try await d.createRepo("shop")
             let plain = d.home + "/repos/notes"
             try FileManager.default.createDirectory(atPath: plain, withIntermediateDirectories: true)
             #expect(NewProjectSheet.gitLabel(URL(fileURLWithPath: git)) == "git · main")
@@ -398,7 +398,7 @@ struct R4bWorkspacesTests {
             #expect(a.canArchive)
             #expect(await a.archive())
             try await waitUntil("gone") { model.row("web/a") == nil }
-            #expect(try d.git(d.repo, "branch", "--list", "sulky/a").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            #expect(try await d.git(d.repo, "branch", "--list", "sulky/a").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
@@ -529,7 +529,7 @@ struct R4bWorkspacesTests {
             let path = try #require(model.row("web/l")?.workspace.repos.first?.path)
             try d.write("index.html", "landed\n", in: path)
             _ = try await api.call(SulkyMethods.workspaceCommit, WorkspaceCommitParams(workspace: "web/l", message: "Landed"))
-            try d.git(d.repo, "merge", "-q", "--ff-only", "sulky/l")
+            try await d.git(d.repo, "merge", "-q", "--ff-only", "sulky/l")
             let orphan = d.home + "/worktrees/web/zz"
             try FileManager.default.createDirectory(atPath: orphan, withIntermediateDirectories: true)
 
@@ -544,7 +544,7 @@ struct R4bWorkspacesTests {
             #expect(done.applied)
             #expect(done.items.first { $0.workspace == "web/l" }?.done == true)
             try await waitUntil("web/l archived") { model.row("web/l") == nil }
-            #expect(try d.git(d.repo, "branch", "--list", "sulky/l").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "a landed branch is deleted")
+            #expect(try await d.git(d.repo, "branch", "--list", "sulky/l").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "a landed branch is deleted")
             #expect(FileManager.default.fileExists(atPath: orphan), "orphans are never deleted")
         }
     }

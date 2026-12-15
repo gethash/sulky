@@ -19,7 +19,7 @@ struct R6FilesTests {
             for (f, text) in ["src/money.ts": "export const round = 1\n", "src/total.ts": "const total = round(2)\n", "README.md": "hello\n"] {
                 try d.write(f, text, in: d.repo)
             }
-            try d.commit(in: d.repo, "base files")
+            try await d.commit(in: d.repo, "base files")
             _ = try await api.call(SulkyMethods.workspaceCreate, WorkspaceCreateParams(project: "web", name: "f"))
             try await waitUntil("the workspace") { model.row("web/f")?.workspace.state == WorkspaceState.ready }
             let path = try #require(R4cDiffTests.repoPath(model, "web/f", "web"))
@@ -180,9 +180,9 @@ struct R6FilesTests {
             #expect(log.log?.mergeBase.isEmpty == false && log.log?.upstream == "")
 
             try d.write("src/price.ts", "export const price = 1\n", in: path)
-            try d.commit(in: path, "Add the price module")
+            try await d.commit(in: path, "Add the price module")
             try d.write("src/price.ts", "export const price = 2\n", in: path)
-            try d.commit(in: path, "Raise the price")
+            try await d.commit(in: path, "Raise the price")
             try d.write("src/price.ts", "export const price = 3\n", in: path)
             try await waitUntil("the commits listed") {
                 if log.log?.commits.map(\.subject) == ["Raise the price", "Add the price module"] { return true }
@@ -198,7 +198,7 @@ struct R6FilesTests {
             #expect(log.log?.aheadBase == 2 && log.log?.commits.allSatisfy { $0.attribution == nil } == true, "made by hand: the author shows")
 
             // A third commit shows without a load of ours.
-            try d.commit(in: path, "Price three")
+            try await d.commit(in: path, "Price three")
             try await waitUntil("the third commit", timeout: 20) { log.log?.commits.first?.subject == "Price three" }
 
             // The first commit opened: its file under it, the file opens
@@ -240,9 +240,9 @@ struct R6FilesTests {
             try await waitUntil("the workspace") { model.row("web/tl")?.workspace.state == WorkspaceState.ready }
             let path = try #require(R4cDiffTests.repoPath(model, "web/tl", "web"))
             try d.write("src/price.ts", "export const price = 1\n", in: path)
-            try d.commit(in: path, "Add the price module")
+            try await d.commit(in: path, "Add the price module")
             try d.write("src/price.ts", "export const price = 2\n", in: path)
-            try d.commit(in: path, "Raise the price")
+            try await d.commit(in: path, "Raise the price")
             model.select(ref: "web/tl")
             try await waitUntil("shown") { model.session.row?.ref == "web/tl" }
             let files = model.files

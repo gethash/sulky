@@ -97,7 +97,7 @@ final class DaemonFixture: @unchecked Sendable {
     private(set) var fakeGH: FakeGH?
     private var daemon: Process?
 
-    static let repoRoot: String = {
+    nonisolated static let repoRoot: String = {
         // The first directory above this file with a go.mod; the app's
         // tests compile it through a link from macos/SulkyTests/Live.
         var url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -121,7 +121,7 @@ final class DaemonFixture: @unchecked Sendable {
     /// Builds sulky, the fake agent and the fake GitHub once per test
     /// process into a temporary directory (removed at exit), or takes them
     /// from `SULKY_TEST_BINS` when the Makefile built them already.
-    static func binaries() throws -> String {
+    nonisolated static func binaries() throws -> String {
         binLock.lock()
         defer { binLock.unlock() }
         if let dir = fixtureBinDir { return dir }
@@ -135,7 +135,7 @@ final class DaemonFixture: @unchecked Sendable {
         guard let dir = mkdtemp(&template) else { throw FixtureError("mkdtemp failed") }
         let out = String(cString: dir)
         for (name, pkg) in [("sulky", "./cmd/sulky"), ("fakeagent", "./internal/acp/acptest/fakeagent"), ("fakegh", "./internal/forge/forgetest/fakegh")] {
-            try run("/usr/bin/env", ["go", "build", "-o", out + "/" + name, pkg], cwd: repoRoot)
+            try run("/usr/bin/env", ["go", "build", "-o", out + "/" + name, pkg], cwd: repoRoot, timeout: 600)
         }
         fixtureBinDir = out
         fixtureBinOwned = true
@@ -144,7 +144,7 @@ final class DaemonFixture: @unchecked Sendable {
         }
         return out
     }
-    private static let binLock = NSLock()
+    private nonisolated static let binLock = NSLock()
 
     // MARK: Start and stop
 
@@ -160,7 +160,9 @@ final class DaemonFixture: @unchecked Sendable {
     /// daemon.
     func start(_ options: Options) async throws {
         self.options = options
-        let shared = try Self.binaries()
+        // A build (without SULKY_TEST_BINS) takes minutes, and every other
+        // test waits for its lock meanwhile: off the pool.
+        let shared = try await Self.offPool { try Self.binaries() }
         for name in ["sulky", "fakeagent", "fakegh"] {
             // A hard link keeps this home's command lines unique (leftovers()).
             let dst = bin + "/" + name
@@ -170,20 +172,21 @@ final class DaemonFixture: @unchecked Sendable {
         }
         for p in options.projects {
             for r in p.repos where !FileManager.default.fileExists(atPath: home + "/repos/" + r) {
-                _ = try createRepo(r)
+                _ = try await createRepo(r)
             }
         }
         var keys = options.keys
         if options.forge {
-            let gh = try FakeGH(binary: bin + "/fakegh")
+            let binary = bin + "/fakegh"
+            let gh = try await Self.offPool { try FakeGH(binary: binary) }
             fakeGH = gh
             if options.forgeToken { keys["forge:github"] = FakeGH.token }
             try FileManager.default.createDirectory(atPath: home + "/origin", withIntermediateDirectories: true)
             for r in Set(options.projects.flatMap(\.repos)) {
                 let bare = home + "/origin/" + r + ".git"
-                try git(home, "init", "-q", "--bare", bare)
-                try git(home + "/repos/" + r, "remote", "add", "origin", "https://gh.test/\(FakeGH.owner)/\(r).git")
-                try git(home + "/repos/" + r, "remote", "set-url", "--push", "origin", bare)
+                try await git(home, "init", "-q", "--bare", bare)
+                try await git(home + "/repos/" + r, "remote", "add", "origin", "https://gh.test/\(FakeGH.owner)/\(r).git")
+                try await git(home + "/repos/" + r, "remote", "set-url", "--push", "origin", bare)
                 try await gh.setBare(repo: r, path: bare)
             }
         }
@@ -228,18 +231,21 @@ final class DaemonFixture: @unchecked Sendable {
     /// (`#expect(d.leftovers().isEmpty)`, or the returned list).
     @discardableResult
     func stop() async -> [String] {
-        defer {
-            fakeGH?.stop()
-            try? FileManager.default.removeItem(atPath: home)
-        }
+        let left = await stopAll()
+        await fakeGH?.stop()
+        try? FileManager.default.removeItem(atPath: home)
+        return left
+    }
+
+    private func stopAll() async -> [String] {
         guard let daemon else { return [] }
         // A daemon that died leaves its sessions running in their shims:
         // start it once more, so it reattaches them and stops them through
         // the API. Nothing is killed from outside.
-        if !daemon.isRunning, !leftovers().isEmpty {
-            do { try await launch() } catch { return leftovers() }
+        if !daemon.isRunning, !(await leftovers()).isEmpty {
+            do { try await launch() } catch { return await leftovers() }
         }
-        guard self.daemon?.isRunning == true else { return leftovers() }
+        guard self.daemon?.isRunning == true else { return await leftovers() }
         let client = SulkyClient(socketPath: socket)
         // A start the daemon still runs (a held prompt, an agent coming up)
         // would make its session after one status pass: wait for it first
@@ -273,21 +279,21 @@ final class DaemonFixture: @unchecked Sendable {
             }
         }
         let ended = AwakeDeadline(seconds: 12)
-        while !ended.passed, leftovers().contains(where: { $0.contains(" tshim ") }) {
+        while !ended.passed, await leftovers().contains(where: { $0.contains(" tshim ") }) {
             try? await Task.sleep(for: .milliseconds(100))
         }
         await client.close()
         await terminateDaemon()
         // The fake forge runs from this home's binaries too: it ends with
         // its stdin, before the check below counts it as left behind.
-        fakeGH?.stop()
+        await fakeGH?.stop()
 
         // No shim or fake agent of this home may outlive the test.
         // (A while loop: `for _ in 0..<n where …` would only skip the
         // sleep and still run pgrep n times, 6 s per test.)
         let gone = AwakeDeadline(seconds: 3)
-        while !gone.passed, !leftovers().isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
-        let left = leftovers()
+        while !gone.passed, !(await leftovers()).isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+        let left = await leftovers()
         if !left.isEmpty {
             FileHandle.standardError.write(Data("processes left behind in \(home): \(left)\n".utf8))
         }
@@ -301,11 +307,13 @@ final class DaemonFixture: @unchecked Sendable {
     private func terminateDaemon() async {
         guard let daemon, daemon.isRunning else { return }
         let pid = daemon.processIdentifier
-        let command = (try? Self.output("/bin/ps", ["-o", "command=", "-p", String(pid)])) ?? ""
-        if command.contains(bin + "/sulky")
-            || ((try? Self.output("/usr/sbin/lsof", ["-t", socket]))?.split(separator: "\n").compactMap { Int32($0) } ?? []).contains(pid) {
-            kill(pid, SIGTERM)
+        let command = (try? await Self.output("/bin/ps", ["-o", "command=", "-p", String(pid)])) ?? ""
+        var ours = command.contains(bin + "/sulky")
+        if !ours {
+            let holders = (try? await Self.output("/usr/sbin/lsof", ["-t", socket])) ?? ""
+            ours = holders.split(separator: "\n").compactMap { Int32($0) }.contains(pid)
         }
+        if ours { kill(pid, SIGTERM) }
         let deadline = AwakeDeadline(seconds: 10)
         while daemon.isRunning && !deadline.passed { try? await Task.sleep(for: .milliseconds(50)) }
         if daemon.isRunning { kill(pid, SIGKILL) }
@@ -314,8 +322,8 @@ final class DaemonFixture: @unchecked Sendable {
     /// Processes of this home (pgrep on its unique path): `sulky shim` and
     /// `sulky tshim`, the fake agent and the fake forge from its binaries,
     /// and anything else whose command line names the home (a script).
-    func leftovers() -> [String] {
-        let out = (try? Self.output("/usr/bin/pgrep", ["-fl", home + "/"])) ?? ""
+    func leftovers() async -> [String] {
+        let out = (try? await Self.output("/usr/bin/pgrep", ["-fl", home + "/"])) ?? ""
         return out.split(separator: "\n").map(String.init)
     }
 
@@ -430,16 +438,16 @@ final class DaemonFixture: @unchecked Sendable {
 
     /// Runs git in dir with the fixture's identity; returns its output.
     @discardableResult
-    func git(_ dir: String, _ args: String...) throws -> String {
-        try Self.run("/usr/bin/git", ["-C", dir] + args, env: Self.gitEnv)
+    func git(_ dir: String, _ args: String...) async throws -> String {
+        try await Self.run("/usr/bin/git", ["-C", dir] + args, env: Self.gitEnv)
     }
 
     /// A repository `home/repos/<name>` on main with one empty commit.
-    func createRepo(_ name: String) throws -> String {
+    func createRepo(_ name: String) async throws -> String {
         let dir = home + "/repos/" + name
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        try git(dir, "init", "-q", "-b", "main")
-        try git(dir, "commit", "-q", "--allow-empty", "-m", "init")
+        try await git(dir, "init", "-q", "-b", "main")
+        try await git(dir, "commit", "-q", "--allow-empty", "-m", "init")
         return dir
     }
 
@@ -455,9 +463,9 @@ final class DaemonFixture: @unchecked Sendable {
     }
 
     /// `git add -A && git commit` in dir.
-    func commit(in dir: String, _ message: String) throws {
-        try git(dir, "add", "-A")
-        try git(dir, "commit", "-q", "-m", message)
+    func commit(in dir: String, _ message: String) async throws {
+        try await git(dir, "add", "-A")
+        try await git(dir, "commit", "-q", "-m", message)
     }
 
     /// Merges entries into keys.json, the keychain stand-in of the daemon
@@ -484,36 +492,82 @@ final class DaemonFixture: @unchecked Sendable {
 
     // MARK: helpers
 
+    // Programs run in two forms. The synchronous one blocks its thread and
+    // is for synchronous callers only (UI tests' helpers). Async code gets
+    // the async overloads, which wait on a GCD thread: a test that blocks
+    // holds either the main actor (the app's tests default to it), which
+    // the models it watches need, or one of the cooperative pool's few
+    // threads (one per core), which every other task needs. Both forms end
+    // the program after `timeout` instead of waiting for ever.
+
+    /// Runs a program; its output (stdout and stderr) when it exits 0.
     @discardableResult
-    static func run(_ exe: String, _ args: [String], cwd: String? = nil, env: [String: String]? = nil) throws -> String {
+    nonisolated static func run(_ exe: String, _ args: [String], cwd: String? = nil, env: [String: String]? = nil,
+                                timeout: TimeInterval = 60) throws -> String {
+        let r = try execute(exe, args, cwd: cwd, env: env, stderr: true, timeout: timeout)
+        guard r.status == 0 else {
+            throw FixtureError("\(exe) \(args.joined(separator: " ")): \(String(decoding: r.out, as: UTF8.self))")
+        }
+        return String(decoding: r.out, as: UTF8.self)
+    }
+
+    @discardableResult
+    static func run(_ exe: String, _ args: [String], cwd: String? = nil, env: [String: String]? = nil,
+                    timeout: TimeInterval = 60) async throws -> String {
+        try await offPool { try run(exe, args, cwd: cwd, env: env, timeout: timeout) }
+    }
+
+    /// A program's stdout, whatever its exit status.
+    nonisolated static func output(_ exe: String, _ args: [String], timeout: TimeInterval = 20) throws -> String {
+        String(decoding: try execute(exe, args, cwd: nil, env: nil, stderr: false, timeout: timeout).out, as: UTF8.self)
+    }
+
+    static func output(_ exe: String, _ args: [String], timeout: TimeInterval = 20) async throws -> String {
+        try await offPool { try output(exe, args, timeout: timeout) }
+    }
+
+    /// Runs blocking work on a GCD thread and waits for it there.
+    nonisolated static func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { c in
+            DispatchQueue.global(qos: .userInitiated).async { c.resume(with: Result(catching: work)) }
+        }
+    }
+
+    private nonisolated static func execute(_ exe: String, _ args: [String], cwd: String?, env: [String: String]?,
+                                           stderr: Bool, timeout: TimeInterval) throws -> (status: Int32, out: Data) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
         if let cwd { p.currentDirectoryURL = URL(fileURLWithPath: cwd) }
         if let env { p.environment = ProcessInfo.processInfo.environment.merging(env) { $1 } }
         let pipe = Pipe()
+        p.standardInput = FileHandle.nullDevice
         p.standardOutput = pipe
-        p.standardError = pipe
+        p.standardError = stderr ? pipe : FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in exited.signal() }
         try p.run()
-        let out = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else {
-            throw FixtureError("\(exe) \(args.joined(separator: " ")): \(String(decoding: out, as: UTF8.self))")
+        // Read while it runs (a full pipe would stop it), chunk by chunk:
+        // EOF may never come when a grandchild keeps the pipe open, and
+        // what came before it is kept (DaemonService.run).
+        let out = FixtureOutput()
+        let drained = DispatchSemaphore(value: 0)
+        let reader = pipe.fileHandleForReading
+        DispatchQueue.global(qos: .userInitiated).async {
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                out.append(chunk)
+            }
+            drained.signal()
         }
-        return String(decoding: out, as: UTF8.self)
-    }
-
-    static func output(_ exe: String, _ args: [String]) throws -> String {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = args
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = FileHandle.nullDevice
-        try p.run()
-        let out = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return String(decoding: out, as: UTF8.self)
+        if exited.wait(timeout: .now() + timeout) == .timedOut {
+            p.terminate()
+            _ = exited.wait(timeout: .now() + 2)
+            throw FixtureError("\(exe) \(args.joined(separator: " ")): still running after \(Int(timeout)) s")
+        }
+        _ = drained.wait(timeout: .now() + 2)
+        return (p.terminationStatus, out.get())
     }
 
     /// Connects once to see whether the daemon listens.
@@ -555,6 +609,14 @@ final class DaemonFixture: @unchecked Sendable {
     }
 }
 
+/// A program's output, read on another thread (DaemonFixture.execute).
+private nonisolated final class FixtureOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    func append(_ d: Data) { lock.lock(); data.append(d); lock.unlock() }
+    func get() -> Data { lock.lock(); defer { lock.unlock() }; return data }
+}
+
 /// The shared binaries of this process (DaemonFixture.binaries).
 nonisolated(unsafe) private var fixtureBinDir: String?
 nonisolated(unsafe) private var fixtureBinOwned = false
@@ -570,7 +632,9 @@ final class FakeGH: @unchecked Sendable {
     private let process: Process
     private let stdin: Pipe
 
-    init(binary: String) throws {
+    /// Blocks until fakegh printed its URL: async callers run it off the
+    /// pool (`DaemonFixture.offPool`).
+    nonisolated init(binary: String) throws {
         process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         stdin = Pipe()
@@ -588,10 +652,10 @@ final class FakeGH: @unchecked Sendable {
         url = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func stop() {
+    func stop() async {
         try? stdin.fileHandleForWriting.close()
         let deadline = AwakeDeadline(seconds: 5)
-        while process.isRunning && !deadline.passed { Thread.sleep(forTimeInterval: 0.02) }
+        while process.isRunning && !deadline.passed { try? await Task.sleep(for: .milliseconds(20)) }
         if process.isRunning { process.terminate() }
     }
 
@@ -627,7 +691,7 @@ final class FakeGH: @unchecked Sendable {
     }
 }
 
-struct FixtureError: Error, CustomStringConvertible {
+nonisolated struct FixtureError: Error, CustomStringConvertible {
     let description: String
     init(_ d: String) { description = d }
 }

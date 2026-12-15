@@ -1071,7 +1071,7 @@ struct R8ConceptTests {
             try await startSession(api, workspace: "web/l", prompt: "WRITE:notes.md")
             try await waitUntil("the turn") { model.row("web/l")?.session?.lastSummary.contains("wrote notes.md") == true }
             _ = try await api.call(SulkyMethods.workspaceCommit, WorkspaceCommitParams(workspace: "web/l", message: "notes"))
-            _ = try d.git(d.repo, "merge", "--ff-only", "sulky/l")
+            _ = try await d.git(d.repo, "merge", "--ff-only", "sulky/l")
             _ = try await api.call(SulkyMethods.sessionStop, Target(workspace: "web/l"))
             var list: [Workspace] = []
             try await waitUntil("landed with nothing left") {
@@ -1095,7 +1095,7 @@ struct R8ConceptTests {
             await archive.check()
             #expect(await archive.archive())
             try await waitUntil("gone") { model.row("web/l") == nil }
-            #expect(try d.git(d.repo, "branch", "--list", "sulky/l").isEmpty)
+            #expect(try await d.git(d.repo, "branch", "--list", "sulky/l").isEmpty)
         }
     }
 
@@ -1115,7 +1115,7 @@ struct R8ConceptTests {
             commit.message = "first"
             #expect(await commit.commit(push: false))
             let worktree = try #require(model.row("web/m")?.workspace.repos.first?.path)
-            var log = try d.git(worktree, "log", "-1", "--format=%B")
+            var log = try await d.git(worktree, "log", "-1", "--format=%B")
             #expect(!log.contains("Assisted-by") && !log.contains("Co-Authored-By"), "\(log)")
 
             _ = try await api.call(SulkyMethods.projectUpdate, ProjectUpdateParams(project: "web", commitTrailer: false))
@@ -1130,7 +1130,7 @@ struct R8ConceptTests {
             #expect(!commit.shownTrailers.isEmpty, "the dry run names the lines either way")
             commit.message = "second"
             #expect(await commit.commit(push: false))
-            log = try d.git(worktree, "log", "-1", "--format=%B")
+            log = try await d.git(worktree, "log", "-1", "--format=%B")
             #expect(log.contains("Assisted-by: ") && !log.contains("Co-Authored-By"), "\(log)")
         }
     }
@@ -1160,7 +1160,7 @@ struct R8ConceptTests {
             #expect(toml.range(of: #"commit_trailer\s*=\s*false"#, options: .regularExpression) != nil, "\(toml)")
 
             // New Project with both keys.
-            let git = try d.createRepo("shop")
+            let git = try await d.createRepo("shop")
             let (p, err) = await model.addProject(ProjectAddParams(id: "shop", harness: "fake", branching: "direct", commitTrailer: false,
                                                                    repos: [ProjectRepo(name: "shop", path: git)]))
             #expect(p != nil && err == nil)

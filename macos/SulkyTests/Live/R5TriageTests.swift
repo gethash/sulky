@@ -76,7 +76,12 @@ struct R5TriageTests {
             try await retitle(api, model, "web/h", "Hanging turn")
             // The limit last, so its reset is near: the snooze returns then.
             try await startSession(api, workspace: "web/s", prompt: "RATELIMIT:3")
-            try await waitUntil("limited") { model.entry("web/s")?.state == SessionState.rateLimited }
+            // The board too: it is fetched before the inbox, so its row can
+            // still show web/s starting (busy, a choice of its own) while
+            // the entry is limited already.
+            try await waitUntil("limited") {
+                model.entry("web/s")?.state == SessionState.rateLimited && model.row("web/s")?.session?.state == SessionState.rateLimited
+            }
 
             let s = try #require(model.entry("web/s"))
             let sChoices = model.snoozeChoices(s)
@@ -84,7 +89,8 @@ struct R5TriageTests {
             #expect(sChoices.first?.accessory.contains(":") == true, "the reset time")
             let q = try #require(model.entry("web/q"))
             let qChoices = model.snoozeChoices(q)
-            #expect(qChoices.map(\.kind) == [.session, .hour] && qChoices.first?.sessions.map(\.ref) == ["web/h"])
+            #expect(qChoices.map(\.kind) == [.session, .hour] && qChoices.first?.sessions.map(\.ref) == ["web/h"],
+                    "\(qChoices.map(\.kind)), sessions \(qChoices.first?.sessions.map { "\($0.ref) \($0.session?.state ?? "-")" } ?? [])")
 
             await model.snooze(s, sChoices[0])
             #expect(model.entry("web/s")?.isSnoozed == true && model.entry("web/s")?.snoozed?.untilKind == SnoozeUntil.reset)

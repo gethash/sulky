@@ -33,7 +33,7 @@ import Testing
             Issue.record("\(error)\n\(d.daemonLog.suffix(3000))")
         }
         await d.stop()
-        #expect(d.leftovers().isEmpty)
+        #expect(await d.leftovers().isEmpty)
     }
 
     /// Start a session, prompt it, decide an approval (fake agent keyword
@@ -96,7 +96,7 @@ import Testing
             Issue.record("\(error)\n\(d.daemonLog.suffix(3000))")
         }
         await d.stop()
-        #expect(d.leftovers().isEmpty)
+        #expect(await d.leftovers().isEmpty)
     }
 
     /// The editor setting and Open in <editor>: `[editor]` with a command of
@@ -141,7 +141,7 @@ import Testing
             Issue.record("\(error)\n\(d.daemonLog.suffix(3000))")
         }
         await d.stop()
-        #expect(d.leftovers().isEmpty)
+        #expect(await d.leftovers().isEmpty)
     }
 
     /// A feed survives a daemon restart: it reports the loss, reconnects and
@@ -160,6 +160,6 @@ import Testing
             Issue.record("\(error)\n\(d.daemonLog.suffix(3000))")
         }
         await d.stop()
-        #expect(d.leftovers().isEmpty)
+        #expect(await d.leftovers().isEmpty)
     }
 }

@@ -536,7 +536,7 @@ final class WindowTourUITests: XCTestCase {
                 """, in: shopRepo)
             try t.daemon.write("src/cart/tax.ts", "export const VAT_RATE = 0.19\n", in: shopRepo)
             try t.daemon.write("package.json", "{ \"name\": \"shop\", \"scripts\": { \"test\": \"vitest\" } }\n", in: shopRepo)
-            try t.daemon.commit(in: shopRepo, "Add the cart")
+            try await t.daemon.commit(in: shopRepo, "Add the cart")
             for (name, ref, prompt, title) in [
                 ("round-tax", "shop/round-tax", "Round VAT per order instead of per line item, and add a test.", "Round tax per order"),
                 ("coupons", "shop/coupons", "Add a POST /coupons endpoint that applies a code to the cart.", "Coupon endpoint"),

@@ -237,7 +237,7 @@ final class HandLookUITests: XCTestCase {
             try t.daemon.write("Sources/Cart/Item\(String(format: "%02d", k)).swift", Self.source(k, changed: false), in: t.daemon.repo)
         }
         try t.daemon.write("Sources/Cart/Removed.swift", Self.source(99, changed: false), in: t.daemon.repo)
-        try t.daemon.commit(in: t.daemon.repo, "baseline")
+        try await t.daemon.commit(in: t.daemon.repo, "baseline")
         // One keyword per prompt: the fake agent runs the first that matches,
         // so a prompt naming WRITE, READ and EDIT only ran EDIT (its own notes.md).
         try await t.idle("web/a", prompt: "WRITE:Sources/Cart/Item00.swift", title: "Alpha")
@@ -246,7 +246,7 @@ final class HandLookUITests: XCTestCase {
         for k in 2..<5 {
             try t.daemon.write("Sources/Cart/Item\(String(format: "%02d", k)).swift", Self.source(k, changed: true), in: dir)
         }
-        try t.daemon.commit(in: dir, "Round the cart totals")
+        try await t.daemon.commit(in: dir, "Round the cart totals")
         for k in 5..<9 {
             try t.daemon.write("Sources/Cart/Item\(String(format: "%02d", k)).swift", Self.source(k, changed: true), in: dir)
         }
@@ -278,7 +278,7 @@ final class HandLookUITests: XCTestCase {
             try t.daemon.write("Sources/Cart/Item\(String(format: "%02d", k)).swift", Self.source(k, changed: false), in: t.daemon.repo)
         }
         try t.daemon.write("Sources/Cart/Removed.swift", Self.source(99, changed: false), in: t.daemon.repo)
-        try t.daemon.commit(in: t.daemon.repo, "baseline")
+        try await t.daemon.commit(in: t.daemon.repo, "baseline")
         try await t.idle("web/a", prompt: "WRITE:notes.txt", title: "Alpha")
         guard let dir = try await t.row("web/a")?.workspace.repos.first?.path else { return note("web/a's worktree") }
         for k in 0..<files {
@@ -464,7 +464,7 @@ final class HandLookUITests: XCTestCase {
         for u in ["0.3", "0.6"] {
             try await t.say("web/a", "PLANLIMIT:\(u)", want: "plan \(u)")
         }
-        let mac = (try? DaemonFixture.output("/usr/bin/defaults", ["read", "-g", "AppleInterfaceStyle"]))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let mac = (try? await DaemonFixture.output("/usr/bin/defaults", ["read", "-g", "AppleInterfaceStyle"]))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         log("the Mac's appearance: \(mac.isEmpty ? "Light" : mac)")
         for look in ["dark", "light"] {
             relaunch(args(appearance: look))
@@ -574,7 +574,7 @@ final class HandLookUITests: XCTestCase {
             if terminal.state != .notRunning { terminal.terminate() }
         }
         do {
-            _ = try DaemonFixture.run("/usr/bin/open", ["-a", "Terminal", script])
+            _ = try await DaemonFixture.run("/usr/bin/open", ["-a", "Terminal", script])
         } catch {
             return note("open -a Terminal: \(error)")
         }

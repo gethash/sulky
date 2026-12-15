@@ -12,7 +12,7 @@ struct R4cDiffTests {
     /// committed on main; returns the worktree's repo path.
     static func workspace(_ d: DaemonFixture, _ api: SulkyClient, _ model: AppModel, name: String, files: [String: String]) async throws -> String {
         for (f, text) in files { try d.write(f, text, in: d.repo) }
-        try d.commit(in: d.repo, "base files")
+        try await d.commit(in: d.repo, "base files")
         _ = try await api.call(SulkyMethods.workspaceCreate, WorkspaceCreateParams(project: "web", name: name))
         try await waitUntil("the workspace") { model.row("web/\(name)")?.workspace.state == WorkspaceState.ready }
         return try #require(repoPath(model, "web/\(name)", "web"))
@@ -335,8 +335,8 @@ struct R4cDiffTests {
             let path = try await Self.workspace(d, api, model, name: "p", files: [
                 "old.txt": "keep me\n", "gone.txt": "bye\n", "nonl.txt": "a\nb", "bin.dat": "x\u{0}y\n",
             ])
-            try d.git(path, "mv", "old.txt", "new.txt")
-            try d.git(path, "rm", "-q", "gone.txt")
+            try await d.git(path, "mv", "old.txt", "new.txt")
+            try await d.git(path, "rm", "-q", "gone.txt")
             try d.write("nonl.txt", "a\nc", in: path)
             try d.writeBytes("bin.dat", Data([0x78, 0x00, 0x7a, 0x0a]), in: path)
             try d.write("fresh.txt", "new\n", in: path)
@@ -406,8 +406,8 @@ struct R4cDiffTests {
                 "src/a.txt": "a\n", "src/b.txt": "b\n", "src/deep/c.txt": "c\n", "readme.md": "r\n", "old.txt": "o\n",
             ])
             try d.write("src/a.txt", "changed\n", in: path)
-            try d.git(path, "rm", "-q", "src/b.txt")
-            try d.git(path, "mv", "old.txt", "renamed.txt")
+            try await d.git(path, "rm", "-q", "src/b.txt")
+            try await d.git(path, "mv", "old.txt", "renamed.txt")
             try d.write("src/new.txt", "n\n", in: path)
             let repo = try #require(model.row("web/t")?.workspace.repos.first)
             let diffs = try await api.call(SulkyMethods.workspaceDiff, WorkspaceDiffParams(workspace: "web/t"))
@@ -559,9 +559,9 @@ struct R4cDiffTests {
             #expect(await c.commit(push: false))
             #expect(c.filesChanged == false)
             #expect(model.result?.text.hasPrefix("committed web ") == true, "\(String(describing: model.result))")
-            let log = try d.git(path, "log", "-1", "--format=%B")
+            let log = try await d.git(path, "log", "-1", "--format=%B")
             #expect(log.contains("Rework index") && log.contains("Assisted-by: ") && !log.contains("Co-Authored-By"))
-            #expect(!(try d.git(path, "show", "--stat", "--format=", "HEAD")).contains(".env"), "copy_files are never committed")
+            #expect(!(try await d.git(path, "show", "--stat", "--format=", "HEAD")).contains(".env"), "copy_files are never committed")
 
             // Trailer off.
             try d.write("index.html", "v4\n", in: path)
@@ -570,7 +570,7 @@ struct R4cDiffTests {
             again.message = "No trailer"
             again.trailers = false
             #expect(await again.commit(push: false))
-            #expect(!(try d.git(path, "log", "-1", "--format=%B")).contains("Assisted-by"))
+            #expect(!(try await d.git(path, "log", "-1", "--format=%B")).contains("Assisted-by"))
 
             // A hook refuses the second repo: the first commit stays, the
             // result line says what happened, the rest is still to commit.

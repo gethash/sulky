@@ -404,7 +404,7 @@ final class HandSystemUITests: XCTestCase {
         let t = try await UITestApp()
         t.stopAfter(self)
         bundled(t)
-        let repo = try t.daemon.createRepo("shop")
+        let repo = try await t.daemon.createRepo("shop")
         t.launch()
         guard let window = settings(t, "Projects") else { return XCTFail("Settings › Projects opens") }
         let plus = window.buttons["Add Project…"].firstMatch

@@ -213,7 +213,7 @@ final class FilesUITests: XCTestCase {
         await t.until("Commit enabled") { go.isEnabled }
         go.click()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 15), "the sheet closes")
-        let subject = try t.daemon.git(path, "log", "-1", "--format=%s").trimmingCharacters(in: .whitespacesAndNewlines)
+        let subject = try await t.daemon.git(path, "log", "-1", "--format=%s").trimmingCharacters(in: .whitespacesAndNewlines)
         XCTAssertEqual(subject, "Add notes", "the commit in web/a's worktree")
         try await t.eventually("web/a one ahead") { try await t.row("web/a")?.workspace.repos.first?.ahead == 1 }
 

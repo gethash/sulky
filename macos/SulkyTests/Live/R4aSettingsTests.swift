@@ -123,7 +123,7 @@ struct R4aSettingsTests {
             let editor = model.projectEditor
             editor.selected = "web"
             await editor.load(projects: model.projects)
-            let dir = try d.createRepo("api")
+            let dir = try await d.createRepo("api")
             editor.addRepo(path: dir)
             await editor.settle()
             #expect(editor.config?.repos.map(\.name) == ["web", "api"])
@@ -188,9 +188,9 @@ struct R4aSettingsTests {
     /// sidebar, with a note about its instructions; a bad name is refused.
     @Test func addProjectAppearsInListAndSidebar() async throws {
         try await withApp { d, model, api in
-            let dir = try d.createRepo("shop")
+            let dir = try await d.createRepo("shop")
             try d.write("AGENTS.md", "# shop\n", in: dir)
-            try d.commit(in: dir, "instructions")
+            try await d.commit(in: dir, "instructions")
             let (p, err) = await model.addProject(ProjectAddParams(id: "shop", harness: "fake", repos: [ProjectRepo(name: "shop", path: dir)]))
             #expect(p?.id == "shop" && err == nil)
             #expect(model.result?.text.contains("AGENTS.md found in shop") == true)

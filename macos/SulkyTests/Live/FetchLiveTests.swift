@@ -24,15 +24,15 @@ struct FetchLiveTests {
 
             // A fetch that cannot reach its origin: the daemon's words,
             // the project free again.
-            _ = try d.git(d.repo, "remote", "set-url", "origin", d.home + "/origin/nowhere.git")
+            _ = try await d.git(d.repo, "remote", "set-url", "origin", d.home + "/origin/nowhere.git")
             #expect(await model.fetch(["web"]) == false)
             #expect(model.result?.ok == false && model.result?.text.contains("fetch failed") == true, "\(String(describing: model.result))")
             #expect(model.fetching.isEmpty && model.canFetch)
 
             // An origin that works: “fetched web”.
             let bare = d.home + "/origin/web.git"
-            _ = try d.git(d.repo, "push", bare, "main")
-            _ = try d.git(d.repo, "remote", "set-url", "origin", bare)
+            _ = try await d.git(d.repo, "push", bare, "main")
+            _ = try await d.git(d.repo, "remote", "set-url", "origin", bare)
             #expect(await model.fetch(["web"]))
             #expect(model.result?.ok == true && model.result?.text == "fetched web" && model.result?.busy == false, "\(String(describing: model.result))")
         }

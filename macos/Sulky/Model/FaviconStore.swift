@@ -135,6 +135,15 @@ import SulkyKit
         return nil
     }
 
+    /// `resolvesPublic` on a GCD thread: getaddrinfo blocks until the
+    /// resolver answers, and a cooperative thread held that long is missed
+    /// by every other task (AppModel.lookUpLocalHost).
+    private nonisolated static func resolvesPublicOffPool(_ host: String) async -> Bool {
+        await withCheckedContinuation { c in
+            DispatchQueue.global(qos: .utility).async { c.resume(returning: resolvesPublic(host)) }
+        }
+    }
+
     private nonisolated static func decodes(_ data: Data) -> Bool {
         guard !data.isEmpty, let image = NSImage(data: data) else { return false }
         return image.isValid && image.size.width > 0
@@ -156,7 +165,7 @@ import SulkyKit
     /// redirects; nil on an error, a status other than 2xx or, for an
     /// image, a text type (the HTML some sites answer /favicon.ico with).
     private nonisolated static func read(_ request: URLRequest, limit: Int, image: Bool) async -> (Data, URL)? {
-        guard let host = request.url?.host(percentEncoded: false), resolvesPublic(host) else { return nil }
+        guard let host = request.url?.host(percentEncoded: false), await resolvesPublicOffPool(host) else { return nil }
         do {
             let (bytes, response) = try await session.bytes(for: request, delegate: RedirectGuard.shared)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
