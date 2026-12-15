@@ -138,11 +138,13 @@ extension Scenes {
                            entries: [Entry] = Fixtures.transcript, subagents: [Subagent] = [], tab: FileTab? = nil,
                            diff: [RepoDiff] = Fixtures.sidebarDiff, history: RepoHistory = Fixtures.sidebarHistory,
                            scope: GitLogScope = .branch, expanded: [String: [FileStat]] = [:],
-                           originMoved: Bool = false, branchMoved: Bool = false) -> AppModel {
+                           originMoved: Bool = false, branchMoved: Bool = false, originNew: Int = 0, branchNew: Int = 0) -> AppModel {
         var status = Fixtures.status
         var row = status.rows[0]
         row.workspace.repos[0].originMoved = originMoved
         row.workspace.repos[0].branchMoved = branchMoved
+        row.workspace.repos[0].originNew = originMoved ? originNew : 0
+        row.workspace.repos[0].branchNew = branchMoved ? branchNew : 0
         row.workspace.repos[0].prNumber = 57
         row.workspace.repos[0].prState = "draft"
         row.workspace.repos[0].prChecks = "pending"

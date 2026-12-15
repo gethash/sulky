@@ -466,7 +466,12 @@ struct R4cDiffTests {
             #expect(data.forge?.user == FakeGH.user && data.orphans.contains { $0.hasSuffix("/worktrees/web/zz") })
             // The foot names every forge account.
             let notes = try ProjectGit.forgeNotes(#require(data.forge))
-            #expect(notes.contains { $0.hasPrefix("forge ") && $0.hasSuffix(" as \(FakeGH.user)") })
+            #expect(notes.contains { $0.hasPrefix("forge ") && $0.contains(" as \(FakeGH.user)") })
+            // Once the daemon's poll has read the forge, the account says when.
+            try await waitUntil("the forge's read time") {
+                guard let f = await ProjectGitData.load(client: model.client, project: "web").forge else { return false }
+                return ProjectGit.forgeNotes(f).contains { $0.contains(" as \(FakeGH.user), checked ") && $0.hasSuffix(" ago") }
+            }
             #expect(ProjectGit.orphanProject(d.home + "/worktrees/web/zz") == "web")
             var ws = try #require(await ProjectGitData.workspaces(client: model.client, project: "web"))
             let g = try #require(ws.first { $0.name == "g" }?.repos.first)

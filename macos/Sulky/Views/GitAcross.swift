@@ -187,16 +187,21 @@ struct GitAcross: View {
     /// projects left out: “notes: no workspaces with a branch”.
     private var footer: some View {
         var parts: [String] = []
+        var spoken: [String] = []
         if let at = model.status?.gitCheckedAt, at > 0 {
             parts.append(String(localized: "git checked \(age(since: at)) ago", comment: "Project › Git: footer"))
+            spoken.append(String(localized: "git checked \(spokenAge(since: at)) ago", comment: "Project › Git: footer"))
         }
-        parts += Self.forgeNotes(sections.filter { $0.failure == nil }.compactMap { s in
+        let forgeProjects = sections.filter { $0.failure == nil }.compactMap { s -> (name: String, forge: ForgeStatusResult, hosts: Set<String>)? in
             guard let f = forges[s.id] else { return nil }
             return (name: s.project.name.isEmpty ? s.id : s.project.name, forge: f, hosts: Set(s.lines.map(\.repo.forgeHost)))
-        })
+        }
+        parts += Self.forgeNotes(forgeProjects)
+        spoken += Self.forgeNotes(forgeProjects, spoken: true)
         let left = empty.map { $0.name.isEmpty ? $0.id : $0.name }
         return VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: parts.joined(separator: " · "))
+                .accessibilityLabel(Text(verbatim: spoken.joined(separator: ", ")))
             if !left.isEmpty {
                 Text("\(left.formatted(.list(type: .and))): no workspaces with a branch", comment: "Git across every project: footer, the projects left out")
             }
@@ -206,10 +211,11 @@ struct GitAcross: View {
     }
 
     /// The forges of every project, each once with the projects it serves:
-    /// “forge github.com as octo-dev (shop, blog)”, then “gitlab.example.com
-    /// as octo (infra)” – the leading “forge” only once. Accounts are told
-    /// apart by what is said of them.
-    static func forgeNotes(_ projects: [(name: String, forge: ForgeStatusResult, hosts: Set<String>)]) -> [String] {
+    /// “forge github.com as octo-dev (shop, blog), checked 40s ago”, then
+    /// “gitlab.example.com as octo (infra), checked 3m ago” – the leading
+    /// “forge” only once. Accounts are told apart by what is said of them
+    /// (not by when they were read: the newest read of an account stands).
+    static func forgeNotes(_ projects: [(name: String, forge: ForgeStatusResult, hosts: Set<String>)], spoken: Bool = false) -> [String] {
         var order: [String] = []
         var accounts: [String: (account: ForgeAccount, name: String, projects: [String])] = [:]
         for p in projects {
@@ -220,6 +226,7 @@ struct GitAcross: View {
                     accounts[key] = (a, p.forge.name, [])
                 }
                 if accounts[key]?.projects.contains(p.name) == false { accounts[key]?.projects.append(p.name) }
+                if let e = accounts[key], a.checkedAt > e.account.checkedAt { accounts[key]?.account.checkedAt = a.checkedAt }
             }
         }
         var led = false
@@ -227,7 +234,7 @@ struct GitAcross: View {
             guard let e = accounts[key] else { return nil }
             let note = ProjectGit.forgeNote(e.account, name: e.name, lead: !led) ?? key
             if !e.account.user.isEmpty, !e.account.tokenSource.isEmpty, e.account.error.isEmpty { led = true }
-            return "\(note) (\(e.projects.joined(separator: ", ")))"
+            return "\(note) (\(e.projects.joined(separator: ", ")))" + ProjectGit.forgeChecked(e.account, spoken: spoken)
         }
     }
 
@@ -314,15 +321,23 @@ struct GitSectionHead: View {
         .accessibilityIdentifier("git.section." + section.project.id)
     }
 
-    /// “origin/main moved” and Fetch; busy, “Fetching…” and not pressable.
+    /// “origin/main moved · 3 new commits” (one line per base) and Fetch; busy, “Fetching…” and not pressable.
     @ViewBuilder private func fetch(name: String) -> some View {
         let id = section.project.id
         let busy = model.fetching.contains(id)
         let bases = FetchHints.movedBases(section.lines.filter { !$0.isOrphan }.map(\.repo))
         if !bases.isEmpty {
-            Text(verbatim: Self.moved(bases)).font(.style(.meta)).foregroundStyle(Palette.dim)
-                .lineLimit(1).truncationMode(.tail)
-                .accessibilityLabel(Text(verbatim: Self.movedSpoken(bases)))
+            // One base per line, right-aligned before Fetch (board 40b): joined,
+            // a count would read as belonging to the wrong base.
+            VStack(alignment: .trailing, spacing: 1) {
+                ForEach(bases, id: \.base) { b in
+                    Text(verbatim: FetchWords.moved(b.base, b.count))
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityLabel(Text(verbatim: FetchWords.movedSpoken(b.base, b.count)))
+                }
+            }
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
         }
         Button { Task { await model.fetch([id]) } } label: {
             if busy { Text("Fetching…", comment: "Button: a fetch is under way") } else { Text("Fetch", comment: "Button: fetch the project's remote-tracking refs") }
@@ -332,16 +347,6 @@ struct GitSectionHead: View {
         .accessibilityLabel(busy ? Text("Fetching \(name)…", comment: "Git: the section head's Fetch button while it runs, for VoiceOver")
                                  : Text("Fetch \(name)", comment: "Git: the section head's Fetch button for VoiceOver"))
         .accessibilityIdentifier("git.fetch." + id)
-    }
-
-    /// “origin/main moved”, “origin/main moved · origin/release moved”.
-    static func moved(_ bases: [String]) -> String {
-        bases.map { String(localized: "origin/\($0) moved", comment: "Git: the forge says origin/<base> is newer than the local copy") }.joined(separator: " · ")
-    }
-
-    /// “origin main has moved” (VoiceOver reads the slash badly).
-    static func movedSpoken(_ bases: [String]) -> String {
-        bases.map { String(localized: "origin \($0.replacingOccurrences(of: "/", with: " ")) has moved", comment: "Git: origin/<base> moved, for VoiceOver") }.joined(separator: ", ")
     }
 }
 

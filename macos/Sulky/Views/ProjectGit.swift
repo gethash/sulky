@@ -350,7 +350,7 @@ struct ProjectGit: View {
         if !l.overlaps.isEmpty { return .overlaps(l.overlaps) }
         if r.prState == "closed" { return .notMerged }
         // The pull request's branch has commits the local one lacks (the
-        // forge says so; no count): per row, ranked with behind.
+        // forge says so, with a count once read): per row, ranked with behind.
         if r.branchMoved { return .branchMoved }
         if r.behindOrigin > 0, r.ahead == 0 { return .behind }
         if r.ahead > 0 { return .ahead }
@@ -373,8 +373,9 @@ struct ProjectGit: View {
         case .notMerged:
             Text("not merged", comment: "Project › Git: state")
         case .branchMoved:
-            Text("branch moved", comment: "Project › Git: state, the pull request's branch has new commits on the forge")
-                .accessibilityLabel(Text("branch moved, the pull request's branch has new commits", comment: "Project › Git: state for VoiceOver"))
+            let count = FetchHints.branchNew(l.repo)
+            Text(verbatim: FetchWords.branchState(count))
+                .accessibilityLabel(Text(verbatim: FetchWords.branchStateSpoken(count)))
         case .behind:
             Text("behind", comment: "Project › Git: state")
         case .ahead:
@@ -387,20 +388,29 @@ struct ProjectGit: View {
     }
 
     /// “git checked 20s ago · next check in 10s or when a turn ends ·
-    /// forge github.com as octo-dev · forge gitlab.example.com as octo”.
+    /// forge github.com as octo-dev, checked 40s ago · forge gitlab.example.com
+    /// as octo”: each forge account with the time of its last read.
     private var footer: some View {
         var parts: [String] = []
+        var spoken: [String] = []
         if let at = model.status?.gitCheckedAt, at > 0 {
             let checked = Date(timeIntervalSince1970: TimeInterval(at) / 1000)
             parts.append(String(localized: "git checked \(age(since: at)) ago", comment: "Project › Git: footer"))
+            spoken.append(String(localized: "git checked \(spokenAge(since: at)) ago", comment: "Project › Git: footer"))
             if let every = Self.seconds(data.interval), every > 0 {
                 let next = max(0, Int(every - AppClock.now.timeIntervalSince(checked)))
                 parts.append(String(localized: "next check in \(compactDuration(next)) or when a turn ends", comment: "Project › Git: footer"))
+                spoken.append(String(localized: "next check in \(compactDuration(next)) or when a turn ends", comment: "Project › Git: footer"))
             }
         }
-        if let f = data.forge { parts += Self.forgeNotes(f, hosts: Set(data.workspaces.flatMap { $0.repos.map(\.forgeHost) })) }
+        if let f = data.forge {
+            let hosts = Set(data.workspaces.flatMap { $0.repos.map(\.forgeHost) })
+            parts += Self.forgeNotes(f, hosts: hosts)
+            spoken += Self.forgeNotes(f, hosts: hosts, spoken: true)
+        }
         return Text(verbatim: parts.joined(separator: " · ")).font(.style(.meta)).foregroundStyle(Palette.dim)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(Text(verbatim: spoken.joined(separator: ", ")))
     }
 
     /// Every forge account `forge.status {project}` reports: the forges
@@ -412,8 +422,17 @@ struct ProjectGit: View {
     /// are matched), also with a daemon that lists every forge. A daemon
     /// before the forges list names GitHub alone; one that lists none for
     /// the project gets no note.
-    static func forgeNotes(_ f: ForgeStatusResult, hosts: Set<String> = []) -> [String] {
-        forgeAccounts(f, hosts: hosts).compactMap { forgeNote($0, name: f.name) }
+    static func forgeNotes(_ f: ForgeStatusResult, hosts: Set<String> = [], spoken: Bool = false) -> [String] {
+        forgeAccounts(f, hosts: hosts).compactMap { a in forgeNote(a, name: f.name).map { $0 + forgeChecked(a, spoken: spoken) } }
+    }
+
+    /// “, checked 40s ago”: when the forge last answered this account, for
+    /// an account that is in good standing and has answered (else empty:
+    /// no time, not “never”). `spoken` writes the units out for VoiceOver.
+    static func forgeChecked(_ a: ForgeAccount, spoken: Bool = false) -> String {
+        guard a.checkedAt > 0, !a.tokenSource.isEmpty, a.error.isEmpty, !a.user.isEmpty else { return "" }
+        let ago = spoken ? spokenAge(since: a.checkedAt) : age(since: a.checkedAt)
+        return String(localized: ", checked \(ago) ago", comment: "Project › Git: footer, after a forge account: when it last answered; the age, e.g. 40s")
     }
 
     /// The accounts `forgeNotes` speaks of, in its order.

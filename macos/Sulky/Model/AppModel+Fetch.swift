@@ -101,3 +101,81 @@ extension AppModel {
         show(ok: failures.isEmpty && !names.isEmpty, parts.joined(separator: "; "))
     }
 }
+
+/// The words of the forge's hints with their counts (boards 40c, 40, 40b,
+/// 43, 48g): which count says what is `FetchHints`' (SulkyKit), these are
+/// the localized sentences. A count the daemon has not read yet leaves the
+/// words as they were before; the count itself never breaks inside, and
+/// a narrow row wraps before the “·” that leads to it.
+enum FetchWords {
+    typealias Count = FetchHints.NewCommits
+
+    /// “origin/main moved” and, once read, “ · 3 new commits”.
+    static func moved(_ base: String, _ count: Count) -> String {
+        let head = String(localized: "origin/\(base) moved", comment: "Git: the forge says origin/<base> is newer than the local copy")
+        guard let n = newCommits(count) else { return head }
+        return head + FetchHints.tail(n)
+    }
+
+    /// “origin main has moved, 3 new commits” (VoiceOver reads the slash badly).
+    static func movedSpoken(_ base: String, _ count: Count) -> String {
+        let head = String(localized: "origin \(base.replacingOccurrences(of: "/", with: " ")) has moved", comment: "Git: origin/<base> moved, for VoiceOver")
+        guard let n = newCommits(count, spoken: true) else { return head }
+        return head + ", " + n
+    }
+
+    /// “3 new commits”, “1 new commit”, “99+ new commits”; nil while the
+    /// count is not read.
+    static func newCommits(_ count: Count, spoken: Bool = false) -> String? {
+        switch count {
+        case .unknown: nil
+        case .few(let n): String(localized: "\(n) new commits", comment: "Git: how many commits the forge has that the local copy lacks, after “origin/main moved ·”")
+        case .many: spoken ? String(localized: "more than 99 new commits", comment: "Git: the forge has 100 or more new commits, for VoiceOver")
+                           : String(localized: "99+ new commits", comment: "Git: the forge has 100 or more commits that the local copy lacks")
+        }
+    }
+
+    /// “origin/sulky/x has 2 new commits”, “origin/sulky/x has new commits”.
+    static func branchHas(_ branch: String, _ count: Count) -> String {
+        "origin/\(branch) " + has(count)
+    }
+
+    /// “origin sulky x has 2 new commits” (VoiceOver).
+    static func branchHasSpoken(_ branch: String, _ count: Count) -> String {
+        "origin \(branch.replacingOccurrences(of: "/", with: " ")) " + has(count, spoken: true)
+    }
+
+    /// The Push sheet's row: “origin/sulky/x has 2 new commits – fetch first”.
+    static func branchFetchFirst(_ branch: String, _ count: Count) -> String {
+        guard count.isKnown else {
+            return String(localized: "origin/\(branch) has new commits – fetch first", comment: "Push sheet: the forge says the pull request's branch has commits the local branch lacks")
+        }
+        return String(localized: "\(branchHas(branch, count)) – fetch first", comment: "Push sheet: the branch and how many new commits it has on the forge, then what to do")
+    }
+
+    private static func has(_ count: Count, spoken: Bool = false) -> String {
+        switch count {
+        case .unknown: String(localized: "has new commits", comment: "Git: the pull request's branch has commits the local branch lacks, no count yet")
+        case .few(let n): FetchHints.unbreakable(String(localized: "has \(n) new commits", comment: "Git: the pull request's branch has commits the local branch lacks; the count"))
+        case .many: FetchHints.unbreakable(spoken ? String(localized: "has more than 99 new commits", comment: "Git: the pull request's branch has 100 or more new commits, for VoiceOver")
+                                                  : String(localized: "has 99+ new commits", comment: "Git: the pull request's branch has 100 or more commits the local branch lacks"))
+        }
+    }
+
+    /// The Git view's State cell: “branch moved · 2 new”, “branch moved”.
+    static func branchState(_ count: Count) -> String {
+        let head = String(localized: "branch moved", comment: "Project › Git: state, the pull request's branch has new commits on the forge")
+        switch count {
+        case .unknown: return head
+        case .few(let n): return head + FetchHints.tail(String(localized: "\(n) new", comment: "Project › Git: state, after “branch moved ·”: how many commits the branch has on the forge"))
+        case .many: return head + FetchHints.tail(String(localized: "99+ new", comment: "Project › Git: state, after “branch moved ·”: 100 or more commits"))
+        }
+    }
+
+    static func branchStateSpoken(_ count: Count) -> String {
+        guard let n = newCommits(count, spoken: true) else {
+            return String(localized: "branch moved, the pull request's branch has new commits", comment: "Project › Git: state for VoiceOver")
+        }
+        return String(localized: "branch moved, \(n)", comment: "Project › Git: state for VoiceOver; the count, e.g. 2 new commits")
+    }
+}

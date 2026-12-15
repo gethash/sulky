@@ -1,3 +1,4 @@
+import Foundation
 import SulkyKit
 import Testing
 @testable import Sulky
@@ -67,8 +68,74 @@ struct GitAcrossTests {
         let loads: [String: GitAcross.Load] = ["shop": .workspaces(wss), "blog": .workspaces([ws("blog", "x", [repo(host: "")])])]
         let s = GitAcross.sections(projects: ["shop", "blog"].map { ProjectSummary(id: $0, name: $0) }, loads: loads, conflicts: [:])
         #expect(s.map(\.hasOrigin) == [true, false])
-        #expect(GitSectionHead.moved(["main", "release"]) == "origin/main moved · origin/release moved")
-        #expect(GitSectionHead.movedSpoken(["sulky/x"]) == "origin sulky x has moved")
+    }
+
+    /// The words of the hints with their counts; the count stays in one
+    /// piece and the “·” hangs on it, so a narrow row wraps before the “·”.
+    @Test func testFetchWords() {
+        let nb = "\u{00A0}"
+        #expect(FetchWords.moved("main", .unknown) == "origin/main moved")
+        #expect(FetchWords.moved("main", .few(3)) == "origin/main moved ·\(nb)3\(nb)new\(nb)commits")
+        #expect(FetchWords.moved("main", .few(1)) == "origin/main moved ·\(nb)1\(nb)new\(nb)commit")
+        #expect(FetchWords.moved("main", .many) == "origin/main moved ·\(nb)99+\(nb)new\(nb)commits")
+        #expect(FetchWords.movedSpoken("main", .few(3)) == "origin main has moved, 3 new commits")
+        #expect(FetchWords.movedSpoken("main", .many) == "origin main has moved, more than 99 new commits")
+        #expect(FetchWords.movedSpoken("sulky/x", .unknown) == "origin sulky x has moved")
+        #expect(FetchWords.branchHas("sulky/x", .unknown) == "origin/sulky/x has new commits")
+        #expect(FetchWords.branchHas("sulky/x", .few(2)) == "origin/sulky/x has\(nb)2\(nb)new\(nb)commits")
+        #expect(FetchWords.branchHas("sulky/x", .few(1)) == "origin/sulky/x has\(nb)1\(nb)new\(nb)commit")
+        #expect(FetchWords.branchHasSpoken("sulky/x", .few(2)) == "origin sulky x has\(nb)2\(nb)new\(nb)commits")
+        #expect(FetchWords.branchFetchFirst("sulky/x", .unknown) == "origin/sulky/x has new commits – fetch first")
+        #expect(FetchWords.branchFetchFirst("sulky/x", .few(2)) == "origin/sulky/x has\(nb)2\(nb)new\(nb)commits – fetch first")
+        #expect(FetchWords.branchState(.unknown) == "branch moved")
+        #expect(FetchWords.branchState(.few(2)) == "branch moved ·\(nb)2\(nb)new")
+        #expect(FetchWords.branchState(.many) == "branch moved ·\(nb)99+\(nb)new")
+        #expect(FetchWords.branchStateSpoken(.few(2)) == "branch moved, 2 new commits")
+        #expect(FetchWords.branchStateSpoken(.unknown) == "branch moved, the pull request's branch has new commits")
+    }
+
+    /// The Push sheet names a branch's commits like the section head: added
+    /// up over its repos, left out while one has not been read.
+    @Test func testPushSheetCount() {
+        var a = repo("api"), b = repo("web")
+        a.branchNew = 2
+        b.branchNew = 3
+        #expect(PushSheet.newCommits([a, b]) == .few(5))
+        b.branchNew = 0
+        #expect(PushSheet.newCommits([a, b]) == .unknown)
+        #expect(PushSheet.newCommits([]) == .unknown)
+    }
+
+    /// A branch row with a count: the cell says “branch moved · 2 new”.
+    @Test func testBranchMovedCountInTheState() {
+        var moved = repo("api")
+        moved.branchMoved = true
+        moved.branchNew = 2
+        #expect(FetchHints.branchNew(moved) == .few(2))
+        let lines = ProjectGit.lines(workspaces: [ws("shop", "b", [moved])], orphans: [], conflicts: [:])
+        #expect(ProjectGit.state(of: lines[0]) == .branchMoved)
+    }
+
+    /// Each forge account carries when it last answered: “, checked 40s
+    /// ago” after the account, none for one that has not answered or has
+    /// no token; VoiceOver gets the units spelled out.
+    @Test func testForgeChecked() {
+        let nowMs = Int(Date().timeIntervalSince1970 * 1000)
+        let fresh = ForgeAccount(forge: "github", apiUrl: "https://api.github.com", hosts: ["github.com"], tokenSource: "keychain", user: "octo-dev", checkedAt: nowMs - 40_000)
+        let silent = ForgeAccount(forge: "gitlab", host: "gitlab.example.com", hosts: ["gitlab.example.com"], tokenSource: "keychain", user: "octo")
+        let tokenless = ForgeAccount(forge: "forgejo", host: "code.example.org", hosts: ["code.example.org"], checkedAt: nowMs - 40_000)
+        let failed = ForgeAccount(forge: "gitlab", host: "gl.example.com", hosts: ["gl.example.com"], tokenSource: "keychain", user: "octo", error: "HTTP 500", checkedAt: nowMs - 40_000)
+        #expect(ProjectGit.forgeChecked(fresh).hasPrefix(", checked 4") && ProjectGit.forgeChecked(fresh).hasSuffix("s ago"))
+        #expect(ProjectGit.forgeChecked(fresh, spoken: true).contains(" seconds ago"))
+        #expect(ProjectGit.forgeChecked(silent).isEmpty)
+        #expect(ProjectGit.forgeChecked(tokenless).isEmpty)
+        #expect(ProjectGit.forgeChecked(failed).isEmpty)
+        let f = ForgeStatusResult(name: "github", forges: [fresh, silent])
+        let notes = ProjectGit.forgeNotes(f)
+        #expect(notes.count == 2)
+        #expect(notes[0].hasPrefix("forge github.com as octo-dev, checked "))
+        #expect(notes[1] == "forge gitlab.example.com as octo")
+        #expect(GitAcross.forgeNotes([(name: "shop", forge: f, hosts: [])])[0].hasPrefix("forge github.com as octo-dev (shop), checked "))
     }
 
     /// Each account once, with the projects it serves; “forge” leads only
@@ -85,6 +152,7 @@ struct GitAcrossTests {
             (name: "infra", forge: accounts, hosts: ["gitlab.example.com", "code.example.org"]),
         ])
         #expect(notes == ["forge github.com as octo-dev (shop, blog)", "gitlab.example.com as octo (infra)",
-                          "no token for code.example.org – Settings › Harnesses › Accounts (infra)"])
+                          "no token for code.example.org – Settings › Harnesses › Accounts (infra)"],
+                "an account that has not answered shows no time")
     }
 }

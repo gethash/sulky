@@ -1465,6 +1465,18 @@
         }
       }
     },
+    "%@ – fetch first": {
+      "comment": "Push sheet: the branch and how many new commits it has on the forge, then what to do",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – ruf erst ab"
+          }
+        }
+      }
+    },
     "%@ – keep the branch, or archive with Force": {
       "comment": "Archive sheet: the daemon's refusal and what to do",
       "localizations": {
@@ -3261,6 +3273,60 @@
         }
       }
     },
+    "%lld new": {
+      "comment": "Project › Git: state, after “branch moved ·”: how many commits the branch has on the forge",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld neu"
+          }
+        }
+      }
+    },
+    "%lld new commits": {
+      "comment": "Git: how many commits the forge has that the local copy lacks, after “origin/main moved ·”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neuer Commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Commits"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld of %@": {
       "comment": "⇧⌘F: the File names head, names shown of names that match (“5 of 9”)",
       "extractionState": "manual",
@@ -4510,6 +4576,18 @@
         }
       }
     },
+    ", checked %@ ago": {
+      "comment": "Project › Git: footer, after a forge account: when it last answered; the age, e.g. 40s",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", vor %@ geprüft"
+          }
+        }
+      }
+    },
     "1 agent goes on when the limit resets": {
       "comment": "Result line: Resume at Reset",
       "extractionState": "manual",
@@ -4776,6 +4854,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "7 T"
+          }
+        }
+      }
+    },
+    "99+ new": {
+      "comment": "Project › Git: state, after “branch moved ·”: 100 or more commits",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "99+ neu"
+          }
+        }
+      }
+    },
+    "99+ new commits": {
+      "comment": "Git: the forge has 100 or more commits that the local copy lacks",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "99+ neue Commits"
           }
         }
       }
@@ -19627,6 +19729,18 @@
         }
       }
     },
+    "branch moved, %@": {
+      "comment": "Project › Git: state for VoiceOver; the count, e.g. 2 new commits",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch bewegt, %@"
+          }
+        }
+      }
+    },
     "branch moved, the pull request's branch has new commits": {
       "comment": "Project › Git: state for VoiceOver",
       "extractionState": "manual",
@@ -22024,6 +22138,84 @@
         }
       }
     },
+    "has %lld new commits": {
+      "comment": "Git: the pull request's branch has commits the local branch lacks; the count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "hat %lld neuen Commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "hat %lld neue Commits"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "has %lld new commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "has %lld new commits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "has 99+ new commits": {
+      "comment": "Git: the pull request's branch has 100 or more commits the local branch lacks",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat 99+ neue Commits"
+          }
+        }
+      }
+    },
+    "has more than 99 new commits": {
+      "comment": "Git: the pull request's branch has 100 or more new commits, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat mehr als 99 neue Commits"
+          }
+        }
+      }
+    },
+    "has new commits": {
+      "comment": "Git: the pull request's branch has commits the local branch lacks, no count yet",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat neue Commits"
+          }
+        }
+      }
+    },
     "head": {
       "comment": "History for VoiceOver: the commit the branch points at",
       "extractionState": "manual",
@@ -22650,6 +22842,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "geändert"
+          }
+        }
+      }
+    },
+    "more than 99 new commits": {
+      "comment": "Git: the forge has 100 or more new commits, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mehr als 99 neue Commits"
           }
         }
       }
@@ -23713,18 +23917,6 @@
         }
       }
     },
-    "origin %@ has new commits": {
-      "comment": "History: the pull request's branch has new commits, for VoiceOver",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "origin %@ hat neue Commits"
-          }
-        }
-      }
-    },
     "origin on %@": {
       "comment": "Push sheet: where it pushes, e.g. “origin on gitlab.example.com”",
       "extractionState": "manual",
@@ -23733,18 +23925,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "origin auf %@"
-          }
-        }
-      }
-    },
-    "origin/%@ has new commits": {
-      "comment": "History: the forge says the pull request's branch has commits the local branch lacks",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "origin/%@ hat neue Commits"
           }
         }
       }

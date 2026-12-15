@@ -196,12 +196,13 @@ struct PushSheet: View {
         let running = model.fetching.contains(project)
         let branches = moved.reduce(into: [String]()) { if !$0.contains($1.branch) { $0.append($1.branch) } }
         ForEach(branches, id: \.self) { branch in
+            let count = Self.newCommits(moved.filter { $0.branch == branch })
             HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
                 Group {
                     if running {
                         Text("fetching…", comment: "Push sheet: the fetch is under way")
                     } else {
-                        Text("origin/\(branch) has new commits – fetch first", comment: "Push sheet: the forge says the pull request's branch has commits the local branch lacks")
+                        Text(verbatim: FetchWords.branchFetchFirst(branch, count))
                     }
                 }
                 .font(.style(.meta)).foregroundStyle(Palette.dim)
@@ -222,6 +223,12 @@ struct PushSheet: View {
                 .font(.style(.meta)).foregroundStyle(Palette.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// The count a branch's row names: its repos' counts added up, unknown
+    /// while one of them has not been read (the section head's rule).
+    static func newCommits(_ repos: [WorkspaceRepo]) -> FetchHints.NewCommits {
+        FetchHints.NewCommits(repos.contains { $0.branchNew <= 0 } ? 0 : repos.reduce(0) { $0 + $1.branchNew })
     }
 
     /// Fetch the moved repos, then read how far behind each branch is.

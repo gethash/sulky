@@ -282,24 +282,21 @@ struct GitHistorySection: View {
     }
 
     /// The hint row under the sub line, only while the forge says so:
-    /// “origin/main moved” and/or “origin/<branch> has new commits” in
-    /// `dim` (no counts; a fetch makes the head's numbers exact), and one
-    /// Fetch button for both.
+    /// “origin/main moved · 3 new commits” and/or “origin/<branch> has 2 new
+    /// commits” in `dim` (the forge's counts; without one the words stand
+    /// alone, and a fetch makes the head's numbers exact), and one Fetch
+    /// button for both.
     private func hintRow(_ r: WorkspaceRepo) -> some View {
         let hint = FetchHints.hint(r)
         let project = row.project.id
         let busy = model.fetching.contains(project)
         var spoken: [String] = []
-        if let base = hint.movedBase { spoken.append(GitSectionHead.movedSpoken([base])) }
-        if let branch = hint.movedBranch {
-            spoken.append(String(localized: "origin \(branch.replacingOccurrences(of: "/", with: " ")) has new commits", comment: "History: the pull request's branch has new commits, for VoiceOver"))
-        }
+        if let base = hint.movedBase { spoken.append(FetchWords.movedSpoken(base, hint.movedBaseNew)) }
+        if let branch = hint.movedBranch { spoken.append(FetchWords.branchHasSpoken(branch, hint.movedBranchNew)) }
         return HStack(alignment: .center, spacing: Space.s2) {
             VStack(alignment: .leading, spacing: 1) {
-                if let base = hint.movedBase { Text(verbatim: GitSectionHead.moved([base])) }
-                if let branch = hint.movedBranch {
-                    Text("origin/\(branch) has new commits", comment: "History: the forge says the pull request's branch has commits the local branch lacks")
-                }
+                if let base = hint.movedBase { Text(verbatim: FetchWords.moved(base, hint.movedBaseNew)) }
+                if let branch = hint.movedBranch { Text(verbatim: FetchWords.branchHas(branch, hint.movedBranchNew)) }
             }
             .font(.style(.meta)).foregroundStyle(Palette.dim)
             .fixedSize(horizontal: false, vertical: true)
