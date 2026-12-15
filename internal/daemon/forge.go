@@ -466,6 +466,9 @@ func (d *Daemon) forgeStatus(ctx context.Context, accts []forgeAccount) api.Forg
 			continue
 		}
 		fa.TokenSource = src
+		if v, ok := d.forgeReadAt.Load(a.keychainAccount()); ok {
+			fa.CheckedAt = v.(int64)
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -705,6 +708,7 @@ func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) {
 		if f, ok := facts[r.RepoID]; ok {
 			r.Ahead, r.Behind, r.BehindOrigin = f.Ahead, f.Behind, f.BehindOrigin
 			r.OriginMoved, r.BranchMoved = f.OriginMoved, f.BranchMoved
+			r.OriginNew, r.BranchNew = f.OriginNew, f.BranchNew
 			r.Added, r.Deleted, r.Changed = f.Added, f.Deleted, f.Changed
 			// Landing as the git check saw it, without the forge
 			// (workspace.list {landed} asks it and overrides this).
@@ -865,28 +869,163 @@ type originTip struct {
 // comparing what the forge last said (Daemon.originTips, Daemon.prHeads;
 // filled by checkPRs, no git network call) with the commits the diff
 // resolved locally. A forge commit the repository does not have counts as
-// new.
+// new. Behind each flag it also wants a commit count (OriginNew,
+// BranchNew, see wantCompare).
 func (d *Daemon) movedFacts(w store.Workspace, diffs []workspace.RepoDiff, facts map[string]store.WorkspaceRepo) {
 	for _, rd := range diffs {
 		f, ok := facts[rd.Repo]
 		if !ok {
 			continue
 		}
+		var wr store.WorkspaceRepo // the workspace's repo, for its remote
+		for _, r := range w.Repos {
+			if r.RepoID == rd.Repo {
+				wr = r
+			}
+		}
+		originTo, branchTo := "", ""
 		if v, ok := d.originTips.Load(w.ID + "/" + rd.Repo); ok {
 			t := v.(originTip)
 			f.OriginMoved = t.base == rd.Base && t.sha != "" && rd.OriginTip != "" && t.sha != rd.OriginTip &&
 				!workspace.IsAncestor(rd.Path, t.sha, rd.OriginTip)
+			originTo = t.sha
 		}
-		for _, r := range w.Repos {
-			if r.RepoID != rd.Repo || !r.IsWorktree || r.PRNumber == 0 || rd.BranchTip == "" {
-				continue
-			}
-			if v, ok := d.prHeads.Load(prKey(w.ID, r)); ok {
+		if wr.IsWorktree && wr.PRNumber != 0 && rd.BranchTip != "" {
+			if v, ok := d.prHeads.Load(prKey(w.ID, wr)); ok {
 				f.BranchMoved = !workspace.IsAncestor(rd.Path, v.(string), rd.BranchTip)
+				branchTo = v.(string)
 			}
 		}
+		// The local side of a count is a ref the forge has too: where the
+		// remote-tracking branches were at the last fetch or push, never
+		// the local branch.
+		f.OriginNew = d.wantCompare(w.ID, wr, "origin", rd.OriginTip, originTo, f.OriginMoved)
+		f.BranchNew = d.wantCompare(w.ID, wr, "branch", rd.UpstreamTip, branchTo, f.BranchMoved)
 		facts[rd.Repo] = f
 	}
+}
+
+// compareKey names one comparison the forge is asked for: the commits of
+// to that from does not have, in one repository of one account.
+type compareKey struct {
+	acct     string // forgeAccount.keychainAccount
+	repo     forge.Repo
+	from, to string
+}
+
+// compareWant is a comparison a workspace's git check needs.
+type compareWant struct {
+	key       compareKey
+	workspace string
+}
+
+// wantCompare says what a hint's commit count is: the answer to from..to
+// when the forge gave it, else 0 and, for a comparison not wanted before,
+// a request for checkCompares. With on false, or without both commits or
+// a forge, or when the two are the same commit (nothing is new), the workspace's want of that kind (origin or branch) is
+// dropped. It never waits for the forge.
+func (d *Daemon) wantCompare(wsID string, r store.WorkspaceRepo, kind, from, to string, on bool) int {
+	wk := wsID + "/" + r.RepoID + "/" + kind
+	if !on || from == "" || to == "" || from == to {
+		d.compareWant.Delete(wk)
+		return 0
+	}
+	acct, repo, ok := d.forgeOf(r)
+	if !ok {
+		d.compareWant.Delete(wk)
+		return 0
+	}
+	k := compareKey{acct.keychainAccount(), repo, from, to}
+	old, had := d.compareWant.Swap(wk, compareWant{k, wsID})
+	if n, ok := d.compareCounts.Load(k); ok {
+		return n.(int)
+	}
+	if !had || old.(compareWant).key != k {
+		select {
+		case d.compareKick <- struct{}{}:
+		default:
+		}
+	}
+	return 0
+}
+
+// forgeOf is the forge account and repository a repo's origin names.
+func (d *Daemon) forgeOf(r store.WorkspaceRepo) (forgeAccount, forge.Repo, bool) {
+	repo, ok := d.remoteRepo(r)
+	if !ok {
+		return forgeAccount{}, forge.Repo{}, false
+	}
+	for _, a := range d.forgeAccounts() {
+		if a.f.Handles(repo.Host) {
+			return a, repo, true
+		}
+	}
+	return forgeAccount{}, forge.Repo{}, false
+}
+
+// checkCompares asks the forge each comparison the git checks want and
+// have no answer for (one call per distinct comparison, however many
+// workspaces share it), only for an account with a token and silently
+// otherwise. A failed one is asked again by the next pass; counts nobody
+// wants any more are dropped, and so are wants of workspaces that are
+// gone. The workspaces whose count arrived get a git check, which puts it
+// into their facts.
+func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
+	live := map[string]bool{}
+	for _, w := range wss {
+		if w.State == store.WSReady || w.State == store.WSError {
+			live[w.ID] = true
+		}
+	}
+	want := map[compareKey][]string{}
+	d.compareWant.Range(func(k, v any) bool {
+		cw := v.(compareWant)
+		if !live[cw.workspace] {
+			d.compareWant.Delete(k)
+			return true
+		}
+		want[cw.key] = append(want[cw.key], cw.workspace)
+		return true
+	})
+	d.compareCounts.Range(func(k, _ any) bool {
+		if _, ok := want[k.(compareKey)]; !ok {
+			d.compareCounts.Delete(k)
+		}
+		return true
+	})
+	var accts []forgeAccount
+	for k, workspaces := range want {
+		if _, ok := d.compareCounts.Load(k); ok {
+			continue
+		}
+		if accts == nil {
+			accts = d.forgeAccounts()
+		}
+		i := slices.IndexFunc(accts, func(a forgeAccount) bool { return a.keychainAccount() == k.acct })
+		if i < 0 {
+			continue
+		}
+		if _, _, err := accts[i].token(); err != nil {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		n, err := accts[i].f.Compare(cctx, k.repo, k.from, k.to)
+		cancel()
+		if err != nil {
+			d.log.Debug("compare", "repo", k.repo.String(), "from", k.from, "to", k.to, "err", err)
+			continue
+		}
+		d.forgeRead(accts[i])
+		d.compareCounts.Store(k, n)
+		for _, id := range workspaces {
+			d.kickGit(id)
+		}
+	}
+}
+
+// forgeRead notes that the account's forge answered a read just now.
+func (d *Daemon) forgeRead(a forgeAccount) {
+	d.forgeReadAt.Store(a.keychainAccount(), time.Now().UnixMilli())
 }
 
 // prKey keys a pull request in Daemon.prHeads.

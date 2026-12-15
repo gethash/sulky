@@ -134,6 +134,20 @@ func (f *Forgejo) BranchHead(ctx context.Context, r Repo, branch string) (string
 	return out.Commit.ID, nil
 }
 
+// Compare counts the commits of to that from does not have.
+func (f *Forgejo) Compare(ctx context.Context, r Repo, from, to string) (int, error) {
+	if err := checkCompare(from, to); err != nil {
+		return 0, err
+	}
+	var out struct {
+		TotalCommits int `json:"total_commits"`
+	}
+	if err := f.api().do(ctx, http.MethodGet, f.repo(r)+"/compare/"+from+"..."+to, nil, &out); err != nil {
+		return 0, err
+	}
+	return out.TotalCommits, nil
+}
+
 // Checks reads the commit's combined status, where Forgejo Actions and
 // outside CI report.
 func (f *Forgejo) Checks(ctx context.Context, r Repo, sha string) (string, error) {

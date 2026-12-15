@@ -81,6 +81,18 @@ type Daemon struct {
 	// them with the local refs (movedFacts); a change kicks it.
 	originTips sync.Map
 	prHeads    sync.Map
+	// compareWant and compareCounts hold the commit counts behind the
+	// origin_new and branch_new hints, read from the forge (Forge.Compare)
+	// and rebuilt after a restart like the two above: compareWant by
+	// "<workspace>/<repo>/<origin|branch>" the comparison the git check
+	// needs (compareWant), compareCounts by comparison (compareKey) the
+	// answer. A count never changes for the same two commits, so it is
+	// read once; counts nobody wants any more are dropped.
+	compareWant   sync.Map
+	compareCounts sync.Map
+	// forgeReadAt: when each forge account (by keychainAccount) was last
+	// read successfully, unix ms, for api.ForgeAccount.CheckedAt.
+	forgeReadAt sync.Map
 	// remotes keeps the host of each repo path's origin (remoteEntry):
 	// status and workspace.list name every repo's forge, and reading the
 	// remote is a git process.
@@ -143,6 +155,9 @@ type Daemon struct {
 	queueKick chan struct{} // a prompt was held back: look at the queue
 	holdKick  chan struct{} // an inbox hold was set or may have ended
 	prKick    chan struct{} // a pull request was opened: ask the forge about it
+	// compareKick: a comparison was wanted that no pass has answered yet;
+	// prLoop then runs checkCompares alone, without the pull request pass.
+	compareKick chan struct{}
 
 	limits *limiter // when harnesses were asked for their plan windows (limits.go)
 
@@ -184,7 +199,7 @@ func Run(ctx context.Context, opts Options) error {
 	defer st.Close()
 
 	d := &Daemon{opts: opts, log: opts.Log, store: st, bus: bus.New(), basePath: os.Getenv("PATH"), gitKick: make(chan struct{}, 1), queueKick: make(chan struct{}, 1),
-		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch()}
+		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch()}
 	d.ws = &workspace.Manager{Layout: l, Store: st}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {

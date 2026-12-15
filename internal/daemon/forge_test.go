@@ -433,21 +433,55 @@ func TestProjectFetchAndMoved(t *testing.T) {
 
 	// Someone pushes to main: the forge says so, the clone does not know
 	// (sulky never fetches by itself).
-	m.pushOther("main", "upstream.txt")
+	pushed := strings.TrimSpace(m.git(site.Path, "rev-parse", "HEAD")) // origin/sulky/a, as pushed
+	mainTip := m.pushOther("main", "upstream.txt")
 	m.eventually(10*time.Second, "origin_moved", func() bool { return m.siteRepo("web/a").OriginMoved })
 	if r := m.siteRepo("web/a"); r.BehindOrigin != 0 || r.BranchMoved {
 		t.Fatalf("before the fetch: %+v", r)
 	}
+	// Until the forge can count (its answer is a 404 for commits it does
+	// not know), the hint has no number; the next pass asks again.
+	if r := m.siteRepo("web/a"); r.OriginNew != 0 {
+		t.Fatalf("a count nobody gave: %+v", r)
+	}
+	m.fake.SetCompare("site", m.firstCommit, mainTip, 3)
+	m.eventually(10*time.Second, "origin_new", func() bool { return m.siteRepo("web/a").OriginNew == 3 })
+	if r := m.siteRepo("web/a"); r.BranchNew != 0 {
+		t.Fatalf("a branch that did not move has no count: %+v", r)
+	}
 	// A forge that lags behind the clone (its tip is in origin/main) is not
 	// news; one that is ahead is.
 	m.fake.SetBranchTip("site", "main", m.firstCommit)
-	m.eventually(10*time.Second, "an older tip is no news", func() bool { return !m.siteRepo("web/a").OriginMoved })
+	m.eventually(10*time.Second, "an older tip is no news", func() bool {
+		r := m.siteRepo("web/a")
+		return !r.OriginMoved && r.OriginNew == 0
+	})
 	m.fake.SetBranchTip("site", "main", "")
-	m.eventually(10*time.Second, "origin_moved again", func() bool { return m.siteRepo("web/a").OriginMoved })
+	m.eventually(10*time.Second, "origin_moved again", func() bool {
+		r := m.siteRepo("web/a")
+		return r.OriginMoved && r.OriginNew == 3
+	})
 
-	// Someone pushes to the pull request's branch.
-	m.pushOther("sulky/a", "teammate.txt")
-	m.eventually(10*time.Second, "branch_moved", func() bool { return m.siteRepo("web/a").BranchMoved })
+	// Someone pushes to the pull request's branch; the count starts from
+	// origin/sulky/a, not from the local branch.
+	headTip := m.pushOther("sulky/a", "teammate.txt")
+	m.fake.SetCompare("site", pushed, headTip, 2)
+	m.eventually(10*time.Second, "branch_moved", func() bool {
+		r := m.siteRepo("web/a")
+		return r.BranchMoved && r.BranchNew == 2
+	})
+	// The forge was read: its account says when.
+	var st api.ForgeStatusResult
+	m.must(api.MForgeStatus, api.ForgeStatusParams{}, &st)
+	checked := int64(0)
+	for _, a := range st.Forges {
+		if a.Forge == "gitlab" {
+			checked = a.CheckedAt
+		}
+	}
+	if checked == 0 || time.Since(time.UnixMilli(checked)) > time.Minute {
+		t.Fatalf("checked_at after forge reads: %d (%+v)", checked, st.Forges)
+	}
 
 	// The fetch: named repos only, a repo without origin is skipped.
 	var res api.ProjectFetchResult
@@ -470,10 +504,11 @@ func TestProjectFetchAndMoved(t *testing.T) {
 	// separately: main by one commit, the pull request's by another).
 	m.eventually(10*time.Second, "behind_origin after the fetch", func() bool {
 		r := m.siteRepo("web/a")
-		return r.BehindOrigin == 1 && !r.OriginMoved
+		return r.BehindOrigin == 1 && !r.OriginMoved && r.OriginNew == 0
 	})
-	// The pull request's head is here now, but the branch still lacks it.
-	if r := m.siteRepo("web/a"); !r.BranchMoved {
+	// The pull request's head is here now, but the branch still lacks it:
+	// the hint stays, nothing is new on the forge any more.
+	if r := m.siteRepo("web/a"); !r.BranchMoved || r.BranchNew != 0 {
 		t.Fatalf("the fetch moved the branch: %+v", r)
 	}
 	if got := strings.TrimSpace(m.git(site.Path, "rev-parse", "HEAD")); got == strings.TrimSpace(m.git(m.other, "rev-parse", "origin/sulky/a")) {
@@ -500,15 +535,23 @@ func TestMovedNeedsToken(t *testing.T) {
 	m.pushOther("main", "upstream.txt")
 	m.must(api.MProjectFetch, api.ProjectFetchParams{Project: "web"}, nil)
 	m.eventually(10*time.Second, "behind_origin after the fetch", func() bool { return m.siteRepo("web/a").BehindOrigin == 1 })
-	if r := m.siteRepo("web/a"); r.OriginMoved || r.BranchMoved {
+	if r := m.siteRepo("web/a"); r.OriginMoved || r.BranchMoved || r.OriginNew != 0 || r.BranchNew != 0 {
 		t.Fatalf("hints without a token: %+v", r)
 	}
 	m.pushOther("main", "more.txt")
 	// Reading the repo once more after a git check: still none.
 	m.must(api.MProjectFetch, api.ProjectFetchParams{Project: "web"}, nil)
 	m.eventually(10*time.Second, "behind_origin again", func() bool { return m.siteRepo("web/a").BehindOrigin == 2 })
-	if r := m.siteRepo("web/a"); r.OriginMoved || r.BranchMoved {
+	if r := m.siteRepo("web/a"); r.OriginMoved || r.BranchMoved || r.OriginNew != 0 || r.BranchNew != 0 {
 		t.Fatalf("hints without a token: %+v", r)
+	}
+	// Nothing was read, so nothing is dated.
+	var st api.ForgeStatusResult
+	m.must(api.MForgeStatus, api.ForgeStatusParams{}, &st)
+	for _, a := range st.Forges {
+		if a.CheckedAt != 0 {
+			t.Fatalf("checked_at without a token: %+v", a)
+		}
 	}
 }
 

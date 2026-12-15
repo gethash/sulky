@@ -41,3 +41,15 @@ Disposable Repo (public), fine-grained token only for that purpose (pull request
 - Immediately after creation: `mergeable: null`, `mergeable_state: unknown` (sulky: unknown).
 - Agent suggestion → `#2`, foreign PR `#3` accepted, Squash merge → `merged`, `ws prune` refers to "pull request merged".
 - **Permissions:** Without "Commit statuses: write", the test could not simulate a check (403), but reading checks still worked in a public repository. In a private repository, sulky requires "Checks: read" and "Commit statuses: read"; without these, the entire PR query failed, and sulky missed the merge status. Now only the checks remain unknown (the PR is not marked "ready"), and sulky still receives the pull request and merge state. Use `sulky forge login github` and refer to the README for these two permissions.
+
+## Public forges: branch names with a slash, compare (2026-12-15)
+
+Read-only, without a token, against public repositories (`internal/forge/live_test.go`, `go test -tags forgelive ./internal/forge -run Live -v`): GitHub `microsoft/vscode` (branch `release/1.100`; unauthenticated limit 60 requests an hour), GitLab.com `gitlab-org/gitlab` (a branch found through the branches API with `search=/`, here `10io/mrf-m65-wrap-long-lines-layout-linelength-in-34-non-api`), Codeberg `forgejo/forgejo` (`v11.0/forgejo`). No finding needed a code change; nothing personal is sent.
+
+- **Escaping a branch in `…/branches/<name>`:** GitHub and Forgejo accept both the slash as it is and `%2F` (`branchPath` keeps the slash). GitLab accepts only `%2F` (`url.PathEscape`); the slash as it is answers 404. A branch that does not exist is a 404 on all three.
+- **BranchHead:** `commit.sha` (GitHub) or `commit.id` (GitLab, Forgejo), 40 hex digits on all three.
+- **Compare** with two commit ids: GitHub `GET /repos/{o}/{n}/compare/{from}...{to}` answers `status`, `ahead_by`, `behind_by`, `total_commits` and `commits` (`per_page=1` keeps the list short, `ahead_by` still counts all). A comparison of a commit with itself has `ahead_by` 0. Parent and a regular tip: 1; parent and a merge commit's tip: 7 (`release/1.100`), the commits the merge brought.
+- GitLab `GET /projects/:id/repository/compare?from=&to=` has no count: the length of `commits` (`compare_same_ref` is true for identical ends; `compare_timeout` and `diffs` come along). Codeberg `GET /repos/{o}/{n}/compare/{from}...{to}` answers `total_commits`, `commits` and `files`; the same commit twice gives 0.
+- Parent lookups the test uses: GitHub `commits/{sha}` → `parents[].sha`; GitLab `repository/commits/{sha}` → `parent_ids`; Forgejo `git/commits/{sha}` → `parents[].sha`.
+- Versions: Codeberg reported `17.0.0-166-9de2751+gitea-1.22.0` at `/api/v1/version`; GitLab.com answers `/api/v4/version` only with a token (401 without); GitHub is called with `X-GitHub-Api-Version: 2022-11-28`.
+- Commit ids are checked (4 to 64 hex digits) before a compare URL is built; the endpoints take any revision (`main`, `HEAD~1`), which sulky never passes.

@@ -2,6 +2,7 @@ package forge
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -152,6 +153,22 @@ func (g *GitLab) BranchHead(ctx context.Context, r Repo, branch string) (string,
 		return "", err
 	}
 	return out.Commit.ID, nil
+}
+
+// Compare counts the commits of to that from does not have: the length
+// of the commits list GitLab returns.
+func (g *GitLab) Compare(ctx context.Context, r Repo, from, to string) (int, error) {
+	if err := checkCompare(from, to); err != nil {
+		return 0, err
+	}
+	var out struct {
+		Commits []json.RawMessage `json:"commits"`
+	}
+	q := url.Values{"from": {from}, "to": {to}}
+	if err := g.api().do(ctx, http.MethodGet, g.project(r)+"/repository/compare?"+q.Encode(), nil, &out); err != nil {
+		return 0, err
+	}
+	return len(out.Commits), nil
 }
 
 // Checks takes the newest pipeline of each source (push, merge request,

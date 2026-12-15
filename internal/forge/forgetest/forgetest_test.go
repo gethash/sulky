@@ -93,6 +93,14 @@ func TestControl(t *testing.T) {
 		t.Fatalf("branch tip: %v", b)
 	}
 
+	if code, _, _ := call(t, "GET", srv.URL+repos+"/compare/aaa1...bbb2", "", true); code != 404 {
+		t.Fatalf("a comparison nobody set: %d", code)
+	}
+	call(t, "POST", srv.URL+forgetest.Control+"compare", `{"repo":"site","from":"aaa1","to":"bbb2","count":4}`, false)
+	if _, b, _ := call(t, "GET", srv.URL+repos+"/compare/aaa1...bbb2", "", true); b["ahead_by"] != 4.0 {
+		t.Fatalf("compare: %v", b)
+	}
+
 	checks := func() map[string]any {
 		_, c, _ := call(t, "GET", srv.URL+repos+"/commits/abc/check-runs", "", true)
 		return c

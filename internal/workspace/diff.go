@@ -54,10 +54,14 @@ type RepoDiff struct {
 	// for the daemon to compare with what the forge says.
 	BranchTip string `json:"-"`
 	OriginTip string `json:"-"`
-	Stat      string `json:"stat"`
-	Patch     string `json:"patch,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
-	Error     string `json:"error,omitempty"`
+	// UpstreamTip is what refs/remotes/origin/<branch> pointed to: the
+	// branch as last fetched or pushed, a commit the forge knows (the
+	// local branch may hold commits it never saw). "" without it.
+	UpstreamTip string `json:"-"`
+	Stat        string `json:"stat"`
+	Patch       string `json:"patch,omitempty"`
+	Truncated   bool   `json:"truncated,omitempty"`
+	Error       string `json:"error,omitempty"`
 	// Hunks are the patch's hunks with the turns that wrote them
 	// (provenance), with DiffOptions.TurnOf.
 	Hunks []Hunk `json:"hunks,omitempty"`
@@ -169,7 +173,7 @@ func Diff(w store.Workspace, o DiffOptions) []RepoDiff {
 		names := []string{"HEAD", d.Base}
 		withPos := r.Branch != "" && r.Base != ""
 		if withPos {
-			names = append(names, tip(r), "refs/remotes/origin/"+r.Base)
+			names = append(names, tip(r), "refs/remotes/origin/"+r.Base, "refs/remotes/origin/"+r.Branch)
 		}
 		shas, err := resolveRefs(r.Path, names)
 		if err != nil {
@@ -213,7 +217,7 @@ func Diff(w store.Workspace, o DiffOptions) []RepoDiff {
 				facts.pos, facts.posOK = position(r.Path, shas[1], shas[2], shas[3])
 			}
 			d.Ahead, d.Behind, d.BehindOrigin = facts.pos[0], facts.pos[1], facts.pos[2]
-			d.BranchTip, d.OriginTip = shas[2], shas[3]
+			d.BranchTip, d.OriginTip, d.UpstreamTip = shas[2], shas[3], shas[4]
 		}
 		storeFacts(r.Path, facts)
 		// Reads of the working tree run without the repo's filters, and do

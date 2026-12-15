@@ -1446,6 +1446,9 @@
         "api_url": {
           "type": "string"
         },
+        "checked_at": {
+          "type": "integer"
+        },
         "error": {
           "type": "string"
         },
@@ -7401,6 +7404,9 @@
         "branch_moved": {
           "type": "boolean"
         },
+        "branch_new": {
+          "type": "integer"
+        },
         "branch_state": {
           "type": "string"
         },
@@ -7446,6 +7452,9 @@
         },
         "origin_moved": {
           "type": "boolean"
+        },
+        "origin_new": {
+          "type": "integer"
         },
         "own_commits": {
           "type": "boolean"

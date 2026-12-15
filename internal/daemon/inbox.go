@@ -510,12 +510,25 @@ func (d *Daemon) prLoop(ctx context.Context) {
 	}
 	for {
 		d.checkPRs(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(interval):
-		case <-d.prKick:
+		timer := time.NewTimer(interval)
+		for due := false; !due; {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+				due = true
+			case <-d.prKick:
+				due = true
+			case <-d.compareKick:
+				// A comparison was wanted: answer it now, the pull request
+				// pass is not due.
+				if wss, err := d.store.Workspaces(""); err == nil {
+					d.checkCompares(ctx, wss)
+				}
+			}
 		}
+		timer.Stop()
 	}
 }
 
@@ -532,6 +545,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 		return
 	}
 	d.checkOriginTips(ctx, wss)
+	defer d.checkCompares(ctx, wss)
 	for _, w := range wss {
 		changed := false
 		for _, r := range w.Repos {
@@ -569,6 +583,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 				d.log.Debug("pull request facts", "workspace", w.Ref(), "repo", r.RepoID, "err", err)
 				continue
 			}
+			d.forgeRead(acct)
 			if pr.State == "open" {
 				d.setPRHead(w.ID, r, pr.HeadSHA)
 			} else {
@@ -670,6 +685,9 @@ func (d *Daemon) checkOriginTips(ctx context.Context, wss []store.Workspace) {
 				}
 				a = answer{sha, err == nil && sha != ""}
 				asked[p] = a
+				if err == nil {
+					d.forgeRead(acct)
+				}
 			}
 			if !a.ok {
 				continue // keeps the last answer, if any

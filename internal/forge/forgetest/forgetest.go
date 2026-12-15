@@ -39,6 +39,9 @@ type Server struct {
 	// a branch without one points to where it points in the repo's bare
 	// repository (SetBare), else it does not exist (404).
 	tips map[string]string
+	// compares: commit counts set by a test (SetCompare), by repo and
+	// "from...to"; a pair nobody set is unknown to the forge (404).
+	compares map[string]int
 	// checks of every commit: "" none, else one check run in that state
 	// (pending, success, failure); unmergeable: pull requests have conflicts.
 	checks      string
@@ -53,7 +56,7 @@ func New() *Server { return NewForge("github") }
 
 // NewForge returns a fake of the forge github, gitlab or forgejo.
 func NewForge(kind string) *Server {
-	return &Server{kind: kind, prs: map[string][]map[string]any{}, bares: map[string]string{}, defaults: map[string]string{}, tips: map[string]string{}}
+	return &Server{kind: kind, prs: map[string][]map[string]any{}, bares: map[string]string{}, defaults: map[string]string{}, tips: map[string]string{}, compares: map[string]int{}}
 }
 
 // SetDefaultBranch sets the default branch the repo reports ("main" when
@@ -75,6 +78,38 @@ func (s *Server) SetBranchTip(repo, branch, sha string) {
 		return
 	}
 	s.tips[repo+"\x00"+branch] = sha
+}
+
+// SetCompare sets how many commits the forge counts between two commits
+// (the commits of to that from does not have), in the shape of the
+// dialect's compare endpoint; a pair nobody set answers 404, like commits
+// the forge does not know.
+func (s *Server) SetCompare(repo, from, to string, n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.compares[repo+"\x00"+from+"..."+to] = n
+}
+
+// compare answers a GET of a comparison: GitHub "ahead_by", Forgejo
+// "total_commits", GitLab a list of "commits".
+func (s *Server) compare(w http.ResponseWriter, repo, from, to string) {
+	n, ok := s.compares[repo+"\x00"+from+"..."+to]
+	if !ok {
+		notFound(w)
+		return
+	}
+	switch s.kind {
+	case "gitlab":
+		commits := make([]map[string]any, n)
+		for i := range commits {
+			commits[i] = map[string]any{"id": fmt.Sprintf("%040d", i)}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"commits": commits})
+	case "forgejo":
+		json.NewEncoder(w).Encode(map[string]any{"total_commits": n})
+	default:
+		json.NewEncoder(w).Encode(map[string]any{"ahead_by": n, "total_commits": n})
+	}
 }
 
 // branch answers a GET of one branch in the dialect's shape: the commit
@@ -235,6 +270,11 @@ func (s *Server) github(w http.ResponseWriter, r *http.Request) {
 		s.repoInfo(w, parts[0])
 		return
 	}
+	if len(parts) == 3 && parts[1] == "compare" && r.Method == "GET" {
+		from, to, _ := strings.Cut(parts[2], "...")
+		s.compare(w, parts[0], from, to)
+		return
+	}
 	if len(parts) > 2 && parts[1] == "branches" && r.Method == "GET" {
 		s.branch(w, parts[0], strings.Join(parts[2:], "/"))
 		return
@@ -369,6 +409,10 @@ func (s *Server) gitlab(w http.ResponseWriter, r *http.Request) {
 			"draft": p["draft"], "sha": head["sha"], "source_branch": head["ref"], "target_branch": p["base"],
 			"detailed_merge_status": status, "has_conflicts": s.unmergeable}
 	}
+	if len(parts) == 4 && parts[2] == "repository" && parts[3] == "compare" && r.Method == "GET" {
+		s.compare(w, repo, r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+		return
+	}
 	if len(parts) == 5 && parts[2] == "repository" && parts[3] == "branches" && r.Method == "GET" {
 		b, _ := url.PathUnescape(parts[4])
 		s.branch(w, repo, b)
@@ -436,6 +480,11 @@ func (s *Server) forgejo(w http.ResponseWriter, r *http.Request) {
 		s.repoInfo(w, parts[0])
 		return
 	}
+	if len(parts) == 3 && parts[1] == "compare" && r.Method == "GET" {
+		from, to, _ := strings.Cut(parts[2], "...")
+		s.compare(w, parts[0], from, to)
+		return
+	}
 	if len(parts) > 2 && parts[1] == "branches" && r.Method == "GET" {
 		s.branch(w, parts[0], strings.Join(parts[2:], "/"))
 		return
@@ -495,6 +544,7 @@ func (s *Server) forgejo(w http.ResponseWriter, r *http.Request) {
 //	POST /_control/bare      {"repo": "site", "path": "/tmp/…/origin.git"}
 //	POST /_control/default_branch {"repo": "site", "branch": "trunk"}
 //	POST /_control/branch_tip {"repo": "site", "branch": "main", "sha": "<commit>"}
+//	POST /_control/compare   {"repo": "site", "from": "<commit>", "to": "<commit>", "count": 3}
 //	GET  /_control/pulls?repo=site   → the pull requests as Pulls returns them
 const Control = "/_control/"
 
@@ -509,6 +559,9 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		Path        string `json:"path"`
 		Branch      string `json:"branch"`
 		SHA         string `json:"sha"`
+		From        string `json:"from"`
+		To          string `json:"to"`
+		Count       int    `json:"count"`
 	}
 	if r.Method == "POST" {
 		b, _ := io.ReadAll(r.Body)
@@ -533,6 +586,8 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		s.SetDefaultBranch(in.Repo, in.Branch)
 	case "branch_tip":
 		s.SetBranchTip(in.Repo, in.Branch, in.SHA)
+	case "compare":
+		s.SetCompare(in.Repo, in.From, in.To, in.Count)
 	case "pulls":
 		pulls := s.Pulls(r.URL.Query().Get("repo"))
 		if pulls == nil {

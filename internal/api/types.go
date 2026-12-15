@@ -399,6 +399,10 @@ type ForgeAccount struct {
 	TokenSource string   `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | gh | GITLAB_TOKEN | FORGEJO_TOKEN
 	User        string   `json:"user,omitempty"`
 	Error       string   `json:"error,omitempty"`
+	// CheckedAt (unix ms) is when the daemon last read this forge
+	// successfully for pull requests, branch tips or commit counts; 0
+	// after a start until the first read, and without a token.
+	CheckedAt int64 `json:"checked_at,omitempty"`
 }
 
 // Notification methods.

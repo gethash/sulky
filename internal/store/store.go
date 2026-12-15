@@ -383,6 +383,13 @@ type WorkspaceRepo struct {
 	// ask.
 	OriginMoved bool `json:"origin_moved,omitempty"`
 	BranchMoved bool `json:"branch_moved,omitempty"`
+	// OriginNew and BranchNew: how many commits the forge has that the
+	// last fetch did not bring, behind the same two hints (the forge's
+	// count of commits from the local origin/<base>, or origin/<branch>,
+	// to its tip). Set only while the matching flag is, and only once the
+	// forge has answered the comparison; 0 is "not known". Never stored.
+	OriginNew int `json:"origin_new,omitempty"`
+	BranchNew int `json:"branch_new,omitempty"`
 	// HasOrigin: the repo has a remote named origin, whatever its URL (a
 	// forge, another host or a local path), so project.fetch can act on
 	// it. Read from the repo's config, never stored.

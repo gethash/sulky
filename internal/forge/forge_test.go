@@ -217,6 +217,24 @@ func TestForges(t *testing.T) {
 					t.Fatalf("branch head of %s: %q %v", branch, got, err)
 				}
 			}
+			// Commits between two commits; ids only, whatever else never
+			// reaches a URL.
+			if _, err := f.Compare(ctx, r, "aaaa1111", "bbbb2222"); err == nil || !strings.Contains(err.Error(), "404") {
+				t.Fatalf("commits the forge does not know: %v", err)
+			}
+			fake.SetCompare("site", "aaaa1111", "bbbb2222", 3)
+			if n, err := f.Compare(ctx, r, "aaaa1111", "bbbb2222"); err != nil || n != 3 {
+				t.Fatalf("compare: %d %v", n, err)
+			}
+			fake.SetCompare("site", "aaaa1111", "bbbb2222", 0)
+			if n, err := f.Compare(ctx, r, "aaaa1111", "bbbb2222"); err != nil || n != 0 {
+				t.Fatalf("compare of nothing: %d %v", n, err)
+			}
+			for _, bad := range [][2]string{{"main", "bbbb2222"}, {"aaaa1111", "x/../y"}, {"aaaa1111", ""}, {"aaaa1111", "bbbb2222?x=1"}, {"abc", "bbbb2222"}} {
+				if _, err := f.Compare(ctx, r, bad[0], bad[1]); err == nil || !strings.Contains(err.Error(), "must be commit ids") {
+					t.Fatalf("compare %q: %v", bad, err)
+				}
+			}
 			if pr, err := f.FindPR(ctx, r, "sulky/x", "main"); err != nil || pr != nil {
 				t.Fatalf("no PR yet: %v %v", pr, err)
 			}

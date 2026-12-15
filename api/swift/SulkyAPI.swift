@@ -1634,8 +1634,9 @@ public struct ForgeAccount: Codable, Sendable, Equatable {
     public var tokenSource: String
     public var user: String
     public var error: String
+    public var checkedAt: Int
 
-    public init(forge: String = "", host: String = "", apiUrl: String = "", hosts: [String] = [], tokenSource: String = "", user: String = "", error: String = "") {
+    public init(forge: String = "", host: String = "", apiUrl: String = "", hosts: [String] = [], tokenSource: String = "", user: String = "", error: String = "", checkedAt: Int = 0) {
         self.forge = forge
         self.host = host
         self.apiUrl = apiUrl
@@ -1643,6 +1644,7 @@ public struct ForgeAccount: Codable, Sendable, Equatable {
         self.tokenSource = tokenSource
         self.user = user
         self.error = error
+        self.checkedAt = checkedAt
     }
 
     enum CodingKeys: String, CodingKey {
@@ -1653,6 +1655,7 @@ public struct ForgeAccount: Codable, Sendable, Equatable {
         case tokenSource = "token_source"
         case user
         case error
+        case checkedAt = "checked_at"
     }
 
     public init(from decoder: Decoder) throws {
@@ -1664,6 +1667,7 @@ public struct ForgeAccount: Codable, Sendable, Equatable {
         tokenSource = try c.decodeIfPresent(String.self, forKey: .tokenSource) ?? ""
         user = try c.decodeIfPresent(String.self, forKey: .user) ?? ""
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        checkedAt = try c.decodeIfPresent(Int.self, forKey: .checkedAt) ?? 0
     }
 }
 
@@ -8192,6 +8196,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
     public var behindOrigin: Int
     public var originMoved: Bool
     public var branchMoved: Bool
+    public var originNew: Int
+    public var branchNew: Int
     public var hasOrigin: Bool
     public var added: Int
     public var deleted: Int
@@ -8203,7 +8209,7 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
     public var forgeHost: String
     public var branchState: String
 
-    public init(repoId: String = "", path: String = "", branch: String = "", base: String = "", isWorktree: Bool = false, isGit: Bool = false, createdBranch: Bool = false, reused: Bool = false, restored: String = "", checkedOut: BranchHolder? = nil, prNumber: Int = 0, prUrl: String = "", prState: String = "", prChecks: String = "", prMergeable: Bool? = nil, prSince: Int = 0, prBranch: String = "", ahead: Int = 0, behind: Int = 0, behindOrigin: Int = 0, originMoved: Bool = false, branchMoved: Bool = false, hasOrigin: Bool = false, added: Int = 0, deleted: Int = 0, changed: Int = 0, landed: Bool = false, landedBy: String = "", ownCommits: Bool = false, forge: String = "", forgeHost: String = "", branchState: String = "") {
+    public init(repoId: String = "", path: String = "", branch: String = "", base: String = "", isWorktree: Bool = false, isGit: Bool = false, createdBranch: Bool = false, reused: Bool = false, restored: String = "", checkedOut: BranchHolder? = nil, prNumber: Int = 0, prUrl: String = "", prState: String = "", prChecks: String = "", prMergeable: Bool? = nil, prSince: Int = 0, prBranch: String = "", ahead: Int = 0, behind: Int = 0, behindOrigin: Int = 0, originMoved: Bool = false, branchMoved: Bool = false, originNew: Int = 0, branchNew: Int = 0, hasOrigin: Bool = false, added: Int = 0, deleted: Int = 0, changed: Int = 0, landed: Bool = false, landedBy: String = "", ownCommits: Bool = false, forge: String = "", forgeHost: String = "", branchState: String = "") {
         self.repoId = repoId
         self.path = path
         self.branch = branch
@@ -8226,6 +8232,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
         self.behindOrigin = behindOrigin
         self.originMoved = originMoved
         self.branchMoved = branchMoved
+        self.originNew = originNew
+        self.branchNew = branchNew
         self.hasOrigin = hasOrigin
         self.added = added
         self.deleted = deleted
@@ -8261,6 +8269,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
         case behindOrigin = "behind_origin"
         case originMoved = "origin_moved"
         case branchMoved = "branch_moved"
+        case originNew = "origin_new"
+        case branchNew = "branch_new"
         case hasOrigin = "has_origin"
         case added
         case deleted
@@ -8297,6 +8307,8 @@ public struct WorkspaceRepo: Codable, Sendable, Equatable {
         behindOrigin = try c.decodeIfPresent(Int.self, forKey: .behindOrigin) ?? 0
         originMoved = try c.decodeIfPresent(Bool.self, forKey: .originMoved) ?? false
         branchMoved = try c.decodeIfPresent(Bool.self, forKey: .branchMoved) ?? false
+        originNew = try c.decodeIfPresent(Int.self, forKey: .originNew) ?? 0
+        branchNew = try c.decodeIfPresent(Int.self, forKey: .branchNew) ?? 0
         hasOrigin = try c.decodeIfPresent(Bool.self, forKey: .hasOrigin) ?? false
         added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
         deleted = try c.decodeIfPresent(Int.self, forKey: .deleted) ?? 0

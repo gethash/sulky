@@ -7,6 +7,7 @@ package forge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -73,6 +74,12 @@ type Forge interface {
 	// forge's tip of a base branch, to compare with the local
 	// refs/remotes/origin/<branch>), without any git network call.
 	BranchHead(ctx context.Context, r Repo, branch string) (sha string, err error)
+	// Compare counts the commits reachable from `to` and not from `from`
+	// (the forge's "ahead_by"), both commit ids the forge knows: how many
+	// commits a fetch would bring when `from` is what the clone last
+	// fetched and `to` what the forge has now. Anything that is not a
+	// commit id is refused before a URL is built.
+	Compare(ctx context.Context, r Repo, from, to string) (ahead int, err error)
 	// Checks returns the state of every check on a commit taken together:
 	// failure if one failed, else pending if one runs, else success, or
 	// none without checks.
@@ -82,6 +89,28 @@ type Forge interface {
 	// Ref names a pull request the way the forge links it in text
 	// (owner/name#3, group/name!3).
 	Ref(r Repo, number int) string
+}
+
+// validCommit reports whether s is a full or abbreviated commit id (4 to
+// 64 hex digits), so it is safe in a URL path or query.
+func validCommit(s string) bool {
+	if len(s) < 4 || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+			return false
+		}
+	}
+	return true
+}
+
+// checkCompare refuses a comparison whose ends are no commit ids.
+func checkCompare(from, to string) error {
+	if !validCommit(from) || !validCommit(to) {
+		return fmt.Errorf("compare: %q and %q must be commit ids", from, to)
+	}
+	return nil
 }
 
 // ErrNoToken means no credentials are available for the forge.
