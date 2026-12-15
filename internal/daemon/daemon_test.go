@@ -27,6 +27,7 @@ var (
 	bins              testenv.Bins
 	sulkyBin, fakeBin string
 	parallel          sync.Map // *testing.T → marked parallel by newEnv
+	sessionsOf        sync.Map // session id → the test that ran it, for leftBehind
 	daemonSlots       = make(chan struct{}, max(2, runtime.NumCPU()/2))
 )
 
@@ -70,12 +71,20 @@ func leftBehind() string {
 		return ""
 	}
 	ps, _ := exec.Command("ps", append([]string{"-o", "pid,command", "-p"}, strings.Join(left, ","))...).Output()
+	report := string(ps)
+	for line := range strings.Lines(string(ps)) {
+		if _, id, ok := strings.Cut(strings.TrimSpace(line), " shim "); ok {
+			if t, ok := sessionsOf.Load(strings.TrimSpace(id)); ok {
+				report += fmt.Sprintf("    session %s is %s's\n", strings.TrimSpace(id), t)
+			}
+		}
+	}
 	for _, p := range left {
 		if pid, err := strconv.Atoi(p); err == nil {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}
-	return string(ps)
+	return report
 }
 
 // env is one daemon under test with its own SULKY_HOME.
@@ -232,6 +241,13 @@ func (e *env) stopSessions() {
 }
 
 func (e *env) teardown() {
+	// With every test in parallel, a shim left behind does not say whose
+	// teardown missed it: note whose sessions these were.
+	if dirs, err := os.ReadDir(e.layout.SessionsDir()); err == nil {
+		for _, d := range dirs {
+			sessionsOf.Store(d.Name(), e.t.Name())
+		}
+	}
 	if e.running() {
 		e.stopSessions()
 		e.stopDaemon()

@@ -68,7 +68,7 @@ struct R2SessionTests {
         } catch {
             let s = model.session
             Issue.record("""
-                shown \(s.session?.id ?? "-") (\(s.session?.state ?? "-"), active \(s.session?.isActive ?? false)), \
+                \(ref): shown \(s.session?.id ?? "-") (\(s.session?.state ?? "-"), active \(s.session?.isActive ?? false)), \
                 row \(model.row(ref)?.session?.id ?? "-"), options \(s.options == nil ? "not loaded" : "\(s.options?.stops.count ?? 0) stops"), \
                 loading \(s.loading), stale \(s.isStale), feed \(s.feedState.isEmpty ? "-" : s.feedState)
                 """)
@@ -85,7 +85,9 @@ struct R2SessionTests {
         o.projects = [.web, DaemonFixture.Project(id: "infra", approvals: "ask", repos: ["infra"])]
         try await withApp(o) { d, model, api in
             try await startSession(api, workspace: "web/a", prompt: "hello")
-            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            // Awaiting input alone can be the moment after the handshake,
+            // before the first turn: wait for its answer too.
+            try await waitUntil("web/a done") { model.row("web/a")?.session?.lastSummary == "echo: hello" && model.row("web/a")?.session?.state == SessionState.awaitingInput }
             model.select(ref: "web/a")
             try await waitForStops("web/a", model)
             // The fake agent starts in auto, like Claude's adapter.
@@ -105,7 +107,7 @@ struct R2SessionTests {
 
             // Guarded: starts in Ask, Edits and Auto locked.
             try await startSession(api, workspace: "infra/g", prompt: "hello")
-            try await waitUntil("infra/g done") { model.row("infra/g")?.session?.state == SessionState.awaitingInput }
+            try await waitUntil("infra/g done") { model.row("infra/g")?.session?.lastSummary == "echo: hello" && model.row("infra/g")?.session?.state == SessionState.awaitingInput }
             try await retitle(api, model, "infra/g", "Guarded rollout")
             model.select(ref: "infra/g")
             try await waitForStops("infra/g", model)

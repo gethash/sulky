@@ -168,7 +168,12 @@ struct R4bWorkspacesTests {
     @Test func archiveStopsAnAgentThatWaits() async throws {
         try await withApp { d, model, api in
             try await startSession(api, workspace: "web/a", prompt: "hello")
-            try await waitUntil("waiting") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
+            // Awaiting input alone can be the moment after the handshake,
+            // before the first turn: wait for its answer too.
+            try await waitUntil("waiting") {
+                let s = model.row("web/a")?.session
+                return s?.state == SessionState.awaitingInput && s?.lastSummary == "echo: hello"
+            }
             let a = model.archiveModel(for: "web/a")
             await a.check()
             #expect(a.lines.first?.color == Palette.ok)

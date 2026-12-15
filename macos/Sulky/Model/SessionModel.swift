@@ -104,7 +104,8 @@ import SwiftUI
     private(set) var turnChanges: TurnChangesStore?
     private(set) var loading = false
     /// How the shown session's feed is doing, for a test's failure message:
-    /// connected, or the last error it retries after. Nothing shows it.
+    /// connected (its snapshot not yet in), a snapshot being prepared or
+    /// shown, or the last error it retries after. Nothing shows it.
     @ObservationIgnored private(set) var feedState = ""
     /// The workspace's earlier runs loaded so far, newest
     /// first: scrolling up past the first entry loads the one before.
@@ -371,6 +372,7 @@ import SwiftUI
                 guard let self, sessionID == id else { return }
                 switch update {
                 case .snapshot(let t):
+                    feedState = "snapshot, preparing"
                     // One frame: the new session's entries replace the
                     // previous one's, their Markdown parsed beforehand off
                     // the main actor; its history and hunks follow.
@@ -383,6 +385,7 @@ import SwiftUI
                         editLines = [:]
                     }
                     loading = false
+                    feedState = "snapshot shown"
                     if t.session != session { session = t.session }
                     // Reaching back for a hit: keep the longer transcript;
                     // ⌥⌘O: the entries with their output.
