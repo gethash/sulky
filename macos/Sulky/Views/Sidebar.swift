@@ -52,10 +52,12 @@ struct Sidebar: View {
                     if model.needsYou.isEmpty, !model.doneToday.isEmpty, !searching {
                         SectionHead(title: LocalizedStringResource("Done today", comment: "Sidebar section"), count: model.doneToday.count)
                         ForEach(model.doneToday) { item in
+                            let dim = item.isArchived
                             HStack(spacing: Space.s2) {
                                 Dot(color: Palette.gray, size: Layout.smallDot, hollow: true)
-                                // One text, as in the rows above: “Round tax per order · shop”.
-                                TextRuns().adding(model.title(of: item.ref), Palette.ink)
+                                // One text, as in the rows above: “Round tax per order · shop”. An archived
+                                // workspace is dim, as in the project tree.
+                                TextRuns().adding(model.title(of: item.ref), dim ? Palette.dim : Palette.ink)
                                     .adding(" · " + String(item.ref.split(separator: "/").first ?? ""), Palette.dim).text
                                     .lineLimit(1)
                                 Spacer(minLength: Space.s2)
@@ -65,8 +67,10 @@ struct Sidebar: View {
                             .padding(.horizontal, Space.s2)
                             .frame(minHeight: 28)
                             .contentShape(Rectangle())
-                            .onTapGesture { model.view = .inbox; model.choose(.entry(item.ref)) }
+                            .onTapGesture { model.openDone(item) }
+                            .contextMenu { doneMenu(item) }
                             .accessibilityElement(children: .combine)
+                            .accessibilityActions { doneMenu(item) }
                         }
                     }
                     let snoozed = model.listedSnoozed
@@ -546,6 +550,12 @@ struct Sidebar: View {
                 }
             }
         }
+    }
+
+    /// A Done today entry's menu: Hide · Clear Done today.
+    @ViewBuilder private func doneMenu(_ item: DoneItem) -> some View {
+        Button { model.hideDone(item) } label: { Text("Hide", comment: "Menu: a Done today entry leaves the list for the day") }
+        Button { model.clearDoneToday() } label: { Text("Clear Done today", comment: "Menu: every Done today entry leaves the list for the day") }
     }
 
     /// An archived row's menu: Open History · Restore… · Copy

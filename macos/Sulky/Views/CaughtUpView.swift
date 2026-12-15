@@ -76,29 +76,21 @@ struct CaughtUpView: View {
     private func load() async {
         if let staged = model.stagedCaughtUp {
             digest = staged.away
-            show(prunable: staged.prunable, today: staged.today)
+            show(prunable: staged.prunable)
+            await model.showDoneToday(DoneToday.items(digest: staged.today))
             return
         }
         guard model.isOnline else { return }
         digest = try? await model.client.call(SulkyMethods.digest, DigestParams(since: Int(since.timeIntervalSince1970 * 1000)))
         let pruned = try? await model.client.call(SulkyMethods.workspacePrune, WorkspacePruneParams())
-        // Done today, for the sidebar.
-        let midnight = Calendar.current.startOfDay(for: Date())
-        let today = try? await model.client.call(SulkyMethods.digest, DigestParams(since: Int(midnight.timeIntervalSince1970 * 1000)))
-        show(prunable: pruned?.items, today: today)
+        show(prunable: pruned?.items)
+        await model.refreshDoneToday()
     }
 
-    private func show(prunable items: [PruneItem]?, today: DigestResult?) {
+    private func show(prunable items: [PruneItem]?) {
         if let items {
             prunable = items.filter { $0.keep.isEmpty }
             model.caughtUpPrunable = prunable.first?.workspace
-        }
-        if let today {
-            var done = today.merged.map { DoneItem(ref: $0.workspace, text: String(localized: "landed", comment: "Sidebar: done today")) }
-            for pr in today.opened where !today.merged.contains(where: { $0.number == pr.number && $0.repo == pr.repo }) {
-                done.append(DoneItem(ref: pr.workspace, text: ForgeKind.label(url: pr.url, pr.number)))
-            }
-            model.doneToday = done
         }
     }
 }

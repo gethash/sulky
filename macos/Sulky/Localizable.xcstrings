@@ -6911,6 +6911,18 @@
         }
       }
     },
+    "Clear Done today": {
+      "comment": "Menu: every Done today entry leaves the list for the day",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute erledigt leeren"
+          }
+        }
+      }
+    },
     "Clear Recent Searches": {
       "comment": "⇧⌘F: Clear on the recent searches for VoiceOver",
       "extractionState": "manual",
@@ -9158,6 +9170,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Harnesses"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "comment": "Menu: a Done today entry leaves the list for the day",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausblenden"
           }
         }
       }

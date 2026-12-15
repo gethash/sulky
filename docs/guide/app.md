@@ -59,7 +59,7 @@ At the sidebar's foot, the plan limits per account in a fixed order (Claude Code
 
 The chevron or ⌃⌘U (View › Show Usage Details, remembered per window) opens the details: the 5-hour chart large, the week, 14 days of turns, and today's turns, agents, agent time, tokens with the cached share, and what API keys billed (else the pull requests merged today); a window lower than 700 pt keeps the foot compact.
 
-A click on the numbers opens Usage (⌘5); VoiceOver reads each account at the foot on its own. With nothing waiting, All caught up lists what works, what happened while you were away and what can be pruned (⌘⌫), and the sidebar shows what was done today. It takes the window when the last waiting entry is answered elsewhere (TUI, notification); a workspace you just sent a prompt to, or whose review item you opened, stays on screen.
+A click on the numbers opens Usage (⌘5); VoiceOver reads each account at the foot on its own. With nothing waiting, All caught up lists what works, what happened while you were away and what can be pruned (⌘⌫), and the sidebar shows what was done today (pull requests merged or opened since midnight, kept current as workspaces are archived or merge). An entry of an archived workspace is dim and opens its history; the context menu's Hide drops one entry and Clear Done today all of them, until midnight. It takes the window when the last waiting entry is answered elsewhere (TUI, notification); a workspace you just sent a prompt to, or whose review item you opened, stays on screen.
 
 ### Header
 

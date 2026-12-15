@@ -251,6 +251,14 @@ struct ResultAction {
     /// (⌘⌫ archives it) and what was done today, for the sidebar.
     var caughtUpPrunable: String?
     var doneToday: [DoneItem] = []
+    /// What the person hid from Done today, for the day it was hidden.
+    var doneTodayHidden = DoneToday.Hidden() {
+        didSet { settings.store.set(["day": doneTodayHidden.day, "ids": doneTodayHidden.ids], forKey: "doneTodayHidden") }
+    }
+    /// One refresh of Done today at a time; one asked for meanwhile runs
+    /// after it.
+    @ObservationIgnored var doneTodayRunning = false
+    @ObservationIgnored var doneTodayDirty = false
     /// The header chips' popovers (HeaderChips): the Agent chip (⌘I, the
     /// old Session Info) and the Subagents chip (`v`, Workspace › Show
     /// Subagents); the context popover (⌃⌘K) of the shown workspace.
@@ -475,6 +483,9 @@ struct ResultAction {
         self.foldedProjects = Set(settings.store.object(forKey: "foldedProjects") as? [String] ?? [])
         self.archivedOpen = Set(settings.store.object(forKey: "archivedOpen") as? [String] ?? [])
         self.foldedGroups = Set(settings.store.object(forKey: "foldedGroups") as? [String] ?? [])
+        if let kept = settings.store.dictionary(forKey: "doneTodayHidden") {
+            self.doneTodayHidden = DoneToday.Hidden(day: kept["day"] as? String ?? "", ids: kept["ids"] as? [String] ?? [])
+        }
         session.openTurnDiff = { [weak self] seq in
             if let self, let ref = selectedRef { openDiff(ref: ref, turn: seq) }
         }
@@ -678,8 +689,14 @@ struct ResultAction {
         if Self.differs(st, status) {
             // A workspace left the board (archived) or joined it (restored):
             // the archived groups that are loaded follow.
-            if Set(st.rows.map(\.workspace.id)) != Set((status?.rows ?? []).map(\.workspace.id)), !archived.isEmpty {
+            let left = Set(st.rows.map(\.workspace.id)) != Set((status?.rows ?? []).map(\.workspace.id))
+            if left, !archived.isEmpty {
                 Task { await refreshArchived() }
+            }
+            // Done today follows the workspaces that came and went and the
+            // pull requests that merged.
+            if status != nil, left || Self.pullRequests(st) != Self.pullRequests(status) {
+                Task { await refreshDoneToday() }
             }
             status = st
             trimMulti()
@@ -707,7 +724,7 @@ struct ResultAction {
             return
         case EventType.workspaceChanged, EventType.workspaceConflicts:
             if let archivedWorkspace = try? e.decodeData(as: Workspace.self), archivedWorkspace.archivedAt > 0 {
-                Task { await refreshArchived() }
+                Task { await refreshArchived(); await refreshDoneToday() }
             }
             if let ref = selectedRef, Self.concerns(e, ref: ref) { diffDue = true }
             // History's lease: a ref of the shown workspace moved.
@@ -1306,7 +1323,20 @@ extension PendingConfirm {
 /// Something finished today: a workspace whose pull request merged, or
 /// one that opened a pull request.
 struct DoneItem: Identifiable, Equatable {
-    var id: String { ref + "/" + text }
+    /// What a click opens.
+    enum Target: Equatable {
+        /// The workspace is on the board.
+        case live
+        /// It was archived since: its history opens.
+        case archived(id: String, project: String)
+        /// Archived, and the archive is not found: dim, nothing to open.
+        case unresolved
+    }
+
+    let id: String
     let ref: String
     let text: String
+    var target = Target.live
+
+    var isArchived: Bool { target != .live }
 }
