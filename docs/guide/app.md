@@ -65,7 +65,7 @@ A click on the numbers opens Usage (⌘5); VoiceOver reads each account at the f
 
 The title and its project, and a row of chips, each only when it has something to say; Branch and PR open the files sidebar on Changes, the others a popover. In a narrow window the last ones fold into a “+n” chip whose popover lists them:
 - **Agent** (⌘I): billing, harness, model, mode and effort.
-- **Branch**: the branch and its files; “· overlaps” with a yellow dot when another workspace changes the same files; “direct” and “shares the folder with …” in the project folder. A click opens Changes, where the branch, Commit…, Push and Open in `<editor>` are.
+- **Branch**: the branch and its files; “· overlaps” with a yellow dot when another workspace changes the same files; “direct” and “shares the folder with …” in the project folder. A click opens Changes, where the branch, Commit…, Push, Fetch and Open in `<editor>` are.
 - **PR**: the pull request's number and state (“PR #57 draft”, open, merged, closed); a click opens Changes, where its checks are. An agent's proposal is a card above the composer.
 - **Run**: the dev server and its port, also before its first start: Start, Stop, Restart, the page.
 - **Subagents** (`v`, Workspace › Show Subagents).
@@ -290,7 +290,7 @@ The tab row exists only while a file is open, and the composer and its cards nev
 
 #### Changes lens
 
-Git per repo. Its head shows the branch with commits ahead and behind, how far `origin/<base>` moved, the pull request (state, checks, link), and Commit…, Push, Open in `<editor>` (Archive… once the branch landed). Below it: **Not committed** (the files that differ from the last commit: git's letter, +/− against the base, an eye when the agent read the file, a green dot while an edit of it is under way (only that one: a finished edit has none), deleted files struck through).
+Git per repo. Its head shows the branch with commits ahead and behind, how far `origin/<base>` moved, the pull request (state, checks, link), and Commit…, Push, Fetch, Open in `<editor>` (Archive… and Fetch once the branch landed). Fetch brings the project's remote-tracking refs up to date, as the Git view's Fetch does, so the ahead, behind and origin counts above it are fresh; it is there while the workspace's repos have an origin and dimmed while the project fetches. Below it: **Not committed** (the files that differ from the last commit: git's letter, +/− against the base, an eye when the agent read the file, a green dot while an edit of it is under way (only that one: a finished edit has none), deleted files struck through).
 
 A repo without changes is one line. Below the lens, behind a split you can drag, is **History** (see below). The files sidebar's foot, in every lens of a git workspace, says “vs main · 6 files +36 −7” with ⌘D at its end (Open in Its Own Window, the Diff window); until the workspace's changes have been read once, the foot and the Changes lens give no count, so 0 always means none; it sits on one line with the terminal strip and the sidebar's daemon line.
 

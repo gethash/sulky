@@ -204,6 +204,7 @@ struct RepoStatus: View {
                     }
                     .accessibilityIdentifier("changes.push")
                 }
+                fetch
             }
             .fixedSize()
             // Left out, not dimmed, without an editor; nothing under it moves.
@@ -224,6 +225,25 @@ struct RepoStatus: View {
         .padding(.horizontal, Layout.lensText - Layout.lensSurface)
         .padding(.top, 8)
         .padding(.bottom, 2)
+    }
+
+    /// Fetch after Push (board 40c cell 14): ahead, behind and origin above
+    /// are only as fresh as the last fetch. Left out without an origin; while
+    /// the project fetches it is dimmed and keeps its label, since
+    /// “Fetching…” would wrap the row in a 300 pt sidebar. The hint itself
+    /// stays in History's head, so no fact stands twice.
+    @ViewBuilder private var fetch: some View {
+        let project = row.project.id
+        if row.workspace.repos.contains(where: FetchHints.hasOrigin) {
+            let busy = model.fetching.contains(project)
+            LensButton(title: Text("Fetch", comment: "Button: fetch the project's remote-tracking refs")) {
+                Task { await model.fetch([project]) }
+            }
+            .disabled(busy || !model.isOnline)
+            .accessibilityLabel(busy ? Text("Fetching", comment: "History: the hint row's Fetch button while it runs, for VoiceOver")
+                                     : Text("Fetch", comment: "Button: fetch the project's remote-tracking refs"))
+            .accessibilityIdentifier("changes.fetch")
+        }
     }
 
     /// “web, branch sulky/checkout-v2 from main, 3 ahead, 5 changed, PR #57 draft, checks running”.
