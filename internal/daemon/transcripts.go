@@ -83,6 +83,29 @@ func (c *transcriptCache) tail(id, path string, before int64, limit int, subagen
 	return entries, last, more, sub, err
 }
 
+// errNoToolCall: the output was asked for a tool call the log does not
+// know.
+var errNoToolCall = errors.New("no such tool call")
+
+// toolOutput returns the output of one tool call of the session's log at
+// path (attention.TranscriptBuilder.CallOutput), from the same cached fold
+// session.transcript reads.
+func (c *transcriptCache) toolOutput(id, path, toolCallID string) (string, int, error) {
+	var (
+		out string
+		cut int
+	)
+	found := false
+	err := c.use(id, path, func(b *attention.TranscriptBuilder) error {
+		out, cut, found = b.CallOutput(toolCallID)
+		return nil
+	})
+	if err == nil && !found {
+		err = errNoToolCall
+	}
+	return out, cut, err
+}
+
 // subagents returns the session's subagents as its log at path has them.
 func (c *transcriptCache) subagents(id, path string) ([]attention.Subagent, error) {
 	out := []attention.Subagent{}

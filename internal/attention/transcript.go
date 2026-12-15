@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -232,6 +233,7 @@ type TranscriptBuilder struct {
 type openText struct {
 	entry int
 	msgID string
+	ws    string // a thought's trailing whitespace, held back from its Text
 }
 
 func NewTranscript(sessionID string) *TranscriptBuilder {
@@ -313,13 +315,33 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		if ok && b.Entries[o.entry].Kind == k && (o.entry == len(b.Entries)-1 || msgID != "" && msgID == o.msgID) {
 			last := &b.Entries[o.entry]
 			if len(last.Text) < MaxEntryText {
+				if k == KindThought {
+					// Trailing whitespace waits beside the entry: the next
+					// chunk may need it ("…done.\n\n" then "Next").
+					text = o.ws + text
+					trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
+					o.ws = text[len(trimmed):]
+					text = trimmed
+					b.open[r.Subagent] = o
+				}
 				last.Text = cutText(last.Text + text)
 			}
 			return
 		}
+		ws := ""
+		if k == KindThought {
+			// Codex starts a thought with a chunk of blank lines: the entry
+			// waits for its first real text.
+			text = dropBlankLines(text)
+			trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
+			text, ws = trimmed, text[len(trimmed):]
+			if text == "" {
+				return
+			}
+		}
 		b.add(e, k, text)
 		b.Entries[len(b.Entries)-1].Subagent, b.Entries[len(b.Entries)-1].Parent = r.Subagent, r.Parent
-		b.open[r.Subagent] = openText{entry: len(b.Entries) - 1, msgID: msgID}
+		b.open[r.Subagent] = openText{entry: len(b.Entries) - 1, msgID: msgID, ws: ws}
 	case KindPrompt:
 		if r.Index.Method != acp.MethodSessionPrompt {
 			return // user_message_chunk echo
@@ -349,6 +371,12 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		if i, ok := b.calls[r.ToolCallID]; ok && r.Sulky != nil && i < len(b.Entries) {
 			b.Entries[i].Sulky = r.Sulky
 		}
+		if i, ok := b.calls[r.ToolCallID]; ok && r.ToolTitle != "" && i < len(b.Entries) && b.Entries[i].Kind == KindToolCall {
+			// The latest title names the call: Claude opens a Bash call as
+			// "Terminal" and names the command only in updates. A
+			// subagent's entry keeps its task (Spawned).
+			b.Entries[i].Text = cutText(r.ToolTitle)
+		}
 		b.noteOutput(e, r)
 		if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawned != "" && i < len(b.Entries) {
 			b.Entries[i].Text = r.Spawned // the task's description came later
@@ -363,7 +391,11 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 			}
 		}
 		if strings.HasPrefix(r.Index.Summary, "failed") {
-			b.addTool(e, EntryToolFailed, r.Index.Summary, r)
+			text := r.Index.Summary
+			if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) && b.Entries[i].Text != "" {
+				text = "failed " + b.Entries[i].Text // the call as it now reads
+			}
+			b.addTool(e, EntryToolFailed, text, r)
 		}
 	case KindPermission:
 		b.noteFiles(e, r)
@@ -516,8 +548,10 @@ func (b *TranscriptBuilder) noteOutput(e eventlog.Envelope, r Result) {
 // object: OpenCode, Codex); Codex' terminal_output (or
 // terminal_output_delta) in _meta adds to it. A
 // tool_call that has not finished does not count: Claude puts the
-// command's description there, not its output. A Markdown fence around
-// the whole text (Claude: ```console) is taken off.
+// command's description there, not its output (and in an update's
+// content, beside rawInput.description). A Markdown fence around
+// the whole text (Claude: ```console) is taken off, and so is the line
+// Claude's Bash adds at the end ("Shell cwd was reset to …").
 func ToolOutput(frame json.RawMessage) (text string, appendTo, ok bool) {
 	m, err := acp.Parse(frame)
 	if err != nil {
@@ -536,11 +570,11 @@ func ToolOutput(frame json.RawMessage) (text string, appendTo, ok bool) {
 	default:
 		return "", false, false
 	}
-	if t, ok := contentText(u.Content); ok {
-		return unfence(t), false, true
+	if t, ok := contentText(u.Content); ok && !describes(u.RawInput, t) {
+		return dropCwdReset(unfence(t)), false, true
 	}
 	if t, ok := rawOutputText(u.RawOutput); ok {
-		return unfence(t), false, true
+		return dropCwdReset(unfence(t)), false, true
 	}
 	// Codex' terminal output: terminal_output, and from codex-acp 2.13.0 on
 	// terminal_output_delta, each a piece to add.
@@ -562,6 +596,19 @@ func ToolOutput(frame json.RawMessage) (text string, appendTo, ok bool) {
 		}
 	}
 	return "", false, false
+}
+
+// describes: text is only the description in a call's rawInput. Claude
+// puts a Bash command's description in an update's content before the
+// command has run.
+func describes(rawInput json.RawMessage, text string) bool {
+	var in struct {
+		Description string `json:"description"`
+	}
+	if len(rawInput) == 0 || json.Unmarshal(rawInput, &in) != nil || in.Description == "" {
+		return false
+	}
+	return strings.TrimSpace(text) == strings.TrimSpace(in.Description)
 }
 
 // contentText joins the text of a tool call's content blocks ({type:
@@ -610,19 +657,61 @@ func rawOutputText(raw json.RawMessage) (string, bool) {
 }
 
 // unfence takes off a Markdown code fence around the whole text: an
-// opening line of ``` and a language, a closing line of ```, no fence
-// between.
+// opening line of three or more backticks (or tildes) and a language, a
+// closing line of the same fence, no such fence between. Claude fences
+// with more backticks when the output holds ``` itself.
 func unfence(t string) string {
 	s := strings.TrimSpace(t)
 	open, body, ok := strings.Cut(s, "\n")
-	if !ok || !strings.HasPrefix(open, "```") || strings.Contains(open[3:], "`") {
+	if !ok || len(open) < 3 || (open[0] != '`' && open[0] != '~') {
 		return t
 	}
-	body, ok = strings.CutSuffix(body, "```")
-	if !ok || (body != "" && !strings.HasSuffix(body, "\n")) || strings.Contains(body, "\n```") || strings.HasPrefix(body, "```") {
+	n := len(open) - len(strings.TrimLeft(open, open[:1]))
+	if n < 3 || (open[0] == '`' && strings.Contains(open[n:], "`")) {
+		return t
+	}
+	fence := open[:n]
+	body, ok = strings.CutSuffix(body, fence)
+	if !ok || (body != "" && !strings.HasSuffix(body, "\n")) || strings.Contains(body, "\n"+fence) || strings.HasPrefix(body, fence) {
 		return t
 	}
 	return strings.TrimRight(body, "\n")
+}
+
+// cwdReset starts the line Claude's Bash tool puts after a command that
+// left its working directory.
+const cwdReset = "Shell cwd was reset to "
+
+// dropCwdReset removes a last line that starts with cwdReset, and the
+// line break before it.
+func dropCwdReset(t string) string {
+	s := strings.TrimRight(t, "\n")
+	i := strings.LastIndexByte(s, '\n')
+	if !strings.HasPrefix(s[i+1:], cwdReset) {
+		return t
+	}
+	if i < 0 {
+		return ""
+	}
+	return strings.TrimRight(s[:i], "\n")
+}
+
+// dropBlankLines removes the lines at the start of s that hold only
+// whitespace (all of s when nothing else is there).
+func dropBlankLines(s string) string {
+	for {
+		i := strings.IndexByte(s, '\n')
+		if i < 0 {
+			if strings.TrimSpace(s) == "" {
+				return ""
+			}
+			return s
+		}
+		if strings.TrimSpace(s[:i]) != "" {
+			return s
+		}
+		s = s[i+1:]
+	}
 }
 
 // capOutput keeps the last MaxOutputLines lines of text, at most
@@ -683,6 +772,17 @@ func FrameFiles(frame json.RawMessage) []acp.Location {
 		return nil
 	}
 	return acp.ToolLocations(content, locations)
+}
+
+// CallOutput returns the output of a tool call's entry (tool_call or
+// subagent, the agent's or a subagent's) as Entry.Output and OutputCut
+// hold it; ok false when no entry has that tool call id.
+func (b *TranscriptBuilder) CallOutput(toolCallID string) (output string, cut int, ok bool) {
+	i, ok := b.calls[toolCallID]
+	if !ok || i >= len(b.Entries) {
+		return "", 0, false
+	}
+	return b.Entries[i].Output, b.Entries[i].OutputCut, true
 }
 
 // TailBefore returns the last n entries that start before seq (all entries

@@ -3,6 +3,7 @@ package attention
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -303,5 +304,224 @@ func TestTranscriptDecisionMCP(t *testing.T) {
 	}
 	if dec[1].MCP != "" || perm[1].MCP != "" {
 		t.Fatalf("plain decision: %+v", dec[1])
+	}
+}
+
+// claudeBash is how claude-agent-acp 0.114 to 0.117.1 reports a Bash call:
+// pending as "Terminal" with nothing in rawInput, an update naming the
+// command with its cd, one with the bare command and its description as
+// content, the toolResponse, then the completed update whose output sits
+// in a four-backtick fence (it holds ``` itself) and ends in the cwd
+// trailer, with a blank line before it.
+var claudeBash = []string{
+	`{"sessionUpdate":"tool_call","toolCallId":"toolu_1","name":"Bash","rawInput":{},"status":"pending","title":"Terminal","kind":"execute","content":[],"_meta":{"claudeCode":{"toolName":"Bash"}}}`,
+	`{"_meta":{"claudeCode":{"toolName":"Bash"}},"toolCallId":"toolu_1","sessionUpdate":"tool_call_update","rawInput":{"command":"cd /repo && git ls-files | head"},"title":"cd /repo && git ls-files | head","kind":"execute"}`,
+	`{"_meta":{"claudeCode":{"toolName":"Bash"}},"toolCallId":"toolu_1","sessionUpdate":"tool_call_update","rawInput":{"command":"git ls-files | head","description":"List tracked files"},"title":"git ls-files | head","kind":"execute","content":[{"type":"content","content":{"type":"text","text":"List tracked files"}}]}`,
+	`{"_meta":{"claudeCode":{"toolResponse":{"stdout":"a.md\n` + "```" + `\nb.md","stderr":"","interrupted":false},"toolName":"Bash"}},"toolCallId":"toolu_1","sessionUpdate":"tool_call_update"}`,
+	`{"_meta":{"claudeCode":{"toolName":"Bash"}},"toolCallId":"toolu_1","sessionUpdate":"tool_call_update","status":"completed","rawOutput":"a.md\n` + "```" + `\nb.md\nShell cwd was reset to /repo","content":[{"type":"content","content":{"type":"text","text":"` + "````console\\na.md\\n```\\nb.md\\n\\nShell cwd was reset to /repo\\n````" + `"}}]}`,
+}
+
+// turnOf folds the handshake, a prompt and the updates, and returns
+// the fold's result of each step too.
+func turnOf(t *testing.T, updates ...string) (*TranscriptBuilder, []Result) {
+	t.Helper()
+	steps := append(append([]step{}, handshake...),
+		step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"go"}]}}`})
+	for _, u := range updates {
+		steps = append(steps, upd(u))
+	}
+	b := NewTranscript("s")
+	for i, st := range steps {
+		b.Add(eventlog.Envelope{Seq: int64(i + 1), TS: int64(100 + i), Dir: st.dir, Frame: json.RawMessage(st.frame)})
+	}
+	_, rs := run(t, steps) // the same fold, for its results
+	return b, rs
+}
+
+func entryOf(t *testing.T, b *TranscriptBuilder, kind, id string) Entry {
+	t.Helper()
+	for _, e := range b.Entries {
+		if e.Kind == kind && e.ToolCallID == id {
+			return e
+		}
+	}
+	t.Fatalf("no %s entry %s in %+v", kind, id, b.Entries)
+	return Entry{}
+}
+
+// A call takes its text from the latest title an update gives it, and the
+// session's summary follows while the call is the latest step: Claude's
+// Bash reads as its command, not "Terminal". Its output is the command's,
+// not the description, without fence and cwd trailer.
+func TestToolTitleFromUpdates(t *testing.T) {
+	for n, want := range []string{"Terminal", "cd /repo && git ls-files | head", "git ls-files | head", "git ls-files | head", "git ls-files | head"} {
+		b, _ := turnOf(t, claudeBash[:n+1]...)
+		e := entryOf(t, b, KindToolCall, "toolu_1")
+		if e.Text != want {
+			t.Errorf("after %d frames: text %q, want %q", n+1, e.Text, want)
+		}
+		if b.state.Summary != "⚙ "+want {
+			t.Errorf("after %d frames: summary %q", n+1, b.state.Summary)
+		}
+		if n == 2 && e.Output != "" {
+			t.Errorf("the description as output: %q", e.Output)
+		}
+	}
+	b, _ := turnOf(t, claudeBash...)
+	if e := entryOf(t, b, KindToolCall, "toolu_1"); e.Output != "a.md\n```\nb.md" || e.ToolStatus != "completed" || e.ToolKind != "execute" {
+		t.Fatalf("output %q, status %q", e.Output, e.ToolStatus)
+	}
+	if out, cut, ok := b.CallOutput("toolu_1"); out != "a.md\n```\nb.md" || cut != 0 || !ok {
+		t.Fatalf("CallOutput: %q %d %v", out, cut, ok)
+	}
+	if _, _, ok := b.CallOutput("nope"); ok {
+		t.Fatal("CallOutput of an unknown call")
+	}
+
+	// Something else said since: a late title leaves the summary alone.
+	b, _ = turnOf(t, claudeBash[0], `{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Looking"}}`, claudeBash[1])
+	if b.state.Summary != "Looking" {
+		t.Fatalf("summary after a message: %q", b.state.Summary)
+	}
+	if e := entryOf(t, b, KindToolCall, "toolu_1"); e.Text != "cd /repo && git ls-files | head" {
+		t.Fatalf("text after a message: %q", e.Text)
+	}
+
+	// A subagent's entry keeps its task, whatever title its updates carry.
+	b, _ = turnOf(t,
+		`{"sessionUpdate":"tool_call","toolCallId":"toolu_2","title":"Task","kind":"think","status":"pending","rawInput":{},"_meta":{"claudeCode":{"toolName":"Agent"}}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"toolu_2","title":"Agent","rawInput":{"description":"Survey files","prompt":"list"},"_meta":{"claudeCode":{"toolName":"Agent"}}}`,
+		`{"sessionUpdate":"tool_call","toolCallId":"toolu_3","title":"Terminal","kind":"execute","status":"pending","rawInput":{},"_meta":{"claudeCode":{"toolName":"Bash","parentToolUseId":"toolu_2"}}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"toolu_3","title":"ls","_meta":{"claudeCode":{"toolName":"Bash","parentToolUseId":"toolu_2"}}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"toolu_3","status":"completed","rawOutput":"notes.md\nShell cwd was reset to /repo","_meta":{"claudeCode":{"toolName":"Bash","parentToolUseId":"toolu_2"}}}`)
+	if e := entryOf(t, b, KindSubagent, "toolu_2"); e.Text != "Survey files" {
+		t.Fatalf("subagent text %q", e.Text)
+	}
+	// The subagent's own call: titled and its output found the same way.
+	if e := entryOf(t, b, KindToolCall, "toolu_3"); e.Text != "ls" || e.Parent != "toolu_2" {
+		t.Fatalf("subagent's call %+v", e)
+	}
+	if out, _, ok := b.CallOutput("toolu_3"); out != "notes.md" || !ok {
+		t.Fatalf("subagent's call output %q %v", out, ok)
+	}
+}
+
+// A failed call says which: its failed entry, and the update's summary
+// (the live event, the TUI's live entry), name the call by its latest
+// title, also when the failing update carries none.
+func TestToolFailedNamesCall(t *testing.T) {
+	failed := `{"_meta":{"claudeCode":{"toolName":"Bash"}},"toolCallId":"toolu_1","sessionUpdate":"tool_call_update","status":"failed","rawOutput":"exit code 1","content":[{"type":"content","content":{"type":"text","text":"` + "```console\\nfatal: not a git repository\\n```" + `"}}]}`
+	b, rs := turnOf(t, append(slices.Clone(claudeBash[:3]), failed)...)
+	if e := entryOf(t, b, EntryToolFailed, "toolu_1"); e.Text != "failed git ls-files | head" || e.ToolKind != "execute" {
+		t.Fatalf("failed entry %q", e.Text)
+	}
+	if s := rs[len(rs)-1].Index.Summary; s != "failed git ls-files | head" {
+		t.Fatalf("summary %q", s)
+	}
+	if e := entryOf(t, b, KindToolCall, "toolu_1"); e.Output != "fatal: not a git repository" || e.ToolStatus != "failed" {
+		t.Fatalf("call %q %q", e.Output, e.ToolStatus)
+	}
+	// A failing update with its own title: that title.
+	b, _ = turnOf(t, `{"sessionUpdate":"tool_call","toolCallId":"c1","title":"false","kind":"execute","status":"pending"}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"c1","title":"false --now","status":"failed"}`)
+	if e := entryOf(t, b, EntryToolFailed, "c1"); e.Text != "failed false --now" {
+		t.Fatalf("failed entry with a title %q", e.Text)
+	}
+}
+
+// codex-acp 2.13.0 opens a thought with a chunk of blank lines and goes on
+// with the same messageId: the entry starts at the first real text, keeps
+// the breaks inside and none at its end.
+func TestThoughtTrimmed(t *testing.T) {
+	th := func(id, text string) string {
+		b, _ := json.Marshal(text)
+		return `{"sessionUpdate":"agent_thought_chunk","messageId":"` + id + `","content":{"type":"text","text":` + string(b) + `}}`
+	}
+	b, _ := turnOf(t, th("m1", "\n\n"), th("m1", "**Starting check**"), th("m1", "\n\n"), th("m1", "Reading the files.\n"))
+	var got []string
+	for _, e := range b.Entries {
+		if e.Kind == KindThought {
+			got = append(got, e.Text)
+		}
+	}
+	if len(got) != 1 || got[0] != "**Starting check**\n\nReading the files." {
+		t.Fatalf("thoughts %q", got)
+	}
+	// Only blank lines so far: no entry yet.
+	b, _ = turnOf(t, th("m2", " \n\n"))
+	for _, e := range b.Entries {
+		if e.Kind == KindThought {
+			t.Fatalf("a thought of blank lines: %q", e.Text)
+		}
+	}
+	// A message in between: the next thought is an entry of its own, its
+	// leading breaks gone; an indented first line keeps its indent.
+	b, _ = turnOf(t, th("m1", "one"), `{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"said"}}`, th("m3", "\n\n  two"))
+	got = nil
+	for _, e := range b.Entries {
+		if e.Kind == KindThought {
+			got = append(got, e.Text)
+		}
+	}
+	if len(got) != 2 || got[0] != "one" || got[1] != "  two" {
+		t.Fatalf("thoughts %q", got)
+	}
+}
+
+// The trailer Claude's Bash adds after a command that left its cwd is no
+// output, in content and in rawOutput.
+func TestToolOutputCwdTrailer(t *testing.T) {
+	frame := func(u string) json.RawMessage {
+		return json.RawMessage(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"a","update":` + u + `}}`)
+	}
+	for _, c := range []struct{ update, want string }{
+		{claudeBash[4], "a.md\n```\nb.md"},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed","rawOutput":"1\nShell cwd was reset to /repo"}`, "1"},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed","rawOutput":"Shell cwd was reset to /repo\n"}`, ""},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed","rawOutput":"Shell cwd was reset to /repo\nmore"}`, "Shell cwd was reset to /repo\nmore"},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed","rawOutput":"echo Shell cwd was reset to x"}`, "echo Shell cwd was reset to x"},
+	} {
+		got, appendTo, ok := ToolOutput(frame(c.update))
+		if got != c.want || appendTo || !ok {
+			t.Errorf("%s: %q %v %v, want %q", c.update, got, appendTo, ok, c.want)
+		}
+	}
+}
+
+// unfence takes off fences of three or more backticks or tildes, closed by
+// the same fence, and leaves a text alone whose body holds that fence.
+func TestUnfenceLonger(t *testing.T) {
+	for in, want := range map[string]string{
+		"````console\na\n```\nb\n````":   "a\n```\nb",
+		"~~~\nx\n~~~":                    "x",
+		"~~~~sh\nx\n~~~\n~~~~":           "x\n~~~",
+		"````\nx\n```":                   "````\nx\n```",
+		"```\nx\n````":                   "```\nx\n````",
+		"````\nx\n````\ny\n````":         "````\nx\n````\ny\n````",
+		"````\n````":                     "",
+		"``\nx\n``":                      "``\nx\n``",
+		"~~~\nx\n```":                    "~~~\nx\n```",
+		"```` a ` b\nx\n````":            "```` a ` b\nx\n````",
+		"````console\n$ ls\n\n````\n\n":  "$ ls",
+		"\n````console\n$ ls\n````\n\n ": "$ ls",
+	} {
+		if got := unfence(in); got != want {
+			t.Errorf("unfence(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Codex's reviewer on a shell command names the command, not "a tool
+// call", from the review's first frame.
+func TestGuardianCommand(t *testing.T) {
+	b, rs := turnOf(t,
+		`{"sessionUpdate":"tool_call","toolCallId":"guardian_assessment:9","kind":"think","title":"Guardian Review","status":"in_progress","rawInput":{"action":{"type":"command","source":"unifiedExec","command":"/bin/zsh -lc \"docker compose up -d\""},"targetItemId":"call_1"}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"guardian_assessment:9","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Status: Approved\nRisk: medium"}}],"rawOutput":{"decisionSource":"agent"}}`)
+	r := rs[len(rs)-1]
+	if r.Index.Kind != KindDecision || r.Index.Summary != "allow_once: run docker compose up -d" || r.ReviewerRisk != "medium" {
+		t.Fatalf("decision %+v", r.Index)
+	}
+	if e := b.Entries[len(b.Entries)-1]; e.Kind != KindDecision || e.Text != "allow_once: run docker compose up -d" || e.DecidedBy != DecidedByReviewer {
+		t.Fatalf("entry %+v", e)
 	}
 }

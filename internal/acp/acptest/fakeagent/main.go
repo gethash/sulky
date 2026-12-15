@@ -557,6 +557,7 @@ var keywords = []struct {
 	{has("TITLE:"), onTitle},
 	{has("COMPACT"), onCompact},
 	{has("TOOLOUT:"), onToolOut},
+	{has("CLAUDEBASH"), onClaudeBash},
 	{has("FAIL"), onFail},
 	{prefix("SWITCHMODE:"), onSwitchMode},
 	{has("PLANEXIT"), onPlanExit},
@@ -1026,6 +1027,36 @@ func onToolOut(t *turn) bool {
 	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "o1", "status": "completed",
 		"content": textBlock("```console\n" + strings.Join(lines, "\n") + "\n```")})
 	chunk(sid, fmt.Sprintf("output %d", int(n)))
+	return false
+}
+
+// onClaudeBash runs a command the way claude-agent-acp (0.114 to
+// 0.117.1) reports Bash (docs/spikes/claude-code.md): a pending call
+// titled "Terminal" with empty rawInput, an update that names the command
+// with its cd, one with the bare command and its description as content,
+// the toolResponse, and the completed update whose output sits in a
+// four-backtick fence (it holds ``` itself) ending in the cwd trailer.
+func onClaudeBash(t *turn) bool {
+	sid := t.sid
+	cwd := acpCWD(sid)
+	const id, cmd = "toolu_bash1", "git ls-files | head"
+	meta := map[string]any{"claudeCode": map[string]any{"toolName": "Bash"}}
+	textBlock := func(t string) []any {
+		return []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": t}}}
+	}
+	update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "name": "Bash", "rawInput": map[string]any{}, "status": "pending",
+		"title": "Terminal", "kind": "execute", "content": []any{}, "_meta": meta})
+	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "title": "cd " + cwd + " && " + cmd, "kind": "execute",
+		"rawInput": map[string]any{"command": "cd " + cwd + " && " + cmd}, "_meta": meta})
+	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "title": cmd, "kind": "execute",
+		"rawInput": map[string]any{"command": cmd, "description": "List tracked files"}, "content": textBlock("List tracked files"), "_meta": meta})
+	out := "a.md\n```\nb.md"
+	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id,
+		"_meta": map[string]any{"claudeCode": map[string]any{"toolName": "Bash", "toolResponse": map[string]any{"stdout": out, "stderr": "", "interrupted": false}}}})
+	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed", "_meta": meta,
+		"rawOutput": out + "\nShell cwd was reset to " + cwd,
+		"content":   textBlock("````console\n" + out + "\n\nShell cwd was reset to " + cwd + "\n````")})
+	chunk(sid, "listed")
 	return false
 }
 

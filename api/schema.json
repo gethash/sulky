@@ -4827,6 +4827,9 @@
         "tool_status": {
           "type": "string"
         },
+        "tool_title": {
+          "type": "string"
+        },
         "ts": {
           "type": "integer"
         },
@@ -5367,6 +5370,37 @@
       "required": [
         "session",
         "subagents"
+      ],
+      "type": "object"
+    },
+    "SessionToolOutputParams": {
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "tool_call_id": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_call_id"
+      ],
+      "type": "object"
+    },
+    "SessionToolOutputResult": {
+      "properties": {
+        "output": {
+          "type": "string"
+        },
+        "output_cut": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "output"
       ],
       "type": "object"
     },
@@ -8555,6 +8589,14 @@
       },
       "result": {
         "$ref": "#/$defs/SessionSubagentsResult"
+      }
+    },
+    "session.tool_output": {
+      "params": {
+        "$ref": "#/$defs/SessionToolOutputParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionToolOutputResult"
       }
     },
     "session.transcript": {

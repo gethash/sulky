@@ -253,9 +253,14 @@ type State struct {
 	// Code Mode call (execute) completed; it counts as failed.
 	rejected map[string]bool
 	// reviews: the call each open review of Codex's reviewer names
-	// (server, tool), by its tool call id: only its first frame says;
-	// per process, until it ends.
-	reviews map[string][2]string
+	// (server and tool, or command), by its tool call id: only its first
+	// frame says; per process, until it ends.
+	reviews map[string]acp.GuardianReview
+	// summaryCall is the tool call whose title Summary shows ("⚙ …"),
+	// while nothing else set it since: a later title of that call (Claude
+	// opens a Bash call as "Terminal" and names the command in an update)
+	// replaces it there.
+	summaryCall string
 	// sulky: the open calls of sulky's own MCP tools (noteSulky) by tool
 	// call id, until they complete or their run ends; per process.
 	sulky   map[string]*SulkyCall
@@ -364,6 +369,10 @@ type Result struct {
 	// ToolStatus is the status a tool_call or tool_call_update reports
 	// (pending, in_progress, completed, failed); empty when it names none.
 	ToolStatus string
+	// ToolTitle is the title a tool_call_update gives its call (empty: it
+	// names none). Claude opens a Bash call as "Terminal" and names the
+	// command only in its updates.
+	ToolTitle string
 	// TurnChanged: a turn started or ended (State.TurnStartedAt); its
 	// counts change with the tool calls, which clients see as they come.
 	TurnChanged bool
@@ -627,6 +636,9 @@ func (s *State) Busy() bool { return s.promptID != "" || s.loading || s.selfRun 
 
 func (s *State) setSummary(v string, r *Result) {
 	v = oneLine(v, 200)
+	if v != "" {
+		s.summaryCall = ""
+	}
 	if v != "" && v != s.Summary {
 		s.Summary = v
 		r.SummaryChange = true
@@ -1255,15 +1267,15 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		// person's or a rule's.
 		r.Index.Kind = KindInfo
 		switch named, known := s.reviews[u.ToolCallID]; {
-		case g.Server != "" || g.Tool != "":
+		case g.Server != "" || g.Tool != "" || g.Command != "":
 			if s.reviews == nil {
-				s.reviews = map[string][2]string{}
+				s.reviews = map[string]acp.GuardianReview{}
 			}
 			if len(s.reviews) < 100 {
-				s.reviews[u.ToolCallID] = [2]string{g.Server, g.Tool}
+				s.reviews[u.ToolCallID] = acp.GuardianReview{Server: g.Server, Tool: g.Tool, Command: g.Command}
 			}
 		case known:
-			g.Server, g.Tool = named[0], named[1]
+			g.Server, g.Tool, g.Command = named.Server, named.Tool, named.Command
 		}
 		if g.Done {
 			delete(s.reviews, u.ToolCallID)
@@ -1272,8 +1284,11 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 				decision = acp.PermRejectOnce
 			}
 			title := "a tool call"
-			if g.Server != "" || g.Tool != "" {
+			switch {
+			case g.Server != "" || g.Tool != "":
 				title = strings.Trim(g.Server+": "+g.Tool, ": ")
+			case g.Command != "":
+				title = "run " + oneLine(g.Command, 200)
 			}
 			r.Index.Kind, r.Index.Summary = KindDecision, decision+": "+title
 			r.Reviewer, r.ReviewerRisk = true, g.Risk
@@ -1426,10 +1441,22 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		r.Index.Summary = u.Title
 		if u.Title != "" {
 			s.setSummary("⚙ "+u.Title, r)
+			s.summaryCall = u.ToolCallID
 		}
 	case "tool_call_update":
 		r.Index.Kind = KindToolUpdate
-		r.Index.Summary = strings.TrimSpace(u.Status + " " + u.Title)
+		title := u.Title
+		if title == "" && u.Status == "failed" {
+			// The failure names its call: Claude's last update carries
+			// no title. toolInfo still holds the call's latest one
+			// (noteToolInfo drops it only below).
+			title = s.toolInfo[u.ToolCallID].Title
+		}
+		r.Index.Summary = strings.TrimSpace(u.Status + " " + title)
+		if u.Title != "" && u.ToolCallID != "" && u.ToolCallID == s.summaryCall {
+			s.setSummary("⚙ "+u.Title, r)
+			s.summaryCall = u.ToolCallID
+		}
 	case "plan", "plan_update", "plan_removed":
 		r.Index.Kind = KindPlan
 		if acp.Subagent(u.Meta) == (acp.SubagentMark{}) {
@@ -1546,6 +1573,9 @@ func (s *State) noteCompaction(u *acp.SessionUpdate, ts int64, r *Result) {
 // own calls carry a mark naming it.
 func (s *State) foldSubagent(e eventlog.Envelope, u *acp.SessionUpdate, from *Subagent, r *Result) {
 	r.ToolCallID, r.ToolKind = u.ToolCallID, u.Kind
+	if u.SessionUpdate == "tool_call_update" {
+		r.ToolTitle = u.Title
+	}
 	spawn, desc := u.SpawnsSubagent()
 	old, known := s.spawns[u.ToolCallID]
 	if spawn || known && u.SessionUpdate == "tool_call_update" { // an update need not repeat kind and title

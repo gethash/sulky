@@ -1139,6 +1139,14 @@ func (m *Model) applySessionEvent(e api.Event) (kind string) {
 				}
 			}
 		}
+		if d.ToolTitle != "" && d.ToolCallID != "" {
+			for i := len(t.entries) - 1; i >= 0; i-- {
+				if t.entries[i].ToolCallID == d.ToolCallID && t.entries[i].Kind == attention.KindToolCall {
+					t.entries[i].Text = d.ToolTitle // the call's latest title, as the daemon's transcript has it
+					break
+				}
+			}
+		}
 		if d.Sulky != nil && d.ToolCallID != "" {
 			for i := len(t.entries) - 1; i >= 0; i-- {
 				if t.entries[i].ToolCallID == d.ToolCallID && t.entries[i].Kind == attention.KindToolCall {

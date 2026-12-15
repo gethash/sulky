@@ -1466,7 +1466,11 @@ type SessionEventData struct {
 	// ToolStatus is the status this frame reports for the tool call
 	// (pending, in_progress, completed, failed), see attention.Entry.
 	ToolStatus string `json:"tool_status,omitempty"`
-	Spawned    string `json:"spawned,omitempty"`
+	// ToolTitle is the title a tool update gives its call: a client puts
+	// it as the text of the tool_call entry of ToolCallID (Claude names a
+	// command only after opening its call as "Terminal").
+	ToolTitle string `json:"tool_title,omitempty"`
+	Spawned   string `json:"spawned,omitempty"`
 	// Attachments names the files and images sent with a prompt.
 	Attachments []string `json:"attachments,omitempty"`
 	// From is the agent that sent a prompt (see attention.Entry.From; nil:
@@ -1507,7 +1511,7 @@ func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan 
 	base := bus.Event{ProjectID: l.projectID, WorkspaceID: l.wsID, SessionID: l.id}
 	ev := SessionEventData{Seq: env.Seq, TS: env.TS, Dir: env.Dir, Method: res.Index.Method, Kind: res.Index.Kind, Summary: res.Index.Summary,
 		ToolCallID: res.ToolCallID, Parent: res.Parent, Subagent: res.Subagent, Spawns: res.Spawns, ToolKind: res.ToolKind, ToolStatus: res.ToolStatus,
-		Spawned: res.Spawned, Attachments: res.Attachments, From: res.From, Sulky: res.Sulky}
+		ToolTitle: res.ToolTitle, Spawned: res.Spawned, Attachments: res.Attachments, From: res.From, Sulky: res.Sulky}
 	if res.Reviewer {
 		ev.DecidedBy, ev.Rule = attention.DecidedByReviewer, res.ReviewerRisk
 	}

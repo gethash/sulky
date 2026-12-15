@@ -1010,12 +1010,16 @@ func (u *SessionUpdate) MCPStartup() (server string, ok bool) {
 // under its default agent mode) where no permission request reaches the
 // client (docs/spikes/codex.md): a tool call
 // guardian_assessment:<id>, kind think, titled "Guardian Review", with
-// rawInput.action {type, server, toolName}, ending completed with
-// "Status: Approved … Risk: low …" and rawOutput.decisionSource "agent".
+// rawInput.action {type, server, toolName} (a shell command: {type
+// "command", source, command}), ending completed with "Status: Approved
+// … Risk: low …" and rawOutput.decisionSource "agent".
 type GuardianReview struct {
 	// Server and Tool name the call reviewed (empty when the action
 	// names none).
 	Server, Tool string
+	// Command is the shell command reviewed (action type "command"),
+	// without the shell Codex wraps it in (UnwrapShell).
+	Command string
 	// Done: the review ended; Approved: it let the call run (a failed
 	// review, or one whose status says denied or rejected, did not).
 	Done, Approved bool
@@ -1035,13 +1039,18 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 	var g GuardianReview
 	var in struct {
 		Action struct {
-			Server   string `json:"server"`
-			ToolName string `json:"toolName"`
-			Tool     string `json:"tool"`
+			Type     string          `json:"type"`
+			Server   string          `json:"server"`
+			ToolName string          `json:"toolName"`
+			Tool     string          `json:"tool"`
+			Command  json.RawMessage `json:"command"`
 		} `json:"action"`
 	}
 	if json.Unmarshal(u.RawInput, &in) == nil {
 		g.Server, g.Tool = in.Action.Server, cmp.Or(in.Action.ToolName, in.Action.Tool)
+		if in.Action.Type == "command" {
+			g.Command = commandText(in.Action.Command)
+		}
 	}
 	g.Done = u.Status == "completed" || u.Status == "failed"
 	if !g.Done {
@@ -1076,6 +1085,114 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 		}
 	}
 	return g, true
+}
+
+// commandText reads a command given as one string or as an argv array,
+// without the shell wrapped around it.
+func commandText(raw json.RawMessage) string {
+	var str string
+	if json.Unmarshal(raw, &str) == nil {
+		return UnwrapShell(str)
+	}
+	var argv []string
+	if json.Unmarshal(raw, &argv) != nil || len(argv) == 0 {
+		return ""
+	}
+	if len(argv) == 3 && isShell(argv[0]) && isCommandFlag(argv[1]) {
+		return strings.TrimSpace(argv[2])
+	}
+	return strings.Join(argv, " ")
+}
+
+// UnwrapShell returns the command a shell invocation runs: Codex reports
+// a command as `/bin/zsh -lc "…"` (bash, sh; any flags before the one
+// with c). The outer shell and one level of quotes come off, so a person
+// reads what the agent wrote. Anything else comes back as it is.
+func UnwrapShell(cmd string) string {
+	s := strings.TrimSpace(cmd)
+	shell, rest, ok := strings.Cut(s, " ")
+	if !ok || !isShell(shell) {
+		return s
+	}
+	for {
+		rest = strings.TrimLeft(rest, " ")
+		if !strings.HasPrefix(rest, "-") {
+			return s // no -c: an interactive shell or a script
+		}
+		flag, after, _ := strings.Cut(rest, " ")
+		rest = after
+		if isCommandFlag(flag) {
+			break
+		}
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" || (rest[0] != '"' && rest[0] != '\'') {
+		return rest
+	}
+	// One quoted word, or the invocation stays as it is ("a" && b runs
+	// b outside the shell).
+	if len(rest) >= 2 && rest[len(rest)-1] == rest[0] {
+		inner := rest[1 : len(rest)-1]
+		if rest[0] == '\'' {
+			// '\'' is a quote inside single quotes; any other ' ends them
+			if !strings.Contains(strings.ReplaceAll(inner, `'\''`, ""), "'") {
+				return strings.ReplaceAll(inner, `'\''`, "'")
+			}
+		} else if !unescapedQuote(inner) {
+			return unquoteDouble(inner)
+		}
+	}
+	return s
+}
+
+// unescapedQuote: s, the inside of double quotes, holds a " no backslash
+// escapes, so the quotes it came in were more than one word.
+func unescapedQuote(s string) bool {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '"':
+			return true
+		}
+	}
+	return false
+}
+
+// isShell: the program is a POSIX shell that takes a command with -c.
+func isShell(prog string) bool {
+	if i := strings.LastIndexByte(prog, '/'); i >= 0 {
+		prog = prog[i+1:]
+	}
+	switch prog {
+	case "sh", "bash", "zsh", "dash", "ksh":
+		return true
+	}
+	return false
+}
+
+// isCommandFlag: a short-option group that contains -c (-c, -lc, -cl).
+func isCommandFlag(f string) bool {
+	if len(f) < 2 || f[0] != '-' || f[1] == '-' {
+		return false
+	}
+	return strings.ContainsRune(f[1:], 'c')
+}
+
+// unquoteDouble undoes the backslash escapes a shell honours inside
+// double quotes.
+func unquoteDouble(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && strings.IndexByte("\"\\$`", s[i+1]) >= 0 {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // RateLimit returns the plan window a usage_update carries, if any.

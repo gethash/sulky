@@ -439,7 +439,11 @@ func (s *State) foldChild(e eventlog.Envelope, a *Subagent, u *acp.SessionUpdate
 			r.Index.Kind, r.Index.Summary = KindToolCall, u.Title
 		} else {
 			r.Index.Kind = KindToolUpdate
-			r.Index.Summary = oneLine(u.Status+" "+u.Title, 200)
+			title := u.Title
+			if title == "" && u.Status == "failed" {
+				title = s.toolInfo[u.ToolCallID].Title // the failure names its call
+			}
+			r.Index.Summary = oneLine(u.Status+" "+title, 200)
 		}
 		r.ToolStatus = u.Status
 		s.noteToolInfo(u)

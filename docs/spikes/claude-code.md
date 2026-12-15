@@ -345,3 +345,12 @@ Probe: `spike/m0` with `SULKY_PROBE`, `SULKY_SESSION_ID`, `SULKY_TURN_FILE` and 
 
 - All six variables reached the Bash tool's shell unchanged; `git config --show-scope core.hooksPath` answered `command /tmp/sk-probe-hooks`, `rc=0`. Cost of the probe: $0.008.
 - **Implemented:** sulky's git hooks reach Claude's own `git commit` through the harness's environment (`supervisor.withGitHooks`, docs/model.md).
+
+## Bash calls in the transcript (Adapter 0.114 to 0.117.1)
+
+Observed in sulky's own `events.jsonl` logs of real sessions (no probe of its own; issue #2):
+
+- **The call opens as "Terminal".** The `tool_call` is `{"name":"Bash","rawInput":{},"status":"pending","title":"Terminal","kind":"execute","content":[],"_meta":{"claudeCode":{"toolName":"Bash"}}}`. The command comes only in `tool_call_update`s: first `title` and `rawInput.command` with the `cd <dir> && …` Claude put in front, then a second with the bare command as `title`, `rawInput.description` and the description as `content` (before the command has run). An update with `_meta.claudeCode.toolResponse` (`stdout`, `stderr`, `interrupted`) follows, then the last one: `status: "completed"`, `rawOutput` (a string) and `content` with the output in a fence; that last update has no `title`, and neither has a `failed` one.
+- **Longer fences.** The fence is ```` ```console ```` as a rule, ```` ````console ```` (four backticks) when the output holds ``` itself.
+- **Cwd trailer.** After a command that left its working directory, the output's last line is `Shell cwd was reset to <dir>` (in `content` after a blank line inside the fence, in `rawOutput` after a single line break). Other notes can follow it (`[This command modified 1 file you've previously read: …]`, `[Output truncated (… bytes total): …]`), then it is not the last line.
+- **Implemented:** the call's entry, and the session's summary while the call is its latest step, take the latest title (`Result.ToolTitle`); a `tool_failed` entry reads `failed <title>`; the output loses the fence (any length of backticks or tildes, closed by the same), a last `Shell cwd was reset to` line and a content that is only `rawInput.description`. Fake agent: `CLAUDEBASH`; tests `TestToolTitleFromUpdates`, `TestToolFailedNamesCall`, `TestToolOutputCwdTrailer`, `TestUnfenceLonger` (`internal/attention`), `TestClaudeBashTitle` (`internal/daemon`).

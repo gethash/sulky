@@ -178,6 +178,11 @@ func TestGuardianReview(t *testing.T) {
 		{`{"sessionUpdate":"tool_call_update","toolCallId":"guardian_assessment:4","status":"failed"}`,
 			GuardianReview{Done: true}, true},
 		{`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"think","title":"Guardian Review","status":"completed"}`, GuardianReview{}, false},
+		// A shell command: the command without the shell Codex wraps it in.
+		{`{"sessionUpdate":"tool_call","toolCallId":"guardian_assessment:5","kind":"think","title":"Guardian Review","status":"in_progress","rawInput":{"action":{"type":"command","source":"unifiedExec","command":"/bin/zsh -lc \"docker compose up -d\""},"targetItemId":"call_7"}}`,
+			GuardianReview{Command: "docker compose up -d"}, true},
+		{`{"sessionUpdate":"tool_call","toolCallId":"guardian_assessment:6","kind":"think","title":"Guardian Review","status":"in_progress","rawInput":{"action":{"type":"command","command":["/bin/bash","-lc","rm -rf build"]}}}`,
+			GuardianReview{Command: "rm -rf build"}, true},
 	} {
 		var u SessionUpdate
 		if err := json.Unmarshal([]byte(c.frame), &u); err != nil {
@@ -186,6 +191,32 @@ func TestGuardianReview(t *testing.T) {
 		got, ok := u.GuardianReview()
 		if ok != c.ok || got != c.want {
 			t.Errorf("%s:\n got %+v %v\nwant %+v %v", c.frame, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+// UnwrapShell takes off the shell a command runs in and one level of its
+// quotes; anything that is not such a wrapper stays as it is.
+func TestUnwrapShell(t *testing.T) {
+	for in, want := range map[string]string{
+		`/bin/zsh -lc "docker compose up -d"`:  "docker compose up -d",
+		`/bin/bash -lc 'git status'`:           "git status",
+		`bash -c ls`:                           "ls",
+		`sh -c "echo \"hi\" \$HOME"`:           `echo "hi" $HOME`,
+		`/bin/bash -lc 'echo it'\''s'`:         `echo it's`,
+		`/usr/local/bin/zsh -l -c "make test"`: "make test",
+		`  /bin/zsh -lc "npm test"  `:          "npm test",
+		`/bin/zsh script.sh`:                   "/bin/zsh script.sh",
+		`/bin/zsh -l`:                          "/bin/zsh -l",
+		`python -c "print(1)"`:                 `python -c "print(1)"`,
+		`git status`:                           "git status",
+		`/bin/zsh -lc "a" && b`:                `/bin/zsh -lc "a" && b`,
+		`/bin/zsh -lc "a" "b"`:                 `/bin/zsh -lc "a" "b"`,
+		`/bin/zsh -lc 'a' 'b'`:                 `/bin/zsh -lc 'a' 'b'`,
+		`/bin/zsh --login -c "x"`:              "x",
+	} {
+		if got := UnwrapShell(in); got != want {
+			t.Errorf("UnwrapShell(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

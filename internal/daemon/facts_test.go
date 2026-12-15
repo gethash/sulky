@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1219,6 +1220,37 @@ func TestToolOutput(t *testing.T) {
 	e.waitSummary("web", "output 250")
 	if x := entry(true); !strings.HasPrefix(x.Output, "out 51\n") || !strings.HasSuffix(x.Output, "\nout 250") || x.OutputCut != 50 {
 		t.Fatalf("long output: cut %d, %.20q", x.OutputCut, x.Output)
+	}
+}
+
+// TestClaudeBashTitle: a Bash call as Claude's adapter reports it (opened
+// as "Terminal", the command named in later updates, the output fenced
+// with four backticks and followed by the cwd trailer) reads as its last
+// title, and session.tool_output gives its output without fence and
+// trailer; an unknown call is not found.
+func TestClaudeBashTitle(t *testing.T) {
+	e := factsEnv(t)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "CLAUDEBASH"}, nil)
+	e.waitSummary("web", "listed")
+	var tr api.SessionTranscriptResult
+	e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}}, &tr)
+	var call *attention.Entry
+	for i, x := range tr.Entries {
+		if x.Kind == attention.KindToolCall && x.ToolCallID == "toolu_bash1" {
+			call = &tr.Entries[i]
+		}
+	}
+	if call == nil || call.Text != "git ls-files | head" || call.ToolStatus != "completed" || call.Output != "" {
+		t.Fatalf("the call's entry: %+v", call)
+	}
+	var out api.SessionToolOutputResult
+	e.must(api.MSessionToolOutput, api.SessionToolOutputParams{Target: api.Target{Workspace: "web"}, ToolCallID: "toolu_bash1"}, &out)
+	if out.Output != "a.md\n```\nb.md" || out.OutputCut != 0 {
+		t.Fatalf("tool output: %+v", out)
+	}
+	var ae *api.Error
+	if err := e.call(api.MSessionToolOutput, api.SessionToolOutputParams{Target: api.Target{Workspace: "web"}, ToolCallID: "toolu_none"}, nil); !errors.As(err, &ae) || ae.Code != api.CodeNotFound {
+		t.Fatalf("unknown call: %v", err)
 	}
 }
 

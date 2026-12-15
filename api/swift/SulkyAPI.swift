@@ -5105,6 +5105,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
     public var spawns: String
     public var toolKind: String
     public var toolStatus: String
+    public var toolTitle: String
     public var spawned: String
     public var attachments: [String]
     public var from: EntryFrom?
@@ -5114,7 +5115,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
     public var rule: String
     public var mcp: String
 
-    public init(seq: Int = 0, ts: Int = 0, dir: String = "", method: String = "", kind: String = "", summary: String = "", text: String = "", turn: Int = 0, messageId: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", toolKind: String = "", toolStatus: String = "", spawned: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], sulky: SulkyCall? = nil, decidedBy: String = "", rule: String = "", mcp: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, dir: String = "", method: String = "", kind: String = "", summary: String = "", text: String = "", turn: Int = 0, messageId: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", toolKind: String = "", toolStatus: String = "", toolTitle: String = "", spawned: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], sulky: SulkyCall? = nil, decidedBy: String = "", rule: String = "", mcp: String = "") {
         self.seq = seq
         self.ts = ts
         self.dir = dir
@@ -5130,6 +5131,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         self.spawns = spawns
         self.toolKind = toolKind
         self.toolStatus = toolStatus
+        self.toolTitle = toolTitle
         self.spawned = spawned
         self.attachments = attachments
         self.from = from
@@ -5156,6 +5158,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         case spawns
         case toolKind = "tool_kind"
         case toolStatus = "tool_status"
+        case toolTitle = "tool_title"
         case spawned
         case attachments
         case from
@@ -5183,6 +5186,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         spawns = try c.decodeIfPresent(String.self, forKey: .spawns) ?? ""
         toolKind = try c.decodeIfPresent(String.self, forKey: .toolKind) ?? ""
         toolStatus = try c.decodeIfPresent(String.self, forKey: .toolStatus) ?? ""
+        toolTitle = try c.decodeIfPresent(String.self, forKey: .toolTitle) ?? ""
         spawned = try c.decodeIfPresent(String.self, forKey: .spawned) ?? ""
         attachments = try c.decodeIfPresent([String].self, forKey: .attachments) ?? []
         from = try c.decodeIfPresent(EntryFrom.self, forKey: .from)
@@ -5769,6 +5773,52 @@ public struct SessionSubagentsResult: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         session = try c.decodeIfPresent(Session.self, forKey: .session) ?? Session()
         subagents = try c.decodeIfPresent([Subagent].self, forKey: .subagents) ?? []
+    }
+}
+
+public struct SessionToolOutputParams: Codable, Sendable, Equatable {
+    public var session: String
+    public var workspace: String
+    public var toolCallId: String
+
+    public init(session: String = "", workspace: String = "", toolCallId: String = "") {
+        self.session = session
+        self.workspace = workspace
+        self.toolCallId = toolCallId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session
+        case workspace
+        case toolCallId = "tool_call_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decodeIfPresent(String.self, forKey: .session) ?? ""
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        toolCallId = try c.decodeIfPresent(String.self, forKey: .toolCallId) ?? ""
+    }
+}
+
+public struct SessionToolOutputResult: Codable, Sendable, Equatable {
+    public var output: String
+    public var outputCut: Int
+
+    public init(output: String = "", outputCut: Int = 0) {
+        self.output = output
+        self.outputCut = outputCut
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case output
+        case outputCut = "output_cut"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        output = try c.decodeIfPresent(String.self, forKey: .output) ?? ""
+        outputCut = try c.decodeIfPresent(Int.self, forKey: .outputCut) ?? 0
     }
 }
 
@@ -8675,6 +8725,7 @@ public enum SulkyMethods {
     public static let sessionStop = SulkyMethod<Target, Session>("session.stop")
     public static let sessionEvents = SulkyMethod<SessionEventsParams, SessionEventsResult>("session.events")
     public static let sessionTranscript = SulkyMethod<SessionTranscriptParams, SessionTranscriptResult>("session.transcript")
+    public static let sessionToolOutput = SulkyMethod<SessionToolOutputParams, SessionToolOutputResult>("session.tool_output")
     public static let sessionHandoff = SulkyMethod<Target, HandoffResult>("session.handoff")
     public static let sessionReclaim = SulkyMethod<Target, ReclaimResult>("session.reclaim")
     public static let sessionOptions = SulkyMethod<Target, SessionOptions>("session.options")

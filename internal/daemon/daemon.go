@@ -715,6 +715,24 @@ func (d *Daemon) registerTranscripts() {
 		}
 		return api.SessionTranscriptResult{Session: s, Entries: entries, LastSeq: last, More: more, Subagent: sub}, nil
 	})
+	h(api.MSessionToolOutput, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		var q api.SessionToolOutputParams
+		if err := api.Decode(p, &q); err != nil {
+			return nil, err
+		}
+		s, err := d.resolveSession(q.Target)
+		if err != nil {
+			return nil, err
+		}
+		out, cut, err := d.transcripts.toolOutput(s.ID, d.opts.Layout.Events(s.ID), q.ToolCallID)
+		if errors.Is(err, errNoToolCall) {
+			return nil, &api.Error{Code: api.CodeNotFound, Message: "no tool call " + q.ToolCallID + " in session " + s.ID}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return api.SessionToolOutputResult{Output: out, OutputCut: cut}, nil
+	})
 	h(api.MSessionSubagents, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.Target
 		if err := api.Decode(p, &q); err != nil {

@@ -25,6 +25,9 @@ const (
 	MSessionEvents     = "session.events"
 	MSessionGet        = "session.get"
 	MSessionTranscript = "session.transcript"
+	// MSessionToolOutput is one tool call's output, for a UI that opens a
+	// call without paging the whole transcript with output.
+	MSessionToolOutput = "session.tool_output"
 	MSessionHandoff    = "session.handoff"
 	MSessionReclaim    = "session.reclaim"
 	MInboxList         = "inbox.list"
@@ -1764,6 +1767,23 @@ type SessionTranscriptResult struct {
 	More    bool              `json:"more,omitempty"` // older entries remain before the first one
 	// Subagent is the subagent asked for (SessionTranscriptParams.subagent).
 	Subagent *attention.Subagent `json:"subagent,omitempty"`
+}
+
+// SessionToolOutputParams names one tool call of a session: the agent's
+// or any of its subagents' (Entry.tool_call_id).
+type SessionToolOutputParams struct {
+	Target
+	ToolCallID string `json:"tool_call_id"`
+}
+
+// SessionToolOutputResult is what the tool call put out, as
+// session.transcript with output carries it on the call's entry
+// (Entry.output, .output_cut): its last lines, without the Markdown fence
+// and the harness's trailers. An unknown tool call id fails with
+// CodeNotFound.
+type SessionToolOutputResult struct {
+	Output    string `json:"output"`
+	OutputCut int    `json:"output_cut,omitempty"`
 }
 
 type ApprovalListParams struct {

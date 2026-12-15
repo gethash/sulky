@@ -120,3 +120,21 @@ func TestLiveMCPEvents(t *testing.T) {
 		t.Fatalf("worded: %q", got)
 	}
 }
+
+// A tool update's title renames its call live, as the daemon's transcript
+// does (Claude opens a Bash call as "Terminal"); its failure names the
+// call by the event's summary.
+func TestLiveToolTitle(t *testing.T) {
+	m, _ := setup(t)
+	m.Update(transcriptMsg{sessionID: "s1", entries: []attention.Entry{{Seq: 2, Kind: attention.KindPrompt, Text: "list"}}, lastSeq: 10})
+	ev := func(d supervisor.SessionEventData) {
+		m.Update(eventMsg{api.Event{Type: bus.SessionEvent, SessionID: "s1", Data: d}})
+	}
+	ev(supervisor.SessionEventData{Seq: 11, Kind: attention.KindToolCall, ToolCallID: "toolu_1", Summary: "Terminal", ToolKind: "execute", ToolStatus: "pending"})
+	ev(supervisor.SessionEventData{Seq: 12, Kind: attention.KindToolUpdate, ToolCallID: "toolu_1", Summary: "git ls-files", ToolTitle: "git ls-files"})
+	ev(supervisor.SessionEventData{Seq: 13, Kind: attention.KindToolUpdate, ToolCallID: "toolu_1", Summary: "failed git ls-files", ToolStatus: "failed"})
+	es := m.transcripts["s1"].entries
+	if len(es) != 3 || es[1].Text != "git ls-files" || es[2].Kind != attention.EntryToolFailed || es[2].Text != "failed git ls-files" {
+		t.Fatalf("entries: %+v", es)
+	}
+}
