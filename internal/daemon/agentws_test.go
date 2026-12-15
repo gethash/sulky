@@ -532,6 +532,9 @@ path = %q
 	if res := spawn("five"); !res.Started {
 		t.Fatalf("after archiving: %+v", res)
 	}
+	// A started workspace has its session once it is set up: wait for it,
+	// or the teardown finds none to stop and its shim outlives the test.
+	e.waitSummary("go/five", "echo: task five")
 	if res := spawn("six"); res.Started || res.Limit != 2 {
 		t.Fatalf("at the limit again: %+v", res)
 	}
@@ -546,6 +549,7 @@ path = %q
 	if res := spawn("seven"); !res.Started {
 		t.Fatalf("without a limit: %+v", res)
 	}
+	e.waitSummary("go/seven", "echo: task seven")
 	e.must(api.MProjectUpdate, api.ProjectUpdateParams{Project: "go", MaxAgentWorkspaces: &unset}, &pc)
 	if pc.MaxAgentWorkspaces != 3 {
 		t.Fatalf("default max_agent_workspaces %d", pc.MaxAgentWorkspaces)

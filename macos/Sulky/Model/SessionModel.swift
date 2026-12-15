@@ -378,7 +378,11 @@ import SwiftUI
                     // the main actor; its history and hunks follow.
                     if shownID != id {
                         await markdown.prepare(t.entries, for: id)
-                        guard sessionID == id else { return }
+                        guard sessionID == id else {
+                            feedState = "snapshot prepared for a session no longer shown"
+                            return
+                        }
+                        feedState = "snapshot prepared"
                         history = []
                         editHunks = [:]
                         editPatches = [:]
