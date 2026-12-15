@@ -1786,7 +1786,11 @@ func (m *Model) decideKey(key string, it item) tea.Cmd {
 	}
 	a := it.approvals[0]
 	decision := map[string]string{"a": "allow_once", "A": "allow_always", "x": "reject_once"}[key]
-	text := decisionText(decision+": "+a.Title) + " (" + wsTitle(it.ws) + ")"
+	what := a.Title
+	if c, ok := mcpCallOf(a); ok {
+		what = c.Subject
+	}
+	text := decisionText(decision+": "+what) + " (" + wsTitle(it.ws) + ")"
 	var decide func(confirm bool) tea.Cmd
 	decide = func(confirm bool) tea.Cmd {
 		return func() tea.Msg {

@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,6 +65,9 @@ type tblock struct {
 	// shared: the turn's end snapshot was taken while another workspace's
 	// agent worked in the same folder (Turn.shared).
 	shared bool
+	// warn: a system entry that is the run's start warnings, drawn as
+	// yellow "!" lines.
+	warn bool
 }
 
 // run is one session of a workspace (PROJECT.md §4: a run is a session,
@@ -72,6 +76,9 @@ type tblock struct {
 type run struct {
 	entries []attention.Entry
 	divider string
+	// warnings are the session's start warnings (store.Session.Warnings):
+	// the system entry that carries them is drawn as a warning.
+	warnings []string
 }
 
 // trailCtx is what drawing a transcript needs besides its entries.
@@ -191,6 +198,8 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 			case isStart(e):
 				ends = append(ends, e.Seq)
 			case e.Kind == attention.KindSystem && e.Text == "terminate requested":
+			case startWarning(e, r.warnings):
+				blocks = append(blocks, tblock{entry: &top[i], warn: true})
 			case e.Kind == attention.KindPrompt:
 				promptTS, files = e.TS, map[string]bool{}
 				blocks = append(blocks, tblock{entry: &top[i]})
@@ -595,6 +604,11 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 	case attention.KindError:
 		s = sErr.Render(wrap("! "+text, w))
 	case attention.KindSystem:
+		if b.warn {
+			// Like any other trail line, a long warning wraps under its own text.
+			s = sWarn.Render(indentFrom(wrap(text, max(10, w-2)), "! ", "  "))
+			break
+		}
 		s = sDim.Render(truncate("· "+text, w))
 	default:
 		return nil
@@ -609,6 +623,55 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 // workspace's edits.
 func sharedNote(with string) string {
 	return "the folder is shared: these changes may include " + cmp.Or(with, "another workspace") + "'s"
+}
+
+// startWarning reports whether a system entry is the start_warnings record
+// of a run with these warnings: its lines are the warnings.
+func startWarning(e attention.Entry, warnings []string) bool {
+	if e.Kind != attention.KindSystem || len(warnings) == 0 || strings.TrimSpace(e.Text) == "" {
+		return false
+	}
+	for _, l := range strings.Split(e.Text, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !slices.Contains(warnings, l) {
+			return false
+		}
+	}
+	return true
+}
+
+// untrailedWarnings are the start warnings of s that no entry of its
+// transcript carries: a shim below protocol 3 writes no start_warnings
+// record, so the pane's header says them. Nothing while the transcript is
+// not loaded.
+func (m *Model) untrailedWarnings(s *store.Session) []string {
+	if len(s.Warnings) == 0 {
+		return nil
+	}
+	t := m.transcripts[s.ID]
+	if t == nil || (!t.loaded && len(t.entries) == 0) {
+		return nil
+	}
+	var rest []string
+	for _, w := range s.Warnings {
+		if !slices.ContainsFunc(t.entries, func(e attention.Entry) bool { return startWarning(e, []string{w}) }) {
+			rest = append(rest, w)
+		}
+	}
+	return rest
+}
+
+// indentFrom puts first before the first line of s and rest before the
+// others.
+func indentFrom(s, first, rest string) string {
+	ls := strings.Split(s, "\n")
+	for i, l := range ls {
+		p := rest
+		if i == 0 {
+			p = first
+		}
+		ls[i] = p + strings.TrimRight(l, " ")
+	}
+	return strings.Join(ls, "\n")
 }
 
 // indent puts prefix before every line of s.
@@ -666,10 +729,10 @@ func renderTranscript(entries []attention.Entry, w, h int) string {
 func (m *Model) sessionRuns(s *store.Session, entries []attention.Entry) []run {
 	hist := m.history[s.ID]
 	if hist == nil || hist.loading {
-		return []run{{entries: entries}}
+		return []run{{entries: entries, warnings: s.Warnings}}
 	}
 	runs, div := m.earlierRuns(hist, s)
-	return append(runs, run{entries: entries, divider: div})
+	return append(runs, run{entries: entries, divider: div, warnings: s.Warnings})
 }
 
 // restoredRuns are what the pane of a workspace restored from the archive
@@ -716,7 +779,7 @@ func (m *Model) earlierRuns(hist *history, cur *store.Session) ([]run, string) {
 		case restored(hist.runs[i-1].sess, p.sess):
 			div = restoredDivider(hist.restored[hist.runs[i-1].sess.WorkspaceID], now)
 		}
-		runs = append(runs, run{entries: p.entries, divider: div})
+		runs = append(runs, run{entries: p.entries, divider: div, warnings: p.sess.Warnings})
 	}
 	n := len(hist.runs)
 	if cur == nil {

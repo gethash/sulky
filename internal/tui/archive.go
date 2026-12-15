@@ -621,7 +621,7 @@ func (m *Model) archRuns(p *archPane) []run {
 		case i > 0 && shown[i-1].WorkspaceID != s.WorkspaceID && s.WorkspaceID != "":
 			div = restoredDivider(p.restored[shown[i-1].WorkspaceID], now)
 		}
-		runs = append(runs, run{entries: p.entries[s.ID], divider: div})
+		runs = append(runs, run{entries: p.entries[s.ID], divider: div, warnings: s.Warnings})
 	}
 	return runs
 }

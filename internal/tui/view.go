@@ -847,12 +847,12 @@ func inboxText(it item, now time.Time) string {
 	case attention.NeedsApproval:
 		if len(it.approvals) > 0 {
 			if a := it.approvals[0]; a.Subagent != "" {
-				return a.Title + " (via subagent)"
+				return approvalWords(a) + " (via subagent)"
 			}
 			if info, ok := planAsk(it); ok && info.ap.ID == it.approvals[0].ID {
 				return it.approvals[0].Title + " · " + planSummary(info.plan.Markdown)
 			}
-			return it.approvals[0].Title
+			return approvalWords(it.approvals[0])
 		}
 	case attention.RateLimited:
 		if r := resets(s.RateLimitResetsAt, now); r != "" {
@@ -1424,8 +1424,11 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 	head := []string{truncate(line, w)}
 	head = append(head, chipLines(m.chips(it), w)...)
 	if s != nil {
-		for _, warning := range s.Warnings {
-			head = append(head, sAccent.Render(wrap("! "+warning, w)))
+		// A start warning stands in the trail, at the start of its run. The
+		// header keeps only those no trail entry carries: a shim below
+		// protocol 3 writes no start_warnings record.
+		for _, warning := range m.untrailedWarnings(s) {
+			head = append(head, sWarn.Render(wrap("! "+warning, w)))
 		}
 		if s.LastError != "" && (s.State == attention.Error || s.State == attention.RateLimited) {
 			head = append(head, sErr.Render(truncate("! "+s.LastError, w)))
@@ -1439,7 +1442,12 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 	}
 	plan, planAsked := planAsk(it)
 	for _, a := range it.approvals {
-		block := sSignal.Render(wrap("⏸ "+a.Title, w)) + "\n"
+		mcp, isMCP := mcpCallOf(a)
+		title := a.Title
+		if isMCP {
+			title = "Approve · " + mcp.Subject
+		}
+		block := sSignal.Render(wrap("⏸ "+title, w)) + "\n"
 		if a.Subagent != "" {
 			block += sDim.Render(truncate("asked by a subagent: "+a.Subagent, w)) + "\n"
 		}
@@ -1449,7 +1457,12 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 			block += sBold.Render(truncate(planSummary(plan.plan.Markdown), w)) + "\n"
 			block += sBold.Render(truncate(strings.Join(planKeyWords(plan, false), " · "), w))
 		} else {
-			if a.Detail != "" && !strings.Contains(a.Title, a.Detail) {
+			switch {
+			case isMCP:
+				for _, l := range mcp.argLines(w) {
+					block += l + "\n"
+				}
+			case a.Detail != "" && !strings.Contains(a.Title, a.Detail):
 				block += sDim.Render(wrap(a.Detail, w-2)) + "\n"
 			}
 			block += sBold.Render("a allow · A always · x deny")
