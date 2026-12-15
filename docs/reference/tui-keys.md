@@ -41,6 +41,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `v` | the run's subagents | Inbox, Board |
 | `z` | rewind to before an earlier prompt: the conversation, the files or both | Inbox, Board |
 | `i` | read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision | Inbox, Board |
+| `I` | read the arguments of the MCP call that waits for approval, whole, in the pager (the pane shows the first six, values cut) | Inbox, Board |
 
 ## Workspace
 

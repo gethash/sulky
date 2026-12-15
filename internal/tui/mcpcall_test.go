@@ -166,3 +166,156 @@ func TestStartWarningMatch(t *testing.T) {
 		t.Error("only a system entry of a run with warnings")
 	}
 }
+
+// The trail words an MCP call's permission as the approval does: no
+// harness title with raw JSON under it, for a request waiting and one nobody
+// answered.
+func TestMCPPermissionInTrail(t *testing.T) {
+	m, _ := conceptModel(t, mcpApprovalDay())
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 60})
+	pick(m, "inbox", "shop/round-tax")
+	drive(t, m, m.afterSelection(), 0)
+	v := plain(m)
+	if !strings.Contains(v, "└ ⏸ Approve · propose pull request “Round the order tax once, o") {
+		t.Fatalf("the trail node is not in words:\n%s", v)
+	}
+	if strings.Contains(v, `{"title"`) || strings.Contains(v, "└ ⏸ sulky: pull_request") {
+		t.Fatalf("raw call in the trail:\n%s", v)
+	}
+
+	e := attention.Entry{Kind: attention.KindPermission, MCP: "github.create_issue", Text: "github: create_issue\n" + `{"repo":"acme/shop"}`}
+	if got := mcpPermWords(e); got != "Approve · github: create_issue" {
+		t.Fatalf("other server: %q", got)
+	}
+	e.MCP = ""
+	if got := mcpPermWords(e); got != "" {
+		t.Fatalf("an entry without mcp keeps the harness's title: %q", got)
+	}
+	// The answer takes the words back: the call's own text stays.
+	nodes := addNode(nil, attention.Entry{Kind: attention.KindToolCall, ToolCallID: "c1", Text: "github: create_issue"}, nil, trailCtx{})
+	nodes = addNode(nodes, attention.Entry{Seq: 3, Kind: attention.KindPermission, ToolCallID: "c1", MCP: "github.create_issue", Text: "github: create_issue\n{}"}, nil, trailCtx{})
+	if n := nodes[0]; !n.perm || n.permText != "Approve · github: create_issue" || n.text != "github: create_issue" {
+		t.Fatalf("pending node: %+v", n)
+	}
+	nodes = addNode(nodes, attention.Entry{Kind: attention.KindDecision, Approval: "s:3", ToolCallID: "c1", Text: "allow_once: github: create_issue"}, nil, trailCtx{})
+	if n := nodes[0]; n.perm || n.permText != "" {
+		t.Fatalf("answered node: %+v", n)
+	}
+}
+
+// A workspace row says the approval in words while an MCP call waits.
+func TestSummaryWords(t *testing.T) {
+	m, _ := conceptModel(t, mcpApprovalDay())
+	pick(m, "inbox", "shop/round-tax")
+	it, _ := m.selected()
+	if got := summaryWords(it); got != "⏸ Approve · propose pull request “Round the order tax once, on the total”" {
+		t.Fatalf("MCP approval: %q", got)
+	}
+	if v := plain(m); !strings.Contains(v, "approval      2m  ⏸ Approve · prop") || strings.Contains(v, "⏸ sulky: pull_request") {
+		t.Fatalf("the sidebar row keeps the harness's title:\n%s", v)
+	}
+	it.approvals = []store.Approval{{Title: "Run npm test", ToolKind: "execute"}}
+	it.session.LastSummary = "⏸ Run npm test"
+	if got := summaryWords(it); got != "⏸ Run npm test" {
+		t.Fatalf("a command keeps its summary: %q", got)
+	}
+}
+
+// A marked start-warning entry is the record whatever its text; an
+// unmarked one still matches by its lines. Several warnings in one marked
+// record leave none for the header.
+func TestStartWarningMarked(t *testing.T) {
+	sys := attention.Entry{Kind: attention.KindSystem, Text: "one\ntwo", Warning: true}
+	if !startWarning(sys, nil) || !startWarning(sys, []string{"zzz"}) {
+		t.Error("a marked entry is the record without the session's warnings")
+	}
+	if startWarning(attention.Entry{Kind: attention.KindMessage, Text: "one", Warning: true}, nil) || startWarning(attention.Entry{Kind: attention.KindSystem, Warning: true}, nil) {
+		t.Error("only a system entry with text")
+	}
+	if !carriesWarning(sys, "two") || carriesWarning(sys, "three") {
+		t.Error("a marked record carries the warnings among its lines")
+	}
+	if carriesWarning(attention.Entry{Kind: attention.KindSystem, Text: "one\ntwo"}, "one") {
+		t.Error("an unmarked record of two warnings is not one of them (the old rule)")
+	}
+
+	ps := startWarningDay()
+	w := &ps[0].ws[0]
+	w.sess.Warnings = []string{"one", "two"}
+	for i := range w.transcript {
+		if w.transcript[i].Warning {
+			w.transcript[i].Text = "one\ntwo"
+		}
+	}
+	m, _ := conceptModel(t, ps)
+	pick(m, "inbox", "shop/round-tax")
+	drive(t, m, m.afterSelection(), 0)
+	it, _ := m.selected()
+	if len(it.session.Warnings) != 2 {
+		t.Fatalf("the session's warnings: %q", it.session.Warnings)
+	}
+	if got := m.untrailedWarnings(it.session); len(got) != 0 {
+		t.Fatalf("both warnings are in the record: %q", got)
+	}
+}
+
+// I opens the call's arguments whole in the pager; q closes it, and a call
+// that is no MCP approval says so.
+func TestMCPArgsPager(t *testing.T) {
+	m, _ := conceptModel(t, mcpApprovalDay())
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 14})
+	pick(m, "inbox", "shop/round-tax")
+	drive(t, m, m.afterSelection(), 0)
+	key(t, m, "I")
+	if m.view != viewPlan || m.plan == nil || m.plan.args == nil {
+		t.Fatalf("I did not open the pager: view %v", m.view)
+	}
+	v := plain(m)
+	for _, want := range []string{"arguments · Round tax per order", "Approve · propose pull request", "title:", "  Round the order tax once, on the total", "lines 1–", "more below", "j/k scroll"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("misses %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "…") {
+		t.Fatalf("a value is cut:\n%s", v)
+	}
+	key(t, m, "G")
+	v = plain(m)
+	if !strings.Contains(v, "  main") || strings.Contains(v, "more below") || !strings.Contains(v, "100%") {
+		t.Fatalf("the end of the arguments:\n%s", v)
+	}
+	key(t, m, "x", "a", "1") // read-only: nothing answers from here
+	if m.view != viewPlan || m.mode != inputNone {
+		t.Fatalf("the pager answers a request: view %v mode %v", m.view, m.mode)
+	}
+	key(t, m, "q")
+	if m.view == viewPlan || m.plan != nil {
+		t.Fatalf("q did not close the pager: view %v", m.view)
+	}
+
+	pick(m, "inbox", "shop/facet-panel")
+	key(t, m, "I", "G")
+	all := ansi.Strip(strings.Join(m.plan.args.call.argsLines(80), "\n"))
+	if m.view != viewPlan || !strings.Contains(all, "labels:\n  [\"search\",\"tech-debt\"]") || !strings.Contains(all, "assignee:\n  null") || !strings.Contains(plain(m), "is dropped.") {
+		t.Fatalf("another server's call, values as JSON:\n%s\n%s", all, plain(m))
+	}
+	key(t, m, "q")
+
+	c := mcpCall{Args: []mcpArg{{"body", "one\n\n" + strings.Repeat("word ", 30)}}}
+	lines := c.argsLines(40)
+	if len(lines) < 5 || lines[0] != sBold.Render("body")+sDim.Render(":") || lines[2] != "" || ansi.StringWidth(lines[3]) > 40 {
+		t.Fatalf("line breaks kept, long lines wrapped: %q", lines)
+	}
+
+	m, _ = conceptModel(t, nil)
+	pick(m, "inbox", "shop/round-tax")
+	key(t, m, "I")
+	if m.view == viewPlan || !strings.Contains(m.flash, "no MCP call") {
+		t.Fatalf("I on a command's approval: view %v flash %q", m.view, m.flash)
+	}
+	pick(m, "board", "shop/main")
+	key(t, m, "I")
+	if m.view == viewPlan || !strings.Contains(m.flash, "no pending approval") {
+		t.Fatalf("I without an approval: view %v flash %q", m.view, m.flash)
+	}
+}

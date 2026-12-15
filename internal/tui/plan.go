@@ -36,6 +36,9 @@ type planPager struct {
 	scroll int    // the first line shown
 	// asked names the option a confirmation is about ("2 Exit Plan, Auto").
 	asked string
+	// args is set when the pager shows an MCP call's arguments instead of
+	// a plan (I); md is unused then.
+	args *argsPager
 }
 
 // planOption is an option of an Approve Plan request as the pager offers
@@ -158,18 +161,22 @@ func planAsk(it item) (planInfo, bool) {
 	return info, ok && info.ap != nil
 }
 
+// planHeading is a plan's first non-empty line without its heading marks,
+// cut to 60 cells.
+func planHeading(md string) string {
+	for _, l := range strings.Split(strings.TrimSpace(md), "\n") {
+		if t := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#")); t != "" {
+			return truncate(t, 60)
+		}
+	}
+	return ""
+}
+
 // planSummary is "Round tax once per order · 21 lines": the plan's first
 // heading (else its first line) and its length.
 func planSummary(md string) string {
 	md = strings.TrimSpace(md)
-	head := ""
-	for _, l := range strings.Split(md, "\n") {
-		if t := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#")); t != "" {
-			head = t
-			break
-		}
-	}
-	return truncate(head, 60) + " · " + plural(strings.Count(md, "\n")+1, "line")
+	return planHeading(md) + " · " + plural(strings.Count(md, "\n")+1, "line")
 }
 
 // planLine is the dim line under a workspace's header for a plan that is
@@ -306,6 +313,9 @@ func (m *Model) planBodyHeight(foot int) int {
 
 // planScreen is the pager, w×h, without the Inbox's header and footer.
 func (m *Model) planScreen(w, h int) string {
+	if m.plan != nil && m.plan.args != nil {
+		return m.argsScreen(w)
+	}
 	info, ok := m.planLive()
 	if !ok {
 		return sDim.Render("the plan is gone – q closes")
@@ -349,6 +359,9 @@ func (m *Model) planScreen(w, h int) string {
 func (m *Model) planKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	p := m.plan
+	if p != nil && p.args != nil {
+		return m.argsKey(key)
+	}
 	info, ok := m.planLive()
 	if !ok || p == nil {
 		if key == "q" || key == "esc" {

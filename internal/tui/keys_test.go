@@ -349,6 +349,7 @@ var handlerScopes = map[string][]keyScope{
 	"besideKey":       {scopeBeside},
 	"rewindKey":       {scopeRewind},
 	"planKey":         {scopePlan},
+	"argsKey":         {scopePlan},
 	"formKey":         {scopeForm},
 	"updateInput":     {scopeComposer, scopeForm, scopeConfirm},
 	"archivedKey":     {scopeOverview, scopeArchived},

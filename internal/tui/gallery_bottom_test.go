@@ -26,7 +26,7 @@ func startWarningDay() []projSpec {
 	for i, e := range roundTax() {
 		es = append(es, e)
 		if i == 0 {
-			es = append(es, attention.Entry{Kind: kS, Text: s.Warnings[0], TS: e.TS})
+			es = append(es, attention.Entry{Kind: kS, Text: s.Warnings[0], TS: e.TS, Warning: true})
 		}
 	}
 	for i := range es {
@@ -51,6 +51,7 @@ func mcpApprovalDay() []projSpec {
 		kM, "The fix is in and the tests pass. I'll propose the pull request.",
 		kPm, "sulky: pull_request",
 	)
+	asMCP(tax.transcript, tax.approvals[0])
 	facet := &ps[0].ws[1]
 	s := *facet.sess
 	s.State, s.StateSince, s.LastSummary = attention.NeedsApproval, before(4*time.Minute), "⏸ github: create_issue"
@@ -63,7 +64,18 @@ func mcpApprovalDay() []projSpec {
 		kM, "The old filters still read the legacy index. I'll file an issue so it is not forgotten.",
 		kPm, "github: create_issue",
 	)
+	asMCP(facet.transcript, facet.approvals[0])
 	return ps
+}
+
+// asMCP makes the permission entry of es the one the daemon writes for the
+// MCP call of a: the harness's title, the arguments as JSON on the next line.
+func asMCP(es []attention.Entry, a store.Approval) {
+	for i := range es {
+		if es[i].Kind == kPm {
+			es[i].MCP, es[i].Text = a.MCP, a.Title+"\n"+a.Detail
+		}
+	}
 }
 
 func init() {
@@ -77,5 +89,11 @@ func init() {
 		scene{id: "approval-mcp-other", group: "Concept", title: "Another server's tool reads “Approve · server: tool”, long values cut with …; a, A and x answer as before (board 113)", cols: 120, rows: 40,
 			data: mcpApprovalDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/facet-panel") }},
+		scene{id: "trail-plan-node", group: "Concept", title: "A plan stands in the trail of its turn as one line, “▤ plan · heading”, also in an earlier run; the newest plan is read with i (board 113)", cols: 120, rows: 40,
+			data: conceptDay, concept: true, archive: true,
+			setup: func(t *testing.T, m *Model) { openArchivedRow(t, m, "shop", archTaxID) }},
+		scene{id: "approval-mcp-args", group: "Concept", title: "I reads the MCP call's arguments whole in the pager: each key on its line, its value under it, line breaks kept (board 113)", cols: 100, rows: 24,
+			data: mcpApprovalDay, concept: true,
+			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "I") }},
 	)
 }

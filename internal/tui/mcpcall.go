@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
@@ -153,4 +154,133 @@ func approvalWords(a store.Approval) string {
 		return "Approve · " + c.Subject
 	}
 	return a.Title
+}
+
+// argsPager is the pager over the arguments of an MCP call (I): the
+// plan's pager, with the call as it was opened. The request itself is read
+// from the model each time, so an answer given elsewhere shows in its foot.
+type argsPager struct {
+	approvalID string
+	call       mcpCall
+}
+
+// argsOpen is I: the arguments of the item's first approval, if it is an
+// MCP call with any, whole in the pager.
+func (m *Model) argsOpen(it item) tea.Cmd {
+	if len(it.approvals) == 0 {
+		return flash("no pending approval here", true)
+	}
+	a := it.approvals[0]
+	c, ok := mcpCallOf(a)
+	if !ok {
+		return flash("this approval is no MCP call – its text is in the pane", true)
+	}
+	if len(c.Args) == 0 {
+		return flash("this call has no arguments", true)
+	}
+	m.plan = &planPager{ref: it.ref, args: &argsPager{approvalID: a.ID, call: c}}
+	m.prevView, m.view = m.view, viewPlan
+	return nil
+}
+
+// argsLines lays the arguments out whole in w cells: each key on its own
+// line, its value under it, indented, line breaks kept and long lines
+// wrapped.
+func (c mcpCall) argsLines(w int) []string {
+	var out []string
+	for i, a := range c.Args {
+		if i > 0 {
+			out = append(out, "")
+		}
+		out = append(out, sBold.Render(truncate(a.Key, w))+sDim.Render(":"))
+		for _, l := range strings.Split(strings.ReplaceAll(a.Value, "\r\n", "\n"), "\n") {
+			if strings.TrimSpace(l) == "" {
+				out = append(out, "")
+				continue
+			}
+			for _, wl := range strings.Split(wrap(strings.ReplaceAll(l, "\t", "    "), max(1, w-2)), "\n") {
+				out = append(out, "  "+strings.TrimRight(wl, " "))
+			}
+		}
+	}
+	return out
+}
+
+// argsFoot is the arguments pager's foot, below the rule.
+func (m *Model) argsFoot(w int) []string {
+	ap := m.plan.args
+	state := sDim.Render("the request was answered")
+	if it, ok := m.itemByRef(m.plan.ref); ok {
+		for _, a := range it.approvals {
+			if a.ID == ap.approvalID {
+				asked := ""
+				if t := ago(a.RequestedAt, m.now()); t != "" {
+					asked = " · asked " + t + " ago"
+				}
+				state = sSignal.Render("⏸ waits for you" + asked + " · q closes, then a allow · A always · x deny")
+			}
+		}
+	}
+	scroll := fitHint(hints(scopePlan, "j", "space", "g", "q"), "j/k scroll · q close", w)
+	return []string{truncate(state, w), scroll}
+}
+
+// argsScreen is the pager over the call's arguments, w cells wide.
+func (m *Model) argsScreen(w int) string {
+	ap := m.plan.args
+	cw := min(w, planWidth)
+	rule := lipgloss.NewStyle().Foreground(cBorder).Render(strings.Repeat("─", cw))
+	where := ""
+	if it, ok := m.itemByRef(m.plan.ref); ok {
+		where = " · " + wsTitle(it.ws) + " · " + cmp.Or(it.project, it.projectID)
+	}
+	title := sBold.Render("arguments") + sDim.Render(truncate(where, cw-10))
+	foot := m.argsFoot(cw)
+	if m.flash != "" && m.mode == inputNone {
+		foot[len(foot)-1] = truncate(m.flashText(), cw)
+	}
+	bodyH := m.planBodyHeight(len(foot))
+	lines := ap.call.argsLines(cw)
+	top := clamp(m.plan.scroll, 0, max(0, len(lines)-bodyH))
+	end := min(len(lines), top+bodyH)
+	out := []string{truncate(title, cw), truncate(sSignal.Render("Approve · "+ap.call.Subject), cw), rule}
+	out = append(out, lines[top:end]...)
+	for len(out) < 3+bodyH {
+		out = append(out, "")
+	}
+	pos := fmt.Sprintf("lines %d–%d of %d · %d%%", min(top+1, len(lines)), end, len(lines), 100*end/max(1, len(lines)))
+	more := ""
+	if end < len(lines) {
+		more = "more below"
+	}
+	out = append(out, sDim.Render(pos)+strings.Repeat(" ", max(1, cw-lipgloss.Width(pos)-lipgloss.Width(more)))+sDim.Render(more), rule)
+	out = append(out, foot...)
+	return strings.Join(out, "\n")
+}
+
+// argsKey takes the keys in the arguments pager: it only scrolls.
+func (m *Model) argsKey(key string) (tea.Model, tea.Cmd) {
+	p := m.plan
+	cw := min(m.width, planWidth)
+	bodyH := m.planBodyHeight(len(m.argsFoot(cw)))
+	last := max(0, len(p.args.call.argsLines(cw))-bodyH)
+	switch key {
+	case "q", "esc":
+		m.planClose()
+		return m, nil
+	case "j", "down":
+		p.scroll++
+	case "k", "up":
+		p.scroll--
+	case "pgdown", "space", "f":
+		p.scroll += bodyH
+	case "pgup", "b":
+		p.scroll -= bodyH
+	case "g":
+		p.scroll = 0
+	case "G":
+		p.scroll = last
+	}
+	p.scroll = clamp(p.scroll, 0, last)
+	return m, nil
 }

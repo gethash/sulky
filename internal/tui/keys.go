@@ -90,6 +90,7 @@ var keyTable = []keyRow{
 	{show: "v", keys: []string{"v"}, scopes: inList, section: "Agent", what: "the run's subagents", foot: "v subagents"},
 	{show: "z", keys: []string{"z"}, scopes: inList, section: "Agent", what: "rewind to before an earlier prompt: the conversation, the files or both", foot: "z rewind"},
 	{show: "i", keys: []string{"i"}, scopes: inList, section: "Agent", what: "read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision", foot: "i read plan"},
+	{show: "I", keys: []string{"I"}, scopes: inList, section: "Agent", what: "read the arguments of the MCP call that waits for approval, whole, in the pager (the pane shows the first six, values cut)", foot: "I read arguments"},
 
 	{show: "N", keys: []string{"N"}, scopes: inList, section: "Workspace", what: "new workspace: project, place (new branch, existing branch, direct), first prompt", foot: "N new workspace"},
 	{show: "e", keys: []string{"e"}, scopes: inList, section: "Workspace", what: "rename the workspace (empty: the agent's title); on a group header, the group", foot: "e rename"},

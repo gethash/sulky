@@ -865,6 +865,19 @@ func inboxText(it item, now time.Time) string {
 	return s.LastSummary
 }
 
+// summaryWords is the session's last summary as a row says it: while an MCP
+// approval waits, the approval in words ("⏸ Approve · propose pull request
+// “…”") instead of the harness's title.
+func summaryWords(it item) string {
+	s := it.session
+	if s.State == attention.NeedsApproval && len(it.approvals) > 0 {
+		if _, ok := mcpCallOf(it.approvals[0]); ok {
+			return "⏸ " + approvalWords(it.approvals[0])
+		}
+	}
+	return s.LastSummary
+}
+
 // projectRows is a project in Projects: ▼ or ► and its name, the counts by
 // state in the colour of the most urgent one; open, its pull requests and
 // dev servers.
@@ -950,7 +963,7 @@ func (m *Model) boardRows(it item, w int) []string {
 	if wsLanded(it.ws) && !agentLive(it) {
 		row += sDim.Render("  landed") // board 95: w cleans it up
 	} else if s := it.session; s != nil && st != attention.SetupFailed {
-		if sum := stopMark(*s) + sDim.Render(oneLine(s.LastSummary)); ansi.Strip(sum) != "" {
+		if sum := stopMark(*s) + sDim.Render(oneLine(summaryWords(it))); ansi.Strip(sum) != "" {
 			row += "  " + sum
 		}
 	}
@@ -1339,6 +1352,9 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 		switch st := rowState(it); {
 		case len(it.approvals) > 0:
 			keys = []string{k("a"), k("A"), k("x"), k("p")}
+			if c, ok := mcpCallOf(it.approvals[0]); ok && len(c.Args) > 0 {
+				keys = append(keys, k("I"))
+			}
 			if info, ok := planAsk(it); ok && info.ap.ID == it.approvals[0].ID {
 				keys = append(planKeyWords(info, true), k("d"))
 			}
@@ -1465,7 +1481,11 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 			case a.Detail != "" && !strings.Contains(a.Title, a.Detail):
 				block += sDim.Render(wrap(a.Detail, w-2)) + "\n"
 			}
-			block += sBold.Render("a allow · A always · x deny")
+			keys := "a allow · A always · x deny"
+			if isMCP && len(mcp.Args) > 0 {
+				keys += " · I all arguments"
+			}
+			block += sBold.Render(keys)
 		}
 		head = append(head, block)
 	}

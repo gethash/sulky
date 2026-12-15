@@ -1109,6 +1109,9 @@ func (m *Model) applySessionEvent(e api.Event) (kind string) {
 	if d.Seq <= t.lastSeq && t.loaded {
 		return
 	}
+	if d.Kind == attention.KindPlan {
+		return applyPlanEvent(t, d)
+	}
 	entry := attention.Entry{Seq: d.Seq, TS: d.TS, Kind: d.Kind, ToolCallID: d.ToolCallID, Parent: d.Parent, Subagent: d.Subagent, Spawns: d.Spawns, ToolKind: d.ToolKind, Files: d.Files, ToolStatus: d.ToolStatus, Sulky: d.Sulky}
 	if (d.Spawned != "" || d.Spawns != "") && d.Kind == attention.KindToolUpdate {
 		for i := len(t.entries) - 1; i >= 0; i-- {
@@ -1153,11 +1156,41 @@ func (m *Model) applySessionEvent(e api.Event) (kind string) {
 		entry.Text = cmp.Or(d.Spawned, d.Summary)
 	case attention.KindToolCall, attention.KindPermission, attention.KindDecision, attention.KindTurnEnd, attention.KindError, attention.KindSystem:
 		entry.Text, entry.DecidedBy, entry.Rule = d.Summary, d.DecidedBy, d.Rule
+		if d.Kind == attention.KindPermission || d.Kind == attention.KindDecision {
+			// An MCP call is worded from its name and arguments, as in a
+			// loaded transcript.
+			entry.Text, entry.MCP = cmp.Or(d.Text, d.Summary), d.MCP
+		}
 	default:
 		return
 	}
 	appendEntry(t, entry, d.MessageID)
 	return entry.Kind
+}
+
+// applyPlanEvent puts a plan event's markdown on the plan entry of its turn
+// (the last plan entry from seq d.Turn on), else adds one, as the daemon's
+// transcript has one plan entry per turn. The event shares its seq with the
+// request that carried the plan, which follows: it does not move lastSeq,
+// so that request is still taken. Another plan event of the plan frames
+// (no text, the checklist) adds nothing.
+func applyPlanEvent(t *transcript, d supervisor.SessionEventData) string {
+	if d.Text == "" {
+		return ""
+	}
+	if d.Turn > 0 {
+		for i := len(t.entries) - 1; i >= 0 && t.entries[i].Seq >= d.Turn; i-- {
+			if t.entries[i].Kind == attention.KindPlan {
+				t.entries[i].Text = d.Text
+				return attention.KindPlan
+			}
+		}
+	}
+	if t.open != nil {
+		delete(t.open, "")
+	}
+	t.entries = append(t.entries, attention.Entry{Seq: d.Seq, TS: d.TS, Kind: attention.KindPlan, Text: d.Text})
+	return attention.KindPlan
 }
 
 // appendEntry adds a live entry; a message or thought chunk (msgID: the
@@ -1745,7 +1778,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if it.archived || it.archHead {
 		switch key {
-		case "y", "a", "A", "x", "m", "p", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "u", "t", "r", "o", "w", "i":
+		case "y", "a", "A", "x", "m", "p", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "u", "t", "r", "o", "w", "i", "I":
 			return m, flash("archived – read only: "+hints(scopeArchived, "d", "R", "D"), true)
 		}
 		return m, nil
@@ -1765,6 +1798,8 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.decideKey(key, it)
 	case "i":
 		return m, m.planOpen(it)
+	case "I":
+		return m, m.argsOpen(it)
 	case "m", "p", "e", "v", "z", "c", "shift+tab", "s", "H", "R":
 		return m, m.agentKey(key, it)
 	case "C", "P", "u", "t", "r", "o", "d", "w":

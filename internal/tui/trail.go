@@ -28,12 +28,13 @@ const maxSubCalls = 6
 
 // tnode is one step of a trail.
 type tnode struct {
-	kind     string // call, decision, sub
+	kind     string // call, decision, sub, plan
 	callID   string
 	text     string
 	failed   bool
 	denied   bool     // kind decision: it did not let the call run
 	perm     bool     // asked for an answer
+	permText string   // an MCP call's request, in words (approvalWords); else text says it
 	permSeq  int64    // the request's seq (an approval id's <seq>)
 	stale    bool     // asked, but its turn or process ended unanswered
 	notes    []string // styled lines under the node (its decision)
@@ -186,7 +187,7 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 			e := top[i]
 			noteFiles(e, files)
 			switch e.Kind {
-			case attention.KindToolCall, attention.EntryToolFailed, attention.KindPermission, attention.KindDecision, attention.KindSubagent:
+			case attention.KindToolCall, attention.EntryToolFailed, attention.KindPermission, attention.KindDecision, attention.KindSubagent, attention.KindPlan:
 				cur = addNode(cur, e, byParent, ac)
 				for _, c := range byParent[e.ToolCallID] {
 					noteFiles(c, files)
@@ -261,7 +262,8 @@ func noteFiles(e attention.Entry, files map[string]bool) {
 
 // addNode adds an entry to a run: a call, a permission (on its call when
 // the agent named it first), a decision (under the request it answers), a
-// failure (on its call), a subagent with its own calls.
+// failure (on its call), a subagent with its own calls, a plan as one line
+// (its markdown is read with i, never in the trail).
 func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.Entry, ac trailCtx) []*tnode {
 	find := func(id string) *tnode {
 		if id == "" {
@@ -296,11 +298,12 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		}
 		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, failed: true})
 	case attention.KindPermission:
+		words := mcpPermWords(e)
 		if n := find(e.ToolCallID); n != nil {
-			n.perm, n.permSeq = true, e.Seq
+			n.perm, n.permSeq, n.permText = true, e.Seq, words
 			return nodes
 		}
-		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, perm: true, permSeq: e.Seq})
+		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, perm: true, permSeq: e.Seq, permText: words})
 	case attention.KindDecision:
 		kind, _, _ := strings.Cut(e.Text, ": ")
 		if e.DecidedBy == attention.DecidedByReviewer {
@@ -308,11 +311,17 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 			return append(nodes, &tnode{kind: "decision", text: reviewerText(e), denied: !strings.HasPrefix(kind, "allow")})
 		}
 		if n := answered(nodes, e); n != nil {
-			n.perm, n.stale = false, false
+			n.perm, n.stale, n.permText = false, false, ""
 			n.notes = append(n.notes, decisionNote(kind))
 			return nodes
 		}
+		if words := mcpDecisionWords(e); words != "" {
+			kind, _, _ := strings.Cut(text, ": ")
+			return append(nodes, &tnode{kind: "decision", text: decisionText(kind + ": " + words)})
+		}
 		return append(nodes, &tnode{kind: "decision", text: decisionText(text)})
+	case attention.KindPlan:
+		return append(nodes, &tnode{kind: "plan", text: "plan · " + cmp.Or(planHeading(e.Text), "(empty)")})
 	case attention.KindSubagent:
 		return append(nodes, subNode(e, byParent, ac))
 	}
@@ -438,10 +447,12 @@ func renderNodes(nodes []*tnode, prefix string, w int, now time.Time) []string {
 		switch {
 		case n.kind == "sub":
 			out = append(out, truncate(lead+sDim.Render(g+" ")+subHeadText(n.sub, now), w))
+		case n.kind == "plan":
+			out = append(out, truncate(lead+sDim.Render(g+" ▤ "+n.text), w))
 		case n.perm && n.stale:
-			out = append(out, truncate(lead+sDim.Render(g+" ⏸ "+n.text+" – not answered"), w))
+			out = append(out, truncate(lead+sDim.Render(g+" ⏸ "+cmp.Or(n.permText, n.text)+" – not answered"), w))
 		case n.perm:
-			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+n.text), w))
+			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+cmp.Or(n.permText, n.text)), w))
 		case n.failed:
 			out = append(out, truncate(lead+sErr.Render(g+" failed "+n.text), w))
 		case n.kind == "decision" && n.denied:
@@ -625,10 +636,46 @@ func sharedNote(with string) string {
 	return "the folder is shared: these changes may include " + cmp.Or(with, "another workspace") + "'s"
 }
 
+// mcpPermWords is the request of an MCP call's permission entry in words,
+// as the approval says it ("" for any other entry): the entry's text is the
+// harness's title, the line after it the arguments as compact JSON.
+func mcpPermWords(e attention.Entry) string {
+	if e.MCP == "" {
+		return ""
+	}
+	_, detail, _ := strings.Cut(e.Text, "\n")
+	a := store.Approval{MCP: e.MCP, Detail: strings.TrimSpace(detail)}
+	if _, ok := mcpCallOf(a); !ok {
+		return ""
+	}
+	return approvalWords(a)
+}
+
+// mcpDecisionWords is the call a decision entry of an MCP call answers, in
+// words, without its arguments (the decision's text carries only the
+// harness's title): "propose pull request", "github: create_issue" ("" for
+// any other decision).
+func mcpDecisionWords(e attention.Entry) string {
+	if e.MCP == "" {
+		return ""
+	}
+	if c, ok := mcpCallOf(store.Approval{MCP: e.MCP}); ok {
+		return c.Subject
+	}
+	return ""
+}
+
 // startWarning reports whether a system entry is the start_warnings record
-// of a run with these warnings: its lines are the warnings.
+// of a run: the entry the daemon marks, or, from a daemon that does not
+// mark it, a system entry whose lines are all of the run's warnings.
 func startWarning(e attention.Entry, warnings []string) bool {
-	if e.Kind != attention.KindSystem || len(warnings) == 0 || strings.TrimSpace(e.Text) == "" {
+	if e.Kind != attention.KindSystem || strings.TrimSpace(e.Text) == "" {
+		return false
+	}
+	if e.Warning {
+		return true
+	}
+	if len(warnings) == 0 {
 		return false
 	}
 	for _, l := range strings.Split(e.Text, "\n") {
@@ -637,6 +684,16 @@ func startWarning(e attention.Entry, warnings []string) bool {
 		}
 	}
 	return true
+}
+
+// carriesWarning reports whether a system entry says the start warning w: a
+// marked record has it among its lines; an unmarked one only when it is
+// that warning alone.
+func carriesWarning(e attention.Entry, w string) bool {
+	if !e.Warning {
+		return startWarning(e, []string{w})
+	}
+	return slices.ContainsFunc(strings.Split(e.Text, "\n"), func(l string) bool { return strings.TrimSpace(l) == w })
 }
 
 // untrailedWarnings are the start warnings of s that no entry of its
@@ -653,7 +710,7 @@ func (m *Model) untrailedWarnings(s *store.Session) []string {
 	}
 	var rest []string
 	for _, w := range s.Warnings {
-		if !slices.ContainsFunc(t.entries, func(e attention.Entry) bool { return startWarning(e, []string{w}) }) {
+		if !slices.ContainsFunc(t.entries, func(e attention.Entry) bool { return carriesWarning(e, w) }) {
 			rest = append(rest, w)
 		}
 	}

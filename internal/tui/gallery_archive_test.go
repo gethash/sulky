@@ -51,6 +51,13 @@ func taxExportRuns(wsID string) ([]store.Session, map[string][]attention.Entry, 
 		{"Add the VAT id per country and a test for orders across two countries.", []string{"Edit src/export/tax.ts", "Edit test/export.test.ts", "Run npm test -- export"},
 			"Each row carries the VAT id of the order's country now."},
 	}, 6*24*time.Hour)
+	// Claude's plan stays in the transcript of its turn: one line, also in an
+	// archived run (the newest plan is read with i only while the session is
+	// the workspace's current one).
+	if len(e2) > 0 {
+		plan := attention.Entry{Seq: e2[0].Seq, TS: e2[0].TS, Kind: attention.KindPlan, Text: "# VAT id per country\n\n1. add `vatIdOf(country)`\n2. one row per order carries it\n3. a test across two countries\n"}
+		e2 = append(e2[:1], append([]attention.Entry{plan}, e2[1:]...)...)
+	}
 	return []store.Session{cc, oc}, map[string][]attention.Entry{"s-ax1": e1, "s-ax2": e2}, map[string][]store.Turn{"s-ax1": t1, "s-ax2": t2}
 }
 
