@@ -532,7 +532,7 @@ struct CommitCardView: View {
 
     private func link(_ label: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            label.font(.style(.meta)).foregroundStyle(Palette.ink).underline(color: Palette.lineStrong)
+            label.font(.style(.meta)).foregroundStyle(Palette.ink).modifier(LinkUnderline())
         }
         .buttonStyle(.plain)
     }

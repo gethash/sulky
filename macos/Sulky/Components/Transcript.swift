@@ -197,17 +197,15 @@ enum TranscriptBlock: Identifiable {
                 lastPrompt = e
                 out.append(.prompt(e))
             case "message": out.append(.message(e))
-            case "thought": out.append(.thought(e))
+            case "thought":
+                // A thought of only white space (Codex's first chunk) has
+                // no node.
+                if !ThoughtText.trimmed(e.text).isEmpty { out.append(.thought(e)) }
             case "tool_call", "tool_failed", "permission", "decision":
+                // A failure marks its call's row (red dot, “· failed”)
+                // instead of a second line; one only when the row is gone.
+                if e.kind == "tool_failed", markFailed(e.toolCallId, in: &out) { continue }
                 if case .tools(var run, _)? = out.last {
-                    // A call of sulky's tools fails in its own words: its
-                    // failure marks it instead of a second line.
-                    if e.kind == "tool_failed", !e.toolCallId.isEmpty,
-                       let i = run.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == e.toolCallId && $0.sulky != nil }) {
-                        run[i].toolStatus = "failed"
-                        out[out.count - 1] = .tools(run, trail: .none)
-                        continue
-                    }
                     run.append(e)
                     out[out.count - 1] = .tools(run, trail: .none)
                 } else {
@@ -240,6 +238,23 @@ enum TranscriptBlock: Identifiable {
         return linked(out)
     }
 
+    /// Marks the call `id` failed in the turn's tool runs so far (back to
+    /// its prompt); false when no row of it is there.
+    static func markFailed(_ id: String, in out: inout [TranscriptBlock]) -> Bool {
+        guard !id.isEmpty else { return false }
+        for b in out.indices.reversed() {
+            switch out[b] {
+            case .prompt: return false
+            case .tools(var run, let trail):
+                guard let i = run.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == id }) else { continue }
+                run[i].toolStatus = "failed"
+                out[b] = .tools(run, trail: trail)
+                return true
+            default: continue
+            }
+        }
+        return false
+    }
 
     /// Spawns whose parent chain runs in a circle without reaching a spawn
     /// outside it: the earliest of each circle heads a branch of its own
@@ -597,9 +612,10 @@ struct TranscriptBlockView: View {
             let title = from.title.isEmpty ? shortName(from.workspace) : from.title
             VStack(alignment: .leading, spacing: 4) {
                 Self.fromHead(title: title, ts: e.ts)
-                Text(underlined(AttributedString(e.text), marks))
+                Text(linked(underlined(autolinked(AttributedString(e.text)), marks)))
                     .foregroundStyle(Palette.ink)
                     .textSelection(.enabled)
+                    .modifier(LinkClicks())
                 if !e.attachments.isEmpty {
                     Text(verbatim: e.attachments.joined(separator: " · ")).font(.style(.meta)).foregroundStyle(Palette.dim)
                 }
@@ -614,8 +630,9 @@ struct TranscriptBlockView: View {
             .accessibilityIdentifier("transcript.agentPrompt")
         case .prompt(let e):
             VStack(alignment: .trailing, spacing: 4) {
-                Text(underlined(AttributedString(e.text), marks))
+                Text(linked(underlined(autolinked(AttributedString(e.text)), marks)))
                     .foregroundStyle(Palette.ink)
+                    .modifier(LinkClicks())
                     .padding(.vertical, Space.s2)
                     .padding(.horizontal, Space.s3)
                     .background(Palette.fill1, in: RoundedRectangle(cornerRadius: Radius.panel))
@@ -657,12 +674,14 @@ struct TranscriptBlockView: View {
             .accessibilityLabel(Text("Agent: \(e.text)"))
             .modifier(CodeCopyActions(blocks: blocks))
         case .thought(let e, let trail):
-            // A thought: a hollow `faint` ring, the words in italic `dim`.
+            // A thought: a hollow `faint` ring, the words in italic `dim`,
+            // their inline Markdown (a Codex heading's bold) rendered.
             SpineRow(trail: trail) {
                 Circle().strokeBorder(Palette.faint, lineWidth: 1.2).frame(width: 7, height: 7).accessibilityHidden(true)
             } content: {
-                Text(verbatim: e.text).italic().foregroundStyle(Palette.dim).lineLimit(3)
+                Text(linked(InlineMemo.inline(ThoughtText.trimmed(e.text)))).italic().foregroundStyle(Palette.dim).lineLimit(3)
                     .frame(maxWidth: 660, alignment: .leading)
+                    .modifier(LinkClicks())
             }
         case .tools(let es, let trail):
             VStack(alignment: .leading, spacing: StepTrail.tight) {
@@ -743,7 +762,10 @@ struct TranscriptBlockView: View {
 
 /// A tool call as a quiet line: its kind's symbol and verb in `dim`, the
 /// argument in SF Mono `ink`, “+12 −3” in `add`/`del`; a decision or a
-/// waiting permission at the end in words.
+/// waiting permission at the end in words. A call with output ends in a
+/// chevron: a click or → opens its output block under it (`ToolOutputs`),
+/// ⌥⌘O opens every call's. The row is a button, not selectable text (that
+/// would take the click): its context menu and ⌘C copy the command.
 struct ToolLine: View {
     let entry: Entry
     /// The run goes on below: its trail segment runs from under the symbol
@@ -758,40 +780,35 @@ struct ToolLine: View {
     @Environment(\.editLines) private var editLines
     @Environment(\.modelNames) private var modelNames
     @Environment(\.editFolds) private var editFolds
+    @Environment(\.toolOutputs) private var toolOutputs
     @State private var localOpen = false
+    @FocusState private var focused: Bool
 
     @Environment(\.expandToolOutput) private var expandAll
 
     var body: some View {
+        let block = shownOutput
         VStack(alignment: .leading, spacing: 2) {
             if let patch {
                 foldRow
                 if patchOpen { EditPatch(patch: patch) }
+            } else if toolOutputs != nil {
+                outputRow(open: block != nil)
             } else {
                 toolRow
             }
             // sulky's own tools: a short line of the answer, the prompt it
             // sends or the error under the call (the TUI's).
-            if !expandAll || output == nil, let detail = entry.sulkyWords(modelName: { modelNames[$0]?[$1] })?.detail, !detail.isEmpty {
+            if block == nil, let detail = entry.sulkyWords(modelName: { modelNames[$0]?[$1] })?.detail, !detail.isEmpty {
                 Text(verbatim: detail).font(.style(.meta)).foregroundStyle(Palette.dim)
                     .lineLimit(1).truncationMode(.tail)
                     .padding(.leading, StepTrail.indent)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("transcript.sulkyDetail")
             }
-            // ⌥⌘O: the tool's whole output under its line, the lines the
-            // daemon cut (it keeps the last 200) named on top.
-            if expandAll, let more = output {
-                VStack(alignment: .leading, spacing: 2) {
-                    if entry.outputCut > 0 {
-                        Text("… \(entry.outputCut) lines cut", comment: "Transcript: ⌥⌘O, the lines of a tool's output left out above")
-                            .font(.style(.meta)).foregroundStyle(Palette.dim)
-                    }
-                    Text(verbatim: more).font(.style(.code)).foregroundStyle(Palette.dim)
-                        .textSelection(.enabled)
-                }
-                .padding(.leading, StepTrail.indent)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if let block {
+                ToolOutputBlock(output: block.text, cut: block.cut, all: toolOutputs?.showsAll(openKey) ?? false,
+                                showAll: { toolOutputs?.showAll(openKey) })
             }
         }
         .background(alignment: .topLeading) {
@@ -829,11 +846,13 @@ struct ToolLine: View {
                        : Text("Show the hunks", comment: "Transcript: the tooltip and VoiceOver action of a folded edit"))
             .focusable()
             .focusEffectDisabled()
+            .focused($focused)
             .onKeyPress(keys: [.rightArrow, .leftArrow]) { press in
                 guard let next = Self.foldAction(press.key, press.modifiers) else { return .ignored }
                 fold(next)
                 return .handled
             }
+            .modifier(rowCopy)
             .accessibilityValue(Text(open ? String(localized: "expanded", comment: "VoiceOver: a subagent's calls show")
                                           : String(localized: "collapsed", comment: "VoiceOver: a subagent's calls are hidden")))
             .accessibilityAddTraits(.isButton)
@@ -861,20 +880,126 @@ struct ToolLine: View {
         }
     }
 
-    /// The tool call's output (Entry.output, asked for with ⌥⌘O), else
-    /// what the entry holds after its first line; nil when nothing.
-    private var output: String? {
-        // An MCP call's arguments as `key: value` lines, never the JSON
-        // the entry holds after its title.
+    // MARK: Output
+
+    /// The row asks the daemon for its call's output: a call's own row
+    /// (a permission or decision shares the call's id, and would open it
+    /// twice), in a transcript that keeps opened outputs.
+    private var fetches: Bool {
+        toolOutputs != nil && patch == nil && !entry.toolCallId.isEmpty && ["tool_call", "tool_failed"].contains(entry.kind)
+    }
+
+    /// What `ToolOutputs` keeps the row's state by: its call, or for a
+    /// permission or decision (whose output is its arguments) the entry.
+    private var openKey: String {
+        fetches ? entry.toolCallId : "seq:\(entry.seq)"
+    }
+
+    /// The output the row's block shows; nil: it has none. ⌥⌘O brings it
+    /// with the transcript (`Entry.output`), a row opened by hand fetched
+    /// it (`ToolOutputs`); a permission or decision shows what it holds
+    /// itself (`localOutput`).
+    private var output: (text: String, cut: Int)? {
+        if !entry.output.isEmpty { return (entry.output, entry.outputCut) }
+        if fetches, let o = toolOutputs?.output(entry.toolCallId), !o.isEmpty { return (o.text, o.cut) }
+        return localOutput.map { ($0, 0) }
+    }
+
+    /// Whether the row offers its output: what it holds, or what the
+    /// daemon says its call put out (`Entry.hasOutput`) before it is
+    /// fetched.
+    private var hasOutput: Bool {
+        output != nil || (fetches && entry.hasOutput && toolOutputs?.output(entry.toolCallId)?.isEmpty != true)
+    }
+
+    /// The output when its block shows: ⌥⌘O, or opened by hand.
+    private var shownOutput: (text: String, cut: Int)? {
+        guard patch == nil, expandAll || toolOutputs?.isOpen(openKey) == true else { return nil }
+        return output
+    }
+
+    /// An MCP call's arguments as `key: value` lines, never the JSON the
+    /// entry holds after its title; a permission's or decision's lines
+    /// after its first; nil when nothing. A call's own row shows only what
+    /// it put out, never the rest of a multi-line command.
+    private var localOutput: String? {
         if let call = mcpCall {
             let lines = call.lines().joined(separator: "\n")
             return lines.isEmpty ? nil : lines
         }
-        if !entry.output.isEmpty { return entry.output }
+        guard !["tool_call", "tool_failed"].contains(entry.kind) else { return nil }
         let lines = entry.text.components(separatedBy: "\n")
         guard lines.count > 1 else { return nil }
         let rest = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         return rest.isEmpty ? nil : rest
+    }
+
+    private func setOpen(_ on: Bool) {
+        toolOutputs?.setOpen(openKey, on)
+    }
+
+    /// The row in a transcript that opens outputs: a button with a
+    /// chevron when the call has output; focusable everywhere, for ⌘C.
+    private func outputRow(open: Bool) -> some View {
+        let has = hasOutput
+        let hint = open ? Text("Hide Output", comment: "Transcript: the tooltip and VoiceOver action of a tool row whose output shows")
+                        : Text("Show Output", comment: "Transcript: the tooltip and VoiceOver action of a tool row with output")
+        return toolRow
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { if has { setOpen(!open) } }
+            // Selectable text would take the click for itself.
+            .textSelection(.disabled)
+            .help(has ? hint : Text(verbatim: ""))
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .onKeyPress(keys: [.rightArrow, .leftArrow]) { press in
+                guard has, let next = Self.foldAction(press.key, press.modifiers) else { return .ignored }
+                setOpen(next)
+                return .handled
+            }
+            .modifier(rowCopy)
+            .accessibilityValue(has ? Text(open ? String(localized: "expanded", comment: "VoiceOver: a subagent's calls show")
+                                                : String(localized: "collapsed", comment: "VoiceOver: a subagent's calls are hidden")) : Text(verbatim: ""))
+            .accessibilityAddTraits(has ? .isButton : [])
+            .accessibilityActions {
+                if has { Button { setOpen(!open) } label: { hint } }
+            }
+            .accessibilityIdentifier("transcript.toolRow")
+    }
+
+    /// Copy Command and Copy Output in the row's menu and for VoiceOver,
+    /// ⌘C while it has focus; the focused row on `fill-1`.
+    private var rowCopy: ToolRowCopy {
+        ToolRowCopy(command: fullCommand, focused: focused,
+                    hasOutput: hasOutput, copyOutput: copyOutput)
+    }
+
+    private func copyOutput() {
+        if let o = output {
+            FencedCode.copy(o.text)
+            return
+        }
+        guard fetches, let toolOutputs else { return }
+        let id = entry.toolCallId
+        Task { if let text = await toolOutputs.text(id) { FencedCode.copy(text) } }
+    }
+
+    /// The whole command or title, not the row's middle cut: a decision's
+    /// title, a failure without its leading “failed”, sulky's own tools
+    /// and MCP calls in their words.
+    var fullCommand: String {
+        if let w = words { return w.plain }
+        if let call = mcpCall { return call.lineWords }
+        let text = stripGlyph(entry.text).trimmingCharacters(in: .whitespacesAndNewlines)
+        switch entry.kind {
+        case "decision": return Self.decision(text)?.title ?? text
+        case "tool_failed":
+            guard text.lowercased().hasPrefix("failed") else { return text }
+            return String(text.dropFirst(6)).trimmingCharacters(in: CharacterSet(charactersIn: ": ").union(.whitespaces))
+        default: return text
+        }
     }
 
     private var toolRow: some View {
@@ -904,8 +1029,9 @@ struct ToolLine: View {
             (words?.runs.text ?? mcpCall.map(mcpLine) ?? (isCommand ? commandLine(parts) : line(parts)))
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if patch != nil {
-                Image(systemName: patchOpen ? "chevron.down" : "chevron.right")
+            // After the words: an edit's hunks, or the call's output.
+            if patch != nil || (toolOutputs != nil && output != nil) {
+                Image(systemName: (patch != nil ? patchOpen : shownOutput != nil) ? "chevron.down" : "chevron.right")
                     .font(.system(size: 10))
                     .foregroundStyle(Palette.dim)
                     .accessibilityHidden(true)
@@ -1038,7 +1164,11 @@ struct ToolLine: View {
     private var subject: String {
         let first = stripGlyph(entry.text.components(separatedBy: "\n").first ?? entry.text)
         switch entry.kind {
-        case "decision": return Self.decision(first)?.title ?? first
+        case "decision":
+            // The reviewer's “run docker compose up -d db” starts with a
+            // capital, like every row's verb.
+            let title = Self.decision(first)?.title ?? first
+            return entry.decidedBy == "reviewer" && title.hasPrefix("run ") ? "Run " + title.dropFirst(4) : title
         case "tool_failed":
             guard first.lowercased().hasPrefix("failed") else { return first }
             return String(first.dropFirst(6)).trimmingCharacters(in: CharacterSet(charactersIn: ": ").union(.whitespaces))
@@ -1301,23 +1431,41 @@ struct BesideTag: View {
     var open: [String: Bool] = [:]
 }
 
-/// Inline Markdown of the agent's words; code spans in SF Mono.
-/// Underlines every occurrence of `words` (ignoring case).
+/// Underlines every occurrence of `words` (ignoring case), a search
+/// hit: always in `ink`, never the text's colour – in `dim` words it would
+/// read as a link (`linked`).
 func underlined(_ text: AttributedString, _ words: [String]) -> AttributedString {
     var a = text
     for w in words where !w.isEmpty {
         var from = a.startIndex
         while from < a.endIndex, let r = a[from...].range(of: w, options: .caseInsensitive) {
-            a[r].underlineStyle = .single
+            a[r].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.ink)
             from = r.upperBound
         }
     }
     return a
 }
 
+/// Inline Markdown of the agent's words; code spans in SF Mono, bare
+/// URLs as links.
 func markdown(_ s: String) -> AttributedString {
     let p = Perf.begin("markdown", log: false); defer { Perf.end(p) }
     return markdown(s, code: .style(.code))
+}
+
+/// Inline Markdown parsed once per text, for what the body draws again
+/// and again without a memo of its own (thoughts); bounded.
+@MainActor enum InlineMemo {
+    private static var parsed: [String: AttributedString] = [:]
+    static let limit = 2000
+
+    static func inline(_ s: String) -> AttributedString {
+        if let a = parsed[s] { return a }
+        if parsed.count >= limit { parsed = [:] }
+        let a = markdown(s)
+        parsed[s] = a
+        return a
+    }
 }
 
 /// `markdown` off the main actor: the code font comes in.
@@ -1326,7 +1474,7 @@ nonisolated func markdown(_ s: String, code: Font) -> AttributedString {
     for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
         a[run.range].font = code
     }
-    return a
+    return autolinked(a)
 }
 
 /// The agent's words as blocks (`messageBlocks`: text, tables, fenced
@@ -1498,8 +1646,11 @@ extension EnvironmentValues {
     /// What each finished turn changed, for the cards under the turn ends
     /// (TurnChanges); nil: no cards.
     @Entry var turnChanges: TurnChangesStore? = nil
-    /// ⌥⌘O: tool lines show their whole output.
+    /// ⌥⌘O: every tool call shows its output block.
     @Entry var expandToolOutput = false
+    /// The session's opened tool outputs (`ToolOutputs`); nil: tool rows
+    /// do not open (a Quick Look, the project's activity).
+    @Entry var toolOutputs: ToolOutputs? = nil
     /// Opens the Plan window of the shown workspace (the plan row's Read
     /// Plan); nil: not offered.
     @Entry var readPlan: EnvironmentAction<Void>? = nil

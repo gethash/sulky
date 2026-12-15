@@ -7524,6 +7524,18 @@
         }
       }
     },
+    "Copy Command": {
+      "comment": "Transcript: a tool row's menu, copies the whole command or title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl kopieren"
+          }
+        }
+      }
+    },
     "Copy Hash": {
       "comment": "History: a commit's menu",
       "extractionState": "manual",
@@ -7544,6 +7556,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link kopieren"
+          }
+        }
+      }
+    },
+    "Copy Output": {
+      "comment": "Transcript: a tool row's menu, copies the call's whole kept output",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe kopieren"
           }
         }
       }
@@ -9206,6 +9230,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verlauf ausblenden"
+          }
+        }
+      }
+    },
+    "Hide Output": {
+      "comment": "Transcript: the tooltip and VoiceOver action of a tool row whose output shows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe ausblenden"
           }
         }
       }
@@ -11990,6 +12026,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausgabetempo, nicht gemessen: %@"
+          }
+        }
+      }
+    },
+    "Output, %lld of %lld lines": {
+      "comment": "Transcript for VoiceOver: an open tool output block, the lines shown of those kept",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe, %1$lld von %2$lld Zeilen"
           }
         }
       }
@@ -15030,6 +15078,18 @@
         }
       }
     },
+    "Show Output": {
+      "comment": "Transcript: the tooltip and VoiceOver action of a tool row with output",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe zeigen"
+          }
+        }
+      }
+    },
     "Show Preview": {
       "comment": "File tree menu",
       "localizations": {
@@ -15204,6 +15264,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein Panel zeigen, solange dich etwas braucht"
+          }
+        }
+      }
+    },
+    "Show all %lld lines": {
+      "comment": "Transcript: a tool's output block, opens the kept lines above the last ten",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld Zeilen zeigen"
           }
         }
       }
@@ -28201,7 +28273,7 @@
       }
     },
     "… %lld lines cut": {
-      "comment": "Transcript: ⌥⌘O, the lines of a tool's output left out above",
+      "comment": "Transcript: a tool's output block, the lines the daemon left out above",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -28210,13 +28282,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "… %lld Zeile ausgelassen"
+                  "value": "… %lld Zeile gekürzt"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "… %lld Zeilen ausgelassen"
+                  "value": "… %lld Zeilen gekürzt"
                 }
               }
             }

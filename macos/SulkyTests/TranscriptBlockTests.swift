@@ -21,8 +21,17 @@ import Testing
                 lastPrompt = e
                 out.append(.prompt(e))
             case "message": out.append(.message(e))
-            case "thought": out.append(.thought(e))
+            case "thought": if !e.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append(.thought(e)) }
             case "tool_call", "tool_failed", "permission", "decision":
+                // A failure marks its call's row in the turn, if it is there.
+                if e.kind == "tool_failed", !e.toolCallId.isEmpty,
+                   let b = out.lastIndex(where: { if case .tools(let r, _) = $0 { r.contains { $0.kind == "tool_call" && $0.toolCallId == e.toolCallId } } else { false } }),
+                   !out[b...].contains(where: { if case .prompt = $0 { true } else { false } }),
+                   case .tools(var r, let t) = out[b], let i = r.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == e.toolCallId }) {
+                    r[i].toolStatus = "failed"
+                    out[b] = .tools(r, trail: t)
+                    continue
+                }
                 if case .tools(var run, _)? = out.last {
                     run.append(e)
                     out[out.count - 1] = .tools(run, trail: .none)
@@ -231,19 +240,22 @@ import Testing
     @Test func finishedTurnsFold() {
         let blocks = TranscriptBlock.blocks(Self.twoTurns)
         let shown = TranscriptBlock.folded(blocks, activity: true)
-        #expect(shown.map(Self.sig) == ["prompt 1", "fold 12", "tools [9]", "message 11", "turn_end 12 100", "prompt 13", "tools [14]", "activity"],
+        #expect(shown.map(Self.sig) == ["prompt 1", "fold 12", "tools [8]", "message 11", "turn_end 12 100", "prompt 13", "tools [14]", "activity"],
                 "\(shown.map(Self.sig))")
         #expect(Self.places(shown) == ["prompt ", "fold -g", "tools jg", "message jg", "turn_end j-", "prompt ", "tools --", "activity "], "the activity line is off the spine")
         guard case .fold(let f, _) = shown[1] else { Issue.record("no fold"); return }
         #expect(f.key == "12" && !f.open)
-        #expect(f.summary.counts == [.read: 2, .edit: 2, .command: 2] && f.summary.added == 18 && f.summary.deleted == 4)
-        #expect(f.hidden == [2, 3, 4, 5, 6, 7, 8, 10], "the thought folds too")
-        #expect(TurnFoldRow.words(f.summary).plain == "Worked 1m 40s · 2 reads · 2 edits +18 −4 · 2 commands")
+        // The failed call marks its own row and stays: it counts as a failure,
+        // not as a command.
+        #expect(f.summary.counts == [.read: 2, .edit: 2, .command: 1] && f.summary.added == 18 && f.summary.deleted == 4,
+                "\(f.summary.counts) +\(f.summary.added) −\(f.summary.deleted)")
+        #expect(f.hidden == [2, 3, 4, 5, 6, 7, 10], "the thought folds too; the failed call stays")
+        #expect(TurnFoldRow.words(f.summary).plain == "Worked 1m 40s · 2 reads · 2 edits +18 −4 · 1 command", "\(TurnFoldRow.words(f.summary).plain)")
         #expect(shown.map(\.id).count == Set(shown.map(\.id)).count, "ids stay unique")
 
         // Opened by the person: the fold row, then every step.
         let open = TranscriptBlock.folded(blocks, open: ["12": true])
-        #expect(open.map(Self.sig) == ["prompt 1", "fold 12 open", "thought 2", "tools [3, 4]", "message 5", "tools [6, 7, 8, 9, 10]", "message 11",
+        #expect(open.map(Self.sig) == ["prompt 1", "fold 12 open", "thought 2", "tools [3, 4]", "message 5", "tools [6, 7, 8, 10]", "message 11",
                                        "turn_end 12 100", "prompt 13", "tools [14]"], "\(open.map(Self.sig))")
         // ⌥⌘O: the tools' output shows, nothing folds.
         #expect(TranscriptBlock.folded(blocks, keepOpen: true).map(Self.sig) == blocks.map(Self.sig))

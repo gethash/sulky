@@ -100,7 +100,13 @@ An edit says how many hunks of its file its turn wrote (“· 1 hunk”, when it
 
 They are labelled “as the file stands now”, since they come from the run's diff, so a later edit of the same lines shows there too; an edit whose hunks cannot be named (two edits of one file in one turn) does not fold, and one whose lines the diff lacks (binary, past the patch's cap) says “· 2 hunks · d shows them”.
 
-`d` still opens the Diff window. ⌥⌘O expands every tool line's output (the last 200 lines of each, at most 16 KB, with how many lines were cut; the daemon sends it only while this is on: `session.transcript` with `output`). The context shows “compacted 14:02” only when the harness reported a compaction (Claude Code and OpenCode do, Codex does not).
+`d` still opens the Diff window.
+
+A tool call that put out text ends in a chevron after its words. A click on the row, or → on the focused row, opens that call's output under it; ← or another click closes it. The block shows the last 10 lines in SF Mono, unwrapped (a long line scrolls sideways); “Show all 42 lines” on top opens the rest in place, and when the daemon cut some (it keeps the last 200 lines, at most 16 KB, per call) the top line says “… 160 lines cut”. ⌥⌘O opens every call's output at once in the same block; ⌥⌘O again closes them, the calls you opened stay open. What is open survives scrolling. A failed call carries a red dot and “· failed” on its own row.
+
+Copying: the block's text is selectable, and Copy in its top corner (while the pointer is over it) copies the whole kept output, not just the lines shown. The row itself is a button: its context menu has Copy Command (the whole command, not the row's shortened one) and Copy Output, and ⌘C on the focused row copies its command. Selection stays within one entry (a message, a thought, an output block). Thoughts render their bold, italic and code, still cut to three lines.
+
+Links read as links: `ink` text with a `dim` underline, never blue; a search hit's underline is `ink`. Bare `http(s)://` addresses in the agent's words, thoughts, your prompt and tool output are links too. A click opens the browser, ⌘-click copies the address. The context shows “compacted 14:02” only when the harness reported a compaction (Claude Code and OpenCode do, Codex does not).
 
 #### Calls of sulky's own tools
 

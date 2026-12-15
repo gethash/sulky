@@ -257,6 +257,7 @@ struct TranscriptView: View {
                 .environment(\.markdownMemo, model.session.markdown)
                 .environment(\.streamingMessage, TranscriptBlock.streaming(blocks, running: model.session.turnRunning))
                 .environment(\.expandToolOutput, model.session.expandToolOutput)
+                .environment(\.toolOutputs, model.session.toolOutputs)
                 .environment(\.readPlan, EnvironmentAction(id: ObjectIdentifier(model)) { _ in
                     if let ref = model.session.row?.ref ?? model.selectedRef { model.readPlan(ref: ref) }
                 })
@@ -711,6 +712,7 @@ private struct EarlierRunView: View {
         }
         .environment(\.markdownMemo, model.session.markdown)
         .environment(\.turnFolds, model.session.turnFolds)
+        .environment(\.toolOutputs, model.session.runToolOutputs(run.id))
         .environment(\.startWarnings, run.session.warnings)
         .opacity(0.85)
         if run.id != model.session.earlierRuns.first?.id {

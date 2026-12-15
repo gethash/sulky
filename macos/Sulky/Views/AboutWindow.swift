@@ -204,8 +204,8 @@ struct AboutWindow: View {
     }
 }
 
-/// A link in the app's own chrome: `ink` with a `line-strong` underline, no
-/// blue.
+/// A link in the app's own chrome: `ink` with a `dim` underline, `ink`
+/// under the pointer; no blue.
 private struct AboutLink: View {
     let title: Text
     let action: () -> Void
@@ -214,11 +214,10 @@ private struct AboutLink: View {
         Button(action: action) {
             title
                 .foregroundStyle(Palette.ink)
-                .underline(color: Palette.lineStrong)
+                .modifier(LinkUnderline())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isLink)
-        .pointerStyle(.link)
     }
 }
 

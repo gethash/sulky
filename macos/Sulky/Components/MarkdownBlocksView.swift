@@ -91,11 +91,7 @@ struct MessageBody: View {
         // arrives while the message streams keeps the text's identity
         // (and its selection).
         MessageBlocks(blocks: blocks, marks: marks)
-            .environment(\.openURL, OpenURLAction { url in
-                guard NSEvent.modifierFlags.contains(.command) else { return .systemAction }
-                FencedCode.copy(url.absoluteString)
-                return .handled
-            })
+            .modifier(LinkClicks())
     }
 
     /// The code of the blocks, also inside lists and quotes, for the
@@ -196,14 +192,67 @@ struct MessageBlockView: View {
     }
 }
 
-/// Links in a message: `ink` with a `line-strong` underline, never blue.
+/// Links in the transcript: `ink` with a solid `dim` underline, never
+/// blue, so they read as links beside `dim` words too. A search hit's
+/// `ink` underline (`underlined`, applied first) stays on its own
+/// characters: the only other `ink` underline is a hovered chrome link.
 func linked(_ a: AttributedString) -> AttributedString {
     var a = a
     for run in a.runs where run.link != nil {
         a[run.range].foregroundColor = Palette.ink
-        a[run.range].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.lineStrong)
+        if run[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] == nil {
+            a[run.range].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.dim)
+        }
     }
     return a
+}
+
+/// The http(s) URLs written out in plain text as links (`BareURLs`): not
+/// inside a Markdown link already, not in code.
+nonisolated func autolinked(_ a: AttributedString) -> AttributedString {
+    let text = String(a.characters)
+    let found = BareURLs.find(in: text)
+    guard !found.isEmpty else { return a }
+    var a = a
+    var at = a.startIndex
+    var offset = 0
+    for m in found {
+        guard let url = URL(string: m.url) else { continue }
+        let start = a.characters.index(at, offsetBy: m.start - offset)
+        let end = a.characters.index(start, offsetBy: m.count)
+        at = end
+        offset = m.start + m.count
+        let r = start..<end
+        let taken = a[r].runs.contains { $0.link != nil || $0.inlinePresentationIntent?.contains(.code) == true }
+        if !taken { a[r].link = url }
+    }
+    return a
+}
+
+/// A click on a link in the transcript opens the browser; ⌘-click copies
+/// it.
+struct LinkClicks: ViewModifier {
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { url in
+            guard NSEvent.modifierFlags.contains(.command) else { return .systemAction }
+            FencedCode.copy(url.absoluteString)
+            return .handled
+        })
+    }
+}
+
+/// A link in the app's own chrome (About, the commit card): `ink` with a
+/// `dim` underline at rest, an `ink` one and the pointing hand under the
+/// pointer.
+struct LinkUnderline: ViewModifier {
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .underline(color: hovering ? Palette.ink : Palette.dim)
+            .onHover { hovering = $0 }
+            .pointerStyle(.link)
+    }
 }
 
 /// A list: bullets and numbers in `dim`, 20 pt in per level, nested

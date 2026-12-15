@@ -99,6 +99,11 @@ import SwiftUI
     private(set) var editLines: [String: EditHunks.Lines] = [:]
     /// The edits the person folded open in this session.
     private(set) var editFolds = EditFolds()
+    /// The tool calls whose output the person opened in the shown
+    /// session, with the output fetched for them.
+    private(set) var toolOutputs = ToolOutputs(session: "") { _, _ in nil }
+    /// The same for the earlier runs shown above it, by session id.
+    @ObservationIgnored private var runOutputs: [String: ToolOutputs] = [:]
     /// What the shown session's finished turns changed (TurnChanges), made
     /// when the shown session changes.
     private(set) var turnChanges: TurnChangesStore?
@@ -148,7 +153,7 @@ import SwiftUI
     var showRewind = false
     /// ⇧⌘M: the status line's model and effort menu opens.
     var showModelMenu = false
-    /// ⌥⌘O: every tool line shows its whole output. The transcript then
+    /// ⌥⌘O: every tool call shows its output block. The transcript then
     /// comes with each tool call's output (`session.transcript {output}`).
     var expandToolOutput = false {
         didSet { if expandToolOutput != oldValue { Task { await refresh() } } }
@@ -293,6 +298,31 @@ import SwiftUI
         editPatches = [:]
         editLines = [:]
         editFolds = EditFolds()
+        toolOutputs = makeToolOutputs("")
+        runOutputs = [:]
+    }
+
+    /// The opened tool outputs of an earlier run shown above the session.
+    func runToolOutputs(_ id: String) -> ToolOutputs {
+        if let o = runOutputs[id] { return o }
+        let o = makeToolOutputs(id)
+        runOutputs[id] = o
+        return o
+    }
+
+    private func makeToolOutputs(_ session: String) -> ToolOutputs {
+        ToolOutputs(session: session) { [weak self] sid, id in
+            guard let client = self?.client, !sid.isEmpty else { return nil }
+            do {
+                let r = try await client.call(SulkyMethods.sessionToolOutput, SessionToolOutputParams(session: sid, toolCallId: id))
+                return ToolOutputs.Output(text: r.output, cut: r.outputCut)
+            } catch {
+                // The daemon answered (an unknown call, an older daemon):
+                // nothing to show. No answer: ask again another time.
+                if case .rpc = SulkyError(error) { return ToolOutputs.Output(text: "", cut: 0) }
+                return nil
+            }
+        }
     }
 
     /// Shows a board row's latest session; restarts the feed when the
@@ -318,6 +348,8 @@ import SwiftUI
             subagentFolds = SubagentFolds()
             turnFolds = TurnFolds()
             editFolds = EditFolds()
+            toolOutputs = makeToolOutputs(id ?? "")
+            runOutputs = [:]
             // A subagent's lane belongs to the run it came from: a new run
             // (or another workspace) closes it.
             app?.closeLane()
@@ -439,6 +471,9 @@ import SwiftUI
             if let d = e.sessionEvent, e.sessionId == sessionID {
                 let live = Self.applyLive(d, to: entries)
                 if live != entries { setEntries(live, of: sessionID) }
+                // An open call still running: its output again after the
+                // refresh, once the daemon folded the frame.
+                toolOutputs.touched(d.toolCallId)
             }
             scheduleRefresh()
         default:
@@ -511,6 +546,7 @@ import SwiftUI
                 setEntries(t.entries, of: id)
             }
         }
+        toolOutputs.refreshStale()
         await refreshApprovals()
     }
 

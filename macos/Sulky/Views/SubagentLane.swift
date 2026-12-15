@@ -135,6 +135,7 @@ struct SubagentLane: View {
                     .environment(\.turnFacts, [:])
                     .environment(\.markdownMemo, nil)
                     .environment(\.expandToolOutput, model.session.expandToolOutput)
+                    .environment(\.toolOutputs, model.session.toolOutputs)
                     .environment(\.subagentInfo, model.session.subagentsByID)
                     .environment(\.subagentFolds, model.session.subagentFolds)
                     .environment(\.openSubagent, EnvironmentAction(id: ObjectIdentifier(model)) { model.focusSubagent($0) })
