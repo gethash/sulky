@@ -80,7 +80,7 @@ With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay
 
 #### The transcript
 
-The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └`, a decision sits under its call (`✓ allowed once`), a failed call says `failed`, a call that asks shows `⏸`.
+The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └`, a decision sits under its call (`✓ allowed once`), a failed call says `failed`, a call that asks shows `⏸`, a plan the agent put in front of you is one line `▤ plan · <heading>` at its turn (the Markdown itself is read with `i`, see [Reading a plan](#reading-a-plan)). Earlier runs and archived workspaces show their plans the same way; `i` opens the newest one only.
 
 - An edit of the current run shows the lines it added and removed, `+` green and `−` red (`Edit src/cart/tax.ts +12 −3`), once its turn has ended: the lines of its file that its turn wrote or removed as the file stands now, counted by the daemon over the turn snapshots. Only for an edit that names one file and is its turn's one edit of that file; two edits of one file in a turn, or a turn whose start is no longer in the transcript, show no numbers.
 - A call of sulky's own tools says what it did, with a dim line of its answer under it (`Started workspace shop/tax-tests · Codex · gpt-6.2-sol`, `Waited for 3 workspaces`; see [Agents that start workspaces](workspaces.md#agents-that-start-workspaces)).
@@ -439,7 +439,7 @@ When an agent hands work to a subagent (Claude's Task tool, Codex' and OpenCode'
 
 #### Approvals
 
-A call of an MCP tool reads as the tool, not as a command, in Needs you and in the pane: sulky's own in its words (`Approve · propose pull request “…”`), another server's as `server: tool`, with its arguments as `key: value` lines under it (at most six, then `… and N more`).
+A call of an MCP tool reads as the tool, not as a command, in Needs you and in the pane: sulky's own in its words (`Approve · propose pull request “…”`), another server's as `server: tool`, with its arguments as `key: value` lines under it (at most six, then `… and N more`). The same words stand on the call's node in the trail and on the workspace's row in Projects. `I` opens all the arguments whole in the pager (`q` closes it, then answer).
 
 An approval the subagent asks for says `asked by a subagent: <task>` in the pane and `via subagent` in Needs you (also in `sulky inbox` and `sulky approve`); it is answered like any other, and your rules apply.
 
