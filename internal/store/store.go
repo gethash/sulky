@@ -1257,6 +1257,9 @@ func (s *Store) Apply(a Apply) error {
 				return err
 			}
 		}
+		if _, err := fillLimitResets(tx, "id=?2", a.SessionID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

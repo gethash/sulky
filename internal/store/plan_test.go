@@ -311,3 +311,73 @@ func TestPlanLimitOrder(t *testing.T) {
 		t.Fatalf("after a lone report %s, want %s", got, want)
 	}
 }
+
+// A limit whose error named no end (Codex, Antigravity) takes the end of
+// its harness's used-up window, whichever comes first: the limit (the
+// daemon reads the windows when the turn ends) or the window. A session
+// of another harness, one whose error named a time, and a window that
+// is not used up or already reset stay out.
+func TestLimitResetsFromPlanWindow(t *testing.T) {
+	s := openForUsage(t,
+		`INSERT INTO project(id,name,harness,created_at) VALUES('p','P','codex',1)`,
+		`INSERT INTO workspace(id,project_id,name,kind,path,created_at) VALUES('w','p','main','main','/w',1)`,
+		`INSERT INTO session(id,workspace_id,harness,auth_mode,driver,state,state_since,created_at) VALUES
+			('first','w','codex','subscription','sulky','running',1,1),
+			('later','w','codex','subscription','sulky','running',1,1),
+			('named','w','codex','subscription','sulky','running',1,1),
+			('other','w','claude','subscription','sulky','running',1,1)`)
+	u := func(f float64) *float64 { return &f }
+	now := time.Now()
+	reset := now.Add(time.Hour).Unix()
+	limited := func(id string, at int64) {
+		t.Helper()
+		if err := s.Apply(Apply{SessionID: id, Progress: &SessionProgress{State: "rate_limited", RateLimitResetsAt: at}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resets := func(id string) int64 {
+		t.Helper()
+		var at sql.NullInt64
+		if err := s.db.QueryRow(`SELECT rate_limit_resets_at FROM session WHERE id=?`, id).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at.Int64
+	}
+
+	limited("first", 0)
+	limited("named", 42)
+	limited("other", 0)
+	if err := s.SetHarnessPlanWindows("codex", []PlanWindow{
+		{Window: "five_hour", Status: "rejected", Utilization: u(1), ResetsAt: reset, TS: now.UnixMilli()},
+		{Window: "seven_day", Status: "allowed", Utilization: u(0.2), ResetsAt: reset - 60, TS: now.UnixMilli()},
+		{Limit: "old", Window: "five_hour", Status: "rejected", Utilization: u(1), ResetsAt: now.Add(-time.Minute).Unix(), TS: now.UnixMilli()},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if resets("first") != 0 {
+		t.Fatal("filled before the daemon asked")
+	}
+	n, err := s.FillLimitResets("codex")
+	if err != nil || n != 1 {
+		t.Fatalf("filled %d, %v", n, err)
+	}
+	if resets("first") != reset || resets("named") != 42 || resets("other") != 0 {
+		t.Fatalf("first %d named %d other %d", resets("first"), resets("named"), resets("other"))
+	}
+	// The window is there before the limit: the fold's progress gets it.
+	limited("later", 0)
+	if resets("later") != reset {
+		t.Fatalf("later: %d", resets("later"))
+	}
+	// Folding again keeps it; the next prompt's progress clears it.
+	limited("later", 0)
+	if resets("later") != reset {
+		t.Fatalf("folded again: %d", resets("later"))
+	}
+	if err := s.Apply(Apply{SessionID: "later", Progress: &SessionProgress{State: "running"}}); err != nil {
+		t.Fatal(err)
+	}
+	if resets("later") != 0 {
+		t.Fatalf("running: %d", resets("later"))
+	}
+}

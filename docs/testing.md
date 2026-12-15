@@ -98,8 +98,8 @@ The UI tests run in a VM whose runner has no Accessibility permission and whose 
 | `DELAY` | waits 1.5 s before the turn does anything (a turn with a measurable running span; with `PERMIT`: before asking) |
 | `SLOW` | streams 10 chunks with 100 ms pauses |
 | `HANG` | waits for `session/cancel` |
-| `SYSERR` | fails the turn the way Codex does: `session_info_update` with `_meta.codex.threadStatus.type` `systemError`, then the text "fake system error", then `end_turn` |
-| `RATELIMIT` | fails the turn with a rate-limit error (−32603, `errorKind` `rate_limit`; reset time in the past; `RATELIMIT:<n>`: n seconds from now, may be negative) |
+| `SYSERR` | fails the turn the way Codex does: `session_info_update` with `_meta.codex.threadStatus.type` `systemError`, then the text "fake system error", then `end_turn`. `SYSERR:limit` first reports a 429 it would retry (`_meta.codex.error`, `willRetry` true), as Codex does before it gives up on a rate limit |
+| `RATELIMIT` | fails the turn with a rate-limit error (−32603, `errorKind` `rate_limit`; reset time in the past; `RATELIMIT:<n>`: n seconds from now, may be negative). `RATELIMIT:codex` fails it as codex-acp does with a used-up plan: `systemError`, the text, then −32603 "Internal error" with `data.message` and `codexErrorInfo` `usageLimitExceeded`, and no reset time. `RATELIMIT:opencode` fails it as OpenCode does: −32603 "Internal error: Rate limited by provider", `errorName` `provider.rate-limit`, `retryAfterMs` 60000 |
 | `CRASH` | exits with code 3 at once |
 | `ENV` | replies `PORT=<$PORT>` |
 | `ENV:NAME` | at the start of the prompt: replies `NAME=<$NAME>` |

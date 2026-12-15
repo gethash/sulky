@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -93,6 +94,44 @@ func setPlanWindows(tx *sql.Tx, sessionID string, ws []PlanWindow) error {
 		return err
 	}
 	return writePlanWindows(tx, harness, sessionID, ws)
+}
+
+// limitResets fills in when a rate-limited session's limit ends, when
+// its error gave no time (Codex, Antigravity): the earliest end of a
+// window of its harness that is used up, by the rule Binding puts first.
+// The fold cannot know it, the plan windows the daemon reads can; a
+// session whose error named a time keeps it. scope narrows the sessions
+// ("id=?" or "harness=?").
+const limitResets = `UPDATE session SET rate_limit_resets_at = (
+		SELECT MIN(w.resets_at) FROM plan_window w WHERE w.harness=session.harness
+			AND (w.status='rejected' OR w.utilization>=1) AND w.resets_at>?1)
+	WHERE state='rate_limited' AND rate_limit_resets_at IS NULL AND %s AND EXISTS (
+		SELECT 1 FROM plan_window w WHERE w.harness=session.harness
+			AND (w.status='rejected' OR w.utilization>=1) AND w.resets_at>?1)`
+
+func fillLimitResets(tx *sql.Tx, scope string, arg any) (int64, error) {
+	res, err := tx.Exec(fmt.Sprintf(limitResets, scope), time.Now().Unix(), arg)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// FillLimitResets gives the rate-limited sessions of harness whose error
+// named no end the end of its used-up plan window, after the daemon read
+// the windows (a limit comes before its windows: they are read when the
+// turn ends). It returns how many sessions changed.
+func (s *Store) FillLimitResets(harness string) (int64, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n, err := fillLimitResets(tx, "harness=?2", harness)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
 }
 
 // SetHarnessPlanWindows records plan windows the daemon asked a harness

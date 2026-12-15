@@ -166,4 +166,10 @@ func (d *Daemon) readLimits(name string) {
 		return
 	}
 	d.bus.Publish(bus.Event{Type: bus.AccountUsage})
+	// A limit whose error named no end gets the used-up window's.
+	if n, err := d.store.FillLimitResets(name); err != nil {
+		d.log.Error("limit resets", "harness", name, "err", err)
+	} else if n > 0 {
+		d.bus.Publish(bus.Event{Type: bus.InboxChanged})
+	}
 }

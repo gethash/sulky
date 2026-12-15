@@ -887,8 +887,28 @@ func onCrash(t *turn) bool {
 	return false
 }
 
+// fakeUsageLimit is Codex's text for a used-up ChatGPT plan.
+const fakeUsageLimit = "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 4:15 PM."
+
+// onRateLimit answers the prompt with a limit error in a harness's shape
+// (docs/spikes/*.md): Claude's by default (RATELIMIT, RATELIMIT:<secs>
+// for its reset), RATELIMIT:codex as codex-acp 2.13.0 sends a used-up
+// plan, RATELIMIT:opencode as OpenCode 2.4.5 sends a provider's limit
+// with a 60 s delay.
 func onRateLimit(t *turn) bool {
 	m, text := t.m, t.text
+	switch {
+	case strings.Contains(text, "RATELIMIT:codex"):
+		update(t.sid, map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"codex": map[string]any{"threadStatus": map[string]any{"type": "systemError"}}}})
+		chunk(t.sid, fakeUsageLimit+"\n\n")
+		write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32603, "message": "Internal error",
+			"data": map[string]any{"message": fakeUsageLimit, "codexErrorInfo": "usageLimitExceeded"}}})
+		return true
+	case strings.Contains(text, "RATELIMIT:opencode"):
+		write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32603, "message": "Internal error: Rate limited by provider",
+			"data": map[string]any{"service": "session", "errorName": "provider.rate-limit", "status": 429, "retryAfterMs": 60000}}})
+		return true
+	}
 	resets := int64(1796155800)
 	if _, n, ok := strings.Cut(text, "RATELIMIT:"); ok { // seconds from now, may be negative
 		if f := strings.Fields(n); len(f) > 0 {
@@ -904,8 +924,15 @@ func onRateLimit(t *turn) bool {
 
 // onSysErr fails the turn the way Codex does with a model the account
 // cannot use: threadStatus systemError on the side, then the error as
-// text, then end_turn (docs/spikes/codex.md).
+// text, then end_turn (docs/spikes/codex.md). SYSERR:limit first reports
+// a 429 it would retry on the side, as Codex does before it gives up on
+// a rate limit.
 func onSysErr(t *turn) bool {
+	if strings.Contains(t.text, "SYSERR:limit") {
+		update(t.sid, map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"codex": map[string]any{"error": map[string]any{
+			"message": "stream disconnected", "codexErrorInfo": map[string]any{"responseStreamDisconnected": map[string]any{"httpStatusCode": 429}},
+			"turnId": "t1", "willRetry": true}}}})
+	}
 	update(t.sid, map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"codex": map[string]any{"threadStatus": map[string]any{"type": "systemError"}}}})
 	chunk(t.sid, "fake system error")
 	return false

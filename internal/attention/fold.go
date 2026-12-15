@@ -214,6 +214,10 @@ type State struct {
 	// sysErr: the agent reported that the open prompt's turn failed
 	// (acp.SessionUpdate.SystemError); its answer ends the turn as failed.
 	sysErr bool
+	// turnLimit: during the open turn the agent reported an error that
+	// is a limit on the side (acp.SessionUpdate.CodexError), so a turn
+	// that then fails (failTurn) failed on a limit, whatever its text.
+	turnLimit bool
 	// selfRun: the agent works without a prompt (Claude, after a
 	// background subagent finished), until a usage_update closes the run.
 	selfRun bool
@@ -773,8 +777,23 @@ func (s *State) failTurn(ts int64, r *Result) {
 		s.LastError = "the agent reported a system error"
 	}
 	s.LastErrorMessage = nil
-	if limitText(s.LastError) {
+	if s.turnLimit || acp.LimitText(s.LastError) {
 		s.setStatus(RateLimited, ts, r)
+		return
+	}
+	s.setStatus(Error, ts, r)
+}
+
+// failWith records an error answer from the agent: its reason in words
+// becomes LastError (after prefix, which names the request), and a limit
+// in any harness's shape makes the session rate limited, with the end
+// of the limit when the error gives one.
+func (s *State) failWith(prefix string, err *acp.Error, ts int64, r *Result) {
+	s.LastError = oneLine(prefix+err.Detail(), 300)
+	s.LastErrorMessage = nil
+	if err.IsLimit() {
+		s.setStatus(RateLimited, ts, r)
+		s.RateLimitResetsAt = err.ResetsAt(ts)
 		return
 	}
 	s.setStatus(Error, ts, r)
@@ -790,6 +809,7 @@ func (s *State) newEpoch(ts int64, r *Result) {
 	s.terminateRequested = false
 	s.promptID = ""
 	s.sysErr = false
+	s.turnLimit = false
 	s.selfRun = false
 	s.closesRuns = false
 	s.spawns = map[string]string{}
@@ -907,6 +927,7 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.promptFollows = false
 			s.promptID = m.IDKey()
 			s.sysErr = false
+			s.turnLimit = false
 			s.notePrompt(e.Seq)
 			s.selfRun = false // the prompt's answer ends what runs now
 			s.msgLine = msgSummary{}
@@ -1093,7 +1114,7 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Message, r *Result) {
 	if m.Error != nil {
 		r.Index.Kind = KindError
-		r.Index.Summary = oneLine(m.Error.Message, 200)
+		r.Index.Summary = oneLine(m.Error.Detail(), 200)
 	}
 	switch method {
 	case acp.MethodInitialize:
@@ -1107,18 +1128,14 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 			s.PromptCaps = res.AgentCapabilities.Prompt()
 		}
 		if m.Error != nil {
-			s.LastError = "initialize: " + m.Error.Message
-			s.LastErrorMessage = nil
-			s.setStatus(Error, e.TS, r)
+			s.failWith("initialize: ", m.Error, e.TS, r)
 		}
 	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionFork:
 		if method == acp.MethodSessionLoad {
 			s.loading = false
 		}
 		if m.Error != nil {
-			s.LastError = method + ": " + m.Error.Message
-			s.LastErrorMessage = nil
-			s.setStatus(Error, e.TS, r)
+			s.failWith(method+": ", m.Error, e.TS, r)
 			return
 		}
 		var res acp.NewSessionResult
@@ -1178,14 +1195,7 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 			s.closeApproval(k, "cancelled", r)
 		}
 		if m.Error != nil {
-			s.LastError = oneLine(m.Error.Message, 300)
-			s.LastErrorMessage = nil
-			if IsLimitError(m.Error) {
-				s.setStatus(RateLimited, e.TS, r)
-				s.RateLimitResetsAt = m.Error.ResetsAt()
-			} else {
-				s.setStatus(Error, e.TS, r)
-			}
+			s.failWith("", m.Error, e.TS, r)
 			return
 		}
 		r.Index.Kind = KindTurnEnd
@@ -1299,6 +1309,9 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		return
 	case "session_info_update":
 		r.Index.Kind = KindInfo
+		if info, ok := u.CodexError(); ok && s.promptID != "" && !s.loading && acp.CodexLimit(info) {
+			s.turnLimit = true
+		}
 		if u.SystemError() && !s.loading {
 			// Codex sends it before the error text and the prompt's
 			// answer; should it come after the
@@ -1594,44 +1607,9 @@ func (s *State) parentOf(m acp.SubagentMark) string {
 	return ""
 }
 
-// limitKinds are data.errorKind values meaning a rate or quota limit
-// (raw SDK kinds and claude-agent-acp's normalized ones).
-var limitKinds = map[string]bool{
-	"rate_limit": true, "rate_limited": true, "quota_exhausted": true,
-	"billing_error": true, "account_on_hold": true, "usage_limit": true,
-}
-
-// IsLimitError reports whether a prompt error is a rate/usage limit.
-func IsLimitError(e *acp.Error) bool {
-	if e == nil {
-		return false
-	}
-	if limitKinds[e.ErrorKind()] {
-		return true
-	}
-	if len(e.Data) > 0 {
-		var d struct {
-			RateLimit json.RawMessage `json:"rateLimit"`
-		}
-		if json.Unmarshal(e.Data, &d) == nil && len(d.RateLimit) > 0 && string(d.RateLimit) != "null" {
-			return true
-		}
-	}
-	// Harnesses without an error kind (OpenCode) pass the provider's
-	// message on: "rate limit …", Anthropic's "rate_limit_error", HTTP 429.
-	return limitText(e.Message)
-}
-
-// limitText reports whether an error text speaks of a rate or usage limit.
-func limitText(t string) bool {
-	t = strings.ToLower(t)
-	for _, s := range []string{"usage limit", "rate limit", "rate_limit", "too many requests"} {
-		if strings.Contains(t, s) {
-			return true
-		}
-	}
-	return false
-}
+// IsLimitError reports whether a prompt error is a rate/usage limit, in
+// any harness's shape (acp.Error.IsLimit).
+func IsLimitError(e *acp.Error) bool { return e.IsLimit() }
 
 func approvalDetail(tc acp.ToolCallInfo) string {
 	var in map[string]any

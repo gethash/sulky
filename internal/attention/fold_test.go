@@ -280,6 +280,66 @@ func TestIsLimitError(t *testing.T) {
 	}
 }
 
+// TestLimitOfEveryHarness: a limit makes the session rate limited with
+// the harness's own words, whatever shape the harness reports it in.
+func TestLimitOfEveryHarness(t *testing.T) {
+	const usage = "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 4:15 PM."
+	prompt := step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`}
+	sysErr := upd(`{"sessionUpdate":"session_info_update","_meta":{"codex":{"threadStatus":{"type":"systemError"}}}}`)
+	text := func(t string) step {
+		return upd(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"` + t + `"}}`)
+	}
+
+	// Codex's usage limit, in the order codex-acp 2.13.0 sent it: a
+	// subagent fails, the thread errs, the text, then an error answer
+	// that says only "Internal error" outside its data.
+	s, rs := run(t, append(append([]step{}, handshake...), prompt,
+		upd(`{"sessionUpdate":"subagent_update","sessionId":"acp-1:subagent:c1","state":{"state":"idle","stopReason":"error","error":{"code":-32603,"message":"`+usage+`"}}}`),
+		sysErr, text(usage+`\n\n`),
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"Internal error","data":{"message":"` + usage + `","codexErrorInfo":"usageLimitExceeded"}}}`}))
+	if s.Status != RateLimited || s.LastError != usage || s.RateLimitResetsAt != 0 {
+		t.Fatalf("codex usage limit: %s %q %d", s.Status, s.LastError, s.RateLimitResetsAt)
+	}
+	if last := rs[len(rs)-1].Index; last.Kind != KindError || last.Summary != oneLine(usage, 200) {
+		t.Fatalf("codex error entry: %+v", last)
+	}
+
+	// Codex's 429: retried on the side, then given up with text that
+	// does not say "limit" and an ordinary end_turn.
+	s, _ = run(t, append(append([]step{}, handshake...), prompt,
+		upd(`{"sessionUpdate":"session_info_update","_meta":{"codex":{"error":{"message":"stream disconnected","codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":429}},"turnId":"t1","willRetry":true}}}}`),
+		sysErr, text(`stream disconnected before completion`),
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"end_turn"}}`}))
+	if s.Status != RateLimited || s.LastError != "stream disconnected before completion" {
+		t.Fatalf("codex 429: %s %q", s.Status, s.LastError)
+	}
+	// …and the next turn's failure is no limit on that account.
+	s, _ = run(t, append(append([]step{}, handshake...), prompt,
+		upd(`{"sessionUpdate":"session_info_update","_meta":{"codex":{"error":{"message":"x","codexErrorInfo":"rateLimitExceeded","turnId":"t1","willRetry":true}}}}`),
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"end_turn"}}`},
+		step{"out", `{"jsonrpc":"2.0","id":"b-4","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`},
+		sysErr, text(`model not supported`),
+		step{"in", `{"jsonrpc":"2.0","id":"b-4","result":{"stopReason":"end_turn"}}`}))
+	if s.Status != Error {
+		t.Fatalf("a later failure: %s %q", s.Status, s.LastError)
+	}
+
+	// OpenCode gives a delay; it counts from when the error arrived (here
+	// at 0.1 s) and rounds up, so the reset is never early.
+	s, _ = run(t, append(append([]step{}, handshake...), prompt,
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"Internal error: Rate limited","data":{"service":"session","errorName":"provider.rate-limit","retryAfterMs":60000}}}`}))
+	if s.Status != RateLimited || s.LastError != "Rate limited" || s.RateLimitResetsAt != 61 {
+		t.Fatalf("opencode: %s %q %d", s.Status, s.LastError, s.RateLimitResetsAt)
+	}
+
+	// A limit can already strike when the session starts.
+	s, _ = run(t, append(append([]step{}, handshake[:4]...),
+		step{"in", `{"jsonrpc":"2.0","id":"b-2","error":{"code":-32603,"message":"Internal error","data":{"message":"` + usage + `","codexErrorInfo":"usageLimitExceeded"}}}`}))
+	if s.Status != RateLimited || s.LastError != "session/new: "+usage {
+		t.Fatalf("session/new: %s %q", s.Status, s.LastError)
+	}
+}
+
 // An omitted version stays empty and an omitted protocol defaults to 1.
 // Reclaim starts a new epoch with the new shim’s metadata.
 func TestShimVersionPerEpoch(t *testing.T) {

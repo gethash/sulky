@@ -199,7 +199,7 @@ The fold sets these states:
 - a background subagent's permission request outlives the turn that started it (the session stays `needs_approval`); a cancelled or failed turn closes it with everything else; a request from a subagent's child session opens no run of the agent's;
 - `needs_approval` while a `session/request_permission` is unanswered;
 - `awaiting_input` when the prompt returns;
-- `rate_limited` or `error` when it fails (`attention.IsLimitError` tells the two apart); a rate limit keeps the reset time Claude reports (`State.RateLimitResetsAt`, mirrored in the store) for as long as the state lasts;
+- `rate_limited` or `error` when it fails. `acp.Error.IsLimit` tells the two apart in every harness's shape, and `acp.Error.Detail` gives the reason in place of a bare "Internal error". A rate limit keeps its reset time for as long as the state lasts (`State.RateLimitResetsAt`, mirrored in the store). The time comes from the error when the harness gives one (Claude, OpenCode). Otherwise the store takes the end of the harness's used-up plan window (`store.FillLimitResets`; Codex, Antigravity), when the fold's progress is written and after the daemon reads the windows;
 - `stopped` or `error` on `harness_exit`, depending on whether sulky asked the harness to terminate.
 
 A new `started` after an exit begins a new **epoch** (a reclaim): per-process state is reset, and the agent's session id is kept for `session/load`.

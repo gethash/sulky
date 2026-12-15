@@ -177,6 +177,8 @@ Nothing was intentionally triggered; the following information comes from the so
   - `errorKind ∈ {rate_limit, rate_limited, quota_exhausted, billing_error, account_on_hold}` or an existing `data.rateLimit` → `rate_limited`
   - -32000 → `error` (Authentication required)
   - everything else → `error`
+- **Rejected quota (adapter 0.117.0, source `dist/quota-status.js`, not observed):** when `errorKind` is `rate_limit` and `rateLimit.status` is `rejected`, the answer is **-32003** with `data = {poolId, meterId, resetsAt, errorKind, rateLimit}`. Here `data.resetsAt` is an ISO-8601 string, while `data.rateLimit.resetsAt` stays in Unix seconds. sulky classifies it by `errorKind` and reads either time (`acp.Error.ResetsAt`). A 429 from a burst of requests stays -32603.
+- **Not read yet:** 0.117.0 announces `agentCapabilities.quota` and sends `quota/status_update` (pools with meters, `resetsAt` as ISO-8601; 87 frames in the logs of 2026-12, none with the plan exhausted).
 
 ## Edits, Plan-Limits, Compaction (Adapter 0.113.0, Haiku 5.5)
 

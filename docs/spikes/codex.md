@@ -155,6 +155,26 @@ Trigger: a real handoff with `codex resume <id>` followed by a reclaim from sulk
 - **Without Service:** `codex resume --disable daemon_auto_start <id>` in a pseudo-terminal does not start a service. The lock holds the command line itself. After Ctrl-C, the lock file is gone, and `session/load` via the adapter succeeds immediately (`session/load ok`), followed by a turn with `end_turn`. An active service is not used during this process.
 - **Implemented:** `resume = "cd {cwd} && codex resume --disable daemon_auto_start {id}"`, `resume_install = "brew install codex"` (warning on handoff and in `sulky doctor` if `codex` is missing), `in_use_reason = "thread_active_writer"` and `in_use_fix = "codex app-server daemon stop"`: A reclaim that fails reports `session_in_use` with this command instead of the raw error. sulky never terminates the service itself. Fake Agent: `FAKE_LOAD_BUSY_FILE`.
 
+## Usage and rate limits (codex-acp 2.13.0)
+
+- **Seen live (2026-12-15, ChatGPT Plus, five-hour window used up):** the frames arrived in this order:
+  1. a subagent's `subagent_update` with `state.error` (the text in `message`)
+  2. `session_info_update` with `threadStatus.type` `systemError`
+  3. the text as an `agent_message_chunk`
+  4. the child's `session_message` "Agent errored: …"
+  5. the answer to `session/prompt`, `{"code":-32603,"message":"Internal error","data":{"message":"You’ve hit your usage limit. … try again at 4:15 PM.","codexErrorInfo":"usageLimitExceeded"}}`
+
+  The top-level message says only "Internal error". The reset time is local time-of-day in free text only. The app-server's five-hour window gave the exact time (`resetsAt`, status `rejected`).
+- **From the source (`dist/index.js`, `createErrorEvent`):** only `usageLimitExceeded` becomes an error answer, with `data = {message: additionalDetails ?? message, codexErrorInfo, additionalDetails}`.
+  - Every other final error of the current turn arrives only as text, then `systemError` and `end_turn`: `rateLimitExceeded`, `serverOverloaded`, `contextWindowExceeded`, `{responseStreamDisconnected: {httpStatusCode: 429}}`, ….
+  - An error it will retry, or one of another turn, comes as `session_info_update` `_meta.codex.error = {message, codexErrorInfo, additionalDetails, turnId, willRetry}`.
+  - `codexErrorInfo` is a string or an object with one key. The adapter counts `usageLimitExceeded` as `quota_exhausted`, and `rateLimitExceeded` or HTTP 429 as `rate_limited`.
+- **Implemented:**
+  - `acp.Error.Detail` takes the reason from `data.message`, and `acp.Error.IsLimit` reads `codexErrorInfo` (`acp.CodexLimit`).
+  - A `_meta.codex.error` that is a limit, reported during the open turn, makes a turn that then fails with `systemError` rate limited, whatever its text says.
+  - With no time in the error, the session takes the end of the used-up window from the app-server (`store.FillLimitResets`, after `daemon.limitsLoop` asked).
+  - Fake agent: `RATELIMIT:codex`, `SYSERR:limit`.
+
 ## Plan limits via the App Server (codex-acp 2.13.0, Codex 0.172.0)
 
 `codex-acp@2.13.0` with `@openai/codex` 0.172.0 (bundled with the adapter), ChatGPT-Plus sign-in; alongside `codex-cli` 0.175.0 from Homebrew.

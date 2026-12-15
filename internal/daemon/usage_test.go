@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/testenv"
 )
@@ -503,5 +504,48 @@ path = %q
 	})
 	if tr := h.Turns[1]; tr.ThoughtTokens != 20 || tr.OutputTokens != 50 {
 		t.Fatalf("thinking inside the output: %+v", tr)
+	}
+}
+
+// TestCodexLimitResets: Codex' used-up plan answers with a bare "Internal
+// error"; the session is rate limited with Codex' words, and the end of
+// the limit comes from the five-hour window the daemon reads from the
+// app-server after the turn.
+func TestCodexLimitResets(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "r")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos = false
+
+[harness.fakecodex]
+command     = [%q]
+auth        = "subscription"
+limits_args = ["cli", "app-server"]
+env         = { FAKE_CODEX_LIMITS = "100,10", FAKE_CODEX_RESETS = "1800,86400" }
+
+[project.r]
+harness = "fakecodex"
+[[project.r.repo]]
+name = "r"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+	before := time.Now().Unix()
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "r", Prompt: "RATELIMIT:codex"}, nil)
+	s := e.waitState("r", attention.RateLimited)
+	if !strings.HasPrefix(s.LastError, "You’ve hit your usage limit.") {
+		t.Fatalf("last error: %q", s.LastError)
+	}
+	var at int64
+	testenv.Eventually(t, 10*time.Second, "reset time from the plan window", func() bool {
+		at = e.session("r").RateLimitResetsAt
+		return at >= before+1800 && at <= time.Now().Unix()+1800
+	})
+	var inbox api.InboxResult
+	e.must(api.MInboxList, nil, &inbox)
+	if len(inbox.Entries) != 1 || inbox.Entries[0].RateLimitResetsAt != at || inbox.Entries[0].LastError != s.LastError {
+		t.Fatalf("inbox: %+v", inbox.Entries)
 	}
 }

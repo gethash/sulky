@@ -91,6 +91,11 @@ Two short turns with edits in `/tmp/sk-probe` using a free model (`opencode/deep
 - An edit is a `tool_call` of type `edit` with empty `rawInput`, followed by an update `in_progress` with `rawInput: {path (relativ), oldString, newString}` and `locations: [{path}]` (absolute, without line number).
 - The `completed` update carries `content: [{type: "content", text: "Edited notes.md (1 replacement)"}, {type: "diff", path, oldText, newText}]`, where `oldText` and `newText` represent the **entire file** before and after the edit, and `rawOutput.metadata.files: [{file, patch, status: "modified", additions, deletions}]` using a Unified Diff (`@@ -1,3 +1,3 @@`).
 - Thus, OpenCode also provides file and line-range updates per edit call, in a different form than Claude (`structuredPatch` there, patch text here). A parser for both reads Unified Diff or hunks; the rest (snapshots per turn) is harness-neutral.
+- **Limit errors (2.4.5, read from the binary, not observed):**
+  - A failed prompt answers -32603 `"Internal error: <message>"` with `data = {service: "session", errorName, status?, retryAfterMs?}`.
+  - The limit names are `provider.rate-limit`, `provider.quota`, `provider.free-limit`, `provider.budget-limit`, `provider.model-budget-limit`, `provider.go-limit`, `provider.chatgpt-limit` and `provider.chatgpt-workspace-limit`. `provider.auth` answers -32000.
+  - sulky classifies by `errorName` (`acp.Error.IsLimit`), shows the message without the prefix, and takes the reset time from `retryAfterMs` counted from when the error arrived.
+  - Fake agent: `RATELIMIT:opencode`.
 - `usage_update` has `used`, `size` (200 000) and `cost` (here 0). OpenCode does not report plan limits; costs still accrue per turn as before. sulky keeps a reported cost of 0 as reported, and stores `usage.thoughtTokens` of each turn (`session_turn.thought_tokens`). OpenCode counts it apart from `outputTokens` (2.4.5: 66331 + 0 + 0 + 1828 + 643 = 68802 = `totalTokens`), so sulky adds it to the output tokens it records; with the turn's duration it gives the output speed in `project.usage`.
 - In this run, OpenCode did not request approvals: It ran without `OPENCODE_CONFIG_CONTENT`, which sulky requires for `approvals = "ask"` (`ask_env`). The approval question here is irrelevant, as approvals were already verified above.
 

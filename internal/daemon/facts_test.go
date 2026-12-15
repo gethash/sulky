@@ -684,6 +684,30 @@ func TestSystemErrorTurn(t *testing.T) {
 	}
 }
 
+// TestLimitShapes: a limit in another harness's shape reaches the
+// session as a rate limit with the harness's words: OpenCode's error
+// name with its delay, and Codex' 429 reported on the side before a turn
+// that ends normally.
+func TestLimitShapes(t *testing.T) {
+	e := factsEnv(t)
+	before := time.Now().Unix()
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "RATELIMIT:opencode"}, nil)
+	s := e.waitState("web", attention.RateLimited)
+	if s.LastError != "Rate limited by provider" {
+		t.Fatalf("opencode: %q", s.LastError)
+	}
+	e.eventually(5*time.Second, "opencode reset time", func() bool {
+		at := e.session("web").RateLimitResetsAt
+		return at >= before+60 && at <= time.Now().Unix()+61
+	})
+
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "SYSERR:limit"}, nil)
+	e.eventually(5*time.Second, "codex 429", func() bool {
+		x := e.session("web")
+		return x.State == attention.RateLimited && x.LastError == "fake system error" && x.RateLimitResetsAt == 0
+	})
+}
+
 // TestGitFacts: status carries each repo's change size and branch
 // position from the git check, and each workspace's terminals; a commit
 // dry run says what a commit would take and leave out, and changes

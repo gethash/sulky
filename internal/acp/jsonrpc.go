@@ -129,21 +129,6 @@ func (e *Error) Reason() string {
 	return d.Reason
 }
 
-// ResetsAt returns when a rate limit ends (unix seconds), from Claude's
-// data.rateLimit.resetsAt; 0 when the error gives no time.
-func (e *Error) ResetsAt() int64 {
-	if e == nil || len(e.Data) == 0 {
-		return 0
-	}
-	var d struct {
-		RateLimit struct {
-			ResetsAt int64 `json:"resetsAt"`
-		} `json:"rateLimit"`
-	}
-	_ = json.Unmarshal(e.Data, &d)
-	return d.RateLimit.ResetsAt
-}
-
 // NewRequest builds a request frame.
 func NewRequest(id, method string, params any) ([]byte, error) {
 	p, err := marshalParams(params)

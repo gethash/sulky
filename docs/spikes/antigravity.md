@@ -55,6 +55,12 @@ A disposable stdio server `sleep` with a tool `sleep {seconds}` (none of this in
 - **No lock, but a harness instead.** A session loaded via ACP, currently sending a prompt, and simultaneously running `agy --conversation <id> -p=…` in the shell: the CLI responded (it output the response to both prompts), but the ACP prompt received no response until termination after 120 seconds. A later `session/load` showed the ACP prompt response ("one") appearing during execution, while the CLI prompt appeared only as agent text without a corresponding user message; after that, a new prompt functioned normally. There is no equivalent to Codex's `thread_active_writer`. sulky terminates the harness before handoff; a reclaim remains open while the user still has the CLI open.
 - A conversation consumes space: after each mini-turn, 1.7 MB respectively 8 MB.
 
+## Limit errors (agy 1.5.29, not observed)
+
+No limit error has been seen over ACP. The binary contains Google's quota errors: `RESOURCE_EXHAUSTED`, `RATE_LIMIT_EXCEEDED`, `NON_RETRYABLE_QUOTA_EXCEEDED`, "You have exhausted your quota on this model.", "5-hour usage limit reached" and `quotaResetTimeStamp`. How they reach a client (an error answer or text) is unknown.
+
+sulky recognizes them by their words (`acp.LimitText`: "quota", "resource_exhausted", "usage limit", "rate limit"). The reset time comes from the used-up window of `agy usage` (`store.FillLimitResets`). `go run ./spike/ratelimits` finds a real sample in the sessions' logs.
+
 ## Plan limits
 
 `agy usage --json` (without model, without consumption) reports per group windows with share and end:
