@@ -424,5 +424,18 @@ func (s *Supervisor) Dismiss(id string) error {
 	if sess.EndedAt == 0 {
 		return fmt.Errorf("session %s is active – use stop", id)
 	}
-	return s.Store.SetState(id, attention.Stopped)
+	if err := s.Store.SetState(id, attention.Stopped); err != nil {
+		return err
+	}
+	// Clients learn it here: a stop of a session whose shim was still
+	// going dismisses after its answer.
+	if sess, err = s.Store.Session(id); err != nil {
+		return nil
+	}
+	if ws, err := s.Store.Workspace(sess.WorkspaceID); err == nil {
+		s.Bus.Publish(bus.Event{Type: bus.SessionStateChanged, ProjectID: ws.ProjectID, WorkspaceID: ws.ID, SessionID: id,
+			Data: StateSnapshot{State: attention.Stopped, Since: sess.StateSince, Summary: sess.LastSummary, LastError: sess.LastError, Ended: true,
+				TurnStartedAt: sess.TurnStartedAt, TurnTools: sess.TurnTools, TurnFiles: sess.TurnFiles}})
+	}
+	return nil
 }

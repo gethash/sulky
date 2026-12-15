@@ -2120,6 +2120,26 @@ func (s *Supervisor) Stop(id string) error {
 		}
 		return s.Dismiss(id)
 	}
+	l.mu.Lock()
+	ended := l.state.Ended
+	l.mu.Unlock()
+	if ended {
+		// The harness exited (a crash shows as error) and its shim is on
+		// its way out, but the read loop may still write the exit's state.
+		// Once it has, the stop dismisses the session like any ended one;
+		// a terminate would reach no harness and change nothing.
+		_ = l.sendMsg(shim.ClientMsg{Op: "close"}) // stop lingering
+		go func() {
+			select {
+			case <-l.done:
+			case <-time.After(5 * time.Second):
+			}
+			if err := s.Dismiss(id); err != nil {
+				s.Log.Warn("stop of an ended session", "session", id, "err", err)
+			}
+		}()
+		return nil
+	}
 	_ = s.cancel(l)
 	return l.sendMsg(shim.ClientMsg{Op: "terminate"})
 }
