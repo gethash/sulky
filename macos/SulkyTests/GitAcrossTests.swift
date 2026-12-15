@@ -15,6 +15,7 @@ struct GitAcrossTests {
                               landed: landed, ownCommits: landed)
         r.isGit = true
         r.forgeHost = host
+        r.hasOrigin = !host.isEmpty
         return r
     }
 

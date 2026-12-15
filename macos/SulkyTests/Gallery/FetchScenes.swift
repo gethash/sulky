@@ -15,6 +15,7 @@ extension Scenes {
             for r in data.workspaces[w].repos.indices {
                 data.workspaces[w].repos[r].isGit = true
                 data.workspaces[w].repos[r].forgeHost = "github.com"
+                data.workspaces[w].repos[r].hasOrigin = true
                 data.workspaces[w].repos[r].forge = ForgeType.github
                 data.workspaces[w].repos[r].originMoved = originMoved && data.workspaces[w].repos[r].base == "main"
             }

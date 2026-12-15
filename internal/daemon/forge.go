@@ -729,7 +729,8 @@ func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) {
 		if accts == nil {
 			accts = d.forgeAccounts()
 		}
-		r.ForgeHost = d.remoteHost(*r)
+		e := d.remote(*r)
+		r.ForgeHost, r.HasOrigin = e.repo.Host, e.has
 		r.Forge = forgeKind(accts, r.ForgeHost)
 	}
 }
@@ -740,6 +741,7 @@ const remoteTTL = 5 * time.Minute
 
 type remoteEntry struct {
 	repo forge.Repo // zero without an origin sulky can read
+	has  bool       // origin exists, even with a URL no forge parses
 	at   time.Time
 }
 
@@ -748,23 +750,27 @@ type remoteEntry struct {
 // reads only config, no working tree, so no filter or hook of the repo
 // runs.
 func (d *Daemon) remoteRepo(r store.WorkspaceRepo) (forge.Repo, bool) {
+	e := d.remote(r)
+	return e.repo, e.repo.Host != ""
+}
+
+func (d *Daemon) remote(r store.WorkspaceRepo) remoteEntry {
 	if v, ok := d.remotes.Load(r.Path); ok && time.Since(v.(remoteEntry).at) < remoteTTL {
-		repo := v.(remoteEntry).repo
-		return repo, repo.Host != ""
+		return v.(remoteEntry)
 	}
-	var repo forge.Repo
+	e := remoteEntry{at: time.Now()}
 	if remote, err := workspace.RemoteURL(r); err == nil {
-		repo, _ = forge.ParseRemote(remote)
+		e.has = true
+		e.repo, _ = forge.ParseRemote(remote)
 	}
-	d.remotes.Store(r.Path, remoteEntry{repo, time.Now()})
-	return repo, repo.Host != ""
+	d.remotes.Store(r.Path, e)
+	return e
 }
 
 // remoteHost is the host of a repo's origin ("" without one sulky can
 // read).
 func (d *Daemon) remoteHost(r store.WorkspaceRepo) string {
-	repo, _ := d.remoteRepo(r)
-	return repo.Host
+	return d.remote(r).repo.Host
 }
 
 // forgeKind names the kind of the account that serves host ("" none).

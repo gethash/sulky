@@ -488,6 +488,15 @@ func TestProjectFetchAndMoved(t *testing.T) {
 func TestMovedNeedsToken(t *testing.T) {
 	m := movedSetup(t, false)
 	m.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "a"}, nil)
+	// has_origin comes from the repo's config, token or not.
+	for _, r := range m.workspace("web/main").Repos {
+		if want := r.Forge != "" || r.ForgeHost != ""; r.HasOrigin != want {
+			t.Fatalf("has_origin of %s: %v, want %v", r.RepoID, r.HasOrigin, want)
+		}
+	}
+	if !m.siteRepo("web/a").HasOrigin {
+		t.Fatal("the worktree's repo has an origin")
+	}
 	m.pushOther("main", "upstream.txt")
 	m.must(api.MProjectFetch, api.ProjectFetchParams{Project: "web"}, nil)
 	m.eventually(10*time.Second, "behind_origin after the fetch", func() bool { return m.siteRepo("web/a").BehindOrigin == 1 })

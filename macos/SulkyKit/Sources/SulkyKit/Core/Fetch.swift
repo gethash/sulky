@@ -4,13 +4,10 @@ import Foundation
 /// `.branch_moved`) ask of the views: which projects can fetch, which bases
 /// moved, and which names the result line lists. The words are the app's.
 public enum FetchHints {
-    /// The repo has an origin the daemon can see: the host of its origin
-    /// is known, or a fact that only an origin gives (behind origin, a
-    /// hint) is there. A repo with a local-path origin and no facts yet
-    /// reads as without; the daemon's own answer (`fetch_no_origin`) is
-    /// the last word.
+    /// The repo has a remote named origin, as the daemon read it from the
+    /// repo's config (`has_origin`): a forge, another host or a local path.
     public static func hasOrigin(_ r: WorkspaceRepo) -> Bool {
-        r.isGit && (!r.forgeHost.isEmpty || r.behindOrigin > 0 || r.originMoved || r.branchMoved)
+        r.isGit && r.hasOrigin
     }
 
     /// The projects among `ids` (in that order) with a git repo that has

@@ -7,27 +7,26 @@ import Testing
 /// result line.
 struct FetchHintsTests {
     private func repo(_ id: String, base: String = "main", branch: String = "sulky/x", host: String = "github.com",
-                      behind: Int = 0, originMoved: Bool = false, branchMoved: Bool = false, git: Bool = true) -> WorkspaceRepo {
+                      behind: Int = 0, originMoved: Bool = false, branchMoved: Bool = false, git: Bool = true,
+                      origin: Bool = true) -> WorkspaceRepo {
         WorkspaceRepo(repoId: id, branch: branch, base: base, isGit: git, behindOrigin: behind,
-                      originMoved: originMoved, branchMoved: branchMoved, forgeHost: host)
+                      originMoved: originMoved, branchMoved: branchMoved, hasOrigin: origin, forgeHost: host)
     }
 
     private func workspace(_ project: String, _ repos: [WorkspaceRepo]) -> Workspace {
         Workspace(id: "\(project)/w", projectId: project, name: "w", repos: repos)
     }
 
-    @Test func aRepoHasAnOriginByItsHostOrWhatOnlyAnOriginGives() {
+    @Test func aRepoHasAnOriginAsTheDaemonSays() {
         #expect(FetchHints.hasOrigin(repo("shop/web")))
-        #expect(!FetchHints.hasOrigin(repo("shop/web", host: "")))
-        #expect(FetchHints.hasOrigin(repo("shop/web", host: "", behind: 2)))
-        #expect(FetchHints.hasOrigin(repo("shop/web", host: "", originMoved: true)))
-        #expect(FetchHints.hasOrigin(repo("shop/web", host: "", branchMoved: true)))
+        #expect(FetchHints.hasOrigin(repo("shop/web", host: "")), "a local-path origin names no host")
+        #expect(!FetchHints.hasOrigin(repo("shop/web", origin: false)))
         #expect(!FetchHints.hasOrigin(repo("shop/web", git: false)), "a folder without git has no origin")
     }
 
     @Test func projectsWithAnOriginKeepTheScopesOrder() {
-        let ws = [workspace("blog", [repo("blog/site", host: "")]),
-                  workspace("shop", [repo("shop/web", host: "")]),
+        let ws = [workspace("blog", [repo("blog/site", origin: false)]),
+                  workspace("shop", [repo("shop/web", origin: false)]),
                   workspace("shop", [repo("shop/api")]),
                   workspace("infra", [repo("infra/tf")])]
         #expect(FetchHints.projectsWithOrigin(ws, among: ["infra", "blog", "shop"]) == ["infra", "shop"])

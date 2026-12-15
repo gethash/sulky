@@ -14,9 +14,9 @@ struct FetchLiveTests {
         o.daemon["conflict_check"] = "200ms"
         try await withApp(o) { d, model, api in
             _ = try await R4cDiffTests.workspace(d, api, model, name: "a", files: ["index.html": "v1\n"])
-            // The repo's origin is on gh.test: the host says there is an
-            // origin, so the item is on with the project in view.
-            try await waitUntil("the origin's host") { model.row("web/a")?.workspace.repos.contains { $0.repoId.hasSuffix("web") && !$0.forgeHost.isEmpty } == true }
+            // The repo has an origin (on gh.test), so the item is on with
+            // the project in view.
+            try await waitUntil("the origin") { model.row("web/a")?.workspace.repos.contains { $0.repoId.hasSuffix("web") && $0.hasOrigin } == true }
             #expect(model.fetchTargets == ["web"] && model.canFetch, "\(model.fetchTargets)")
             model.fetching = ["web"]
             #expect(!model.canFetch, "off while a fetch runs")

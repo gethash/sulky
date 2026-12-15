@@ -383,9 +383,13 @@ type WorkspaceRepo struct {
 	// ask.
 	OriginMoved bool `json:"origin_moved,omitempty"`
 	BranchMoved bool `json:"branch_moved,omitempty"`
-	Added       int  `json:"added,omitempty"`
-	Deleted     int  `json:"deleted,omitempty"`
-	Changed     int  `json:"changed,omitempty"` // files
+	// HasOrigin: the repo has a remote named origin, whatever its URL (a
+	// forge, another host or a local path), so project.fetch can act on
+	// it. Read from the repo's config, never stored.
+	HasOrigin bool `json:"has_origin,omitempty"`
+	Added     int  `json:"added,omitempty"`
+	Deleted   int  `json:"deleted,omitempty"`
+	Changed   int  `json:"changed,omitempty"` // files
 	// Landed and LandedBy: whether deleting the branch loses nothing, and
 	// why (workspace.LandedBy: base, origin, pr, gone). Never stored. The
 	// periodic git check fills them for status without the forge (a merged

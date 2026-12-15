@@ -7429,6 +7429,9 @@
         "forge_host": {
           "type": "string"
         },
+        "has_origin": {
+          "type": "boolean"
+        },
         "is_git": {
           "type": "boolean"
         },
