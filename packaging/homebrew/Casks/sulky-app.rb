@@ -2,8 +2,8 @@
 # and the CLI inside. Kept here beside the code; packaging/homebrew/bump.sh
 # sets version and sha256 for a release, then the file is copied to the tap.
 cask "sulky-app" do
-  version "0.1.0"
-  sha256 "18dd281ae13b289f4dae0f165d427c27356666a1a68d94fb9cebf53c97901733"
+  version "0.2.0"
+  sha256 "31fc9cf98aa74ced34a6f87cdda793b687e6ed97769ccb527800758ad56df099"
 
   url "https://github.com/gethash/sulky/releases/download/v#{version}/sulky-#{version}.dmg"
   name "sulky"
