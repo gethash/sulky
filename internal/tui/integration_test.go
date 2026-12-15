@@ -106,7 +106,11 @@ func TestUIAgainstDaemon(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := p.Run(); done <- err }()
 	defer func() { p.Quit(); <-done }()
-	p.Send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	// The program sends its own size when it starts: 0×0 without a
+	// terminal, which the model reads as 100×30. Ours can arrive before
+	// or after it, so ask for the same size; at 120 columns and more a
+	// subagent opens beside its session, which this test does not expect.
+	p.Send(tea.WindowSizeMsg{Width: 100, Height: 30})
 
 	view := func() string {
 		ch := make(chan string, 1)
