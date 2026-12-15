@@ -80,6 +80,60 @@ public enum PlanReader {
         return planTurn > (startSeqs.max() ?? 0) ? startSeqs.count + 1 : nil
     }
 
+    // MARK: The header chip and the transcript row
+
+    /// What the Plan chip says about the session's plan: how it stands.
+    public enum Chip: Equatable, Sendable {
+        /// Its Approve Plan card is open.
+        case toApprove
+        case approved(at: Int)
+        case sentBack(at: Int)
+        /// The request ended without an option.
+        case closed(at: Int)
+        /// No decision to speak of (a harness that asks nothing, a plan
+        /// nobody was asked about): when it was written.
+        case written(at: Int)
+    }
+
+    /// `approvalOpen`: the session has an open `switch_mode` approval, the
+    /// Approve Plan card.
+    public static func chip(for plan: LastPlan, approvalOpen: Bool) -> Chip {
+        if approvalOpen, plan.decided == nil { return .toApprove }
+        guard let d = plan.decided else { return .written(at: plan.at) }
+        switch outcome(of: d) {
+        case .approved: return .approved(at: d.at)
+        case .sentBack: return .sentBack(at: d.at)
+        case .closed: return .closed(at: d.at)
+        }
+    }
+
+    /// Where the plan's row stands in a transcript.
+    public enum Placement: Equatable, Sendable {
+        /// At the end of the turn that wrote it: before the turn end with
+        /// this seq.
+        case beforeTurnEnd(Int)
+        /// The turn has not ended (or its start is unknown): the end of the
+        /// transcript, under the work so far.
+        case atEnd
+        /// The turn is above what is loaded, or nothing is loaded: no row
+        /// until it is.
+        case notLoaded
+    }
+
+    /// The plan's row among the transcript's entries. `turn` is
+    /// `LastPlan.turn`, the seq the turn started at (0: unknown, an older
+    /// daemon); the turn's end is the first turn end after it. `complete`:
+    /// the entries reach back to the start of the run.
+    public static func placement(turn: Int, entries: [Entry], complete: Bool) -> Placement {
+        guard let first = entries.first else { return .notLoaded }
+        if turn <= 0 { return .atEnd }
+        if turn < first.seq, !complete { return .notLoaded }
+        if let end = entries.first(where: { $0.kind == "turn_end" && $0.parent.isEmpty && $0.seq > turn }) {
+            return .beforeTurnEnd(end.seq)
+        }
+        return .atEnd
+    }
+
     // MARK: The foot
 
     /// How an approval's decision reads.

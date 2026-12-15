@@ -108,11 +108,19 @@ final class PlanWindowUITests: XCTestCase {
         t.app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(w.waitForNonExistence(timeout: 5))
 
-        // The plan line above the card.
+        // The plan row at the end of the transcript (the turn has not ended: under its work).
         let line = t.element("plan.readPlan")
-        XCTAssertTrue(line.waitForExistence(timeout: 5), "the plan line's Read Plan")
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "the plan row's Read Plan")
         line.click()
-        XCTAssertTrue(w.waitForExistence(timeout: 10), "the plan line's Read Plan opens the window")
+        XCTAssertTrue(w.waitForExistence(timeout: 10), "the plan row's Read Plan opens the window")
+        t.app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(w.waitForNonExistence(timeout: 5))
+
+        // The Plan chip in the header: “Plan · to approve” while the card is open.
+        let chip = t.element("header.plan")
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "the Plan chip")
+        chip.click()
+        XCTAssertTrue(w.waitForExistence(timeout: 10), "the Plan chip opens the window")
         t.app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(w.waitForNonExistence(timeout: 5))
 

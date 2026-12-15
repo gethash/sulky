@@ -217,6 +217,8 @@ enum Ask {
     static func approvalDetail(_ a: Approval) -> AskDetail {
         let subject = stripGlyph(a.detail.isEmpty ? a.title : a.detail)
         let sub = a.subagent.isEmpty ? "" : String(localized: "subagent: ", comment: "Before a subagent's approval in a row")
+        // An MCP call is words, never a command or its JSON.
+        if let call = a.mcpCall { return AskDetail(sub + call.words) }
         if a.toolKind == "execute" {
             return AskDetail(template: String(localized: "run %@", comment: "An approval's ask: the command in SF Mono"), code: subject, before: sub)
         }

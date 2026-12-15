@@ -10,8 +10,12 @@ struct RuleOffer: Equatable, Identifiable {
     /// The session whose approval you just answered: the card shows only
     /// there, where that approval card was.
     var session: String = ""
-    /// The command you allowed, as the agent asked.
+    /// The command you allowed, as the agent asked; for an MCP call its
+    /// tool (`server.tool`), which `rule` names.
     let command: String
+    /// The MCP tool a tool rule allows (“github.create_issue”); "" for a
+    /// command rule.
+    var tool: String = ""
     /// How often today.
     let count: Int
     /// The proposed rule: a narrow pattern, the exact command in a project
@@ -78,13 +82,17 @@ extension AppModel {
     /// rule from the third on (commands only – a path rule would need a
     /// pattern the approval does not carry).
     func offerRule(after approval: Approval) {
-        guard approval.toolKind == "execute", !approval.detail.isEmpty, ruleOffer == nil,
+        // An MCP call's detail is its arguments, not a command: its rule
+        // is a tool rule on server.tool.
+        let tool = approval.mcpCall?.qualified ?? ""
+        guard tool.isEmpty ? approval.toolKind == "execute" && !approval.detail.isEmpty : true, ruleOffer == nil,
               let project = (status?.rows ?? []).first(where: { $0.session?.id == approval.sessionId })?.project.id else { return }
-        let command = approval.detail
+        let command = tool.isEmpty ? approval.detail : tool
         guard !declined(project: project, command: command) else { return }
         let client = client
+        let kind = approval.toolKind
         Task { [weak self] in
-            guard var offer = await Self.ruleOffer(project: project, command: command, client: client) else { return }
+            guard var offer = await Self.ruleOffer(project: project, command: command, tool: tool, kind: kind, client: client) else { return }
             guard let self, ruleOffer == nil, !declined(project: project, command: command) else { return }
             offer.session = approval.sessionId
             ruleOffer = offer
@@ -94,35 +102,48 @@ extension AppModel {
     /// The offer for a command, or nil: fewer than three today, a rule
     /// that would not decide it (an earlier one asks or denies), the daemon
     /// cannot say.
-    nonisolated static func ruleOffer(project: String, command: String, client: SulkyClient) async -> RuleOffer? {
+    /// `tool` (“github.create_issue”): the call is an MCP tool's, and the
+    /// offer is a tool rule on it with `kind` (the approval's tool kind);
+    /// `command` is then the same name.
+    nonisolated static func ruleOffer(project: String, command: String, tool: String = "", kind: String = "execute",
+                                      client: SulkyClient) async -> RuleOffer? {
         guard let all = try? await client.call(SulkyMethods.approvalList, ApprovalListParams(all: true)),
               let board = try? await client.call(SulkyMethods.status) else { return nil }
         let sessions = Set(board.rows.filter { $0.project.id == project }.compactMap { $0.session?.id })
         let mine = all.filter { $0.decidedBy == "user" && sessions.contains($0.sessionId) && !$0.decision.isEmpty }
         let midnight = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000)
+        /// The same call as the one just allowed: the tool, or the command.
+        let isSame: (Approval) -> Bool = { a in
+            tool.isEmpty ? a.toolKind == "execute" && a.detail == command : a.mcp == tool
+        }
         let today = mine.filter { a in
-            a.toolKind == "execute" && a.detail == command && a.decidedAt >= midnight
+            isSame(a) && a.decidedAt >= midnight
                 && (a.decision == Decision.allowOnce || a.decision == Decision.allowAlways)
         }
         guard today.count >= ruleThreshold else { return nil }
         let guarded = (try? await client.call(SulkyMethods.projectConfig, ProjectRef(project: project)))?.guarded ?? true
-        let (pattern, shown) = rulePattern(command, exact: guarded)
-        let candidate = Policy(kind: "execute", command: pattern, action: PolicyAction.allow)
+        let (pattern, shown) = tool.isEmpty ? rulePattern(command, exact: guarded) : ("", tool)
+        let candidate = tool.isEmpty ? Policy(kind: "execute", command: pattern, action: PolicyAction.allow)
+            : Policy(kind: kind, tool: tool, action: PolicyAction.allow)
         guard let list = try? await client.call(SulkyMethods.policyList, ProjectRef(project: project)) else { return nil }
         let rules = list.rules.map { Policy(kind: $0.kind, command: $0.command, path: $0.path, tool: $0.tool, action: $0.action, allowCompound: $0.allowCompound) }
         let with = rules + [candidate]
         // The new rule must be the one that decides: an earlier ask or
         // deny rule is the person's own choice and stays in force.
-        guard let t = try? await client.call(SulkyMethods.policyTest, PolicyTestParams(project: project, kind: "execute", command: command, rules: with)),
+        let test = { (a: Approval?) in
+            PolicyTestParams(project: project, kind: tool.isEmpty ? "execute" : kind, command: tool.isEmpty ? (a?.detail ?? command) : "",
+                             tool: tool, rules: with)
+        }
+        guard let t = try? await client.call(SulkyMethods.policyTest, test(nil)),
               t.rule == rules.count, t.action == PolicyAction.allow else { return nil }
-        var offer = RuleOffer(project: project, command: command, count: today.count, rule: candidate, shown: shown, guarded: guarded)
+        var offer = RuleOffer(project: project, command: command, tool: tool, count: today.count, rule: candidate, shown: shown, guarded: guarded)
         // The preview: your last decisions in the project, tested with the
         // rule; it counts only those the rule would decide.
         let last = mine.sorted { $0.decidedAt > $1.decidedAt }.prefix(previewDecisions)
         var same = 0
         var different: [Int] = []
-        for a in last where a.toolKind == "execute" && !a.detail.isEmpty {
-            guard let r = try? await client.call(SulkyMethods.policyTest, PolicyTestParams(project: project, kind: "execute", command: a.detail, rules: with)) else { return offer }
+        for a in last where (tool.isEmpty ? a.toolKind == "execute" && !a.detail.isEmpty : !a.mcp.isEmpty) {
+            guard let r = try? await client.call(SulkyMethods.policyTest, tool.isEmpty ? test(a) : PolicyTestParams(project: project, kind: a.toolKind, tool: a.mcp, rules: with)) else { return offer }
             guard r.rule == rules.count else { continue }
             if a.decision.hasPrefix("allow") { same += 1 } else { different.append(a.decidedAt) }
         }

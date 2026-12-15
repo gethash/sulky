@@ -231,6 +231,7 @@ struct HistoryTranscript: View {
                         }
                         // Earlier runs parse their Markdown in place.
                         .environment(\.markdownMemo, nil)
+                        .environment(\.startWarnings, run.session.warnings)
                         .opacity(0.85)
                         RunDividerView(text: h.divider(run))
                     }
@@ -245,6 +246,7 @@ struct HistoryTranscript: View {
                         .environment(\.openTurnFile, h.turnFileAction)
                         .environment(\.turnChanges, h.turnChanges)
                         .environment(\.markdownMemo, h.markdown)
+                        .environment(\.startWarnings, current.warnings)
                     }
                     if let w = h.workspace, w.archivedAt > 0 {
                         RunDividerView(text: Self.archivedLine(w))

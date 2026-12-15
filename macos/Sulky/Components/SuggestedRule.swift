@@ -46,7 +46,8 @@ struct SuggestedRuleCard: View {
     private var sentence: Text {
         let code = { (s: String) in Text(verbatim: s).font(.style(.code)) }
         let did = Text("You allowed \(code(asked)) in \(offer.project) \(offer.count) times today.", comment: "Suggested rule: what you did")
-        if offer.guarded {
+        // A tool rule names one tool, however the project asks.
+        if offer.guarded, offer.tool.isEmpty {
             return Text("\(did) Allow exactly \(code(offer.shown)) in \(offer.project) from now on? It asks for every tool call, so the rule names the whole command.",
                         comment: "Suggested rule in a project with approvals = ask")
         }

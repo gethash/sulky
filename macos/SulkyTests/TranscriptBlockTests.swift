@@ -70,6 +70,7 @@ import Testing
         case .other(let e): "other \(e.seq)"
         case .fold(let f, _): "fold \(f.end)\(f.open ? " open" : "")"
         case .activity: "activity"
+        case .plan(let p, _): "plan \(p.anchor)"
         }
     }
 
@@ -563,6 +564,72 @@ import Testing
 
     /// A live frame applies at once: a planner's prompt with its sender,
     /// a sulky call's update with its state and answer.
+    // MARK: The plan row and start warnings
+
+    private func twoTurns() -> [Entry] {
+        [Entry(seq: 2, kind: "prompt", text: "plan it"), Entry(seq: 3, kind: "message", text: "ok"),
+         Entry(seq: 9, kind: "turn_end", text: "end_turn"),
+         Entry(seq: 11, kind: "prompt", text: "go"), Entry(seq: 12, kind: "message", text: "done"),
+         Entry(seq: 20, kind: "turn_end", text: "end_turn")]
+    }
+
+    @Test func thePlanRowStandsBeforeTheTurnEndOfItsTurn() {
+        let entries = twoTurns()
+        let item = PlanItem(markdown: "# Plan\n- a", outcome: "approved 11:18")
+        let placement = PlanReader.placement(turn: 2, entries: entries, complete: true)
+        let shown = TranscriptBlock.placing(item, placement, in: TranscriptBlock.folded(TranscriptBlock.blocks(entries), keepOpen: true))
+        let kinds = shown.map { b -> String in
+            switch b {
+            case .prompt: "prompt"
+            case .message: "message"
+            case .turnEnd: "end"
+            case .plan: "plan"
+            default: "other"
+            }
+        }
+        #expect(kinds == ["prompt", "message", "plan", "end", "prompt", "message", "end"])
+        // It is a node on the spine, joined to the turn's blocks, and the spine goes on to the turn end.
+        #expect(shown[2].onTrail && shown[2].trail.joined && shown[2].trail.goesOn)
+        #expect(shown[1].trail.goesOn, "the spine reaches the plan row")
+        #expect(shown[2].id == TranscriptBlock.plan(PlanItem(markdown: "", anchor: 9)).id, "its identity is the turn end it stands before")
+    }
+
+    @Test func thePlanRowStaysWhenTheTurnIsFolded() {
+        let entries = twoTurns() + [Entry(seq: 5, kind: "tool_call", text: "Read a.ts", toolCallId: "t1", toolKind: "read", toolStatus: "completed")]
+        let sorted = entries.sorted { $0.seq < $1.seq }
+        let folded = TranscriptBlock.folded(TranscriptBlock.blocks(sorted))
+        let shown = TranscriptBlock.placing(PlanItem(markdown: "# P"), .beforeTurnEnd(9), in: folded)
+        guard let plan = shown.firstIndex(where: { if case .plan = $0 { true } else { false } }),
+              case .turnEnd(let e, _, _) = shown[plan + 1] else { Issue.record("the plan row is not before the turn end"); return }
+        #expect(e.seq == 9)
+    }
+
+    @Test func aPlanRowForARunningTurnStandsUnderItsWorkBeforeTheActivityLine() {
+        let entries = Array(twoTurns().prefix(2))
+        var blocks = TranscriptBlock.folded(TranscriptBlock.blocks(entries), activity: true)
+        blocks = TranscriptBlock.placing(PlanItem(markdown: "# P"), .atEnd, in: blocks)
+        guard case .plan(let item, _) = blocks[blocks.count - 2], case .activity = blocks[blocks.count - 1] else {
+            Issue.record("expected the plan before the activity line"); return
+        }
+        #expect(item.anchor == 0)
+    }
+
+    @Test func noPlaceMeansNoRow() {
+        let blocks = TranscriptBlock.blocks(twoTurns())
+        #expect(TranscriptBlock.placing(PlanItem(markdown: "# P"), .notLoaded, in: blocks).count == blocks.count)
+        #expect(TranscriptBlock.placing(nil, .atEnd, in: blocks).count == blocks.count)
+        #expect(TranscriptBlock.placing(PlanItem(markdown: "# P"), .beforeTurnEnd(99), in: blocks).count == blocks.count, "a turn end that is not shown")
+    }
+
+    @Test func aStartWarningIsASystemEntryOfTheSessionsWarnings() {
+        let warning = "the agent's default model “gpt-5.5” is not available to this account – using gpt-6.3-astra"
+        let e = Entry(seq: 3, kind: "system", text: warning)
+        #expect(!StartWarnings.lines(of: e, known: [warning]).isEmpty)
+        // Still a block of the transcript off the spine: drawn as a warning by the view.
+        guard case .other(let o)? = TranscriptBlock.blocks([e]).first else { Issue.record("not an .other block"); return }
+        #expect(o.seq == 3 && !TranscriptBlock.blocks([e])[0].onTrail)
+    }
+
     @Test func liveFramesApply() {
         let call = Entry(seq: 2, kind: "tool_call", text: "execute", toolCallId: "c3", toolStatus: "in_progress")
         var list = SessionModel.applyLive(SessionEventData(seq: 3, method: "session/prompt", kind: "prompt"), to: [call])

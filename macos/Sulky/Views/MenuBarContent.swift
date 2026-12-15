@@ -441,7 +441,12 @@ struct MenuInboxRow: View {
             // An approval shows its command; everything else its ask label.
             Group {
                 if let a = entry.approvals.first(where: \.isOpen) {
-                    Text(verbatim: stripGlyph(a.detail.isEmpty ? a.title : a.detail)).font(.style(.code)).foregroundStyle(Palette.dim)
+                    // An MCP call is words, not a command.
+                    if let call = a.mcpCall {
+                        Text(verbatim: call.words).foregroundStyle(Palette.dim)
+                    } else {
+                        Text(verbatim: stripGlyph(a.detail.isEmpty ? a.title : a.detail)).font(.style(.code)).foregroundStyle(Palette.dim)
+                    }
                 } else {
                     // Everything but an approval shows its whole
                     // ask in dim; the name is the row's only weight.

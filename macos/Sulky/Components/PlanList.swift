@@ -1,14 +1,14 @@
 import SulkyKit
 import SwiftUI
 
-/// The agent's plan (ACP `plan`, `Session.plan`) pinned above the activity
-/// line while a turn runs: each entry with its status – a
+/// The agent's plan. Its live checklist (ACP `plan`, `Session.plan`) is
+/// pinned above the cards while a turn runs: each entry with its status – a
 /// check when done (dim), a dot while in progress, a ring before –, at most
-/// six, then “+N more”. A markdown plan (`Session.plan_markdown`: Claude's
-/// plan mode, Codex' plan review) stands above the checklist, collapsed to
-/// its first heading behind a disclosure, with Read Plan at its trailing
-/// end (the Plan window). The line stays after the plan was decided,
-/// naming how it ended, until a newer plan replaces it.
+/// six, then “+N more”. A markdown plan (`Session.last_plan`: Claude's plan
+/// mode, Codex' plan review) is one line, collapsed to its first heading
+/// behind a disclosure, with Read Plan at its trailing end (the Plan
+/// window) and how it ended after the line count: the transcript row at the
+/// end of the turn that made it.
 struct PlanList: View {
     let entries: [PlanEntry]
     var markdown = ""
@@ -30,11 +30,11 @@ struct PlanList: View {
         _expanded = State(initialValue: expanded)
     }
 
-    /// The checklist shows while a turn runs; a markdown plan also after
-    /// its decision, as the session's last plan, until a newer one
-    /// replaces it.
+    /// The checklist pinned above the cards shows while a turn runs and the
+    /// agent reported one. A markdown plan is never pinned: it is the Plan
+    /// chip and a transcript row (`PlanItem`).
     static func shows(_ s: Session, turnRunning: Bool) -> Bool {
-        (turnRunning && !s.plan.isEmpty) || PlanReader.plan(of: s) != nil
+        turnRunning && !s.plan.isEmpty
     }
 
     /// A markdown plan's title (its first heading, else its first line,

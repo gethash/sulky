@@ -50,7 +50,7 @@ struct CardReply: View {
         VStack(alignment: .leading, spacing: 4) {
             if let a = Self.approval(row), selected {
                 // The ask in full before the buttons answer it.
-                CodeBlock(text: stripGlyph(a.detail.isEmpty ? a.title : a.detail)).padding(.vertical, 2)
+                ApprovalSubject(approval: a, maxValue: 120).padding(.vertical, 2)
                 HStack(spacing: 6) {
                     snooze
                     Spacer(minLength: 0)

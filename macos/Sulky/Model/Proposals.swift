@@ -43,47 +43,98 @@ extension AppModel {
     }
 }
 
-/// The card above the composer while an agent's proposal waits: the
-/// title, the body's first lines, Decline… and Open Pull Request.
+/// The card above the composer while an agent's proposal waits: the title,
+/// the body's first line in `dim`, a Description disclosure that opens the
+/// whole body in place, Decline… and Open Pull Request. Nobody needs the
+/// body to decide, so it does not stand open.
 struct ProposalCard: View {
     @Environment(AppModel.self) private var model
     let entry: InboxEntry
     @State private var declining = false
     @State private var reason = ""
+    @State private var described: Bool
+
+    init(entry: InboxEntry, described: Bool = false) {
+        self.entry = entry
+        _described = State(initialValue: described)
+    }
+
+    /// The opened description scrolls past this many lines.
+    static let descriptionLines = 12
 
     var body: some View {
         let r = entry.review ?? InboxReview()
         let body = r.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        AskCard(state: entry.state, label: LocalizedStringResource("Pull request proposed", comment: "Ask label: an agent proposed a pull request"),
-                meta: [r.draft ? String(localized: "draft", comment: "Ask card: the proposed pull request is a draft") : "",
-                       String(localized: "\(age(since: entry.since)) ago", comment: "Ask card: since when")].filter { !$0.isEmpty },
-                text: r.title,
-                code: body.isEmpty ? nil : Self.excerpt(body),
-                actions: [
-                    CardAction(title: LocalizedStringResource("Decline…", comment: "Ask card: drop an agent's pull request proposal"),
-                               identifier: "proposal.decline") { declining = true },
-                    CardAction(title: LocalizedStringResource("Open Pull Request", comment: "Peek: a pull request ready to merge"),
-                               role: .primary, identifier: "proposal.open") { Task { await model.openProposal(entry) } },
-                ], showKeys: false)
-            .alert(Text("Decline the proposed pull request?", comment: "Alert: decline an agent's proposal"), isPresented: $declining) {
-                TextField(String(localized: "Reason for the agent (optional)", comment: "Alert field: why the proposal is declined"), text: $reason)
-                Button(role: .destructive) {
-                    let why = reason
-                    reason = ""
-                    Task { await model.declineProposal(entry, reason: why) }
-                } label: { Text("Decline", comment: "Row quick action: drop an agent's pull request proposal") }
-                Button(role: .cancel) { reason = "" } label: { Text("Cancel", comment: "Alert button") }
-            } message: {
-                Text(entry.ended
-                    ? String(localized: "The agent's run has ended, so a reason cannot reach it.", comment: "Alert: decline a proposal of an ended session")
-                    : String(localized: "A reason goes to the agent once its turn ends.", comment: "Alert: decline a proposal"))
+        AskCardFrame(state: entry.state, label: Text("Pull request proposed", comment: "Ask label: an agent proposed a pull request"),
+                     meta: [r.draft ? String(localized: "draft", comment: "Ask card: the proposed pull request is a draft") : "",
+                            String(localized: "\(age(since: entry.since)) ago", comment: "Ask card: since when")].filter { !$0.isEmpty }) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: r.title).foregroundStyle(Palette.ink).textSelection(.enabled)
+                if let first = Self.firstLine(body) {
+                    Text(verbatim: first).foregroundStyle(Palette.dim).lineLimit(1).truncationMode(.tail)
+                        .accessibilityIdentifier("proposal.firstLine")
+                }
             }
+            if !body.isEmpty { description(body) }
+            CardActions(actions: [
+                CardAction(title: LocalizedStringResource("Decline…", comment: "Ask card: drop an agent's pull request proposal"),
+                           identifier: "proposal.decline") { declining = true },
+                CardAction(title: LocalizedStringResource("Open Pull Request", comment: "Peek: a pull request ready to merge"),
+                           role: .primary, identifier: "proposal.open") { Task { await model.openProposal(entry) } },
+            ], showKeys: false)
+        }
+        .accessibilityLabel(Text("\(Text("Pull request proposed", comment: "Ask label: an agent proposed a pull request")): \(r.title)"))
+        .alert(Text("Decline the proposed pull request?", comment: "Alert: decline an agent's proposal"), isPresented: $declining) {
+            TextField(String(localized: "Reason for the agent (optional)", comment: "Alert field: why the proposal is declined"), text: $reason)
+            Button(role: .destructive) {
+                let why = reason
+                reason = ""
+                Task { await model.declineProposal(entry, reason: why) }
+            } label: { Text("Decline", comment: "Row quick action: drop an agent's pull request proposal") }
+            Button(role: .cancel) { reason = "" } label: { Text("Cancel", comment: "Alert button") }
+        } message: {
+            Text(entry.ended
+                ? String(localized: "The agent's run has ended, so a reason cannot reach it.", comment: "Alert: decline a proposal of an ended session")
+                : String(localized: "A reason goes to the agent once its turn ends.", comment: "Alert: decline a proposal"))
+        }
     }
 
-    /// The body's first lines: the card stays small, the whole text is in
-    /// the pull request.
-    static func excerpt(_ body: String, lines: Int = 4) -> String {
-        let all = body.components(separatedBy: "\n")
-        return all.count > lines ? all.prefix(lines).joined(separator: "\n") + "\n…" : body
+    /// The Description disclosure: a chevron and the word in `dim`; open,
+    /// the whole body in the monospace block, scrolling past a dozen lines.
+    private func description(_ body: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            Button { withAnimation(.snappy(duration: 0.15)) { described.toggle() } } label: {
+                HStack(spacing: Space.s2) {
+                    Image(systemName: described ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.dim).frame(width: 12)
+                    Text("Description", comment: "Proposed pull request: the disclosure that opens the whole body").foregroundStyle(Palette.dim)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(described ? Text("expanded", comment: "Plan list: VoiceOver") : Text("collapsed", comment: "Plan list: VoiceOver"))
+            .accessibilityIdentifier("proposal.description")
+            if described {
+                ScrollView {
+                    Text(verbatim: body)
+                        .font(.style(.code))
+                        .lineSpacing(TypeStyle.code.lineSpacing)
+                        .foregroundStyle(Palette.ink)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, Space.s2)
+                        .padding(.horizontal, 10)
+                }
+                .frame(maxHeight: CGFloat(Self.descriptionLines) * TypeStyle.code.lineHeight + 2 * Space.s2)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(Palette.fill1, in: RoundedRectangle(cornerRadius: Radius.row))
+                .accessibilityIdentifier("proposal.body")
+            }
+        }
+    }
+
+    /// The body's first non-empty line; nil for none.
+    static func firstLine(_ body: String) -> String? {
+        body.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
     }
 }

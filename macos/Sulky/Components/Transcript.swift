@@ -28,6 +28,9 @@ enum TranscriptBlock: Identifiable {
     /// The activity line under the running turn, off its spine (`folded`
     /// adds it; the transcript draws it).
     case activity(trail: TrailLink = .none)
+    /// The session's last plan, once, at the end of the turn that made it
+    /// (`placing`): the plan line with its disclosure and Read Plan.
+    case plan(PlanItem, trail: TrailLink = .none)
 
     var id: Int {
         switch self {
@@ -37,6 +40,7 @@ enum TranscriptBlock: Identifiable {
         // Below every seq: a fold row never takes a block's place.
         case .fold(let f, _): -1 - f.end
         case .activity: Int.max - 1
+        case .plan(let p, _): Int.min / 2 - p.anchor
         }
     }
 
@@ -55,7 +59,7 @@ enum TranscriptBlock: Identifiable {
         case .prompt(let e), .message(let e, _), .thought(let e, _), .turnEnd(let e, _, _), .error(let e, _), .other(let e): [e.seq]
         case .tools(let es, _): es.map(\.seq)
         case .subagent(let spawn, let children, _, _): [spawn.seq] + children.map(\.seq)
-        case .fold, .activity: []
+        case .fold, .activity, .plan: []
         }
     }
 
@@ -82,7 +86,7 @@ enum TranscriptBlock: Identifiable {
     var trail: TrailLink {
         switch self {
         case .message(_, let t), .thought(_, let t), .tools(_, let t), .subagent(_, _, _, let t), .turnEnd(_, _, let t),
-             .error(_, let t), .fold(_, let t), .activity(let t): t
+             .error(_, let t), .fold(_, let t), .activity(let t), .plan(_, let t): t
         case .prompt, .other: .none
         }
     }
@@ -98,6 +102,7 @@ enum TranscriptBlock: Identifiable {
         case .error(let e, _): .error(e, trail: t)
         case .fold(let f, _): .fold(f, trail: t)
         case .activity: .activity(trail: t)
+        case .plan(let p, _): .plan(p, trail: t)
         case .prompt, .other: self
         }
     }
@@ -110,6 +115,30 @@ enum TranscriptBlock: Identifiable {
         guard running, let last = blocks.last(where: { if case .other = $0 { false } else { true } }),
               case .message(let e, _) = last else { return nil }
         return e.seq
+    }
+
+    /// The plan's row among the shown blocks, where `PlanReader.placement`
+    /// puts it: before the end of the turn that made it, else under the
+    /// running turn (before its activity line). Blocks the plan has no
+    /// place in (its turn is not loaded) come back as they are.
+    static func placing(_ item: PlanItem?, _ placement: PlanReader.Placement, in blocks: [TranscriptBlock]) -> [TranscriptBlock] {
+        guard let item else { return blocks }
+        var out = blocks
+        var row = item
+        let at: Int
+        switch placement {
+        case .notLoaded:
+            return blocks
+        case .beforeTurnEnd(let seq):
+            guard let i = out.firstIndex(where: { if case .turnEnd(let e, _, _) = $0 { e.seq == seq } else { false } }) else { return blocks }
+            at = i
+            row.anchor = seq
+        case .atEnd:
+            if case .activity? = out.last { at = out.count - 1 } else { at = out.count }
+            row.anchor = 0
+        }
+        out.insert(.plan(row), at: at)
+        return linked(out)
     }
 
     /// The block that shows the entry `seq`, or the last one before it.
@@ -346,6 +375,18 @@ enum TranscriptBlock: Identifiable {
     }
 }
 
+/// The plan's row in the transcript: its Markdown and how it ended
+/// (“approved 11:18”, nil: nothing to say).
+struct PlanItem: Equatable {
+    var markdown: String
+    var outcome: String?
+    /// Whether Read Plan shows (online); the action is the environment's.
+    var canRead = true
+    /// The seq of the turn end it stands before (0: under the running
+    /// turn), which keeps its identity while the transcript grows above it.
+    var anchor = 0
+}
+
 /// A finished turn's fold row (StepTrail): “Worked 1m 40s · 4 reads ·
 /// 2 edits +18 −4 · 2 commands”.
 struct TurnFold: Equatable {
@@ -500,6 +541,8 @@ struct TranscriptBlockView: View {
     @Environment(\.turnFacts) private var turnFacts
     @Environment(\.markdownMemo) private var markdownMemo
     @Environment(\.streamingMessage) private var streamingMessage
+    @Environment(\.readPlan) private var readPlan
+    @Environment(\.startWarnings) private var startWarnings
     let block: TranscriptBlock
     /// A search hit's matched words, underlined in your prompt or the
     /// agent's words.
@@ -610,8 +653,19 @@ struct TranscriptBlockView: View {
         case .activity:
             // The transcript draws the activity line itself (`ActivityRow`).
             EmptyView()
+        case .plan(let item, let trail):
+            // The plan line: a node on the turn's spine, folding open in place.
+            PlanList(entries: [], markdown: item.markdown, outcome: item.outcome,
+                     read: item.canRead && readPlan != nil ? { readPlan?(()) } : nil)
+                .spineBelow(trail)
+                .joinedOnTrail(trail)
+                .accessibilityIdentifier("transcript.plan")
         case .other(let e):
-            Text(verbatim: stripGlyph(e.text)).font(.style(.meta)).foregroundStyle(Palette.dim)
+            if !StartWarnings.lines(of: e, known: startWarnings).isEmpty {
+                StartWarningRow(text: stripGlyph(e.text))
+            } else {
+                Text(verbatim: stripGlyph(e.text)).font(.style(.meta)).foregroundStyle(Palette.dim)
+            }
         }
     }
 
@@ -1371,6 +1425,35 @@ extension EnvironmentValues {
     @Entry var turnChanges: TurnChangesStore? = nil
     /// ⌥⌘O: tool lines show their whole output.
     @Entry var expandToolOutput = false
+    /// Opens the Plan window of the shown workspace (the plan row's Read
+    /// Plan); nil: not offered.
+    @Entry var readPlan: EnvironmentAction<Void>? = nil
+    /// The warnings the shown run began with (`Session.warnings`): a
+    /// `system` entry made of them is drawn as a warning row.
+    @Entry var startWarnings: [String] = []
+}
+
+/// A start warning in the transcript, at its run's start: the result
+/// line's look (a 6 pt yellow dot, the statement in `ink`) without its
+/// hairline or slab, one line; the tooltip has all of it. Off the spine.
+struct StartWarningRow: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+            Dot(color: Palette.yellow)
+            Text(verbatim: text.replacingOccurrences(of: "\n", with: " · "))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: StepTrail.row)
+        .help(Text(verbatim: text))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Warning: \(text)", comment: "VoiceOver: a warning from starting a session"))
+        .accessibilityIdentifier("transcript.startWarning")
+    }
 }
 
 /// An action in the environment (open a turn's diff, open a subagent),

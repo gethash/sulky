@@ -186,8 +186,15 @@ struct TranscriptView: View {
         let stale = model.session.isStale && !entries.isEmpty
         let activity = model.session.row.flatMap { row in ActivityRow.activity(model.session, workspace: row.workspace.displayTitle, modelName: { model.modelName(harness: $0, value: $1) }) }
         // Finished turns folded, the activity line at the running turn's end.
-        let shown = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, info: model.session.subagentsByID,
-                                           keepOpen: model.session.expandToolOutput, activity: activity != nil)
+        let folded = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, info: model.session.subagentsByID,
+                                            keepOpen: model.session.expandToolOutput, activity: activity != nil)
+        // The last plan once, at the end of the turn that made it.
+        let planRow = model.session.session.flatMap(PlanReader.plan(of:)).map { plan in
+            let asking = model.session.openApprovals.contains { $0.toolKind == "switch_mode" }
+            return (PlanItem(markdown: plan.markdown, outcome: PlanReaderText.rowOutcome(plan, approvalOpen: asking), canRead: model.isOnline),
+                    PlanReader.placement(turn: plan.turn, entries: entries, complete: !model.session.olderInRun))
+        }
+        let shown = planRow.map { TranscriptBlock.placing($0.0, $0.1, in: folded) } ?? folded
         let hit = model.session.revealSeq.flatMap { TranscriptBlock.id(of: $0, in: shown) }
         let ids = shown.map(\.id)
         // The turn ended, a background subagent works on (and may
@@ -245,6 +252,10 @@ struct TranscriptView: View {
                 .environment(\.markdownMemo, model.session.markdown)
                 .environment(\.streamingMessage, TranscriptBlock.streaming(blocks, running: model.session.turnRunning))
                 .environment(\.expandToolOutput, model.session.expandToolOutput)
+                .environment(\.readPlan, EnvironmentAction(id: ObjectIdentifier(model)) { _ in
+                    if let ref = model.session.row?.ref ?? model.selectedRef { model.readPlan(ref: ref) }
+                })
+                .environment(\.startWarnings, model.session.session?.warnings ?? [])
                 .environment(\.subagentInfo, model.session.subagentsByID)
                 .environment(\.subagentFolds, model.session.subagentFolds)
                 .environment(\.turnFolds, model.session.turnFolds)
@@ -695,6 +706,7 @@ private struct EarlierRunView: View {
         }
         .environment(\.markdownMemo, model.session.markdown)
         .environment(\.turnFolds, model.session.turnFolds)
+        .environment(\.startWarnings, run.session.warnings)
         .opacity(0.85)
         if run.id != model.session.earlierRuns.first?.id {
             RunDividerView(text: model.session.divider(run))
@@ -860,21 +872,16 @@ struct SessionCard: View {
 
 // The composer is `Composer` in Components/Composer.swift.
 
-/// The agent's plan of the shown session, pinned above the cards and the
-/// composer: its checklist while a turn runs, its markdown plan also after
-/// the decision (the last plan, until a newer one replaces it); nothing
-/// without a plan.
+/// The agent's live checklist of the shown session, pinned above the cards
+/// and the composer while a turn runs; nothing otherwise. The markdown plan
+/// is the header's Plan chip and a row at the end of its turn in the
+/// transcript.
 struct PlanRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if let s = model.session.session, PlanList.shows(s, turnRunning: model.session.turnRunning) {
-            let running = model.session.turnRunning
-            let plan = PlanReader.plan(of: s)
-            let ref = model.session.row?.ref ?? model.selectedRef ?? ""
-            PlanList(entries: running ? s.plan : [], markdown: plan?.markdown ?? "",
-                     outcome: plan?.decided.map(PlanReaderText.lineOutcome),
-                     read: plan != nil && model.isOnline ? { model.readPlan(ref: ref) } : nil)
+            PlanList(entries: s.plan)
                 .id(s.id)
                 .padding(.horizontal, Space.s6)
                 .padding(.bottom, 6)
@@ -932,7 +939,12 @@ struct ResultSlot: View {
     let ref: String
 
     var body: some View {
-        let warnings = model.session.row?.ref == ref ? model.session.session?.warnings ?? [] : []
+        // Start warnings stand in the transcript, at their run's start; only
+        // one that no entry carries (a shim without start_warnings) shows
+        // here, once the transcript is read.
+        let shown = model.session.row?.ref == ref && !model.session.loading
+        let warnings = shown ? StartWarnings.uncarried(known: model.session.session?.warnings ?? [], entries: model.session.entries,
+                                                       complete: !model.session.olderInRun) : []
         VStack(spacing: 0) {
             ForEach(warnings, id: \.self) { warning in
                 ResultLine(message: ResultMessage(ok: false, text: warning), warning: true)

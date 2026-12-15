@@ -42,7 +42,7 @@ struct SidebarList<Content: View>: View {
 }
 
 enum Scenes {
-    static let all: [GalleryScene] = components + views + agentWorkspaceScenes + filesSidebarScenes + searchLensScenes + subagentStripScenes + subagentTimelineScenes + archivedScenes + chatViewScenes + usageFootScenes
+    static let all: [GalleryScene] = components + views + agentWorkspaceScenes + filesSidebarScenes + searchLensScenes + subagentStripScenes + subagentTimelineScenes + archivedScenes + chatViewScenes + usageFootScenes + bottomScenes
         + menuBarUsageScenes
         + usageWindowScenes
         + planReaderScenes
@@ -936,12 +936,10 @@ enum Scenes {
                         ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test", turnStarted: Fixtures.now.addingTimeInterval(-48), tools: 4,
                                                      lastOutput: Fixtures.now))
                     }
-                    Caption("A markdown plan (plan mode) collapsed, then open, beside the checklist")
+                    Caption("A markdown plan (plan mode) as its transcript row has it: collapsed, then open (never pinned)")
                     VStack(alignment: .leading, spacing: 6) {
                         PlanList(entries: [PlanEntry](), markdown: Fixtures.markdownPlan)
-                        PlanList(entries: Array(Fixtures.plan.prefix(3)), markdown: Fixtures.markdownPlan, expanded: true)
-                        ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test", turnStarted: Fixtures.now.addingTimeInterval(-48), tools: 4,
-                                                     lastOutput: Fixtures.now))
+                        PlanList(entries: [PlanEntry](), markdown: Fixtures.markdownPlan, expanded: true)
                     }
                 }
                 .frame(width: 520)

@@ -129,7 +129,7 @@ struct ApprovalCard: View {
         AskCardFrame(state: SessionState.needsApproval, label: Text(what), meta: meta, approval: true,
                      accessory: plan ? readPlan.map { read in AnyView(ReadPlanButton(showKey: showKeys, action: read)) } : nil) {
             if let subject {
-                if plan { Text(verbatim: subject).foregroundStyle(Palette.dim).textSelection(.enabled) } else { CodeBlock(text: subject) }
+                if plan { Text(verbatim: subject).foregroundStyle(Palette.dim).textSelection(.enabled) } else { ApprovalSubject(approval: approval) }
             }
             if plan {
                 PlanOptionsList(rows: PlanReader.rows(approval.choices), showKeys: showKeys, consequence: consequence, decide: decide)
@@ -142,13 +142,15 @@ struct ApprovalCard: View {
 
     private var what: LocalizedStringResource { Self.what(approval) }
 
-    /// “Run a command”, “Edit a file”, “Approve plan”; else the agent's title.
+    /// “Run a command”, “Edit a file”, “Approve plan”, an MCP call in words
+    /// (“github: create_issue”); else the agent's title.
     static func what(_ approval: Approval) -> LocalizedStringResource {
+        if let call = approval.mcpCall { return LocalizedStringResource(stringLiteral: call.cardLabel) }
         switch approval.toolKind {
-        case "execute": LocalizedStringResource("Run a command", comment: "Approval card label")
-        case "edit": LocalizedStringResource("Edit a file", comment: "Approval card label")
-        case "switch_mode": LocalizedStringResource("Approve plan", comment: "Approval card label")
-        default: LocalizedStringResource(stringLiteral: stripGlyph(approval.title.isEmpty ? approval.toolKind : approval.title))
+        case "execute": return LocalizedStringResource("Run a command", comment: "Approval card label")
+        case "edit": return LocalizedStringResource("Edit a file", comment: "Approval card label")
+        case "switch_mode": return LocalizedStringResource("Approve plan", comment: "Approval card label")
+        default: return LocalizedStringResource(stringLiteral: stripGlyph(approval.title.isEmpty ? approval.toolKind : approval.title))
         }
     }
 
@@ -164,7 +166,7 @@ struct ApprovalCard: View {
     }
 
     private var subject: String? {
-        let s = stripGlyph(approval.detail.isEmpty ? approval.title : approval.detail)
+        let s = approval.subject()
         return s.isEmpty ? nil : s
     }
 

@@ -237,6 +237,13 @@ enum PlanReaderText {
         }
     }
 
+    /// The transcript row's tail: how the plan ended, “to approve” while its
+    /// Approve Plan card is open, nothing for a plan nobody was asked about.
+    static func rowOutcome(_ plan: LastPlan, approvalOpen: Bool) -> String? {
+        if let d = plan.decided { return lineOutcome(d) }
+        return approvalOpen ? String(localized: "to approve", comment: "Plan row: the plan waits for your approval") : nil
+    }
+
     /// The plan line's tail: “approved 14:02”.
     static func lineOutcome(_ d: PlanDecision) -> String {
         let at = clockTime(unixSeconds: d.at / 1000)

@@ -53,7 +53,7 @@ struct HeaderChips: View {
     @State private var moreWidth: CGFloat = 30
 
     /// The chips in their order (HeaderChips README).
-    enum Kind: Hashable { case branch, folder, pr, run, subagents, started, startedBy }
+    enum Kind: Hashable { case branch, folder, pr, plan, run, subagents, started, startedBy }
 
     static let spacing: CGFloat = 6
 
@@ -115,6 +115,7 @@ struct HeaderChips: View {
         var out: [Kind] = []
         if branchRuns != nil { out.append(.branch) } else if folderRuns != nil { out.append(.folder) }
         if prLabel != nil { out.append(.pr) }
+        if planChip != nil { out.append(.plan) }
         if runChip != nil { out.append(.run) }
         if !subagents.isEmpty { out.append(.subagents) }
         // The last chip: what this workspace's agent started, or who
@@ -152,6 +153,14 @@ struct HeaderChips: View {
             HeaderChip(open: changesShown, popup: false, action: { Self.openChanges(model) }) { label(.pr) }
                 .help(Text(verbatim: Self.changesTooltip))
                 .accessibilityIdentifier("header.pr")
+        case .plan:
+            // No popover: a click opens the plan window, as Read Plan does.
+            HeaderChip(popup: false, action: { model.readPlan(ref: row.ref) }) { label(.plan) }
+                .disabled(!model.canReadPlan(row.ref))
+                .help(Text(verbatim: Self.planTooltip))
+                .accessibilityLabel(Text(verbatim: planChip?.spoken ?? ""))
+                .accessibilityHint(Text("opens the plan window", comment: "Header chip for VoiceOver: the Plan chip opens the plan window"))
+                .accessibilityIdentifier("header.plan")
         case .run:
             HeaderChip(open: runOpen, action: { runOpen.toggle() }) { label(.run) }
                 .popover(isPresented: $runOpen, arrowEdge: .bottom) { content(.run) }
@@ -229,6 +238,8 @@ struct HeaderChips: View {
             folderRuns?.text
         case .pr:
             prLabel
+        case .plan:
+            planChip?.text
         case .run:
             if let run = runChip {
                 HStack(spacing: 5) {
@@ -253,7 +264,7 @@ struct HeaderChips: View {
     @ViewBuilder private func content(_ kind: Kind, close: @escaping () -> Void = {}) -> some View {
         switch kind {
         // Branch and PR open no popover (`more` opens Changes for them).
-        case .branch, .pr, .folder: label(kind).font(.style(.meta)).padding(Space.s4)
+        case .branch, .pr, .folder, .plan: label(kind).font(.style(.meta)).padding(Space.s4)
         case .run: RunPopover(row: row).environment(model)
         case .subagents:
             SubagentsPopover(subagents: subagents, harness: model.session.session?.harness ?? "",
@@ -307,15 +318,18 @@ struct HeaderChips: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(folded, id: \.self) { k in
                         let changes = k == .branch || k == .pr
-                        HeaderChip(popup: !changes, action: {
-                            if changes {
+                        HeaderChip(popup: !changes && k != .plan, action: {
+                            if k == .plan {
+                                close()
+                                model.readPlan(ref: row.ref)
+                            } else if changes {
                                 close()
                                 Self.openChanges(model)
                             } else {
                                 moreShown = k
                             }
                         }) { label(k) }
-                            .disabled(k == .folder)
+                            .disabled(k == .folder || (k == .plan && !model.canReadPlan(row.ref)))
                     }
                 }
                 .padding(Space.s3)
@@ -399,6 +413,41 @@ struct HeaderChips: View {
                 .adding(" " + String(localized: "proposed", comment: "Header chip: the agent proposed a pull request"), Palette.dim).text
         }
         return nil
+    }
+
+    // MARK: Plan
+
+    /// “Plan · approved 11:18”, “Plan · to approve” while its Approve Plan
+    /// card is open, “Plan · sent back 11:20”: the label in `ink`, the
+    /// outcome in `dim`. Only for a workspace with a plan to read (not
+    /// OpenCode, which delivers none).
+    private var planChip: (text: Text, spoken: String)? {
+        guard let s = row.session, let plan = PlanReader.plan(of: s) else { return nil }
+        let open = row.approvals.contains { $0.isOpen && $0.toolKind == "switch_mode" }
+        func time(_ at: Int) -> String { clockTime(unixSeconds: at / 1000) }
+        let words: String
+        switch PlanReader.chip(for: plan, approvalOpen: open) {
+        case .toApprove: words = String(localized: "Plan · to approve", comment: "Header chip: the plan waits for your approval")
+        case .approved(let at): words = String(localized: "Plan · approved \(time(at))", comment: "Header chip: the plan was approved at a time")
+        case .sentBack(let at): words = String(localized: "Plan · sent back \(time(at))", comment: "Header chip: the plan was sent back at a time")
+        case .closed(let at): words = String(localized: "Plan · closed \(time(at))", comment: "Header chip: the plan's request ended without an answer at a time")
+        case .written(let at): words = String(localized: "Plan · written \(time(at))", comment: "Header chip: a plan nobody was asked about, written at a time")
+        }
+        // The label up to the first “ · ” in ink, the rest in dim.
+        var runs = TextRuns()
+        if let r = words.range(of: " · ") {
+            runs.add(String(words[..<r.lowerBound]), Palette.ink)
+            runs.add(String(words[r.lowerBound...]), Palette.dim)
+        } else {
+            runs.add(words, Palette.ink)
+        }
+        return (runs.text, words.replacingOccurrences(of: " · ", with: " "))
+    }
+
+    /// “Read Plan ⌃⌘P”.
+    static var planTooltip: String {
+        String(localized: "Read Plan", comment: "Approve plan card, row menu and plan line: open the plan in its own window")
+            + " " + (AppCommand.command(.readPlan).shortcut?.display ?? "")
     }
 
     // MARK: Run

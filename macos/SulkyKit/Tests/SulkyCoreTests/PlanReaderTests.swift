@@ -118,4 +118,52 @@ struct PlanReaderTests {
         #expect(PlanReader.consequence(kind: "allow_always", guarded: false) == .approvalsOff(confirms: false))
         #expect(PlanReader.consequence(kind: "reject_always", guarded: false) == .staysInPlan)
     }
+
+    // MARK: The chip and the row
+
+    @Test func theChipSaysHowThePlanStands() {
+        var plan = LastPlan(markdown: "# P\n- a", at: 100, turn: 4)
+        #expect(PlanReader.chip(for: plan, approvalOpen: true) == .toApprove)
+        #expect(PlanReader.chip(for: plan, approvalOpen: false) == .written(at: 100), "a harness that asks nothing")
+        plan.decided = PlanDecision(kind: "allow_once", name: "Exit Plan", at: 120)
+        #expect(PlanReader.chip(for: plan, approvalOpen: false) == .approved(at: 120))
+        #expect(PlanReader.chip(for: plan, approvalOpen: true) == .approved(at: 120), "a decided plan is no longer to approve")
+        plan.decided = PlanDecision(kind: "reject_once", name: "Keep Planning", at: 130)
+        #expect(PlanReader.chip(for: plan, approvalOpen: false) == .sentBack(at: 130))
+        plan.decided = PlanDecision(kind: "cancelled", name: "", at: 140)
+        #expect(PlanReader.chip(for: plan, approvalOpen: false) == .closed(at: 140))
+    }
+
+    private func turns() -> [Entry] {
+        [Entry(seq: 2, kind: "prompt", text: "plan it"), Entry(seq: 3, kind: "message", text: "ok"),
+         Entry(seq: 9, kind: "turn_end", text: "end_turn"),
+         Entry(seq: 11, kind: "prompt", text: "go"), Entry(seq: 12, kind: "message", text: "done"),
+         Entry(seq: 20, kind: "turn_end", text: "end_turn"),
+         Entry(seq: 22, kind: "prompt", text: "more"), Entry(seq: 23, kind: "message", text: "working")]
+    }
+
+    @Test func theRowStandsBeforeTheEndOfTheTurnThatMadeIt() {
+        #expect(PlanReader.placement(turn: 2, entries: turns(), complete: true) == .beforeTurnEnd(9))
+        #expect(PlanReader.placement(turn: 1, entries: turns(), complete: true) == .beforeTurnEnd(9), "the start seq may precede the prompt")
+        #expect(PlanReader.placement(turn: 11, entries: turns(), complete: true) == .beforeTurnEnd(20))
+    }
+
+    @Test func aTurnThatHasNotEndedPutsItAtTheEnd() {
+        #expect(PlanReader.placement(turn: 22, entries: turns(), complete: true) == .atEnd)
+        #expect(PlanReader.placement(turn: 0, entries: turns(), complete: true) == .atEnd, "an older daemon names no turn")
+    }
+
+    @Test func aTurnAboveWhatIsLoadedHasNoRowYet() {
+        let loaded = Array(turns().suffix(5))
+        #expect(PlanReader.placement(turn: 2, entries: loaded, complete: false) == .notLoaded, "its end would be another turn's")
+        #expect(PlanReader.placement(turn: 11, entries: loaded, complete: false) == .beforeTurnEnd(20))
+        #expect(PlanReader.placement(turn: 2, entries: loaded, complete: true) == .beforeTurnEnd(20), "nothing older exists")
+        #expect(PlanReader.placement(turn: 5, entries: [], complete: true) == .notLoaded)
+    }
+
+    @Test func aSubagentsTurnEndIsNotTheTurnsEnd() {
+        var es = turns()
+        es.insert(Entry(seq: 5, kind: "turn_end", text: "end_turn", parent: "spawn-1"), at: 2)
+        #expect(PlanReader.placement(turn: 2, entries: es, complete: true) == .beforeTurnEnd(9))
+    }
 }

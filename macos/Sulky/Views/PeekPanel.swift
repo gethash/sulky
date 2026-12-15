@@ -144,6 +144,7 @@ struct PeekPanel: View {
 
     private func compactAsk(_ e: InboxEntry) -> String {
         if let a = e.approvals.first(where: \.isOpen) {
+            if let call = a.mcpCall { return call.bareWords }
             switch a.toolKind {
             case "execute": return String(localized: "run a command", comment: "Peek: the compact head's ask")
             case "edit": return String(localized: "edit a file", comment: "Peek: the compact head's ask")
@@ -214,7 +215,7 @@ struct PeekPanel: View {
             if a.toolKind == "switch_mode", let plan = model.plan(for: e.workspace) {
                 planAsk(plan)
             } else {
-                CodeBlock(text: stripGlyph(a.detail.isEmpty ? a.title : a.detail))
+                ApprovalSubject(approval: a, maxValue: 120)
             }
         } else if e.state == SessionState.setupFailed {
             // Head and buttons say it; the output is behind

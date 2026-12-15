@@ -11,7 +11,8 @@ final class HandItemsUITests: XCTestCase {
     }
 
     /// A project MCP server named `sulky` (hand test, App: chat): the
-    /// session starts, and the warning stands above the composer.
+    /// session starts, and the warning stands in the transcript at the
+    /// run's start, not above the composer.
     @MainActor
     func testStartWarningForASulkyNamedServer() async throws {
         var o = DaemonFixture.Options()
@@ -20,8 +21,9 @@ final class HandItemsUITests: XCTestCase {
         t.stopAfter(self)
         try await t.idle("web/a", title: "Alpha")
         await t.launchSelecting("web/a")
-        let warning = t.element("session.startWarning")
-        XCTAssertTrue(warning.waitForExistence(timeout: 10), "the start warning")
+        let warning = t.element("transcript.startWarning")
+        XCTAssertTrue(warning.waitForExistence(timeout: 10), "the start warning, a row of the transcript")
+        XCTAssertFalse(t.element("session.startWarning").exists, "not in the result slot above the composer")
         let text = warning.label + " " + ((warning.value as? String) ?? "")
             + warning.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
         XCTAssertTrue(text.contains("sulky"), "the warning names the server: \(text)")

@@ -345,8 +345,8 @@ struct R6ComposerTests {
             model.select(ref: "web/a")
             try await waitUntil("the markdown plan") { model.session.session?.planMarkdown.hasPrefix("# Write hi.txt") == true }
             let s = try #require(model.session.session)
-            // The line stays after the turn: the last plan is read until a newer one replaces it.
-            #expect(PlanList.shows(s, turnRunning: true) && PlanList.shows(s, turnRunning: false))
+            // The plan is read (chip, transcript row) until a newer one replaces it; it is never pinned.
+            #expect(PlanReader.plan(of: s) != nil && !PlanList.shows(s, turnRunning: true) && !PlanList.shows(s, turnRunning: false))
             #expect(PlanList.outline(s.planMarkdown).title == "Write hi.txt" && PlanList.outline(s.planMarkdown).rest.count == 2)
             // The approval comes with the session's approvals, which may
             // land after its plan.

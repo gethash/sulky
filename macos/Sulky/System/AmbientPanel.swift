@@ -131,7 +131,7 @@ struct AmbientContent: View {
                     }
                 }
                 if let a = first.approvals.first(where: \.isOpen) {
-                    CodeBlock(text: stripGlyph(a.detail.isEmpty ? a.title : a.detail))
+                    ApprovalSubject(approval: a, maxValue: 120)
                     HStack(spacing: 6) {
                         Spacer()
                         if model.canQuickDecide(a, Decision.rejectOnce) {

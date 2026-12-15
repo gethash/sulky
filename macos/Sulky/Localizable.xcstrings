@@ -7922,6 +7922,18 @@
         }
       }
     },
+    "Description": {
+      "comment": "Proposed pull request: the disclosure that opens the whole body",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibung"
+          }
+        }
+      }
+    },
     "Deselect": {
       "comment": "Sidebar tree: leave the multi-selection",
       "extractionState": "manual",
@@ -12203,6 +12215,30 @@
         }
       }
     },
+    "Plan · approved %@": {
+      "comment": "Header chip: the plan was approved at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan · freigegeben %@"
+          }
+        }
+      }
+    },
+    "Plan · closed %@": {
+      "comment": "Header chip: the plan's request ended without an answer at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan · geschlossen %@"
+          }
+        }
+      }
+    },
     "Plan · reads and plans, changes nothing · ends with Approve Plan": {
       "comment": "Composer: the mode line under the field in Plan",
       "extractionState": "manual",
@@ -12211,6 +12247,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plan · liest und plant, ändert nichts · endet mit Plan freigeben"
+          }
+        }
+      }
+    },
+    "Plan · sent back %@": {
+      "comment": "Header chip: the plan was sent back at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan · zurückgeschickt %@"
+          }
+        }
+      }
+    },
+    "Plan · to approve": {
+      "comment": "Header chip: the plan waits for your approval",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan · zur Freigabe"
+          }
+        }
+      }
+    },
+    "Plan · written %@": {
+      "comment": "Header chip: a plan nobody was asked about, written at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan · geschrieben %@"
           }
         }
       }
@@ -19893,6 +19965,18 @@
         }
       }
     },
+    "check the pull requests": {
+      "comment": "Approval ask: sulky's pr_status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Pull Requests prüfen"
+          }
+        }
+      }
+    },
     "checked %@": {
       "comment": "About: the last update check, with its time today or its day earlier",
       "extractionState": "manual",
@@ -20185,6 +20269,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit %@ gegenüber dem Upstream"
+          }
+        }
+      }
+    },
+    "commit “%@”": {
+      "comment": "Approval ask: sulky's commit; %@ is the message's subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ committen"
           }
         }
       }
@@ -22682,6 +22778,30 @@
         }
       }
     },
+    "list the harnesses": {
+      "comment": "Approval ask: sulky's harnesses tool",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Harnesses auflisten"
+          }
+        }
+      }
+    },
+    "list the started workspaces": {
+      "comment": "Approval ask: sulky's workspaces tool",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die gestarteten Workspaces auflisten"
+          }
+        }
+      }
+    },
     "macOS": {
       "comment": "Settings › Notifications",
       "localizations": {
@@ -23893,6 +24013,18 @@
         }
       }
     },
+    "opens the plan window": {
+      "comment": "Header chip for VoiceOver: the Plan chip opens the plan window",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "öffnet das Plan-Fenster"
+          }
+        }
+      }
+    },
     "optional, e.g. lint": {
       "comment": "Settings › Approvals: placeholder of the rule's name",
       "extractionState": "manual",
@@ -24205,6 +24337,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projekt"
+          }
+        }
+      }
+    },
+    "prompt %@": {
+      "comment": "Approval ask: sulky's send_prompt; %@ is the workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ einen Prompt senden"
+          }
+        }
+      }
+    },
+    "propose pull request": {
+      "comment": "Approval ask: sulky's pull_request, without its subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request vorschlagen"
+          }
+        }
+      }
+    },
+    "propose pull request “%@”": {
+      "comment": "Approval ask: sulky's pull_request; %@ is its title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request „%@“ vorschlagen"
           }
         }
       }
@@ -24555,6 +24723,30 @@
         }
       }
     },
+    "read a terminal": {
+      "comment": "Approval ask: sulky's read_terminal, without its subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Terminal lesen"
+          }
+        }
+      }
+    },
+    "read an answer": {
+      "comment": "Approval ask: sulky's read_answer, without its subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Antwort lesen"
+          }
+        }
+      }
+    },
     "read only · earlier turns load as you scroll up": {
       "comment": "History: the top, where earlier runs load",
       "extractionState": "manual",
@@ -24563,6 +24755,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "nur lesen · frühere Turns laden beim Hochscrollen"
+          }
+        }
+      }
+    },
+    "read terminal %@": {
+      "comment": "Approval ask: sulky's read_terminal; %@ is the terminal's name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal %@ lesen"
+          }
+        }
+      }
+    },
+    "read the answer of %@": {
+      "comment": "Approval ask: sulky's read_answer; %@ is the workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Antwort von %@ lesen"
           }
         }
       }
@@ -25163,6 +25379,18 @@
         }
       }
     },
+    "send a prompt": {
+      "comment": "Approval ask: sulky's send_prompt, without its subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt senden"
+          }
+        }
+      }
+    },
     "sends at %@": {
       "comment": "Card reply: a reply held until the rate limit resets",
       "extractionState": "manual",
@@ -25560,6 +25788,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stern"
+          }
+        }
+      }
+    },
+    "start workspace": {
+      "comment": "Approval ask: sulky's start_workspace, without its subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace starten"
+          }
+        }
+      }
+    },
+    "start workspace %@": {
+      "comment": "Approval ask: sulky's start_workspace; %@ is the workspace's name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace %@ starten"
           }
         }
       }
@@ -26662,6 +26914,18 @@
         }
       }
     },
+    "to approve": {
+      "comment": "Plan row: the plan waits for your approval",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zur Freigabe"
+          }
+        }
+      }
+    },
     "to do": {
       "comment": "Plan list: an entry's status for VoiceOver",
       "extractionState": "manual",
@@ -27252,6 +27516,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "gegen %@ · jeder Hunk mit dem Turn, der ihn schrieb"
+          }
+        }
+      }
+    },
+    "wait for %@": {
+      "comment": "Approval ask: sulky's wait; %@ is the workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf %@ warten"
+          }
+        }
+      }
+    },
+    "wait for %lld workspaces": {
+      "comment": "Approval ask: sulky's wait for several workspaces",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf %lld Workspaces warten"
+          }
+        }
+      }
+    },
+    "wait for workspaces": {
+      "comment": "Approval ask: sulky's wait, without its subject",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf Workspaces warten"
           }
         }
       }

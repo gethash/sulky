@@ -12,9 +12,10 @@ extension AppModel {
         let ref = (status?.rows ?? []).first { $0.session?.id == approval.sessionId }?.ref
         do {
             _ = try await client.call(SulkyMethods.approvalDecide, params)
-            let what = stripGlyph(approval.title.isEmpty ? approval.detail : approval.title)
+            let call = approval.mcpCall
+            let what = call?.words ?? stripGlyph(approval.title.isEmpty ? approval.detail : approval.title)
             result = ResultMessage(ok: true, text: String(localized: "\(decisionWord(decision)): \(what)"), ref: ref ?? "",
-                                   code: approval.toolKind == "execute" ? what : "")
+                                   code: approval.toolKind == "execute" && call == nil ? what : "")
             scheduleResultClear()
             if let ref, entry(for: ref)?.approvals.filter(\.isOpen).count ?? 0 <= 1 { markAnswered(ref) }
             await session.refreshApprovals()

@@ -125,12 +125,12 @@ extension Scenes {
             let m = Fixtures.planApp(plan: open, approval: Fixtures.planApproval)
             return AnyView(PlanReaderContent(reader: PlanReaderModel.staged(ref: "shop/checkout-v2", app: m, plan: open)).environment(m))
         },
-        GalleryScene(id: "33b-plan-line", source: .board, title: "After the decision the plan line stays above the composer, with Read Plan", width: 760) {
+        GalleryScene(id: "33b-plan-line", source: .board, title: "The plan line as the transcript row has it, with Read Plan; the checklist alone above the cards", width: 760) {
             let plan = PlanList(entries: [], markdown: Fixtures.boardPlan, outcome: "approved 14:02", read: {})
-            let running = PlanList(entries: Fixtures.plan, markdown: Fixtures.boardPlan, read: {})
+            let running = PlanList(entries: Fixtures.plan)
             return AnyView(VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading) { Caption("Decided, no turn runs"); plan }
-                VStack(alignment: .leading) { Caption("A turn runs: the checklist below it"); running }
+                VStack(alignment: .leading) { Caption("Decided: the row at the end of its turn"); plan }
+                VStack(alignment: .leading) { Caption("A turn runs: only the live checklist is pinned"); running }
             }.padding(24).frame(width: 760, alignment: .leading))
         },
         GalleryScene(id: "33b-plan-card", source: .board, title: "Approve plan: Read Plan on the card", width: 900) {

@@ -73,11 +73,13 @@ struct PlanReaderTests {
         #expect(AppCommand.command(.readPlanCard).key == " " && AppCommand.command(.readPlanCard).scope == .planCard)
     }
 
-    @Test func thePlanLineStaysAfterTheDecision() {
+    @Test func onlyTheChecklistIsPinnedAboveTheCards() {
         var s = Fixtures.session("s1", state: SessionState.awaitingInput, since: Fixtures.ago(60))
         #expect(!PlanList.shows(s, turnRunning: false))
         s.lastPlan = Fixtures.lastPlan(decided: PlanDecision(kind: "allow_once", name: "Exit Plan, Keep Asking", at: Fixtures.ago(60)))
-        #expect(PlanList.shows(s, turnRunning: false), "the line stays until a newer plan replaces it")
+        #expect(!PlanList.shows(s, turnRunning: false) && !PlanList.shows(s, turnRunning: true),
+                "the markdown plan is the header's chip and a transcript row, never pinned")
+        #expect(PlanReader.plan(of: s) != nil, "the chip and the row read it")
         s.lastPlan = nil
         s.plan = Fixtures.plan
         #expect(PlanList.shows(s, turnRunning: true) && !PlanList.shows(s, turnRunning: false), "the checklist only while a turn runs")

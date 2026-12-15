@@ -60,7 +60,7 @@ struct WorkspaceRow: View {
             }
             if let approval, approval.toolKind != "switch_mode" {
                 let kinds = Set(approval.choices.map(\.kind))
-                CodeBlock(text: stripGlyph(approval.detail.isEmpty ? approval.title : approval.detail)).padding(.vertical, 2)
+                ApprovalSubject(approval: approval, maxValue: 120).padding(.vertical, 2)
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
                     Button { decide(Decision.rejectOnce) } label: { Text("Deny", comment: "Card") }
