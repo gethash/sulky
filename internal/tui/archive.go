@@ -76,6 +76,10 @@ type restoreState struct {
 	held    string
 	refused string
 	editing string // "", "name", "branch" or "prompt"
+	// plan counts the changes to the place and branch: a dry run's answer
+	// carries the count it was asked with, and one overtaken by a later
+	// change (tab pressed again while it ran) is dropped.
+	plan int
 }
 
 // params is workspace.restore for what R shows.
@@ -115,7 +119,13 @@ type purgeManyDoneMsg struct {
 	err  bool
 }
 
-type restorePlanMsg struct{ r *restoreState }
+// restorePlanMsg opens or updates R's form. replan: the answer of a dry
+// run for the form on screen, dropped once the form closed or changed
+// again.
+type restorePlanMsg struct {
+	r      *restoreState
+	replan bool
+}
 
 // updateArchive handles what was loaded for archived workspaces and the
 // answers of the dry runs behind w and R.
@@ -148,6 +158,9 @@ func (m *Model) updateArchive(msg tea.Msg) (tea.Cmd, bool) {
 		m.rebuild()
 		return tea.Batch(reload, m.afterSelection(), flash(msg.text, msg.err)), true
 	case restorePlanMsg:
+		if r := m.restore; msg.replan && (r == nil || r.ws.ID != msg.r.ws.ID || msg.r.plan < r.plan) {
+			return nil, true
+		}
 		m.restore = msg.r
 		m.mode = inputRestore
 		if msg.r.editing == "branch" {
@@ -1431,7 +1444,7 @@ func (m *Model) restorePlan(it item) tea.Cmd {
 		if err != nil {
 			return flashMsg{"can't restore " + wsTitle(ws) + ": " + err.Error(), true}
 		}
-		return restorePlanMsg{&restoreState{ws: ws, name: cmp.Or(res.Workspace.Name, ws.Name), place: res.Place, repos: res.Repos, taken: taken}}
+		return restorePlanMsg{r: &restoreState{ws: ws, name: cmp.Or(res.Workspace.Name, ws.Name), place: res.Place, repos: res.Repos, taken: taken}}
 	}
 }
 
@@ -1439,6 +1452,7 @@ func (m *Model) restorePlan(it item) tea.Cmd {
 // chosen: its repos replace the shown ones, a refusal stays in view
 // until they change.
 func (m *Model) replanRestore(r *restoreState) tea.Cmd {
+	r.plan++
 	next := *r
 	next.editing, next.refused, next.held, next.taken = "", "", "", ""
 	return func() tea.Msg {
@@ -1448,10 +1462,10 @@ func (m *Model) replanRestore(r *restoreState) tea.Cmd {
 			if res.SuggestedBranch != "" {
 				next.held, next.branch, next.editing = next.branch, res.SuggestedBranch, "branch"
 			}
-			return restorePlanMsg{&next}
+			return restorePlanMsg{r: &next, replan: true}
 		}
 		next.repos, next.place = res.Repos, cmp.Or(res.Place, next.place)
-		return restorePlanMsg{&next}
+		return restorePlanMsg{r: &next, replan: true}
 	}
 }
 
@@ -1467,6 +1481,7 @@ func (m *Model) nextRestorePlace() tea.Cmd {
 		}
 	}
 	r.place = placeOrder[(i+1)%len(placeOrder)]
+	r.plan++
 	if r.place == api.PlaceDirect {
 		r.branch = ""
 	}
@@ -1573,12 +1588,12 @@ func (m *Model) doRestore(r *restoreState) tea.Cmd {
 		if err != nil && res.SuggestedName != "" {
 			next := *r
 			next.taken, next.name, next.editing = r.name, res.SuggestedName, ""
-			return restorePlanMsg{&next}
+			return restorePlanMsg{r: &next}
 		}
 		if err != nil && res.SuggestedBranch != "" {
 			next := *r
 			next.held, next.branch, next.editing, next.refused = r.branch, res.SuggestedBranch, "branch", err.Error()
-			return restorePlanMsg{&next}
+			return restorePlanMsg{r: &next}
 		}
 		if err != nil {
 			return flashMsg{"not restored: " + err.Error(), true}

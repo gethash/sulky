@@ -103,6 +103,9 @@ import SwiftUI
     /// when the shown session changes.
     private(set) var turnChanges: TurnChangesStore?
     private(set) var loading = false
+    /// How the shown session's feed is doing, for a test's failure message:
+    /// connected, or the last error it retries after. Nothing shows it.
+    @ObservationIgnored private(set) var feedState = ""
     /// The workspace's earlier runs loaded so far, newest
     /// first: scrolling up past the first entry loads the one before.
     private(set) var earlierRuns: [EarlierRun] = []
@@ -398,8 +401,10 @@ import SwiftUI
                     Perf.selectSettled()
                 case .event(let e):
                     handle(e)
-                case .connected, .disconnected:
-                    break
+                case .connected:
+                    feedState = "connected"
+                case .disconnected(let error, _):
+                    feedState = "disconnected: \(error)"
                 }
             }
         }

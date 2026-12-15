@@ -156,6 +156,10 @@ struct ComposerFieldTests {
     @Test func wrappedLinesCount() throws {
         let h = try hosted()
         defer { h.window.close() }
+        // With a mouse (CI's runner) macOS asks for legacy scrollers, which
+        // would take the text's width once it scrolls.
+        h.scroll.scrollerStyle = .legacy
+        #expect(h.scroll.scrollerStyle == .overlay, "the scroller never takes the text's width")
         h.type(String(repeating: "lorem ipsum dolor ", count: 14))
         let lines = Int((h.text.layoutManager.map { usedLines($0, h.text) }) ?? 0)
         #expect(lines >= 2 && lines <= 6, "wraps into a few lines: \(lines)")

@@ -244,8 +244,9 @@ func TestUIInTerminal(t *testing.T) {
 	}
 	d := startPTYDaemon(t)
 	type sessionState struct {
-		State      string `json:"state"`
-		StateSince int64  `json:"state_since"`
+		State       string `json:"state"`
+		StateSince  int64  `json:"state_since"`
+		LastSummary string `json:"last_summary"`
 	}
 	var endedAt int64 // when the last turn's state began
 	for i, p := range []string{"FAIL", "WRITE:notes.txt", "EDIT", "PLANLIMIT:0.4", "PERMIT"} {
@@ -267,10 +268,11 @@ func TestUIInTerminal(t *testing.T) {
 		// The store folds a turn's start after the prompt call returns:
 		// until its state has changed since the last turn's end, "awaiting
 		// input" is still that turn's, and the next prompt meets a running
-		// session.
+		// session. Before the first turn the session also awaits input
+		// for a moment after the handshake, with no summary yet.
 		testenv.Eventually(t, 10*time.Second, p+": the turn ends", func() bool {
 			var s sessionState
-			if d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &s) != nil || s.State != want || s.StateSince == endedAt {
+			if d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &s) != nil || s.State != want || s.StateSince == endedAt || s.LastSummary == "" {
 				return false
 			}
 			endedAt = s.StateSince

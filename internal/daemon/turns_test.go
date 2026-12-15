@@ -118,7 +118,9 @@ func TestPromptAfterTurn(t *testing.T) {
 func TestTurnFacts(t *testing.T) {
 	e := turnsEnv(t)
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, nil)
-	e.waitState("web", attention.AwaitingInput)
+	// Awaiting input alone can be the moment after the handshake, before
+	// the first prompt's turn: wait for its answer.
+	e.waitSummary("web", "echo: hi")
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "EDIT"}, nil)
 	s := e.waitSummary("web", "edited")
 	if s.TurnStartedAt != 0 || s.TurnTools != 1 || s.TurnFiles != 2 {
@@ -201,7 +203,7 @@ func TestInboxHolds(t *testing.T) {
 	since := time.Now().UnixMilli()
 	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "b"}, nil)
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, nil)
-	e.waitState("web", attention.AwaitingInput)
+	e.waitSummary("web", "echo: hi") // the first turn ended, not just the handshake
 	sid := e.session("web").ID
 	entry := func() *api.InboxEntry {
 		for _, x := range e.inboxAll() {

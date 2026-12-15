@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -139,6 +140,13 @@ path = %q
 		t.Fatalf("q: policy deny not applied: %q", s.LastSummary)
 	}
 	e.waitState("r", attention.NeedsApproval)
+	// The supervisor notes the ask rule on r's approval after it opened.
+	rid := e.session("r").ID
+	e.eventually(10*time.Second, "r's approval names its ask rule", func() bool {
+		var open []store.Approval
+		e.must(api.MApprovalList, api.ApprovalListParams{All: true}, &open)
+		return slices.ContainsFunc(open, func(a store.Approval) bool { return strings.HasPrefix(a.ID, rid+":") && a.Rule != nil })
+	})
 	var all []store.Approval
 	e.must(api.MApprovalList, api.ApprovalListParams{All: true}, &all)
 	by := map[string]string{}

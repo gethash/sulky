@@ -130,6 +130,15 @@ final class ComposerNSTextView: NSTextView {
 final class ComposerScrollView: NSScrollView {
     var onResize: (() -> Void)?
 
+    /// Always overlay scrollers, also with a mouse instead of a trackpad:
+    /// a legacy scroller appears once the text reaches the sixth line and
+    /// takes its width from the text, which then wraps into one line more
+    /// than the field was measured for.
+    override var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
+
     override func setFrameSize(_ size: NSSize) {
         let resized = size != frame.size
         super.setFrameSize(size)

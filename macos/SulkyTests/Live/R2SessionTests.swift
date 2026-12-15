@@ -59,6 +59,23 @@ struct R2SessionTests {
         try await waitUntil("stop \(want)") { model.session.options?.stop == want && model.session.pendingStop == nil }
     }
 
+    /// Waits until the session shown is `ref`'s and its four stops loaded.
+    /// On CI's runner the shown session's snapshot did not arrive at times:
+    /// a timeout says which part was missing and how the feed did.
+    @MainActor private func waitForStops(_ ref: String, _ model: AppModel) async throws {
+        do {
+            try await waitUntil("\(ref)'s stops") { model.session.session?.id == model.row(ref)?.session?.id && model.session.stops.count == 4 }
+        } catch {
+            let s = model.session
+            Issue.record("""
+                shown \(s.session?.id ?? "-") (\(s.session?.state ?? "-"), active \(s.session?.isActive ?? false)), \
+                row \(model.row(ref)?.session?.id ?? "-"), options \(s.options == nil ? "not loaded" : "\(s.options?.stops.count ?? 0) stops"), \
+                loading \(s.loading), stale \(s.isStale), feed \(s.feedState.isEmpty ? "-" : s.feedState)
+                """)
+            throw error
+        }
+    }
+
     /// ⇧⇥ cycles the ring and the daemon follows (`session.options.stop`);
     /// ⌥⇧⇥ goes back. In a project that asks, ⇧⇥ skips the locked Edits
     /// and Auto; the menu's Edits is refused (−32010), confirmed, then set.
@@ -70,7 +87,7 @@ struct R2SessionTests {
             try await startSession(api, workspace: "web/a", prompt: "hello")
             try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
             model.select(ref: "web/a")
-            try await waitUntil("the stops") { model.session.stops.count == 4 && !model.session.currentStop.isEmpty }
+            try await waitForStops("web/a", model)
             // The fake agent starts in auto, like Claude's adapter.
             #expect(model.session.currentStop == StopID.auto)
             #expect(model.session.stops.allSatisfy { $0.available && !$0.locked })
@@ -91,18 +108,7 @@ struct R2SessionTests {
             try await waitUntil("infra/g done") { model.row("infra/g")?.session?.state == SessionState.awaitingInput }
             try await retitle(api, model, "infra/g", "Guarded rollout")
             model.select(ref: "infra/g")
-            do {
-                try await waitUntil("its stops") { model.session.session?.id == model.row("infra/g")?.session?.id && model.session.stops.count == 4 }
-            } catch {
-                // Failed once on CI's runner only: say which half was missing.
-                let s = model.session
-                Issue.record("""
-                    shown \(s.session?.id ?? "-") (\(s.session?.state ?? "-"), active \(s.session?.isActive ?? false)), \
-                    row \(model.row("infra/g")?.session?.id ?? "-"), options \(s.options == nil ? "not loaded" : "\(s.options?.stops.count ?? 0) stops"), \
-                    loading \(s.loading), stale \(s.isStale)
-                    """)
-                throw error
-            }
+            try await waitForStops("infra/g", model)
             #expect(model.session.currentStop == StopID.ask)
             #expect(model.session.stops.filter(\.locked).map(\.id) == [StopID.edits, StopID.auto])
             try await press(.nextStop, model, expect: StopID.plan)
@@ -129,7 +135,7 @@ struct R2SessionTests {
             try await startSession(api, workspace: "web/a", prompt: "hello")
             try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
             model.select(ref: "web/a")
-            try await waitUntil("the stops") { model.session.stops.count == 4 }
+            try await waitForStops("web/a", model)
             await model.session.setStop(StopID.plan)
             #expect(model.session.options?.stop == StopID.plan)
             #expect(await model.session.send("PLANEXIT", attachments: []))

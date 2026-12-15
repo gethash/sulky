@@ -241,6 +241,26 @@ func TestRestorePlaceAndBranch(t *testing.T) {
 	}
 }
 
+// A dry run's answer that arrives after tab moved on, or after esc closed
+// the form, does not bring its place or the form back.
+func TestRestoreLateDryRun(t *testing.T) {
+	m, _ := archiveModel(t, nil, 140, 40)
+	openArchivedRow(t, m, "shop", archTaxID)
+	key(t, m, "R")
+	late := m.replanRestore(m.restore)() // asked with place new
+	key(t, m, "tab", "tab")              // branch, then on past its field to direct
+	m.updateArchive(late)
+	if m.restore == nil || m.restore.place != api.PlaceDirect {
+		t.Fatalf("an overtaken dry run took the place back: %+v", m.restore)
+	}
+	late = m.replanRestore(m.restore)()
+	key(t, m, "esc")
+	m.updateArchive(late)
+	if m.restore != nil || m.mode == inputRestore {
+		t.Fatalf("a dry run reopened the cancelled form: %+v", m.restore)
+	}
+}
+
 // A restored workspace's pane shows the archived runs above the
 // "restored from archive" divider, its own run below.
 func TestRestoredDivider(t *testing.T) {
