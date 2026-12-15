@@ -5,8 +5,8 @@
 class Sulky < Formula
   desc "Cockpit for coding agents in git worktrees"
   homepage "https://sulky.io"
-  url "https://github.com/gethash/sulky/archive/refs/tags/v0.0.0-dry1.tar.gz"
-  sha256 "69e14d5e47c7e1975d6ee95bbc284a811fd302f3d33de870a069a4131c2a40f4"
+  url "https://github.com/gethash/sulky/archive/refs/tags/v0.1.0.tar.gz"
+  sha256 "d5f2528d287f55995ce49b3e7499817c0aaf9fa140cae8989a9fed83ef52c941"
   license "Apache-2.0"
   head "https://github.com/gethash/sulky.git", branch: "main"
 

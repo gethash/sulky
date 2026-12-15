@@ -2,21 +2,17 @@
 # and the CLI inside. Kept here beside the code; packaging/homebrew/bump.sh
 # sets version and sha256 for a release, then the file is copied to the tap.
 cask "sulky-app" do
-  version "0.0.0-dry1"
-  sha256 "d288212fbe68a84c103e1ef8bb25114f0eab019526fe364c2076bbd835349a9f"
+  version "0.1.0"
+  sha256 "18dd281ae13b289f4dae0f165d427c27356666a1a68d94fb9cebf53c97901733"
 
   url "https://github.com/gethash/sulky/releases/download/v#{version}/sulky-#{version}.dmg"
   name "sulky"
   desc "Cockpit for coding agents in git worktrees"
-  homepage "https://sulky.io"
+  homepage "https://sulky.io/"
 
   livecheck do
     url "https://github.com/gethash/sulky/releases/latest/download/appcast.xml"
     strategy :sparkle, &:short_version
-  end
-
-  caveats do
-    license "https://github.com/gethash/sulky/blob/main/LICENSE"
   end
 
   auto_updates true
@@ -37,4 +33,8 @@ cask "sulky-app" do
     "~/.sulky",
     "~/Library/*/io.sulky*",
   ]
+
+  caveats do
+    license "https://github.com/gethash/sulky/blob/main/LICENSE"
+  end
 end
