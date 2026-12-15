@@ -486,6 +486,30 @@ action = "allow"
 	if len(aps) != 1 || aps[0].DecidedBy != "policy" || aps[0].Title != "echo: whoami" {
 		t.Fatalf("allowed by the rule: %+v", aps)
 	}
+	c, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + e.session("web").ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// liveEvent waits for the next live session.event of this kind.
+	liveEvent := func(kind string) supervisor.SessionEventData {
+		t.Helper()
+		timeout := time.After(5 * time.Second)
+		for {
+			select {
+			case m := <-c.Events:
+				var d supervisor.SessionEventData
+				if m.Type == bus.SessionEvent && decode(m.Data, &d) == nil && d.Kind == kind {
+					return d
+				}
+			case <-timeout:
+				t.Fatalf("no live %s event", kind)
+			}
+		}
+	}
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PERMIT:codexmcp:echo.other:pr=7,q=x"}, nil)
 	a := e.waitApproval("web")
 	// the title and kind stay the harness's (rules on kind keep matching);
@@ -493,7 +517,15 @@ action = "allow"
 	if a.Title != "echo: other" || a.MCP != "echo.other" || a.Detail != `{"pr":"7","q":"x"}` || a.ToolKind != "execute" {
 		t.Fatalf("another tool: %+v", a)
 	}
+	// live, the request and its decision name the call as the transcript
+	// does, so a client words them before it fetches the transcript
+	if d := liveEvent(attention.KindPermission); d.MCP != "echo.other" || d.Text != "echo: other\n"+`{"pr":"7","q":"x"}` {
+		t.Fatalf("live request: %+v", d)
+	}
 	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "reject_once"}, nil)
+	if d := liveEvent(attention.KindDecision); d.MCP != "echo.other" {
+		t.Fatalf("live decision: %+v", d)
+	}
 	e.waitSummary("web", "permission: cancel")
 }
 
@@ -1236,6 +1268,99 @@ func TestPlanMarkdown(t *testing.T) {
 		x := e.session("web")
 		return x.PlanMarkdown == "" && len(x.Plan) == 2
 	})
+}
+
+// TestPlanEntries: a markdown plan is an entry of the transcript, one per
+// turn, before the request that carried it (they share a seq), and a live
+// event of kind plan with the turn it came in; a plan of a later turn
+// (Antigravity's plan file) is another entry. The transcript after a
+// restart has the same entries.
+func TestPlanEntries(t *testing.T) {
+	e := factsEnv(t)
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
+	e.waitState("web", attention.AwaitingInput)
+	c, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	const claude = "# Write hi.txt\n\n1. Write hi.txt with one line.\n2. Check that it reads hi."
+	prompt := func(text string) {
+		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: text}, nil)
+	}
+	plans := func() (plans []attention.Entry, permSeq int64, planBeforePerm bool) {
+		var tr api.SessionTranscriptResult
+		e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}}, &tr)
+		for _, en := range tr.Entries {
+			switch en.Kind {
+			case attention.KindPlan:
+				plans = append(plans, en)
+			case attention.KindPermission:
+				permSeq = en.Seq
+				planBeforePerm = len(plans) == 1 && plans[0].Seq == en.Seq
+			}
+		}
+		return
+	}
+
+	prompt("PLANEXIT")
+	a := e.waitApproval("web")
+	var ev []supervisor.SessionEventData // plan and permission events, in order
+	timeout := time.After(5 * time.Second)
+	for len(ev) < 2 {
+		select {
+		case m := <-c.Events:
+			var d supervisor.SessionEventData
+			if m.Type == bus.SessionEvent && decode(m.Data, &d) == nil && (d.Kind == attention.KindPlan && d.Text != "" || d.Kind == attention.KindPermission) {
+				ev = append(ev, d)
+			}
+		case <-timeout:
+			t.Fatalf("live events: %+v", ev)
+		}
+	}
+	if ev[0].Kind != attention.KindPlan || ev[0].Text != claude || ev[0].Turn == 0 || ev[1].Kind != attention.KindPermission || ev[0].Seq != ev[1].Seq {
+		t.Fatalf("plan event before its request: %+v", ev)
+	}
+	turn := ev[0].Turn
+	got, permSeq, before := plans()
+	if len(got) != 1 || got[0].Text != claude || !before || got[0].Seq != permSeq {
+		t.Fatalf("transcript: plans %+v, request at %d, plan before it: %v", got, permSeq, before)
+	}
+	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "allow_once"}, nil)
+	e.waitSummary("web", "plan approved: default")
+	// the markdown update after the answer repeats the plan: still one entry
+	if got, _, _ := plans(); len(got) != 1 {
+		t.Fatalf("after the answer: %+v", got)
+	}
+
+	// another turn, another plan (Antigravity writes a plan file)
+	prompt("PLANFILE:1")
+	e.waitSummary("web", "Review it with `/artifact` and reply to approve.")
+	e.eventually(5*time.Second, "a second plan entry", func() bool { got, _, _ := plans(); return len(got) == 2 })
+	for {
+		select {
+		case m := <-c.Events:
+			var d supervisor.SessionEventData
+			if m.Type == bus.SessionEvent && decode(m.Data, &d) == nil && d.Kind == attention.KindPlan && d.Text != "" && d.Turn != turn {
+				if !strings.Contains(d.Text, "Revision 1.") {
+					t.Fatalf("second plan event: %+v", d)
+				}
+				e.killDaemon()
+				e.startDaemon()
+				got, _, _ := plans()
+				if len(got) != 2 || got[0].Text != claude || !strings.Contains(got[1].Text, "Revision 1.") {
+					t.Fatalf("after a restart: %+v", got)
+				}
+				return
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no live plan event of the second turn")
+		}
+	}
 }
 
 // TestLastPlan: Session.last_plan keeps the newest markdown plan whatever

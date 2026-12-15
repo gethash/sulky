@@ -1071,7 +1071,27 @@ func (l *liveSession) readLoop() {
 		}
 		env := *m.Env
 		l.mu.Lock()
+		keptPlan := l.state.LastPlan
+		// The MCP calls asked about: the decision event of one names it,
+		// and the fold forgets the request it answers.
+		var openMCP map[string]string
+		for _, a := range l.state.Approvals {
+			if a.MCP != "" {
+				if openMCP == nil {
+					openMCP = map[string]string{}
+				}
+				openMCP[a.ID] = a.MCP // Result.Closed names the approval's id
+			}
+		}
 		res := l.state.Fold(env)
+		var decidedMCP string
+		for id := range res.Closed {
+			decidedMCP = cmp.Or(decidedMCP, openMCP[id])
+		}
+		var plan *PlanEntryEvent
+		if p := l.state.LastPlan; res.PlanChanged && p != keptPlan {
+			plan = &PlanEntryEvent{Text: p.Markdown, Turn: p.Turn} // other text than the kept plan
+		}
 		if l.state.PromptOpen() || l.state.Ended {
 			l.prompting = false // folded (or it never will be)
 		}
@@ -1089,7 +1109,7 @@ func (l *liveSession) readLoop() {
 			continue
 		}
 		flush()
-		l.publish(env, res)
+		l.publish(env, res, plan, decidedMCP)
 		if len(res.FilesSeen) > 0 && l.sup.OnFilesSeen != nil {
 			l.sup.OnFilesSeen(l.wsID, l.id, env.Seq)
 		}
@@ -1389,7 +1409,17 @@ type SessionEventData struct {
 	Method  string `json:"method,omitempty"`
 	Kind    string `json:"kind,omitempty"`
 	Summary string `json:"summary,omitempty"`
-	Text    string `json:"text,omitempty"` // full chunk text for message/thought
+	// Text is the full chunk text of a message or thought, the markdown of
+	// a plan event, and the transcript entry's text of a permission event
+	// (attention.PermissionText: the title and, on the next line, what it
+	// asks to run) when that is more than its Summary.
+	Text string `json:"text,omitempty"`
+	// Turn is, on a plan event (Kind plan with Text), the turn the plan came
+	// in (attention.LastPlan.Turn, the seq that began it): a client puts the
+	// text on the plan entry of that turn (its last plan entry from seq Turn
+	// on) when it has one, else adds an entry. Its Seq is shared with the
+	// permission event of the request that carried the plan, which follows.
+	Turn int64 `json:"turn,omitempty"`
 	// MessageID is the messageId a message or thought chunk names, if
 	// any: a client joins the chunks of one message that others' entries
 	// (a running subagent's) come between.
@@ -1426,9 +1456,21 @@ type SessionEventData struct {
 	// rule's decision comes without them (session.transcript has them).
 	DecidedBy string `json:"decided_by,omitempty"`
 	Rule      string `json:"rule,omitempty"`
+	// MCP is the "server.tool" of an MCP tool call on its permission event
+	// and on the decision event that answers it (see attention.Entry.MCP).
+	MCP string `json:"mcp,omitempty"`
 }
 
-func (l *liveSession) publish(env eventlog.Envelope, res attention.Result) {
+// PlanEntryEvent is the plan a frame brought that differs from the kept one
+// (attention.LastPlan): the transcript's plan entry (attention.KindPlan).
+type PlanEntryEvent struct {
+	Text string
+	Turn int64
+}
+
+// decidedMCP is the MCP call (OpenApproval.MCP) of the request the frame
+// answered, if it was one.
+func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan *PlanEntryEvent, decidedMCP string) {
 	if env.Dir == eventlog.DirSys {
 		if sys, ok := eventlog.ParseSys(env.Frame); ok && sys.Event == eventlog.SysStartWarnings {
 			l.publishStartWarnings(sys.Warnings)
@@ -1446,6 +1488,27 @@ func (l *liveSession) publish(env eventlog.Envelope, res attention.Result) {
 		ev.Text, ev.MessageID = chunkOf(env.Frame)
 	case attention.KindToolCall, attention.KindToolUpdate, attention.KindSubagent, attention.KindPermission:
 		ev.Files = attention.FrameFiles(env.Frame)
+	case attention.KindDecision:
+		ev.MCP = decidedMCP
+	}
+	if res.Index.Kind == attention.KindPermission && res.Opened != nil {
+		if text := attention.PermissionText(res.Index.Summary, res.Opened); text != res.Index.Summary {
+			ev.Text = text
+		}
+		ev.MCP = res.Opened.MCP
+	}
+	if plan != nil {
+		// The transcript's plan entry: a client puts the text on the plan
+		// entry of the turn, or adds one (SessionEventData.Turn). A plan
+		// update is that event itself; the request that carried a plan
+		// comes after it, as in the transcript.
+		if res.Index.Kind == attention.KindPlan {
+			ev.Text, ev.Turn = plan.Text, plan.Turn
+		} else {
+			pe := base
+			pe.Type, pe.Data = bus.SessionEvent, SessionEventData{Seq: env.Seq, TS: env.TS, Dir: env.Dir, Kind: attention.KindPlan, Text: plan.Text, Turn: plan.Turn}
+			l.sup.Bus.Publish(pe)
+		}
 	}
 	e := base
 	e.Type, e.Data = bus.SessionEvent, ev

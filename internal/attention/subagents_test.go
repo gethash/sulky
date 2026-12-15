@@ -737,6 +737,14 @@ func TestCodexMCPApproval(t *testing.T) {
 	if a == nil || a.Title != "echo: whoami" || a.Input.Tool != "echo.whoami" || a.Input.Kind != "execute" || a.MCP != "echo.whoami" || a.Detail != `{"pr":7,"q":"a b"}` {
 		t.Fatalf("approval: %+v", a)
 	}
+	// its transcript entry names the call, the arguments on the next line
+	tb := NewTranscript("sess1")
+	for i, st := range steps {
+		tb.Add(eventlog.Envelope{Seq: int64(i + 1), Dir: st.dir, Frame: json.RawMessage(st.frame)})
+	}
+	if last := tb.Entries[len(tb.Entries)-1]; last.Kind != KindPermission || last.MCP != "echo.whoami" || last.Text != "echo: whoami\n"+`{"pr":7,"q":"a b"}` {
+		t.Fatalf("transcript entry: %+v", last)
+	}
 	// no arguments: no detail
 	_, rs0 := run(t, append(append([]step{}, handshake...), prompt3,
 		upd(`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"execute","title":"echo: whoami","status":"in_progress","rawInput":{"server":"echo","tool":"whoami","arguments":{}},"_meta":{"is_mcp_tool_call":true}}`),

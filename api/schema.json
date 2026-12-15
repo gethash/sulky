@@ -984,6 +984,9 @@
         "kind": {
           "type": "string"
         },
+        "mcp": {
+          "type": "string"
+        },
         "output": {
           "type": "string"
         },
@@ -1029,6 +1032,9 @@
         },
         "ts": {
           "type": "integer"
+        },
+        "warning": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -4769,6 +4775,9 @@
         "kind": {
           "type": "string"
         },
+        "mcp": {
+          "type": "string"
+        },
         "message_id": {
           "type": "string"
         },
@@ -4819,6 +4828,9 @@
           "type": "string"
         },
         "ts": {
+          "type": "integer"
+        },
+        "turn": {
           "type": "integer"
         }
       },

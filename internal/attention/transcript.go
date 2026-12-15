@@ -15,6 +15,12 @@ import (
 // Entry is one readable line of a session transcript: consecutive message
 // chunks are merged, protocol noise is dropped. UIs render this instead of
 // raw ACP frames.
+//
+// A plan entry (Kind plan) is a markdown plan the agent put in front of the
+// person: its Text is the whole markdown (capped at MaxPlanMarkdown, not
+// MaxEntryText). A turn has at most one: a changed plan of the same turn
+// updates its text in place. It shares its Seq with the permission entry of
+// the request that carried it (Claude's switch_mode), and comes before it.
 type Entry struct {
 	Seq  int64  `json:"seq"`
 	TS   int64  `json:"ts"`
@@ -65,6 +71,16 @@ type Entry struct {
 	// ("Started workspace shop/tax-tests"). Calls of other MCP servers
 	// carry only their title. Small (texts cut), so always sent.
 	Sulky *SulkyCall `json:"sulky,omitempty"`
+	// MCP is set on the permission entry of an MCP tool call, and on the
+	// decision entry that answers it: the call's "server.tool"
+	// (Approval.mcp). The permission entry's Text is then the harness's title
+	// and, on the line after it, the call's arguments as compact JSON, so a
+	// UI words it as it words the approval; a decision's Text names only the
+	// choice and the title.
+	MCP string `json:"mcp,omitempty"`
+	// Warning marks the system entry of a run's start warnings (the shim's
+	// start_warnings record), one warning per line of its Text.
+	Warning bool `json:"warning,omitempty"`
 	// Approval is the id (<session>:<seq>) of the request a decision entry
 	// answers. DecidedBy (user or policy) and Rule (the deciding rule's
 	// name, else its pattern) come from the daemon's approval rows, not
@@ -202,6 +218,13 @@ type TranscriptBuilder struct {
 	// came after: running subagents stream in between the agent's chunks
 	// (OpenCode wakes the agent while they work), which must not split it.
 	open map[string]openText
+	// plan is the LastPlan the last plan entry shows (State.LastPlan is a
+	// new value whenever the text changes), planEntry that entry's index.
+	plan      *LastPlan
+	planEntry int
+	// mcps is the MCP tool ("server.tool") of each approval request that
+	// has one, for the decision entry that answers it.
+	mcps map[string]string
 }
 
 // openText is a speaker's message or thought entry and the messageId its
@@ -213,7 +236,7 @@ type openText struct {
 
 func NewTranscript(sessionID string) *TranscriptBuilder {
 	return &TranscriptBuilder{state: New(sessionID, 0), spawns: map[string]int{}, starts: map[string][]int{}, kinds: map[string]string{},
-		calls: map[string]int{}, files: map[string][]acp.Location{}, outNL: map[string]bool{}, open: map[string]openText{}}
+		calls: map[string]int{}, files: map[string][]acp.Location{}, outNL: map[string]bool{}, open: map[string]openText{}, mcps: map[string]string{}}
 }
 
 // Seed tells a builder that starts inside a process's log (at a point at
@@ -279,6 +302,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		(k == KindTurnEnd || r.RunEnded || r.StatusChanged || b.state.Ended)
 	defer b.noteAgents(r)
 	defer b.noteOpen(len(b.Entries))
+	b.notePlan(e, r)
 	switch k {
 	case KindMessage, KindThought:
 		text, msgID := chunkOf(e.Frame)
@@ -343,18 +367,21 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		}
 	case KindPermission:
 		b.noteFiles(e, r)
-		text := r.Index.Summary
-		if r.Opened != nil && r.Opened.Detail != "" && !strings.Contains(text, r.Opened.Detail) {
-			text += "\n" + r.Opened.Detail
+		b.addTool(e, k, PermissionText(r.Index.Summary, r.Opened), r)
+		if r.Opened != nil {
+			b.Entries[len(b.Entries)-1].MCP = r.Opened.MCP
+			if r.Opened.MCP != "" {
+				b.mcps[r.Opened.ID] = r.Opened.MCP
+			}
 		}
-		b.addTool(e, k, text, r)
 	case KindDecision:
 		if r.Index.Summary != "" {
 			b.add(e, k, r.Index.Summary)
 			last := &b.Entries[len(b.Entries)-1]
 			last.Subagent, last.Parent = r.Subagent, r.Parent // of the request
 			for id := range r.Closed {                        // a response closes one request
-				last.Approval = id
+				last.Approval, last.MCP = id, b.mcps[id]
+				delete(b.mcps, id)
 			}
 			if r.Reviewer {
 				last.DecidedBy, last.Rule = DecidedByReviewer, r.ReviewerRisk
@@ -363,8 +390,30 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 	case KindTurnEnd, KindError, KindSystem:
 		if r.Index.Summary != "" {
 			b.add(e, k, r.Index.Summary)
+			if sys, ok := eventlog.ParseSys(e.Frame); ok && e.Dir == eventlog.DirSys && sys.Event == eventlog.SysStartWarnings {
+				b.Entries[len(b.Entries)-1].Warning = true
+			}
 		}
 	}
+}
+
+// notePlan adds the plan entry of a frame that brought a markdown plan with
+// other text than the kept one, or, when the turn already has one, puts the
+// new text on it. It runs before the frame's own entry: the plan comes
+// before the request that asks about it.
+func (b *TranscriptBuilder) notePlan(e eventlog.Envelope, r Result) {
+	p := b.state.LastPlan
+	if !r.PlanChanged || p == nil || p == b.plan {
+		return // none, or only its path or the answer to it changed
+	}
+	prev := b.plan
+	b.plan = p
+	if prev != nil && prev.Turn == p.Turn && p.Turn != 0 && b.planEntry < len(b.Entries) {
+		b.Entries[b.planEntry].Text = p.Markdown
+		return
+	}
+	b.planEntry = len(b.Entries)
+	b.Entries = append(b.Entries, Entry{Seq: e.Seq, TS: e.TS, Kind: KindPlan, Text: p.Markdown})
 }
 
 // noteOpen closes the open text of each speaker that has an entry other
@@ -646,6 +695,12 @@ func (b *TranscriptBuilder) TailBefore(seq int64, n int) ([]Entry, bool) {
 	start := 0
 	if n > 0 && end > n {
 		start = end - n
+		// A plan entry shares its seq with the request that follows it: a
+		// page must not part them, or the next page (before the seq) loses
+		// the one left behind.
+		for start > 0 && b.Entries[start-1].Seq == b.Entries[start].Seq {
+			start--
+		}
 	}
 	return b.Entries[start:end], start > 0
 }
@@ -698,6 +753,9 @@ func (b *TranscriptBuilder) TailBeforeFunc(seq int64, n int, keep func(*Entry) b
 	start := 0
 	if n > 0 && len(out) > n {
 		start = len(out) - n
+		for start > 0 && out[start-1].Seq == out[start].Seq { // see TailBefore
+			start--
+		}
 	}
 	return out[start:], start > 0
 }
@@ -716,4 +774,15 @@ func promptText(frame json.RawMessage) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// PermissionText is the text of a permission entry: the request's summary
+// and, on the line after it, what it asks to run (OpenApproval.Detail; an
+// MCP call's arguments) unless the summary says it already. The live
+// session.event of the request carries the same text.
+func PermissionText(summary string, o *OpenApproval) string {
+	if o != nil && o.Detail != "" && !strings.Contains(summary, o.Detail) {
+		return summary + "\n" + o.Detail
+	}
+	return summary
 }

@@ -1064,11 +1064,13 @@ public struct Entry: Codable, Sendable, Equatable {
     public var output: String
     public var outputCut: Int
     public var sulky: SulkyCall?
+    public var mcp: String
+    public var warning: Bool
     public var approval: String
     public var decidedBy: String
     public var rule: String
 
-    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, sulky: SulkyCall? = nil, approval: String = "", decidedBy: String = "", rule: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, sulky: SulkyCall? = nil, mcp: String = "", warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
         self.seq = seq
         self.ts = ts
         self.kind = kind
@@ -1086,6 +1088,8 @@ public struct Entry: Codable, Sendable, Equatable {
         self.output = output
         self.outputCut = outputCut
         self.sulky = sulky
+        self.mcp = mcp
+        self.warning = warning
         self.approval = approval
         self.decidedBy = decidedBy
         self.rule = rule
@@ -1109,6 +1113,8 @@ public struct Entry: Codable, Sendable, Equatable {
         case output
         case outputCut = "output_cut"
         case sulky
+        case mcp
+        case warning
         case approval
         case decidedBy = "decided_by"
         case rule
@@ -1133,6 +1139,8 @@ public struct Entry: Codable, Sendable, Equatable {
         output = try c.decodeIfPresent(String.self, forKey: .output) ?? ""
         outputCut = try c.decodeIfPresent(Int.self, forKey: .outputCut) ?? 0
         sulky = try c.decodeIfPresent(SulkyCall.self, forKey: .sulky)
+        mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
+        warning = try c.decodeIfPresent(Bool.self, forKey: .warning) ?? false
         approval = try c.decodeIfPresent(String.self, forKey: .approval) ?? ""
         decidedBy = try c.decodeIfPresent(String.self, forKey: .decidedBy) ?? ""
         rule = try c.decodeIfPresent(String.self, forKey: .rule) ?? ""
@@ -5089,6 +5097,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
     public var kind: String
     public var summary: String
     public var text: String
+    public var turn: Int
     public var messageId: String
     public var toolCallId: String
     public var parent: String
@@ -5103,8 +5112,9 @@ public struct SessionEventData: Codable, Sendable, Equatable {
     public var sulky: SulkyCall?
     public var decidedBy: String
     public var rule: String
+    public var mcp: String
 
-    public init(seq: Int = 0, ts: Int = 0, dir: String = "", method: String = "", kind: String = "", summary: String = "", text: String = "", messageId: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", toolKind: String = "", toolStatus: String = "", spawned: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], sulky: SulkyCall? = nil, decidedBy: String = "", rule: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, dir: String = "", method: String = "", kind: String = "", summary: String = "", text: String = "", turn: Int = 0, messageId: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", toolKind: String = "", toolStatus: String = "", spawned: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], sulky: SulkyCall? = nil, decidedBy: String = "", rule: String = "", mcp: String = "") {
         self.seq = seq
         self.ts = ts
         self.dir = dir
@@ -5112,6 +5122,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         self.kind = kind
         self.summary = summary
         self.text = text
+        self.turn = turn
         self.messageId = messageId
         self.toolCallId = toolCallId
         self.parent = parent
@@ -5126,6 +5137,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         self.sulky = sulky
         self.decidedBy = decidedBy
         self.rule = rule
+        self.mcp = mcp
     }
 
     enum CodingKeys: String, CodingKey {
@@ -5136,6 +5148,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         case kind
         case summary
         case text
+        case turn
         case messageId = "message_id"
         case toolCallId = "tool_call_id"
         case parent
@@ -5150,6 +5163,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         case sulky
         case decidedBy = "decided_by"
         case rule
+        case mcp
     }
 
     public init(from decoder: Decoder) throws {
@@ -5161,6 +5175,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        turn = try c.decodeIfPresent(Int.self, forKey: .turn) ?? 0
         messageId = try c.decodeIfPresent(String.self, forKey: .messageId) ?? ""
         toolCallId = try c.decodeIfPresent(String.self, forKey: .toolCallId) ?? ""
         parent = try c.decodeIfPresent(String.self, forKey: .parent) ?? ""
@@ -5175,6 +5190,7 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         sulky = try c.decodeIfPresent(SulkyCall.self, forKey: .sulky)
         decidedBy = try c.decodeIfPresent(String.self, forKey: .decidedBy) ?? ""
         rule = try c.decodeIfPresent(String.self, forKey: .rule) ?? ""
+        mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
     }
 }
 
