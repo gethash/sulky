@@ -135,6 +135,7 @@ type liveSession struct {
 	outMu   sync.Mutex
 	out     [][]byte
 	outWake chan struct{}
+	writing bool // writeLoop holds a batch it has not written yet (outMu)
 
 	mu         sync.Mutex
 	state      *attention.State
@@ -206,6 +207,7 @@ func (l *liveSession) writeLoop() {
 		l.outMu.Lock()
 		batch := l.out
 		l.out = nil
+		l.writing = len(batch) > 0
 		l.outMu.Unlock()
 		for _, b := range batch {
 			_ = l.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
@@ -222,6 +224,25 @@ func (l *liveSession) writeLoop() {
 		case <-l.outWake:
 		case <-l.done:
 			return
+		}
+	}
+}
+
+// drain waits, until the deadline, for the messages queued so far to be
+// written: at shutdown, so a close told to a shim whose harness exited
+// reaches it instead of leaving it to linger.
+func (l *liveSession) drain(until time.Time) {
+	for time.Now().Before(until) {
+		l.outMu.Lock()
+		idle := len(l.out) == 0 && !l.writing
+		l.outMu.Unlock()
+		if idle {
+			return
+		}
+		select {
+		case <-l.done:
+			return
+		case <-time.After(5 * time.Millisecond):
 		}
 	}
 }
@@ -1108,6 +1129,16 @@ func (l *liveSession) readLoop() {
 			}
 			continue
 		}
+		exited := false
+		if env.Dir == eventlog.DirSys {
+			sys, ok := eventlog.ParseSys(env.Frame)
+			exited = ok && sys.Event == eventlog.SysHarnessExit
+		}
+		if exited {
+			// Queued before the store shows the session ended: whoever
+			// sees that and stops the daemon then still lets the shim go.
+			_ = l.sendMsg(shim.ClientMsg{Op: "close"})
+		}
 		flush()
 		l.publish(env, res, plan, decidedMCP)
 		if len(res.FilesSeen) > 0 && l.sup.OnFilesSeen != nil {
@@ -1123,11 +1154,8 @@ func (l *liveSession) readLoop() {
 		if res.Turn != nil && l.sup.OnTurnEnd != nil {
 			l.sup.OnTurnEnd(l.wsID, l.id, env.Seq)
 		}
-		if env.Dir == eventlog.DirSys {
-			if sys, ok := eventlog.ParseSys(env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
-				l.writer(WriterEvent{Seq: env.Seq, TS: env.TS, Drop: DropAll})
-				_ = l.sendMsg(shim.ClientMsg{Op: "close"}) // exit observed: shim may go
-			}
+		if exited {
+			l.writer(WriterEvent{Seq: env.Seq, TS: env.TS, Drop: DropAll})
 		}
 		if env.Dir == eventlog.DirIn {
 			if msg, err := acp.Parse(env.Frame); err == nil {
@@ -2196,6 +2224,10 @@ func (s *Supervisor) Close() {
 		ls = append(ls, l)
 	}
 	s.mu.Unlock()
+	until := time.Now().Add(time.Second)
+	for _, l := range ls {
+		l.drain(until)
+	}
 	for _, l := range ls {
 		l.conn.Close()
 	}
