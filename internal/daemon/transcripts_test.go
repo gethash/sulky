@@ -75,7 +75,9 @@ func TestTranscriptCache(t *testing.T) {
 	e := turnsEnv(t)
 	target := api.Target{Workspace: "web"}
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, nil)
-	e.waitState("web", attention.AwaitingInput)
+	// Awaiting input alone can be the moment after the handshake, before
+	// the first prompt's turn: wait for its answer.
+	e.waitSummary("web", "echo: hi")
 	e.sameAsFold("web", 0, 0)
 
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "LONG:30"}, nil)

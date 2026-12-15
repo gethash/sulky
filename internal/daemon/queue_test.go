@@ -280,7 +280,9 @@ func TestPromptQueue(t *testing.T) {
 	target := api.Target{Workspace: "web"}
 	var s store.Session
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, &s)
-	e.waitState("web", attention.AwaitingInput)
+	// Awaiting input alone can be the moment after the handshake, before
+	// the first prompt's turn: wait for its answer.
+	e.waitSummary("web", "echo: hi")
 	c, err := api.Dial(e.layout.APISocket())
 	if err != nil {
 		t.Fatal(err)
