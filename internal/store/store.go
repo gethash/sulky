@@ -1257,8 +1257,12 @@ func (s *Store) Apply(a Apply) error {
 				return err
 			}
 		}
-		if _, err := fillLimitResets(tx, "id=?2", a.SessionID); err != nil {
-			return err
+		// Only a rate-limited session can need a reset time; this runs
+		// for every event of a live session.
+		if p.State == "rate_limited" {
+			if _, err := fillLimitResets(tx, "id=?2", a.SessionID); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()

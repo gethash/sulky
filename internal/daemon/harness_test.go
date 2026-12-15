@@ -17,7 +17,14 @@ import (
 
 func (e *env) waitSummary(ref, want string) store.Session {
 	e.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	return e.waitSummaryWithin(ref, want, 10*time.Second)
+}
+
+// waitSummaryWithin waits until ref's session is awaiting input with the
+// summary want, for a turn that takes longer than the usual 10 s.
+func (e *env) waitSummaryWithin(ref, want string, timeout time.Duration) store.Session {
+	e.t.Helper()
+	deadline := time.Now().Add(timeout)
 	var s store.Session
 	for time.Now().Before(deadline) {
 		if s = e.sessionOrWait(ref); s.LastSummary == want && s.State == attention.AwaitingInput {

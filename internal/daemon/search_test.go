@@ -192,7 +192,10 @@ path = %q
 func TestLongTranscript(t *testing.T) {
 	e := turnsEnv(t)
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "LONG:300"}, nil)
-	e.waitSummary("web", "long 300")
+	// 601 updates, each its own store transaction while the session is
+	// live: under -race on a shared CI runner that takes well over the
+	// usual 10 s, and indexing them afterwards about as long.
+	e.waitSummaryWithin("web", "long 300", 60*time.Second)
 
 	var tail, all api.SessionTranscriptResult
 	e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}, Limit: 500}, &tail)
@@ -201,7 +204,7 @@ func TestLongTranscript(t *testing.T) {
 		t.Fatalf("transcript: tail %d, all %d entries", len(tail.Entries), len(all.Entries))
 	}
 	var hits []store.SearchHit
-	e.eventually(10*time.Second, "the long turn indexed", func() bool {
+	e.eventually(30*time.Second, "the long turn indexed", func() bool {
 		var r api.SessionSearchResult
 		e.must(api.MSessionSearch, api.SessionSearchParams{Query: `"line 3"`}, &r)
 		hits = r.Hits
