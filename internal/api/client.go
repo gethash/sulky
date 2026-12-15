@@ -11,7 +11,24 @@ import (
 	"sync"
 
 	"github.com/gethash/sulky/internal/acp"
+	"github.com/gethash/sulky/internal/msg"
 )
+
+// errorMessage reads the structured form of an error's text, which the
+// server puts into the error data as "error_message" (Error.Msg); nil
+// when the daemon sent none.
+func errorMessage(data json.RawMessage) *msg.Message {
+	if len(data) == 0 {
+		return nil
+	}
+	var d struct {
+		Message *msg.Message `json:"error_message"`
+	}
+	if json.Unmarshal(data, &d) != nil || d.Message == nil || d.Message.ID == "" {
+		return nil
+	}
+	return d.Message
+}
 
 // Client talks to the daemon socket.
 type Client struct {
@@ -157,7 +174,7 @@ func (c *Client) call(ctx context.Context, cancelOnDone bool, method string, par
 			if result != nil && len(m.Error.Data) > 0 {
 				_ = json.Unmarshal(m.Error.Data, result)
 			}
-			return &Error{Code: m.Error.Code, Message: m.Error.Message}
+			return &Error{Code: m.Error.Code, Message: m.Error.Message, Msg: errorMessage(m.Error.Data)}
 		}
 		if result != nil {
 			return json.Unmarshal(m.Result, result)

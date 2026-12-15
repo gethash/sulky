@@ -343,7 +343,7 @@ func (m *Model) footer() string {
 		return truncate(sDim.Render(hints(scopeTimeline, "j", "enter", "y", "t", "l")), m.width)
 	case m.sidePanel():
 		keys := []string{"j", "enter", "s", "y", "o", "c", "t", "h"}
-		if len(m.histHints(m.hist)) > 0 { // f only while there is something to fetch
+		if len(m.histHints(m.hist, 40)) > 0 { // f only while there is something to fetch
 			keys = slices.Insert(keys, len(keys)-1, "f")
 		}
 		return truncate(sDim.Render(hints(scopeHistory, keys...)), m.width)

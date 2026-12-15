@@ -1245,8 +1245,8 @@ func (m *Model) histHead(h *histState, w int, narrow bool) []string {
 			out = append(out, sDim.Render(truncate("landed on "+d.Base+" by "+andList(names), w)))
 		}
 	}
-	for _, hint := range m.histHints(h) {
-		out = append(out, sDim.Render(truncate(hint, w)))
+	for _, hint := range m.histHints(h, w) {
+		out = append(out, sDim.Render(hint))
 	}
 	if d.State == workspace.LogStateEmpty {
 		return out // nothing to scope
@@ -1264,22 +1264,36 @@ func (m *Model) histHead(h *histState, w int, narrow bool) []string {
 }
 
 // histHints are the forge's word that a fetch is worth it, one dim line
-// each: "origin/main moved" (the base's tip there is newer than the local
-// origin/main) and "origin/<branch> has new commits" (an open pull
-// request's branch has commits the local one lacks). They come from the
+// each: "origin/main moved · 3 new commits" (the base's tip there is newer
+// than the local origin/main) and "origin/<branch> has 2 new commits" (an
+// open pull request's branch has commits the local one lacks); without a
+// count "origin/main moved" and "has new commits". They come from the
 // workspace's repo facts, not from git, and are empty without a forge
-// token and after a fetch.
-func (m *Model) histHints(h *histState) []string {
+// token and after a fetch. Within w cells the branch line gives its ref
+// way with "…"; the count is never cut.
+func (m *Model) histHints(h *histState, w int) []string {
 	r, ok := m.histRepo(h)
 	if !ok {
 		return nil
 	}
 	var out []string
 	if r.OriginMoved && r.Base != "" {
-		out = append(out, "origin/"+r.Base+" moved")
+		line := "origin/" + r.Base + " moved"
+		if c := newCommits(r.OriginNew); c != "" {
+			line += " · " + c
+		}
+		out = append(out, truncate(line, w))
 	}
 	if r.BranchMoved && r.Branch != "" {
-		out = append(out, "origin/"+r.Branch+" has new commits")
+		has := " has new commits"
+		if c := newCommits(r.BranchNew); c != "" {
+			has = " has " + c
+		}
+		if room := w - lipgloss.Width(has); room >= 2 {
+			out = append(out, truncate("origin/"+r.Branch, room)+has)
+		} else {
+			out = append(out, truncate("origin/"+r.Branch+has, w))
+		}
 	}
 	return out
 }

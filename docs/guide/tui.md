@@ -108,11 +108,11 @@ Up to four panes side by side, the most urgent first (as the inbox orders them: 
 
 One row per repo of every workspace with a branch: workspace, repo, `branch → base`, commits ahead and behind, `+`/`−` lines, the pull request with its checks (`#12 open · checks passing`) and a state (`ahead`, `not committed`, `landed`).
 
-Overlapping changes come first, each with the files two workspaces both change, then branches behind origin or whose open pull request has commits the local branch lacks (`branch moved`), then the rest, then what landed (`landed – w cleans up` once the whole workspace has) and, narrowed to a project, orphaned folders.
+Overlapping changes come first, each with the files two workspaces both change, then branches behind origin or whose open pull request has commits the local branch lacks (`branch moved`, with `· 2 new` when the forge has counted them), then the rest, then what landed (`landed – w cleans up` once the whole workspace has) and, narrowed to a project, orphaned folders.
 
-Under the table: the forge and who its token belongs to (or how to add one: `sulky forge login github`), and narrowed, when the daemon checks git next.
+Under the table: the forge and who its token belongs to (or how to add one: `sulky forge login github`) with when sulky last read it (`forge github.com as octo-dev, checked 40s ago`; no time for an account that has not answered yet), and narrowed, when the daemon checks git next.
 
-With a forge token sulky also learns, without fetching, that the forge's base branch is ahead of the local `origin/<base>`. A project says so once, as `origin/main moved`: in its head line across every project, first in the foot when narrowed (several bases: `origin/main moved · origin/release moved`). The Behind counts stay as of the last fetch; `f` makes them exact.
+With a forge token sulky also learns, without fetching, that the forge's base branch is ahead of the local `origin/<base>`. A project says so once, as `origin/main moved · 3 new commits`: in its head line across every project, first in the foot when narrowed. The count is the forge's own, the commits there that your last fetch did not bring (`1 new commit`, from a hundred `99+ new commits`); until the forge has said it the hint reads `origin/main moved`. Several bases each name their own, joined with `;` (`origin/main moved · 3 new commits; origin/release moved`). The Behind counts stay as of the last fetch; `f` makes them exact.
 
 Across every project each project gets a section.
 
@@ -334,7 +334,7 @@ Keys:
 
 `]`/`[` change the file, and History follows its repo.
 
-When the forge says a fetch is worth it, a dim line after the head's facts says so: `origin/main moved`, or `origin/<branch> has new commits` (an open pull request's branch has commits the local one lacks). While one is up the footer offers `f` to fetch the workspace's project; the hints go with the fetch. Without a forge token there are none. (In the diff view without History `f` is still a page down.)
+When the forge says a fetch is worth it, a dim line after the head's facts says so: `origin/main moved · 3 new commits`, or `origin/<branch> has 2 new commits` (an open pull request's branch has commits the local one lacks). Without a count the words are `origin/main moved` and `has new commits`; one commit reads `1 new commit`, a hundred or more `99+ new commits`. In the narrow column the ref gives way with `…` (`origin/sulky/checkout… has 2 new commits`), the count never. While one is up the footer offers `f` to fetch the workspace's project; the hints go with the fetch. Without a forge token there are none. (In the diff view without History `f` is still a page down.)
 
 #### Timeline
 

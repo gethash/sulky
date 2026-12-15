@@ -59,7 +59,7 @@ func gitConflicts() map[string][]workspace.Conflict {
 }
 
 func gitHubForge(user string) *api.ForgeStatusResult {
-	return &api.ForgeStatusResult{Name: "github", Forges: []api.ForgeAccount{{Forge: "github", APIURL: "https://api.github.com", Hosts: []string{"github.com"}, TokenSource: "keychain", User: user}}}
+	return &api.ForgeStatusResult{Name: "github", Forges: []api.ForgeAccount{{Forge: "github", APIURL: "https://api.github.com", Hosts: []string{"github.com"}, TokenSource: "keychain", User: user, CheckedAt: galleryNow.Add(-40 * time.Second).UnixMilli()}}}
 }
 
 // gitAcross includes projects on different forges and a project without a
@@ -71,7 +71,7 @@ func gitAcross() []gitLoad {
 	dns := gitRepo("infra", "infra", "sulky/dns-cleanup", 1, 0, 6, 2)
 	dns.PRNumber, dns.PRState, dns.Forge = 7, "open", "gitlab"
 	tf.ForgeHost, dns.ForgeHost = "gitlab.example.com", "gitlab.example.com"
-	gitlab := &api.ForgeStatusResult{Forges: []api.ForgeAccount{{Forge: "gitlab", Host: "gitlab.example.com", Hosts: []string{"gitlab.example.com"}, TokenSource: "keychain", User: "octo"}}}
+	gitlab := &api.ForgeStatusResult{Forges: []api.ForgeAccount{{Forge: "gitlab", Host: "gitlab.example.com", Hosts: []string{"gitlab.example.com"}, TokenSource: "keychain", User: "octo", CheckedAt: galleryNow.Add(-3 * time.Minute).UnixMilli()}}}
 	return []gitLoad{
 		{id: "shop", name: "shop", workspaces: gitShop(), forge: gitHubForge("octo-dev")},
 		{id: "blog", name: "blog", forge: gitHubForge("octo-dev"), workspaces: []store.Workspace{
@@ -174,7 +174,7 @@ func TestGitNarrowed(t *testing.T) {
 		{"tmp-1", "folder without workspace"},
 		{"tmp-1", "orphaned"},
 		{"New facet panel ↔", "web · src/cart/tax.ts · same lines 18–24"},
-		{"git checked", "git checked 20s ago · next check in 10s or when a turn ends · forge github.com as octo-dev"},
+		{"git checked", "git checked 20s ago · next check in 10s or when a turn ends · forge github.com as octo-dev, checked 40s ago"},
 	} {
 		if !strings.Contains(rowLine(lines, want.row), want.has) {
 			t.Errorf("%s: want %q in %q", want.row, want.has, rowLine(lines, want.row))
@@ -270,7 +270,7 @@ func TestGitAcross(t *testing.T) {
 	if l := rowLine(lines, "Fix RSS"); !strings.Contains(l, "#12 open · checks passing") {
 		t.Errorf("pull request %q", l)
 	}
-	if l, want := lineWith(lines, "git checked"), "git checked 20s ago · forge github.com as octo-dev (shop, blog) · gitlab.example.com as octo (infra)"; l != want {
+	if l, want := lineWith(lines, "git checked"), "git checked 20s ago · forge github.com as octo-dev (shop, blog), checked 40s ago · gitlab.example.com as octo (infra), checked 3m ago"; l != want {
 		t.Errorf("foot %q, want %q", l, want)
 	}
 	// ↓ moves over the rows of every section.

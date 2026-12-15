@@ -6,10 +6,12 @@ package tui
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
 )
@@ -640,6 +643,9 @@ func gitStateWords(r gitRow) (string, func(...string) string) {
 	case rp.BranchMoved:
 		// A fact of the branch (an open pull request's branch has commits
 		// the local one lacks), per row; ranked with behind.
+		if c := newCount(rp.BranchNew); c != "" {
+			return "branch moved · " + c + " new", gitPlain
+		}
 		return "branch moved", gitPlain
 	case rp.BehindOrigin > 0 && rp.Ahead == 0:
 		return "behind", sWarn.Render
@@ -852,8 +858,10 @@ func (m *Model) gitScreen(g *gitState, w, h int) []string {
 
 // gitFootText says when git was checked, when it is checked next
 // (narrowed) and which forge account answers: "git checked 20s ago ·
-// next check in 10s or when a turn ends · forge github.com as octo-dev";
-// across every project each account once, with the projects it serves.
+// next check in 10s or when a turn ends · forge github.com as octo-dev,
+// checked 40s ago"; across every project each account once, with the
+// projects it serves. The hint "origin/main moved · 3 new commits" leads
+// when narrowed.
 func (m *Model) gitFootText(g *gitState) string {
 	var parts []string
 	now := m.now()
@@ -877,14 +885,14 @@ func (m *Model) gitFootText(g *gitState) string {
 			if s.forge != nil {
 				for _, a := range gitForgeAccounts(*s.forge, s.hosts()) {
 					if n := gitForgeNote(a, s.forge.Name, true); n != "" {
-						parts = append(parts, n)
+						parts = append(parts, n+forgeChecked(a, a.CheckedAt, now))
 					}
 				}
 			}
 		}
 		return strings.Join(parts, " · ")
 	}
-	return strings.Join(append(parts, gitForgeNotesAcross(g.sections)...), " · ")
+	return strings.Join(append(parts, gitForgeNotesAcross(g.sections, now)...), " · ")
 }
 
 func gitDuration(d time.Duration) string {
@@ -898,20 +906,74 @@ func gitDuration(d time.Duration) string {
 	return fmt.Sprintf("%dm%ds", s/60, s%60)
 }
 
+// newCount is a commit count the forge gave, as it reads in a hint: the
+// number, "99+" from a hundred on, "" for 0 (the forge has not said, so
+// the words stay without a count).
+func newCount(n int) string {
+	switch {
+	case n <= 0:
+		return ""
+	case n >= 100:
+		return "99+"
+	}
+	return strconv.Itoa(n)
+}
+
+// newCommits is "1 new commit", "3 new commits", "99+ new commits"; ""
+// when the forge has not said how many.
+func newCommits(n int) string {
+	switch c := newCount(n); {
+	case c == "":
+		return ""
+	case n == 1:
+		return "1 new commit"
+	default:
+		return c + " new commits"
+	}
+}
+
 // moved is the project's hint that the forge's base branch is ahead of the
-// local origin/<base>: "origin/main moved", each base once, joined with
-// " · ". It stands once per project; the rows keep their plain counts.
+// local origin/<base>: "origin/main moved · 3 new commits", each base once
+// with its own count, joined with "; " so that a count never reads as
+// another base's. A base's count adds up its repos, each repo once however
+// many workspaces show it (their worktrees share one origin/<base>); a repo
+// not read yet leaves the count out, since a partial sum would say too
+// little. It stands once per project; the
+// rows keep their plain counts.
 func (s gitSection) moved() string {
-	var parts []string
+	var bases []string
+	counts := map[string]int{}
+	unread := map[string]bool{}
+	counted := map[[2]string]bool{}
 	for _, r := range s.rows {
 		if r.orphan != "" || !r.repo.OriginMoved || r.repo.Base == "" {
 			continue
 		}
-		if p := "origin/" + r.repo.Base + " moved"; !slices.Contains(parts, p) {
-			parts = append(parts, p)
+		if !slices.Contains(bases, r.repo.Base) {
+			bases = append(bases, r.repo.Base)
 		}
+		k := [2]string{r.repo.RepoID, r.repo.Base}
+		if counted[k] {
+			continue
+		}
+		counted[k] = true
+		if r.repo.OriginNew <= 0 {
+			unread[r.repo.Base] = true
+		}
+		counts[r.repo.Base] += max(0, r.repo.OriginNew)
 	}
-	return strings.Join(parts, " · ")
+	for b := range unread {
+		counts[b] = 0
+	}
+	var parts []string
+	for _, b := range bases {
+		p := "origin/" + b + " moved"
+		if c := newCommits(counts[b]); c != "" {
+			p += " · " + c
+		}
+		parts = append(parts, p)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // hosts are the origin hosts of the section's repos.
@@ -973,14 +1035,26 @@ func gitForgeNote(a api.ForgeAccount, name string, lead bool) string {
 	return host + " as " + a.User
 }
 
-// gitForgeNotesAcross names each account once with the projects it serves:
-// "forge github.com as octo-dev (shop, blog)", then "gitlab.example.com as
-// octo (infra)" – the leading "forge" only once.
-func gitForgeNotesAcross(sections []gitSection) []string {
+// forgeChecked is the time an account's last successful read is told with,
+// ", checked 40s ago". It belongs to an account that answers (a user, no
+// error) and has answered once; every other note stands without a time.
+func forgeChecked(a api.ForgeAccount, checkedAt int64, now time.Time) string {
+	if a.TokenSource == "" || a.Error != "" || a.User == "" || checkedAt <= 0 {
+		return ""
+	}
+	return ", checked " + ago(checkedAt, now) + " ago"
+}
+
+// gitForgeNotesAcross names each account once with the projects it serves
+// and when it was last read: "forge github.com as octo-dev (shop, blog),
+// checked 40s ago", then "gitlab.example.com as octo (infra), checked 3m
+// ago" – the leading "forge" only once.
+func gitForgeNotesAcross(sections []gitSection, now time.Time) []string {
 	type acct struct {
-		a        api.ForgeAccount
-		name     string
-		projects []string
+		a         api.ForgeAccount
+		name      string
+		projects  []string
+		checkedAt int64
 	}
 	var order []string
 	byKey := map[string]*acct{}
@@ -1000,6 +1074,7 @@ func gitForgeNotesAcross(sections []gitSection) []string {
 			if !slices.Contains(byKey[k].projects, s.name) {
 				byKey[k].projects = append(byKey[k].projects, s.name)
 			}
+			byKey[k].checkedAt = max(byKey[k].checkedAt, a.CheckedAt)
 		}
 	}
 	var out []string
@@ -1010,7 +1085,7 @@ func gitForgeNotesAcross(sections []gitSection) []string {
 		if e.a.User != "" && e.a.TokenSource != "" && e.a.Error == "" {
 			led = true
 		}
-		out = append(out, note+" ("+strings.Join(e.projects, ", ")+")")
+		out = append(out, note+" ("+strings.Join(e.projects, ", ")+")"+forgeChecked(e.a, e.checkedAt, now))
 	}
 	return out
 }
@@ -1068,9 +1143,10 @@ var fetchGitOutput = regexp.MustCompile(`^(git fetch: )?(exit status \d+: )?`)
 
 // fetchSummary words a project.fetch answer for the status line: "fetched
 // web, api", "fetched web; api has no origin", "fetch failed in web: could
-// not resolve host github.com", "fetched web; api failed: …". The
-// daemon's messages (fetch_failed, fetch_no_origin) carry no translation
-// here: the TUI reads their English text, as it does for a push.
+// not resolve host github.com", "fetched web; api failed: …". The TUI
+// words everything in English; a failure's repo and git's own words come
+// from the structured fetch_failed message the client delivers, and from
+// splitting "id: rest" in the text for a daemon that sends none.
 func fetchSummary(projectID string, res api.ProjectFetchResult, err error) (string, bool) {
 	repo := func(id string) string { return gitRepoName(id, projectID) }
 	var fetched, skipped []string
@@ -1085,7 +1161,12 @@ func fetchSummary(projectID string, res api.ProjectFetchResult, err error) (stri
 		skipped = append(skipped, repo(id)+" has no origin")
 	}
 	var failed, detail string
-	if err != nil {
+	var ae *api.Error
+	if errors.As(err, &ae) && ae.Msg != nil && ae.Msg.ID == msg.FetchFailed && ae.Msg.Args["repo"] != "" {
+		// The structured message names the repo and git's own words.
+		failed = repo(ae.Msg.Args["repo"])
+		detail = oneLine(fetchGitOutput.ReplaceAllString(ae.Msg.Args["detail"], ""))
+	} else if err != nil {
 		id, rest, ok := strings.Cut(err.Error(), ": ")
 		if ok && strings.HasPrefix(id, projectID+"/") {
 			failed, detail = repo(id), oneLine(fetchGitOutput.ReplaceAllString(rest, ""))

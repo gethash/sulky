@@ -273,6 +273,44 @@ func TestSubscribe(t *testing.T) {
 	}
 }
 
+// The client hands the structured message on in Error.Msg, whether the
+// error carries a partial result or not; an error without one has none.
+func TestClientErrorMessage(t *testing.T) {
+	type part struct {
+		Done []string `json:"done"`
+	}
+	sock := serve(t, bus.New(), map[string]Handler{
+		"alone": func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
+			return nil, &Error{Code: CodeApp, Message: "web: boom", Msg: msg.New(msg.FetchFailed, "repo", "web", "detail", "boom")}
+		},
+		"partial": func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
+			return part{Done: []string{"a"}}, &Error{Code: CodeApp, Message: "web: boom", Msg: msg.New(msg.FetchFailed, "repo", "web", "detail", "boom")}
+		},
+		"plain": func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
+			return part{Done: []string{"a"}}, &Error{Code: CodeApp, Message: "no message"}
+		},
+	})
+	c, err := Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var p part
+	for _, method := range []string{"alone", "partial"} {
+		var ae *Error
+		if err := c.Call(context.Background(), method, nil, &p); !errors.As(err, &ae) || ae.Msg == nil || ae.Msg.ID != msg.FetchFailed || ae.Msg.Args["repo"] != "web" || ae.Msg.Args["detail"] != "boom" {
+			t.Fatalf("%s: %v", method, err)
+		}
+	}
+	if len(p.Done) != 1 {
+		t.Fatalf("the partial result is still decoded: %+v", p)
+	}
+	var ae *Error
+	if err := c.Call(context.Background(), "plain", nil, nil); !errors.As(err, &ae) || ae.Msg != nil || ae.Message != "no message" {
+		t.Fatalf("plain: %v", err)
+	}
+}
+
 // An error's message goes out in its data, beside a partial result or on
 // its own; a partial result that is no object keeps its shape.
 func TestErrorMessageInData(t *testing.T) {
