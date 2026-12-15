@@ -56,7 +56,9 @@ type Spec struct {
 //     instead of frame, which still goes to the harness. A shim of
 //     protocol 1 ignores it and logs frame.
 //  3. start_warnings appends the daemon's launch and handshake notes.
-const Protocol = 3
+//  4. prompt_follows and prompt_dropped append that a first prompt
+//     follows the handshake, or no longer does.
+const Protocol = 4
 
 // Version is the sulky version of this binary (set by main).
 var Version = "dev"
@@ -320,6 +322,10 @@ func (s *shim) serve(conn net.Conn) {
 			if len(m.Warnings) != 0 {
 				s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysStartWarnings, Warnings: m.Warnings}))
 			}
+		case "prompt_follows":
+			s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysPromptFollows}))
+		case "prompt_dropped":
+			s.append(eventlog.DirSys, mustJSON(eventlog.Sys{Event: eventlog.SysPromptDropped}))
 		case "terminate":
 			s.terminate()
 		case "close":

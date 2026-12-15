@@ -273,6 +273,15 @@ func main() {
 					break
 				}
 			}
+			// A harness slow to open a session, until that file is gone.
+			if f := os.Getenv("FAKE_NEW_HOLD_FILE"); f != "" {
+				for {
+					if _, err := os.Stat(f); err != nil {
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+			}
 			sid := fmt.Sprintf("fake-%d", time.Now().UnixNano())
 			defs, skipped := withConfigServers(np.MCPServers)
 			var names []string

@@ -304,6 +304,10 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (store.Session
 		return sess, err
 	}
 
+	first := req.Prompt != "" || len(atts) > 0
+	if first {
+		l.markFirstPrompt(true)
+	}
 	hctx, cancel := context.WithTimeout(ctx, s.HandshakeTimeout)
 	defer cancel()
 	hsWarnings, err := s.handshake(hctx, l, ws, p)
@@ -313,13 +317,14 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (store.Session
 		return sess, fmt.Errorf("handshake: %w", err)
 	}
 	l.recordStartWarnings(warnings)
-	if req.Prompt != "" || len(atts) > 0 {
+	if first {
 		// The session runs; a first prompt the agent cannot take (e.g. an
 		// image for an agent without images) is a warning, so the person
 		// can send it again without starting over.
-		if err := s.promptPrepared(l, req.Prompt, atts, req.From); err != nil {
+		if err := s.promptPrepared(l, req.Prompt, atts, req.From, true); err != nil {
 			note := "first prompt not sent: " + err.Error()
 			l.recordStartWarnings([]string{note})
+			l.markFirstPrompt(false)
 			warnings = append(warnings, note)
 		}
 	}
@@ -341,6 +346,26 @@ func (l *liveSession) recordStartWarnings(warnings []string) {
 		return
 	}
 	l.publishStartWarnings(warnings)
+}
+
+// markFirstPrompt has the shim log that a first prompt follows the
+// handshake (follows) or no longer does, so the fold keeps the session
+// starting until the prompt goes out instead of showing it waiting for a
+// moment. It goes out before the handshake's requests, so the log has it
+// before the agent's answer. Shims before protocol 4 cannot log it: their
+// sessions wait for input between handshake and prompt, as they always did.
+func (l *liveSession) markFirstPrompt(follows bool) {
+	l.mu.Lock()
+	protocol := l.state.ShimProtocol
+	l.mu.Unlock()
+	if protocol < 4 {
+		return
+	}
+	op := "prompt_dropped"
+	if follows {
+		op = "prompt_follows"
+	}
+	_ = l.sendMsg(shim.ClientMsg{Op: op})
 }
 
 func (l *liveSession) publishStartWarnings(warnings []string) {
@@ -1150,8 +1175,14 @@ func (l *liveSession) goLive() {
 	st := l.snapshot()
 	ended := l.state.Ended
 	waits := len(l.state.Waits()) > 0
+	lost := l.state.FirstPromptLost()
 	l.mu.Unlock()
 	close(l.liveCh)
+	if lost {
+		// The daemon that was to send the first prompt ended after the
+		// handshake: the session waits for the person's.
+		_ = l.sendMsg(shim.ClientMsg{Op: "prompt_dropped"})
+	}
 	if ended {
 		// The harness exited before we attached. The read loop tells the
 		// shim only on a live harness_exit; without this the shim would
@@ -1823,7 +1854,7 @@ func (s *Supervisor) PromptFrom(id, text string, atts []attention.Attachment, fr
 	if err != nil {
 		return err
 	}
-	return s.promptPrepared(l, text, prep, from)
+	return s.promptPrepared(l, text, prep, from, false)
 }
 
 // attachEnv is what a workspace's attachments are read against.
@@ -1841,12 +1872,14 @@ func workspaceRoots(ws store.Workspace) []string {
 	return roots
 }
 
-func (s *Supervisor) promptPrepared(l *liveSession, text string, atts []prepared, from *attention.EntryFrom) error {
+// promptPrepared sends a prompt. first is Start's first prompt: the session
+// is still starting then (markFirstPrompt), which refuses any other.
+func (s *Supervisor) promptPrepared(l *liveSession, text string, atts []prepared, from *attention.EntryFrom, first bool) error {
 	l.mu.Lock()
 	st, acpID, open, caps := l.state.Status, l.state.ACPSessionID, l.state.PromptOpen(), l.state.PromptCaps
 	l.mu.Unlock()
 	switch {
-	case st == attention.Starting, open && (st == attention.Running || st == attention.NeedsApproval):
+	case st == attention.Starting && !first, open && (st == attention.Running || st == attention.NeedsApproval):
 		// Work the agent does on its own (a background subagent, a run it
 		// started after one) does not block a prompt: the agent queues it.
 		return &BusyError{ID: l.id, State: st}

@@ -186,7 +186,7 @@ func TestOverlongFrameIsDropped(t *testing.T) {
 // wire format of protocol 1. A shim announces version and protocol in its
 // started record, and attaches clients whose hello has no protocol as well as clients that send one.
 func TestProtocolPinned(t *testing.T) {
-	if Protocol != 3 {
+	if Protocol != 4 {
 		t.Fatal("Protocol changed: keep handling every older protocol and extend this test for the new ops")
 	}
 	for _, tc := range []struct {
@@ -197,6 +197,8 @@ func TestProtocolPinned(t *testing.T) {
 		{ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0"}`)}, `{"op":"send","frame":{"jsonrpc":"2.0"}}`},
 		{ClientMsg{Op: "send", Frame: json.RawMessage(`{"a":1}`), Logged: json.RawMessage(`{"a":0}`)}, `{"op":"send","frame":{"a":1},"logged":{"a":0}}`},
 		{ClientMsg{Op: "start_warnings", Warnings: []string{"using m1"}}, `{"op":"start_warnings","warnings":["using m1"]}`},
+		{ClientMsg{Op: "prompt_follows"}, `{"op":"prompt_follows"}`},
+		{ClientMsg{Op: "prompt_dropped"}, `{"op":"prompt_dropped"}`},
 		{ClientMsg{Op: "terminate"}, `{"op":"terminate"}`},
 		{ClientMsg{Op: "close"}, `{"op":"close"}`},
 		{ServerMsg{Type: "live"}, `{"type":"live"}`},
@@ -231,14 +233,24 @@ func TestProtocolPinned(t *testing.T) {
 	}
 	c := dial(t, layout, "s4", 1<<62)
 	c.next(t, 5*time.Second) // live
+	c.enc.Encode(ClientMsg{Op: "prompt_follows"})
+	c.enc.Encode(ClientMsg{Op: "prompt_dropped"})
 	c.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"bye"}`)})
+	var events []string
 	for {
 		m := c.next(t, 5*time.Second)
 		if m.Env != nil {
-			if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+			sys, ok := eventlog.ParseSys(m.Env.Frame)
+			if ok && sys.Event == eventlog.SysHarnessExit {
 				break
 			}
+			if ok {
+				events = append(events, sys.Event)
+			}
 		}
+	}
+	if strings.Join(events, ",") != "prompt_follows,prompt_dropped" {
+		t.Fatalf("sys records before the exit: %v", events)
 	}
 	c.enc.Encode(ClientMsg{Op: "close"})
 	if err := <-done; err != nil {

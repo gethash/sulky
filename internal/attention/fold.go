@@ -256,6 +256,11 @@ type State struct {
 	// call id, until they complete or their run ends; per process.
 	sulky   map[string]*SulkyCall
 	loading bool // session/load in flight: updates are replayed history
+	// promptFollows: sulky sends a first prompt right after the handshake
+	// (eventlog.SysPromptFollows), so the session stays starting until
+	// that prompt goes out or SysPromptDropped withdraws it. opened: the
+	// agent answered session/new, load or fork. Both per process.
+	promptFollows, opened bool
 	// usable: the models the account can use, from the last session/new,
 	// load or fork answer (acp.UsableModels); the model option offers
 	// only those (acp.OnlyUsable).
@@ -601,6 +606,13 @@ func (s *State) noteSeen(u *acp.SessionUpdate, r *Result) {
 	}
 }
 
+// FirstPromptLost reports a session that waits in starting for a first
+// prompt that will not come: the agent answered the handshake, but the
+// daemon that was to send the prompt is gone (a restart in between).
+func (s *State) FirstPromptLost() bool {
+	return s.promptFollows && s.opened && s.Status == Starting && !s.Ended
+}
+
 // PromptOpen reports whether a session/prompt awaits its answer.
 func (s *State) PromptOpen() bool { return s.promptID != "" }
 
@@ -696,6 +708,7 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 		s.toolInfo, s.rejected, s.reviews = map[string]acp.ToolCallInfo{}, map[string]bool{}, nil
 		s.seenKinds, s.seenPaths = map[string]string{}, map[string][]string{}
 		s.dropSulky()
+		s.promptFollows, s.opened = false, false
 		s.PID = sys.PID
 		s.ShimVersion, s.ShimProtocol = sys.Shim, max(sys.Protocol, 1)
 		r.InfoChanged = true
@@ -707,6 +720,15 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 			}
 		}
 		r.Index.Summary = strings.Join(sys.Warnings, "\n")
+	// Bookkeeping only, without a summary: no transcript entry. A first
+	// prompt that was refused has its start warning.
+	case eventlog.SysPromptFollows:
+		s.promptFollows = true
+	case eventlog.SysPromptDropped:
+		s.promptFollows = false
+		if s.opened && s.Status == Starting {
+			s.setStatus(AwaitingInput, e.TS, r)
+		}
 	case eventlog.SysTerminateRequested:
 		s.terminateRequested = true
 		r.Index.Summary = "terminate requested"
@@ -882,6 +904,7 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.loading = true
 		}
 		if m.Method == acp.MethodSessionPrompt {
+			s.promptFollows = false
 			s.promptID = m.IDKey()
 			s.sysErr = false
 			s.notePrompt(e.Seq)
@@ -1112,7 +1135,8 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 			s.setOptions(res.ConfigOptions, r)
 			s.OptionsByAgent = false
 		}
-		if s.Status == Starting {
+		s.opened = true
+		if s.Status == Starting && !s.promptFollows {
 			s.setStatus(AwaitingInput, e.TS, r)
 		}
 	case acp.MethodSetConfigOption:

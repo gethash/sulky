@@ -70,7 +70,8 @@ struct R2SessionTests {
             Issue.record("""
                 \(ref): shown \(s.session?.id ?? "-") (\(s.session?.state ?? "-"), active \(s.session?.isActive ?? false)), \
                 row \(model.row(ref)?.session?.id ?? "-"), options \(s.options == nil ? "not loaded" : "\(s.options?.stops.count ?? 0) stops"), \
-                loading \(s.loading), stale \(s.isStale), feed \(s.feedState.isEmpty ? "-" : s.feedState)
+                loading \(s.loading), stale \(s.isStale), feed \(s.feedState.isEmpty ? "-" : s.feedState), \
+                markdown batches \(MarkdownMemo.batchStats), \(ProcessInfo.processInfo.activeProcessorCount) cores
                 """)
             throw error
         }

@@ -408,11 +408,13 @@ func proposedName(p store.WorkspaceProposal) string {
 // send publishes a notification on the bus and posts it to the senders r
 // reaches: local is the bus event and Notification Center, remote the rest.
 func (n *Notifier) send(ctx context.Context, wsID string, msg Notification, ev api.Notification, r reach) {
+	// Asked before the event goes out: a claiming client that gets it and
+	// disconnects at once must not leave it to Notification Center as well.
+	shown := n.Shown != nil && n.Shown()
 	if r != reachRemote {
 		n.Bus.Publish(bus.Event{Type: bus.Notification, ProjectID: ev.ProjectID, WorkspaceID: wsID, SessionID: ev.SessionID, Data: ev})
 	}
 	msg.Event = &ev
-	shown := n.Shown != nil && n.Shown()
 	for _, s := range n.senders(n.Config()) {
 		local := s.Name() == (MacOS{}).Name()
 		if (r == reachLocal && !local) || (r == reachRemote && local) {

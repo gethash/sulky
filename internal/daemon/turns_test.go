@@ -1,15 +1,19 @@
 package daemon_test
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/supervisor"
 )
 
 func turnsEnv(t *testing.T) *env {
@@ -29,6 +33,47 @@ path = %q
 `, fakeBin, repo))
 	e.startDaemon()
 	return e
+}
+
+// TestFirstPromptStarting: a session started with a prompt goes from
+// starting straight to running. It never waits for input in between,
+// where a client would send the next prompt into the first one's turn.
+func TestFirstPromptStarting(t *testing.T) {
+	e := turnsEnv(t)
+	c, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"all"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, &s)
+	if s.State == attention.AwaitingInput {
+		t.Fatalf("start returned a session waiting for input: %+v", s)
+	}
+	var seen []string
+	timeout := time.After(10 * time.Second)
+	for !slices.Contains(seen, attention.Running) {
+		select {
+		case ev := <-c.Events:
+			if ev.Type != bus.SessionStateChanged || ev.SessionID != s.ID {
+				continue
+			}
+			var snap supervisor.StateSnapshot
+			if decode(ev.Data, &snap) != nil {
+				t.Fatalf("state event data: %v", ev.Data)
+			}
+			seen = append(seen, snap.State)
+			if snap.State == attention.AwaitingInput && !slices.Contains(seen, attention.Running) {
+				t.Fatalf("waiting for input before the first turn: %v", seen)
+			}
+		case <-timeout:
+			t.Fatalf("no running state; seen %v", seen)
+		}
+	}
+	e.waitSummary("web", "echo: hi")
 }
 
 // TestPromptAfterTurn: a prompt with after_turn goes out at once when no

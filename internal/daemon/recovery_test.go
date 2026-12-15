@@ -506,3 +506,60 @@ func TestEndedWithSystem(t *testing.T) {
 		t.Fatalf("d's error is not in the inbox: %+v", e.inbox())
 	}
 }
+
+// TestFirstPromptLostInRestart: a daemon that ends between the handshake
+// and the first prompt leaves the session starting for a prompt that will
+// not come. The next daemon sees that and lets the session wait for input.
+func TestFirstPromptLostInRestart(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "app")
+	gitRepo(t, repo)
+	hold := filepath.Join(t.TempDir(), "hold")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+env     = { FAKE_NEW_HOLD_FILE = %q }
+
+[project.app]
+harness = "fake"
+[[project.app.repo]]
+name = "app"
+path = %q
+`, fakeBin, hold, repo))
+	e.startDaemon()
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		_ = e.call(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "lost"}, nil)
+	}()
+	e.eventually(10*time.Second, "session/new on its way", func() bool {
+		var evs api.SessionEventsResult
+		if e.call(api.MSessionEvents, api.SessionEventsParams{Target: api.Target{Workspace: "app"}}, &evs) != nil {
+			return false
+		}
+		return slices.ContainsFunc(evs.Events, func(ev store.Event) bool { return ev.Method == "session/new" })
+	})
+	s := e.session("app")
+	e.killDaemon()
+	<-started
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	// The shim logs the agent's answer with nobody attached.
+	e.eventually(10*time.Second, "the answer in the log", func() bool {
+		b, _ := os.ReadFile(e.layout.Events(s.ID))
+		return strings.Contains(string(b), "available_commands_update")
+	})
+
+	e.startDaemon()
+	e.waitState("app", attention.AwaitingInput)
+	if n := e.countEvents("app", "session/prompt"); n != 0 {
+		t.Fatalf("%d prompts went out after the restart", n)
+	}
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "app"}, Text: "again"}, nil)
+	e.waitSummary("app", "echo: again")
+}

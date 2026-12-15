@@ -1,5 +1,6 @@
 import SulkyKit
 import SwiftUI
+import Synchronization
 
 /// A transcript as blocks: your prompt, the agent's words, a run of tool
 /// lines, a subagent, the end of a turn. Consecutive tool calls form one
@@ -1223,6 +1224,11 @@ nonisolated func markdown(_ s: String, code: Font) -> AttributedString {
     @ObservationIgnored private(set) var pending = 0
     static let limit = 2000
     static let inPlace = 8
+    /// Batches parsed off the main actor, started and done, for a test's
+    /// diagnosis of a switch that never shows: a batch the pool never ran
+    /// against one that never finished.
+    nonisolated private static let batches = Mutex((started: 0, done: 0))
+    nonisolated static var batchStats: String { batches.withLock { "\($0.started) started, \($0.done) done" } }
 
     /// The entry's blocks; one plain text block until they are parsed.
     func blocks(_ e: Entry) -> [MessageBlock] {
@@ -1287,7 +1293,11 @@ nonisolated func markdown(_ s: String, code: Font) -> AttributedString {
 
     private static func parse(_ missing: [(seq: Int, text: String)], code: Font) async -> [(Int, String, [MessageBlock])] {
         let p = Perf.begin("markdown.batch")
-        let done = await Task.detached { missing.map { ($0.seq, $0.text, messageBlocks($0.text, code: code)) } }.value
+        let done = await Task.detached {
+            batches.withLock { $0.started += 1 }
+            defer { batches.withLock { $0.done += 1 } }
+            return missing.map { ($0.seq, $0.text, messageBlocks($0.text, code: code)) }
+        }.value
         Perf.end(p, "\(done.count)")
         return done
     }

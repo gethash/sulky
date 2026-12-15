@@ -14,7 +14,8 @@
 # repository), so the secret SITE_DISPATCH_TOKEN holds a fine-grained personal
 # access token that is limited to gethash/sulky.io with the repository
 # permission Contents: Read and write (Metadata: Read is added by GitHub).
-# Without the secret the job fails and the site just builds at its next push.
+# Without the secret the job skips the dispatch with a notice, and the site
+# just builds at its next push.
 
 name: site
 
@@ -44,8 +45,8 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::the secret SITE_DISPATCH_TOKEN is not set"
-            exit 1
+            echo "::notice::the secret SITE_DISPATCH_TOKEN is not set: the site builds at its next push"
+            exit 0
           fi
           if [ "$EVENT" = release ]; then
             gh api repos/gethash/sulky.io/dispatches \

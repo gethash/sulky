@@ -26,7 +26,12 @@ const (
 	SysTerminateRequested = "terminate_requested"
 	SysHarnessExit        = "harness_exit"
 	SysStartWarnings      = "start_warnings"
-	SysFrameDropped       = "frame_dropped" // a harness frame over the size limit
+	// SysPromptFollows says that sulky sends a first prompt once the
+	// handshake is done: the session stays starting until it goes out.
+	// SysPromptDropped withdraws it (the prompt was refused or lost).
+	SysPromptFollows = "prompt_follows"
+	SysPromptDropped = "prompt_dropped"
+	SysFrameDropped  = "frame_dropped" // a harness frame over the size limit
 	// SysForked ends the part of a forked session's log that the daemon
 	// copied from the source session (From) before the shim started.
 	SysForked = "forked"

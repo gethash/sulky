@@ -199,23 +199,38 @@ func (e *env) stopDaemon() {
 
 // stopSessions stops every active session and waits until the daemon has
 // seen each harness exit, so the shims are told to go instead of lingering.
+// A workspace still setting up (one an agent started) gets its session
+// only afterwards: it is waited for, and its session stopped as well.
 func (e *env) stopSessions() {
+	var settingUp []string
 	active := func() []string {
 		var st api.StatusResult
 		if e.call(api.MStatus, nil, &st) != nil {
 			return nil
 		}
 		var refs []string
+		settingUp = settingUp[:0]
 		for _, r := range st.Rows {
 			if r.Session != nil && r.Session.EndedAt == 0 {
 				refs = append(refs, r.Workspace.Ref())
 			}
+			if r.Workspace.State == store.WSSettingUp {
+				settingUp = append(settingUp, r.Workspace.Ref())
+			}
 		}
 		return refs
 	}
-	for _, ref := range active() {
-		_ = e.call(api.MSessionStop, api.Target{Workspace: ref}, nil)
+	stopped := map[string]bool{}
+	stop := func() []string {
+		refs := active()
+		for _, ref := range refs {
+			if !stopped[ref] {
+				stopped[ref] = e.call(api.MSessionStop, api.Target{Workspace: ref}, nil) == nil
+			}
+		}
+		return refs
 	}
+	stop()
 	// Terminals outlive the daemon in their shims: end them too.
 	terms := func() (running []string) {
 		var ts []terminal.Info
@@ -232,12 +247,55 @@ func (e *env) stopSessions() {
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if len(active()) == 0 && len(terms()) == 0 {
+		if len(stop()) == 0 && len(settingUp) == 0 && len(terms()) == 0 {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	e.t.Logf("still running at teardown: sessions %v, terminals %v", active(), terms())
+	e.t.Logf("still running at teardown: sessions %v, setting up %v, terminals %v", stop(), settingUp, terms())
+}
+
+// killLeftShims ends the session shims of this env that still run after
+// its daemon stopped, and fails the test that left them: a session the
+// teardown could not stop would otherwise surface only at the end of the
+// whole run (leftBehind), far from its test.
+func (e *env) killLeftShims() {
+	dirs, err := os.ReadDir(e.layout.SessionsDir())
+	if err != nil {
+		return
+	}
+	pids := func(id string) []int {
+		out, _ := exec.Command("pgrep", "-f", sulkyBin+" shim "+id).Output()
+		var ps []int
+		for _, f := range strings.Fields(string(out)) {
+			if pid, err := strconv.Atoi(f); err == nil {
+				ps = append(ps, pid)
+			}
+		}
+		return ps
+	}
+	left := func() (ids []string) {
+		for _, d := range dirs {
+			if len(pids(d.Name())) > 0 {
+				ids = append(ids, d.Name())
+			}
+		}
+		return ids
+	}
+	// Stopped sessions' shims go once the daemon told them to close.
+	for deadline := time.Now().Add(5 * time.Second); len(left()) > 0 && time.Now().Before(deadline); {
+		time.Sleep(100 * time.Millisecond)
+	}
+	ids := left()
+	if len(ids) == 0 {
+		return
+	}
+	for _, id := range ids {
+		for _, pid := range pids(id) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	}
+	e.t.Errorf("session shims left behind after the teardown: %v", ids)
 }
 
 func (e *env) teardown() {
@@ -251,6 +309,7 @@ func (e *env) teardown() {
 	if e.running() {
 		e.stopSessions()
 		e.stopDaemon()
+		e.killLeftShims()
 	}
 	if r := bins.TakeRaceReports(); r != "" {
 		e.t.Errorf("data race in a sulky process:\n%s", r)

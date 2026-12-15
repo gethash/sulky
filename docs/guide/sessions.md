@@ -15,7 +15,7 @@ sulky derives a session's state from the messages between it and the agent. The 
 | stalled | `stalled` | running, but no message for `stalled_after` (default 10 minutes) | yes | wait, cancel the turn (`c`) or stop (`s`); any new message ends the stall |
 | waiting | `awaiting_input` | the turn is done, the agent waits for your next message | yes | prompt (`p`, `sulky s prompt`) |
 | running | `running` | a turn is in progress, or the agent works on its own after one (Claude, when a background subagent finishes; you can still prompt then) | no | cancel (`c`) |
-| starting | `starting` | the harness is starting and doing the ACP handshake | no | – |
+| starting | `starting` | the harness is starting and doing the ACP handshake; with a first prompt, until that prompt goes out | no | – |
 | handed off | `external` | the session continues outside sulky | no | reclaim (`R`, `sulky s reclaim`) |
 | idle | `stopped` | you stopped the session, or the workspace has none | no | write to it (`p` starts the agent), or reclaim |
 

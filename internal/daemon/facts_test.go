@@ -888,6 +888,8 @@ func TestAttachmentsAndReports(t *testing.T) {
 	if len(started.Warnings) == 0 || !strings.Contains(strings.Join(started.Warnings, " "), "first prompt not sent") || !strings.Contains(strings.Join(started.Warnings, " "), "does not take images") {
 		t.Fatalf("warnings: %v", started.Warnings)
 	}
+	// Its first prompt withdrawn, the session waits for the person's.
+	e.waitState("web", attention.AwaitingInput)
 
 	var cmds api.SessionCommandsResult
 	e.must(api.MSessionCommands, api.Target{Workspace: "web/feat"}, &cmds)

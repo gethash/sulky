@@ -3,6 +3,7 @@ package attention
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -954,5 +955,45 @@ func TestCodeModeApproval(t *testing.T) {
 	s.Fold(eventlog.Envelope{Seq: 10, TS: 200, Dir: "out", Frame: json.RawMessage(`{"jsonrpc":"2.0","id":0,"result":{"outcome":{"outcome":"selected","optionId":"once"}}}`)})
 	if r = s.Fold(eventlog.Envelope{Seq: 11, TS: 201, Dir: "in", Frame: json.RawMessage(done)}); r.ToolStatus != "completed" {
 		t.Fatalf("allowed call: %+v", r)
+	}
+}
+
+// A session started with a prompt stays starting until the prompt goes
+// out: the log says first that one follows (prompt_follows). Withdrawn
+// (prompt_dropped), the session waits for input; a new process forgets it.
+func TestFirstPromptFollows(t *testing.T) {
+	follows := []step{handshake[0], {"sys", `{"event":"prompt_follows"}`}}
+	follows = append(follows, handshake[1:]...)
+	prompt := step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"hi"}]}}`}
+
+	if got := slices.Compact(states(append(append([]step{}, follows...), prompt))); strings.Join(got, ",") != "starting,running" {
+		t.Fatalf("with a prompt that follows: states %v", got)
+	}
+	if got := slices.Compact(states(append(append([]step{}, handshake...), prompt))); strings.Join(got, ",") != "starting,awaiting_input,running" {
+		t.Fatalf("without the mark (older shims): states %v", got)
+	}
+
+	s, _ := run(t, follows)
+	if s.Status != Starting || !s.FirstPromptLost() {
+		t.Fatalf("after the handshake: status %s, lost %v", s.Status, s.FirstPromptLost())
+	}
+	r := s.Fold(eventlog.Envelope{Seq: 10, TS: 200, Dir: "sys", Frame: json.RawMessage(`{"event":"prompt_dropped"}`)})
+	if s.Status != AwaitingInput || !r.StatusChanged || s.FirstPromptLost() {
+		t.Fatalf("dropped: status %s", s.Status)
+	}
+
+	// Dropped before the agent answered: the answer ends starting.
+	s, _ = run(t, append(append([]step{}, follows[:2]...), step{"sys", `{"event":"prompt_dropped"}`}))
+	if s.Status != Starting || s.FirstPromptLost() {
+		t.Fatalf("dropped before the answer: status %s", s.Status)
+	}
+
+	// A new harness process starts without the mark.
+	s, _ = run(t, append(append([]step{}, follows[:2]...), step{"sys", `{"event":"started","pid":43}`}))
+	for i, st := range handshake[1:] {
+		s.Fold(eventlog.Envelope{Seq: int64(20 + i), TS: int64(300 + i), Dir: st.dir, Frame: json.RawMessage(st.frame)})
+	}
+	if s.Status != AwaitingInput || s.FirstPromptLost() {
+		t.Fatalf("new process: status %s", s.Status)
 	}
 }
