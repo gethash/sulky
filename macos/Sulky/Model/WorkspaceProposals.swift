@@ -135,6 +135,10 @@ extension AppModel {
             if m != r.model { p.model = m }
             if let effort, effort != r.effort { p.effort = effort }
         }
+        // The proposing agent hears that it started and runs a turn, so its
+        // entry leaves the inbox; that is not an answer from elsewhere, and
+        // All caught up must not take the content.
+        keep(e.workspace)
         do {
             let w = try await client.call(SulkyMethods.workspaceAcceptProposal, p)
             show(ok: true, String(localized: "started \(w.name.isEmpty ? r.title : w.name) with \(agentWords(harness: h, model: m)), the agent hears it after its turn",
@@ -154,6 +158,8 @@ extension AppModel {
     @discardableResult
     func declineWorkspaceProposal(_ e: InboxEntry, reason: String = "") async -> Bool {
         let why = e.declineOnly ? "" : reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A reason reaches the agent as a turn: keep its work on screen.
+        if !why.isEmpty { keep(e.workspace) }
         do {
             let r = try await client.call(SulkyMethods.inboxAcknowledge, InboxEntryParams(entry: e.id, reason: why))
             applyInbox(r.entries)
