@@ -1240,7 +1240,7 @@ func TestClaudeBashTitle(t *testing.T) {
 			call = &tr.Entries[i]
 		}
 	}
-	if call == nil || call.Text != "git ls-files | head" || call.ToolStatus != "completed" || call.Output != "" {
+	if call == nil || call.Text != "git ls-files | head" || call.ToolStatus != "completed" || call.Output != "" || !call.HasOutput {
 		t.Fatalf("the call's entry: %+v", call)
 	}
 	var out api.SessionToolOutputResult

@@ -1063,6 +1063,7 @@ public struct Entry: Codable, Sendable, Equatable {
     public var toolStatus: String
     public var output: String
     public var outputCut: Int
+    public var hasOutput: Bool
     public var sulky: SulkyCall?
     public var mcp: String
     public var warning: Bool
@@ -1070,7 +1071,7 @@ public struct Entry: Codable, Sendable, Equatable {
     public var decidedBy: String
     public var rule: String
 
-    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, sulky: SulkyCall? = nil, mcp: String = "", warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, hasOutput: Bool = false, sulky: SulkyCall? = nil, mcp: String = "", warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
         self.seq = seq
         self.ts = ts
         self.kind = kind
@@ -1087,6 +1088,7 @@ public struct Entry: Codable, Sendable, Equatable {
         self.toolStatus = toolStatus
         self.output = output
         self.outputCut = outputCut
+        self.hasOutput = hasOutput
         self.sulky = sulky
         self.mcp = mcp
         self.warning = warning
@@ -1112,6 +1114,7 @@ public struct Entry: Codable, Sendable, Equatable {
         case toolStatus = "tool_status"
         case output
         case outputCut = "output_cut"
+        case hasOutput = "has_output"
         case sulky
         case mcp
         case warning
@@ -1138,6 +1141,7 @@ public struct Entry: Codable, Sendable, Equatable {
         toolStatus = try c.decodeIfPresent(String.self, forKey: .toolStatus) ?? ""
         output = try c.decodeIfPresent(String.self, forKey: .output) ?? ""
         outputCut = try c.decodeIfPresent(Int.self, forKey: .outputCut) ?? 0
+        hasOutput = try c.decodeIfPresent(Bool.self, forKey: .hasOutput) ?? false
         sulky = try c.decodeIfPresent(SulkyCall.self, forKey: .sulky)
         mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
         warning = try c.decodeIfPresent(Bool.self, forKey: .warning) ?? false

@@ -704,9 +704,11 @@ func (d *Daemon) registerTranscripts() {
 		if err != nil {
 			return nil, err
 		}
-		if !q.Output {
-			for i := range entries {
-				entries[i].Output, entries[i].OutputCut = "", 0
+		for i := range entries {
+			en := &entries[i]
+			en.HasOutput = en.Output != "" || en.OutputCut > 0
+			if !q.Output {
+				en.Output, en.OutputCut = "", 0
 			}
 		}
 		d.noteDeciders(s, entries)

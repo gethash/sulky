@@ -66,6 +66,10 @@ type Entry struct {
 	// session.transcript leaves both out unless asked (output).
 	Output    string `json:"output,omitempty"`
 	OutputCut int    `json:"output_cut,omitempty"`
+	// HasOutput says the call put out something (Output or OutputCut),
+	// also when session.transcript leaves the output out, so a UI can offer
+	// to open it without asking session.tool_output for every call.
+	HasOutput bool `json:"has_output,omitempty"`
 	// Sulky is set on the tool_call entry of a call of sulky's own MCP
 	// tools (wait, start_workspace, send_prompt, …): the tool, what the
 	// agent passed and the start of the answer, so a UI can word the call

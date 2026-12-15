@@ -981,6 +981,9 @@
             }
           ]
         },
+        "has_output": {
+          "type": "boolean"
+        },
         "kind": {
           "type": "string"
         },
