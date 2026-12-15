@@ -486,9 +486,11 @@ action = "allow"
 	if len(aps) != 1 || aps[0].DecidedBy != "policy" || aps[0].Title != "echo: whoami" {
 		t.Fatalf("allowed by the rule: %+v", aps)
 	}
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PERMIT:codexmcp:echo.other"}, nil)
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PERMIT:codexmcp:echo.other:pr=7,q=x"}, nil)
 	a := e.waitApproval("web")
-	if a.Title != "echo: other" {
+	// the title and kind stay the harness's (rules on kind keep matching);
+	// the detail is the arguments, the tool its own field
+	if a.Title != "echo: other" || a.MCP != "echo.other" || a.Detail != `{"pr":"7","q":"x"}` || a.ToolKind != "execute" {
 		t.Fatalf("another tool: %+v", a)
 	}
 	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "reject_once"}, nil)

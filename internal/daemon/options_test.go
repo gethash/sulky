@@ -409,3 +409,43 @@ path = %[3]q
 		}
 	}
 }
+
+// TestEffortAfterModel: Codex lists its effort option only once the model
+// is one the account can use (FAKE_EFFORT_AFTER_MODEL, on top of an
+// unusable default model). The project's effort is applied from the list
+// the model change answers with, so the start warns about no missing
+// option and the effort is in effect.
+func TestEffortAfterModel(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "site")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+env     = { FAKE_CONFIG_MODEL = "cfg", FAKE_EFFORT_AFTER_MODEL = "1" }
+
+[project.web]
+harness = "fake"
+effort  = "low"
+[[project.web.repo]]
+name = "site"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, &s)
+	e.waitSummary("web", "echo: hi")
+	e.waitState("web", attention.AwaitingInput)
+	for _, w := range s.Warnings {
+		if strings.Contains(w, "effort") {
+			t.Fatalf("a start warning about the effort: %q", s.Warnings)
+		}
+	}
+	var v api.SessionOptionsResult
+	e.must(api.MSessionOptions, api.Target{Workspace: "web"}, &v)
+	if current(v, "effort") != "low" || current(v, "model") != "m1" {
+		t.Fatalf("options in effect: %+v", v.Options)
+	}
+	e.eventually(10*time.Second, "effort recorded", func() bool { return e.session("web").Effort == "low" })
+}

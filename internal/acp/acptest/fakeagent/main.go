@@ -79,6 +79,9 @@ var (
 
 	optMu   sync.Mutex
 	current = map[string]string{"model": startModel(), "mode": "auto", "effort": "high"}
+	// modelSet: a model was chosen by set_config_option, which makes the
+	// effort option appear under FAKE_EFFORT_AFTER_MODEL.
+	modelSet bool
 
 	forkMu     sync.Mutex
 	cursors    bool                  // the client asked for session cursors
@@ -95,6 +98,11 @@ var (
 // first, the older models.availableModels leaves it out, and a prompt on
 // it fails as a system error.
 func configModel() string { return os.Getenv("FAKE_CONFIG_MODEL") }
+
+// effortAfterModel is FAKE_EFFORT_AFTER_MODEL: like Codex while its default
+// model is one the account cannot use (docs/spikes/codex.md), the effort
+// option is missing from the lists until a model was set.
+func effortAfterModel() bool { return os.Getenv("FAKE_EFFORT_AFTER_MODEL") != "" }
 
 func startModel() string {
 	if m := configModel(); m != "" {
@@ -147,6 +155,12 @@ func setOption(id, value string) bool {
 	vals, ok := allowed[id]
 	if !ok || value == "" || !contains(vals, value) {
 		return false
+	}
+	if id == "effort" && effortAfterModel() && !modelSet {
+		return false
+	}
+	if id == "model" {
+		modelSet = true
 	}
 	current[id] = value
 	if id == "effort" && value == "max" {
@@ -582,10 +596,18 @@ func onPermitCodexMCP(t *turn) bool {
 	// Codex (docs/spikes/codex.md): the tool call names
 	// server and tool, the request that follows names neither
 	ref, _, _ := strings.Cut(text[strings.Index(text, "PERMIT:codexmcp:")+len("PERMIT:codexmcp:"):], " ")
+	// PERMIT:codexmcp:<server>.<tool>[:<k>=<v>[,<k>=<v>]]: the arguments
+	ref, argText, _ := strings.Cut(ref, ":")
 	server, tool, _ := strings.Cut(ref, ".")
+	args := map[string]any{}
+	for _, kv := range strings.Split(argText, ",") {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			args[k] = v
+		}
+	}
 	id := "exec-1"
 	update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "kind": "execute", "title": server + ": " + tool, "status": "in_progress",
-		"rawInput": map[string]any{"server": server, "tool": tool, "arguments": map[string]any{}}, "_meta": map[string]any{"is_mcp_tool_call": true}})
+		"rawInput": map[string]any{"server": server, "tool": tool, "arguments": args}, "_meta": map[string]any{"is_mcp_tool_call": true}})
 	resp := request("session/request_permission", map[string]any{
 		"sessionId": sid,
 		"toolCall":  map[string]any{"toolCallId": id, "kind": "execute", "status": "pending"},
@@ -1601,14 +1623,16 @@ func configOptions() []any {
 	if cm := configModel(); cm != "" {
 		modelValues = append([]any{map[string]any{"value": cm, "name": cm}}, modelValues...)
 	}
-	return []any{
+	out := []any{
 		map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": current["model"],
 			"options": modelValues},
-		map[string]any{"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": current["effort"],
-			"options": values("low", "medium", "high", "max")},
-		map[string]any{"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": current["mode"],
-			"options": values("default", "acceptEdits", "plan", "auto", "bypassPermissions")},
 	}
+	if !effortAfterModel() || modelSet {
+		out = append(out, map[string]any{"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": current["effort"],
+			"options": values("low", "medium", "high", "max")})
+	}
+	return append(out, map[string]any{"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": current["mode"],
+		"options": values("default", "acceptEdits", "plan", "auto", "bypassPermissions")})
 }
 
 // sessionCWD is the session's cwd as the client gave it, symlinks kept

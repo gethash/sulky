@@ -4,6 +4,7 @@
 package attention
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -77,6 +78,7 @@ type OpenApproval struct {
 	ToolKind   string
 	Title      string
 	Detail     string
+	MCP        string // "server.tool" of an MCP tool call (Detail: its arguments)
 	Options    []acp.PermissionOption
 	Input      PolicyInput
 	Subagent   string // the asking subagent's description (empty: the agent itself)
@@ -991,6 +993,10 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 				Input:      PolicyInputFrom(p.ToolCall),
 				toolCallID: p.ToolCall.ToolCallID,
 			}
+			if server, tool, args, ok := p.ToolCall.MCPTool(); ok {
+				a.MCP = server + "." + tool
+				a.Detail = mcpArgsDetail(args)
+			}
 			if tools, _ := CodeModeTools(p.ToolCall); len(tools) > 0 && (a.Title == "" || a.Title == CodeModeTool) {
 				// OpenCode names only its Code Mode wrapper: name the tools.
 				if server, tool, ok := strings.Cut(tools[0], "."); ok && len(tools) == 1 {
@@ -1614,6 +1620,19 @@ func approvalDetail(tc acp.ToolCallInfo) string {
 	}
 	if len(tc.RawInput) > 0 {
 		return oneLine(string(tc.RawInput), 500)
+	}
+	return ""
+}
+
+// mcpArgsDetail is the detail of an MCP tool's approval: its arguments as
+// compact JSON, nothing for none ({} or null).
+func mcpArgsDetail(args json.RawMessage) string {
+	var b bytes.Buffer
+	if len(args) == 0 || json.Compact(&b, args) != nil {
+		return ""
+	}
+	if s := b.String(); s != "{}" && s != "null" {
+		return oneLine(s, 500)
 	}
 	return ""
 }

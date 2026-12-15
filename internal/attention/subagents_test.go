@@ -729,13 +729,20 @@ func TestAntigravityMCPApproval(t *testing.T) {
 // tool rule matches.
 func TestCodexMCPApproval(t *testing.T) {
 	steps := append(append([]step{}, handshake...), prompt3,
-		upd(`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"execute","title":"echo: whoami","status":"in_progress","rawInput":{"server":"echo","tool":"whoami","arguments":{}},"_meta":{"is_mcp_tool_call":true}}`),
+		upd(`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"execute","title":"echo: whoami","status":"in_progress","rawInput":{"server":"echo","tool":"whoami","arguments":{"pr":7,"q":"a  b"}},"_meta":{"is_mcp_tool_call":true}}`),
 		step{"in", `{"jsonrpc":"2.0","id":0,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"exec-1","kind":"execute","status":"pending"},"_meta":{"is_mcp_tool_approval":true},"options":[{"optionId":"allow_once","name":"Allow","kind":"allow_once"}]}}`},
 	)
 	_, rs := run(t, steps)
 	a := rs[len(rs)-1].Opened
-	if a == nil || a.Title != "echo: whoami" || a.Input.Tool != "echo.whoami" || a.Input.Kind != "execute" || !strings.Contains(a.Detail, `"server":"echo"`) {
+	if a == nil || a.Title != "echo: whoami" || a.Input.Tool != "echo.whoami" || a.Input.Kind != "execute" || a.MCP != "echo.whoami" || a.Detail != `{"pr":7,"q":"a b"}` {
 		t.Fatalf("approval: %+v", a)
+	}
+	// no arguments: no detail
+	_, rs0 := run(t, append(append([]step{}, handshake...), prompt3,
+		upd(`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"execute","title":"echo: whoami","status":"in_progress","rawInput":{"server":"echo","tool":"whoami","arguments":{}},"_meta":{"is_mcp_tool_call":true}}`),
+		steps[len(steps)-1]))
+	if a0 := rs0[len(rs0)-1].Opened; a0 == nil || a0.MCP != "echo.whoami" || a0.Detail != "" || a0.ToolKind != "execute" {
+		t.Fatalf("empty arguments: %+v", a0)
 	}
 	in := a.Input
 	in.ToolForm = config.MCPToolNeutral // Codex' form

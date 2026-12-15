@@ -667,32 +667,67 @@ func usableModel(opts []acp.ConfigOption, usable []string, requested string) (mo
 
 // configure selects mode, effort and model among the options the agent
 // offers, model last because one option can move another; the options in
-// effect reach the store through the fold.
+// effect reach the store through the fold. An option the first list lacks
+// waits for the model's answer when a model change is still to come: Codex
+// lists its effort only once the model is one the account can use.
 func (s *Supervisor) configure(ctx context.Context, l *liveSession, sessionID string, opts []acp.ConfigOption, model, mode, effort string) []string {
+	type want struct{ category, value string }
 	var warnings []string
-	for _, want := range []struct{ category, value string }{{"mode", mode}, {attention.CategoryEffort, effort}, {"model", model}} {
-		if want.value == "" {
+	var deferred []want
+	list := opts
+	hasModel := model != "" && findOption(opts, "model") != nil
+	for _, w := range []want{{"mode", mode}, {attention.CategoryEffort, effort}, {"model", model}} {
+		if w.value == "" {
 			continue
 		}
-		var opt *acp.ConfigOption
-		for i := range opts {
-			if opts[i].Category == want.category {
-				opt = &opts[i]
-			}
-		}
-		if opt == nil {
-			warnings = append(warnings, fmt.Sprintf("agent offers no %s option – %q ignored", attention.OptionKind(want.category), want.value))
+		if w.category != "model" && hasModel && findOption(opts, w.category) == nil {
+			deferred = append(deferred, w)
 			continue
 		}
-		if values := optionValues(opt); len(values) > 0 && !slices.Contains(values, want.value) {
-			warnings = append(warnings, fmt.Sprintf("%s %q not offered by the agent (available: %s) – keeping %s", attention.OptionKind(want.category), want.value, strings.Join(values, ", "), strings.Trim(string(opt.CurrentValue), `"`)))
-			continue
+		next, warning := s.setOption(ctx, l, sessionID, list, w.category, w.value)
+		if warning != "" {
+			warnings = append(warnings, warning)
 		}
-		if err := l.acp.Call(ctx, acp.MethodSetConfigOption, acp.SetConfigOptionParams{SessionID: sessionID, ConfigID: opt.ID, Value: want.value}, nil); err != nil {
-			warnings = append(warnings, fmt.Sprintf("setting %s %q failed: %v", attention.OptionKind(want.category), want.value, err))
+		if w.category == "model" && next != nil {
+			list = next
+		}
+	}
+	for _, w := range deferred {
+		if _, warning := s.setOption(ctx, l, sessionID, list, w.category, w.value); warning != "" {
+			warnings = append(warnings, warning)
 		}
 	}
 	return warnings
+}
+
+// findOption returns the option of a category, the last one listed.
+func findOption(opts []acp.ConfigOption, category string) *acp.ConfigOption {
+	var opt *acp.ConfigOption
+	for i := range opts {
+		if opts[i].Category == category {
+			opt = &opts[i]
+		}
+	}
+	return opt
+}
+
+// setOption sets the option of a category to value if the list offers it,
+// and returns the complete list the agent answered with (nil if it gave
+// none) and a warning if the option is missing, does not offer the value
+// or the agent refused.
+func (s *Supervisor) setOption(ctx context.Context, l *liveSession, sessionID string, opts []acp.ConfigOption, category, value string) ([]acp.ConfigOption, string) {
+	opt := findOption(opts, category)
+	if opt == nil {
+		return nil, fmt.Sprintf("agent offers no %s option – %q ignored", attention.OptionKind(category), value)
+	}
+	if values := optionValues(opt); len(values) > 0 && !slices.Contains(values, value) {
+		return nil, fmt.Sprintf("%s %q not offered by the agent (available: %s) – keeping %s", attention.OptionKind(category), value, strings.Join(values, ", "), strings.Trim(string(opt.CurrentValue), `"`))
+	}
+	var res acp.SetConfigOptionResult
+	if err := l.acp.Call(ctx, acp.MethodSetConfigOption, acp.SetConfigOptionParams{SessionID: sessionID, ConfigID: opt.ID, Value: value}, &res); err != nil {
+		return nil, fmt.Sprintf("setting %s %q failed: %v", attention.OptionKind(category), value, err)
+	}
+	return res.ConfigOptions, ""
 }
 
 // modelChoice returns the model value in effect after the handshake and
@@ -1226,7 +1261,7 @@ func toStoreApproval(sessionID string, a *attention.OpenApproval) store.Approval
 	opts, _ := json.Marshal(a.Options)
 	return store.Approval{
 		ID: a.ID, SessionID: sessionID, RequestSeq: a.RequestSeq, RPCID: string(a.RPCID), RequestedAt: a.TS,
-		ToolKind: a.ToolKind, Title: a.Title, Detail: a.Detail, Options: string(opts), Subagent: a.Subagent,
+		ToolKind: a.ToolKind, Title: a.Title, Detail: a.Detail, Options: string(opts), Subagent: a.Subagent, MCP: a.MCP,
 	}
 }
 

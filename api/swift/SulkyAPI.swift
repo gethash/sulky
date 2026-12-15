@@ -151,6 +151,7 @@ public struct Approval: Codable, Sendable, Equatable {
     public var toolKind: String
     public var title: String
     public var detail: String
+    public var mcp: String
     public var options: String
     public var decision: String
     public var optionId: String
@@ -160,7 +161,7 @@ public struct Approval: Codable, Sendable, Equatable {
     public var rule: Int?
     public var ruleHash: String
 
-    public init(id: String = "", sessionId: String = "", requestSeq: Int = 0, rpcId: String = "", requestedAt: Int = 0, toolKind: String = "", title: String = "", detail: String = "", options: String = "", decision: String = "", optionId: String = "", subagent: String = "", decidedBy: String = "", decidedAt: Int = 0, rule: Int? = nil, ruleHash: String = "") {
+    public init(id: String = "", sessionId: String = "", requestSeq: Int = 0, rpcId: String = "", requestedAt: Int = 0, toolKind: String = "", title: String = "", detail: String = "", mcp: String = "", options: String = "", decision: String = "", optionId: String = "", subagent: String = "", decidedBy: String = "", decidedAt: Int = 0, rule: Int? = nil, ruleHash: String = "") {
         self.id = id
         self.sessionId = sessionId
         self.requestSeq = requestSeq
@@ -169,6 +170,7 @@ public struct Approval: Codable, Sendable, Equatable {
         self.toolKind = toolKind
         self.title = title
         self.detail = detail
+        self.mcp = mcp
         self.options = options
         self.decision = decision
         self.optionId = optionId
@@ -188,6 +190,7 @@ public struct Approval: Codable, Sendable, Equatable {
         case toolKind = "tool_kind"
         case title
         case detail
+        case mcp
         case options
         case decision
         case optionId = "option_id"
@@ -208,6 +211,7 @@ public struct Approval: Codable, Sendable, Equatable {
         toolKind = try c.decodeIfPresent(String.self, forKey: .toolKind) ?? ""
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
         options = try c.decodeIfPresent(String.self, forKey: .options) ?? ""
         decision = try c.decodeIfPresent(String.self, forKey: .decision) ?? ""
         optionId = try c.decodeIfPresent(String.self, forKey: .optionId) ?? ""

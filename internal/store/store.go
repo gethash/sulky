@@ -1153,9 +1153,12 @@ type Approval struct {
 	ToolKind    string `json:"tool_kind,omitempty"`
 	Title       string `json:"title,omitempty"`
 	Detail      string `json:"detail,omitempty"`
-	Options     string `json:"options,omitempty"`
-	Decision    string `json:"decision,omitempty"`
-	OptionID    string `json:"option_id,omitempty"` // the option chosen, when sulky answered
+	// MCP is "server.tool" when the request is for an MCP tool call; Detail
+	// then holds only its arguments. ToolKind and Title stay the harness's.
+	MCP      string `json:"mcp,omitempty"`
+	Options  string `json:"options,omitempty"`
+	Decision string `json:"decision,omitempty"`
+	OptionID string `json:"option_id,omitempty"` // the option chosen, when sulky answered
 	// Subagent is the task of the subagent that asks (empty: the agent
 	// itself); the approval is the same either way.
 	Subagent  string `json:"subagent,omitempty"`
@@ -1209,8 +1212,8 @@ func (s *Store) Apply(a Apply) error {
 		}
 	}
 	for _, ap := range a.Opened {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO approval(id,session_id,request_seq,rpc_id,requested_at,tool_kind,title,detail,options,subagent) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			ap.ID, a.SessionID, ap.RequestSeq, ap.RPCID, ap.RequestedAt, nullStr(ap.ToolKind), nullStr(ap.Title), nullStr(ap.Detail), nullStr(ap.Options), nullStr(ap.Subagent)); err != nil {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO approval(id,session_id,request_seq,rpc_id,requested_at,tool_kind,title,detail,options,subagent,mcp) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			ap.ID, a.SessionID, ap.RequestSeq, ap.RPCID, ap.RequestedAt, nullStr(ap.ToolKind), nullStr(ap.Title), nullStr(ap.Detail), nullStr(ap.Options), nullStr(ap.Subagent), nullStr(ap.MCP)); err != nil {
 			return err
 		}
 	}
@@ -1281,13 +1284,13 @@ func (s *Store) Events(sessionID string, after int64, limit int) ([]Event, error
 }
 
 const apCols = `id,session_id,request_seq,rpc_id,requested_at,COALESCE(tool_kind,''),COALESCE(title,''),COALESCE(detail,''),COALESCE(options,''),
-	COALESCE(decision,''),COALESCE(option_id,''),COALESCE(subagent,''),COALESCE(decided_by,''),COALESCE(decided_at,0),rule,COALESCE(rule_hash,'')`
+	COALESCE(decision,''),COALESCE(option_id,''),COALESCE(subagent,''),COALESCE(mcp,''),COALESCE(decided_by,''),COALESCE(decided_at,0),rule,COALESCE(rule_hash,'')`
 
 func scanApproval(sc interface{ Scan(...any) error }) (Approval, error) {
 	var a Approval
 	var rule sql.NullInt64
 	err := sc.Scan(&a.ID, &a.SessionID, &a.RequestSeq, &a.RPCID, &a.RequestedAt, &a.ToolKind, &a.Title, &a.Detail, &a.Options,
-		&a.Decision, &a.OptionID, &a.Subagent, &a.DecidedBy, &a.DecidedAt, &rule, &a.RuleHash)
+		&a.Decision, &a.OptionID, &a.Subagent, &a.MCP, &a.DecidedBy, &a.DecidedAt, &rule, &a.RuleHash)
 	if rule.Valid {
 		r := int(rule.Int64)
 		a.Rule = &r

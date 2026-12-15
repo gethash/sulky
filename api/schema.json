@@ -107,6 +107,9 @@
         "id": {
           "type": "string"
         },
+        "mcp": {
+          "type": "string"
+        },
         "option_id": {
           "type": "string"
         },
