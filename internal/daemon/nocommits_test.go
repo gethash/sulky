@@ -177,4 +177,8 @@ path = %q
 	if w.Name != "early" || w.Kind != store.KindWorktree {
 		t.Fatalf("accepted after the first commit: %+v", w)
 	}
+	// The accepted workspace's agent starts after the call returns; wait
+	// for it, so the teardown stops its session instead of missing a shim
+	// that comes up after it looked.
+	e.waitSummary("web/early", "echo: hello early")
 }
