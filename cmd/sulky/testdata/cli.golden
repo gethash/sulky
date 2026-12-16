@@ -488,6 +488,38 @@ sulky: purging archive history requires --yes
 $ sulky ws purge web/feat-again --yes
 purged history for web/feat-again (<id>)
 
+$ sulky ws purge
+sulky: name an archive, or pick them with --all or --archived-before <age>
+[exit 1]
+
+$ sulky ws purge web/feat --all
+sulky: purge either one archive or by --all / --archived-before, not both
+[exit 1]
+
+$ sulky ws purge --all --archived-before <age>
+sulky: --all or --archived-before, not both
+[exit 1]
+
+$ sulky ws purge --archived-before <age> --project web
+no archive to purge
+
+$ sulky ws purge --all --project nope
+sulky: unknown project "nope"
+[exit 1]
+
+$ sulky ws purge --all --project web
+web/feat  archived <when> · 1 run · sulky/feat deleted  would purge
+web/main  archived <when> · 0 runs  would purge
+
+dry run – run again with --yes to purge (sessions, turn history and snapshots; branches and their commits stay)
+
+$ sulky ws purge --all --project web --yes
+web/feat  archived <when> · 1 run · sulky/feat deleted  purged
+web/main  archived <when> · 0 runs  purged
+
+$ sulky ws ls --archived web
+no archived workspaces
+
 $ sulky project branches web
 web/site (default main)
   main  <sha>  <age>  default, checked out in web/main (project folder)  init

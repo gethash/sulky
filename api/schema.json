@@ -3893,6 +3893,66 @@
       ],
       "type": "object"
     },
+    "PurgeBranch": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "branch",
+        "state"
+      ],
+      "type": "object"
+    },
+    "PurgeItem": {
+      "properties": {
+        "archived_at": {
+          "type": "integer"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/PurgeBranch"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "runs": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace",
+        "archived_at",
+        "runs"
+      ],
+      "type": "object"
+    },
     "QueuedPrompt": {
       "properties": {
         "after": {
@@ -7347,23 +7407,43 @@
     },
     "WorkspacePurgeParams": {
       "properties": {
+        "all": {
+          "type": "boolean"
+        },
+        "archived_before": {
+          "type": "integer"
+        },
         "confirm": {
           "type": "boolean"
+        },
+        "project": {
+          "type": "string"
         },
         "workspace": {
           "type": "string"
         }
       },
       "required": [
-        "workspace",
         "confirm"
       ],
       "type": "object"
     },
     "WorkspacePurgeResult": {
       "properties": {
+        "applied": {
+          "type": "boolean"
+        },
         "id": {
           "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PurgeItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "repos": {
           "items": {

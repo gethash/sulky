@@ -196,7 +196,7 @@ Commands:
 - [`sulky ws open`](#sulky-ws-open): Open a workspace in your editor
 - [`sulky ws pr`](#sulky-ws-pr): Push and open a pull request per repo
 - [`sulky ws prune`](#sulky-ws-prune): Find workspaces whose work landed or that were never used
-- [`sulky ws purge`](#sulky-ws-purge): Delete the history of an archived workspace
+- [`sulky ws purge`](#sulky-ws-purge): Delete the history of archived workspaces
 - [`sulky ws push`](#sulky-ws-push): Push a workspace's branches to origin
 - [`sulky ws rename`](#sulky-ws-rename): Give a workspace a title
 - [`sulky ws restore`](#sulky-ws-restore): Bring an archived workspace back
@@ -455,22 +455,29 @@ Flags:
 
 ### sulky ws purge
 
-Delete the history of an archived workspace
+Delete the history of archived workspaces
 
 ```
-sulky ws purge <id|project/workspace> [flags]
+sulky ws purge [<id|project/workspace>] [flags]
 ```
 
 Permanently removes the archived workspace's sessions, turn history, and snapshot refs. Branches and the commits on them stay. Use the archive id from `sulky ws ls --archived` to choose a specific archive, or the full ref to choose the newest archive of that name. Requires --yes.
+
+--all or --archived-before &lt;age&gt; (e.g. 30d, 36h) pick the archives instead, optionally of one project. Without --yes they only list what would go: each archive with the time it was archived, its runs and its branches. With --yes the archives are purged one after the other; one that fails stays archived and is named.
 
 Examples:
 
 ```
 sulky ws purge web/fix-login --yes
+sulky ws purge --archived-before 30d
+sulky ws purge --all --project web --yes
 ```
 
 Flags:
 
+- `--all`: every archive (of --project, if given)
+- `--archived-before string`: the archives archived longer ago than this, e.g. 30d or 36h
+- `--project string`: only this project
 - `-y`, `--yes`: confirm deleting the archived history
 
 ### sulky ws push

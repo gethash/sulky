@@ -825,16 +825,31 @@ func restorePlace(w store.Workspace) string {
 }
 
 func wsPurgeCmd() *cobra.Command {
-	var yes bool
+	var yes, all bool
+	var before, project string
 	c := &cobra.Command{
-		Use:   "purge <id|project/workspace>",
-		Short: "Delete the history of an archived workspace",
-		Long: long("Permanently removes the archived workspace's sessions, turn history, and snapshot refs. " +
-			"Branches and the commits on them stay. Use the archive id from `sulky ws ls --archived` to choose a " +
-			"specific archive, or the full ref to choose the newest archive of that name. Requires --yes."),
-		Example: "  sulky ws purge web/fix-login --yes",
-		Args:    cobra.ExactArgs(1),
+		Use:   "purge [<id|project/workspace>]",
+		Short: "Delete the history of archived workspaces",
+		Long: long("Permanently removes the archived workspace's sessions, turn history, and snapshot refs. "+
+			"Branches and the commits on them stay. Use the archive id from `sulky ws ls --archived` to choose a "+
+			"specific archive, or the full ref to choose the newest archive of that name. Requires --yes.",
+			"--all or --archived-before <age> (e.g. 30d, 36h) pick the archives instead, optionally of one project. "+
+				"Without --yes they only list what would go: each archive with the time it was archived, its runs "+
+				"and its branches. With --yes the archives are purged one after the other; one that fails stays "+
+				"archived and is named."),
+		Example: examples(
+			"sulky ws purge web/fix-login --yes",
+			"sulky ws purge --archived-before 30d",
+			"sulky ws purge --all --project web --yes"),
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			filter := all || before != "" || project != ""
+			if len(args) == 1 && filter {
+				return fmt.Errorf("purge either one archive or by --all / --archived-before, not both")
+			}
+			if len(args) == 0 {
+				return purgeFiltered(cmd, all, before, project, yes)
+			}
 			if !yes {
 				return fmt.Errorf("purging archive history requires --yes")
 			}
@@ -850,5 +865,68 @@ func wsPurgeCmd() *cobra.Command {
 		},
 	}
 	yesFlag(c, &yes, "confirm deleting the archived history")
+	c.Flags().BoolVar(&all, "all", false, "every archive (of --project, if given)")
+	c.Flags().StringVar(&before, "archived-before", "", "the archives archived longer ago than this, e.g. 30d or 36h")
+	projectFlag(c, &project, "")
 	return c
+}
+
+// purgeFiltered is ws purge with --all or --archived-before: a report, or
+// with yes the purge, one line per archive.
+func purgeFiltered(cmd *cobra.Command, all bool, before, project string, yes bool) error {
+	q := api.WorkspacePurgeParams{All: all, Project: project, Confirm: yes}
+	switch {
+	case all && before != "":
+		return fmt.Errorf("--all or --archived-before, not both")
+	case before != "":
+		age, err := api.ParseAge(before)
+		if err != nil {
+			return err
+		}
+		q.ArchivedBefore = time.Now().Add(-age).UnixMilli()
+	case !all:
+		return fmt.Errorf("name an archive, or pick them with --all or --archived-before <age>")
+	}
+	var res api.WorkspacePurgeResult
+	err := call(api.MWorkspacePurge, q, &res)
+	if len(res.Items) == 0 {
+		if err != nil {
+			return err
+		}
+		fmt.Println("no archive to purge")
+		return nil
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	failed := 0
+	for _, it := range res.Items {
+		runs := fmt.Sprintf("%d runs", it.Runs)
+		if it.Runs == 1 {
+			runs = "1 run"
+		}
+		facts := []string{"archived " + time.UnixMilli(it.ArchivedAt).Format("01-02 15:04"), runs}
+		for _, b := range it.Branches {
+			facts = append(facts, b.Branch+" "+b.State)
+		}
+		status := "would purge"
+		switch {
+		case it.Error != "":
+			status, failed = "failed: "+it.Error, failed+1
+		case it.Done:
+			status = "purged"
+		case res.Applied:
+			status = "not purged"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Workspace, strings.Join(facts, " · "), status)
+	}
+	_ = tw.Flush()
+	if err != nil {
+		return err
+	}
+	if !res.Applied {
+		fmt.Println("\ndry run – run again with --yes to purge (sessions, turn history and snapshots; branches and their commits stay)")
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d archives not purged", failed, len(res.Items))
+	}
+	return nil
 }
