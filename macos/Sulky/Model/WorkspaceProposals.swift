@@ -96,26 +96,28 @@ extension AppModel {
         return h.isEmpty ? projectHarness(e.projectId) : h
     }
 
-    /// “OpenCode · Sonnet 5.5”: the harness and the model by the names
-    /// the harness gives them.
-    func agentWords(harness: String, model: String) -> String {
+    /// “OpenCode · Sonnet 5.5 · Plan”: the harness and the model by the
+    /// names the harness gives them, then the stop when it is not Ask (the
+    /// rule of every row).
+    func agentWords(harness: String, model: String, stop: String = "") -> String {
         var parts = [harnessName(harness)]
         if !model.isEmpty { parts.append(StartPickers.label(harnessOptions[harness], OptionKind.model, model)) }
+        if ProposalStart.namesStop(stop) { parts.append(StopRing.word(stop)) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A proposal's agent in words, for its row and card.
     func proposedAgent(_ e: InboxEntry) -> String {
-        agentWords(harness: proposedHarness(e), model: e.review?.model ?? "")
+        agentWords(harness: proposedHarness(e), model: e.review?.model ?? "", stop: e.review?.stop ?? "")
     }
 
     // MARK: Start and decline
 
     /// Start Workspace: `workspace.accept_proposal`, with another harness,
-    /// model or effort when the person picked one. The agent hears it
-    /// after its turn; selection stays on the workspace that proposed it.
+    /// model, effort or stop when the person picked one. The agent hears
+    /// it after its turn; selection stays on the workspace that proposed it.
     @discardableResult
-    func startProposal(_ e: InboxEntry, harness: String? = nil, model: String? = nil, effort: String? = nil) async -> Bool {
+    func startProposal(_ e: InboxEntry, harness: String? = nil, model: String? = nil, effort: String? = nil, stop: String? = nil) async -> Bool {
         // The daemon refuses it too; say why without asking.
         if e.declineOnly {
             show(ok: false, DeclineOnly.help)
@@ -125,23 +127,16 @@ extension AppModel {
         let proposed = proposedHarness(e)
         let h = harness ?? proposed
         let m = model ?? r.model
-        var p = WorkspaceAcceptProposalParams(proposal: r.proposal.isEmpty ? Self.proposalID(e) : r.proposal)
-        if h != proposed {
-            // Another harness: the proposal's model and effort do not apply.
-            p.harness = h
-            p.model = m
-            p.effort = effort ?? ""
-        } else {
-            if m != r.model { p.model = m }
-            if let effort, effort != r.effort { p.effort = effort }
-        }
+        // Another harness: the proposal's effort does not apply.
+        let chosen = ProposalChoice(harness: h, model: m, effort: effort ?? (h == proposed ? r.effort : ""), stop: stop ?? r.stop)
+        let p = ProposalStart.acceptParams(proposal: r.proposal.isEmpty ? Self.proposalID(e) : r.proposal, proposedHarness: proposed, review: r, chosen: chosen)
         // The proposing agent hears that it started and runs a turn, so its
         // entry leaves the inbox; that is not an answer from elsewhere, and
         // All caught up must not take the content.
         keep(e.workspace)
         do {
             let w = try await client.call(SulkyMethods.workspaceAcceptProposal, p)
-            show(ok: true, String(localized: "started \(w.name.isEmpty ? r.title : w.name) with \(agentWords(harness: h, model: m)), the agent hears it after its turn",
+            show(ok: true, String(localized: "started \(w.name.isEmpty ? r.title : w.name) with \(agentWords(harness: h, model: m, stop: chosen.stop)), the agent hears it after its turn",
                                   comment: "Result line: a proposed workspace started; the name, then agent and model"))
             await refreshInbox()
             return true
@@ -204,17 +199,11 @@ extension AppModel {
     }
 }
 
-/// What the person may change on the card before starting it.
-struct ProposalChoice: Equatable {
-    var harness: String
-    var model: String
-    var effort: String
-}
-
 /// A workspace an agent proposed (WorkspaceProposalCard README): the
 /// card above the composer of the workspace that proposed it – the short
 /// name and where it branches from, the agent and model as pop-ups, the
-/// prompt, Decline… and Start Workspace. One at a time.
+/// stop it starts in, the prompt, Decline… and Start Workspace. One at a
+/// time.
 struct WorkspaceProposalCard: View {
     @Environment(AppModel.self) private var model
     let entry: InboxEntry
@@ -229,9 +218,10 @@ struct WorkspaceProposalCard: View {
 
     var body: some View {
         let r = entry.review ?? InboxReview()
-        let proposed = ProposalChoice(harness: model.proposedHarness(entry), model: r.model, effort: r.effort)
+        let proposed = ProposalChoice(harness: model.proposedHarness(entry), model: r.model, effort: r.effort, stop: r.stop)
         let c = choice ?? proposed
-        let changed = c.harness != proposed.harness || c.model != proposed.model
+        let changed = c.harness != proposed.harness || c.model != proposed.model || c.stop != proposed.stop
+        let config = model.projectConfigs[entry.projectId]
         let declineOnly = entry.declineOnly
         AskCardFrame(state: entry.state, label: Text("Workspace proposed", comment: "Ask label: an agent proposed a workspace"), meta: meta) {
             if declineOnly {
@@ -257,11 +247,15 @@ struct WorkspaceProposalCard: View {
                             Text("API key $", comment: "Workspace proposal card: the chosen harness bills per key").font(.style(.meta)).foregroundStyle(Palette.money)
                         }
                         if changed {
-                            Text("proposed: \(model.agentWords(harness: proposed.harness, model: proposed.model))", comment: "Workspace proposal card: what the agent asked for, after a change")
+                            Text("proposed: \(model.agentWords(harness: proposed.harness, model: proposed.model, stop: proposed.stop))", comment: "Workspace proposal card: what the agent asked for, after a change")
                                 .font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
                                 .accessibilityIdentifier("wsproposal.proposed")
                         }
                     }
+                }
+                GridRow(alignment: .firstTextBaseline) {
+                    head(LocalizedStringResource("Mode", comment: "Start pickers"))
+                    modeRow(c, proposed: proposed, config: config)
                 }
                 GridRow(alignment: .top) {
                     head(LocalizedStringResource("Prompt", comment: "Workspace proposal card: the first prompt"))
@@ -287,13 +281,14 @@ struct WorkspaceProposalCard: View {
                 CardAction(title: LocalizedStringResource("Start Workspace", comment: "Workspace proposal card: start the proposed workspace"), role: .primary,
                            identifier: "wsproposal.start", disabled: declineOnly, help: declineOnly ? DeclineOnly.help : "") {
                     let picked = c
-                    Task { await model.startProposal(entry, harness: picked.harness, model: picked.model, effort: picked.effort) }
+                    Task { await model.startProposal(entry, harness: picked.harness, model: picked.model, effort: picked.effort, stop: picked.stop) }
                 },
             ], showKeys: false)
         }
-        .accessibilityLabel(Text("Workspace proposed by \(model.title(of: entry.workspace)): \(r.title), \(model.agentWords(harness: c.harness, model: c.model)), \(index) of \(count)",
+        .accessibilityLabel(Text("Workspace proposed by \(model.title(of: entry.workspace)): \(r.title), \(model.agentWords(harness: c.harness, model: c.model, stop: c.stop)), \(index) of \(count)",
                                  comment: "Workspace proposal card for VoiceOver"))
         .accessibilityIdentifier("wsproposal.card")
+        .task { model.loadProjectConfig(entry.projectId) }
         .onChange(of: model.proposalFocus, initial: true) { _, id in
             if id == entry.id {
                 harnessFocused = true
@@ -353,8 +348,10 @@ struct WorkspaceProposalCard: View {
         if !names.contains(c.harness) { names.insert(c.harness, at: 0) }
         return Picker(selection: Binding(get: { c.harness }, set: { h in
             // Another agent: its own model and effort, unless it is the
-            // one the agent proposed.
-            choice = h == proposed.harness ? proposed : ProposalChoice(harness: h, model: "", effort: "")
+            // one the agent proposed. The stop is harness-neutral and stays.
+            choice = h == proposed.harness
+                ? ProposalChoice(harness: h, model: proposed.model, effort: proposed.effort, stop: c.stop)
+                : ProposalChoice(harness: h, model: "", effort: "", stop: c.stop)
         })) {
             ForEach(names, id: \.self) { h in Text(verbatim: harnessName(h)).tag(h) }
         } label: { Text("Agent", comment: "Workspace proposal card: harness and model") }
@@ -388,6 +385,95 @@ struct WorkspaceProposalCard: View {
             .accessibilityLabel(Text("Model, \(c.model.isEmpty ? String(localized: "default model", comment: "Start pickers: the agent's own model") : StartPickers.label(options, OptionKind.model, c.model))",
                                      comment: "Workspace proposal card for VoiceOver: the model pop-up"))
             .accessibilityIdentifier("wsproposal.model")
+    }
+
+    // MARK: Mode
+
+    /// The Mode row: the stop pop-up, what it means in `dim` beside it, and
+    /// under them – in `ink` – why the proposal waits when the project's own
+    /// stop is below what the agent asked for.
+    private func modeRow(_ c: ProposalChoice, proposed: ProposalChoice, config: ProjectConfig?) -> some View {
+        let projectStop = config?.defaultStop ?? ""
+        let held = ProposalStart.heldBack(stop: c.stop, projectStop: projectStop, agentWorkspaces: config?.agentWorkspaces ?? "")
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: Space.s2) {
+                stopPicker(c, proposedStop: proposed.stop, guarded: config.map(ProjectEditor.asks) ?? false)
+                Text(verbatim: Self.meaning(c.stop)).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
+                    .accessibilityIdentifier("wsproposal.meaning")
+            }
+            if held {
+                Text("waits for you: \(StopRing.word(c.stop)) asks less than this project’s \(StopRing.word(projectStop.isEmpty ? StopID.ask : projectStop))",
+                     comment: "Workspace proposal card: the agent asked for a stop that asks less than the project's own, so the proposal waits")
+                    .font(.style(.meta)).foregroundStyle(Palette.ink)
+                    .accessibilityIdentifier("wsproposal.heldBack")
+            }
+        }
+        .opacity(entry.declineOnly ? 0.6 : 1)
+    }
+
+    /// The composer's line for a stop without its leading word
+    /// (“Plan · reads and plans, …” → “reads and plans, …”).
+    static func meaning(_ stop: String) -> String {
+        guard let line = StopRing.meaning(stop) else {
+            return String(localized: "starts in the project’s mode", comment: "Workspace proposal card: no stop chosen, the agent starts in the project's own mode")
+        }
+        guard let cut = line.range(of: " · ") else { return line }
+        return String(line[cut.upperBound...])
+    }
+
+    /// The mode button's face (`StopInkStyle`, without ⇧⇥ and without a
+    /// chevron) over a menu of “default mode” and the four stops – never
+    /// the harness's own modes. In a project that asks first Edits and Auto
+    /// are shown as “– asks first” and cannot be chosen.
+    private func stopPicker(_ c: ProposalChoice, proposedStop: String, guarded: Bool) -> some View {
+        let word = c.stop.isEmpty ? String(localized: "default mode", comment: "Start pickers: the agent's own mode") : StopRing.word(c.stop)
+        func item(_ text: Text, on: Bool, _ choose: @escaping () -> Void) -> some View {
+            Toggle(isOn: Binding(get: { on }, set: { _ in if !on { choose() } })) { text }
+        }
+        return ZStack {
+            // Every word, unseen: they hold the button's width.
+            StopButton.label(String(localized: "default mode", comment: "Start pickers: the agent's own mode"), glyph: "").hidden()
+            ForEach(StopRing.order, id: \.self) { id in StopButton.label(StopRing.word(id), glyph: id).hidden() }
+            StopButton.label(word, glyph: c.stop).accessibilityHidden(true)
+        }
+        .font(.style(.meta).weight(.medium))
+        .padding(.horizontal, 12)
+        .frame(height: 22)
+        .overlay {
+            Menu {
+                // The daemon takes an empty stop as “as proposed”: a stop the
+                // agent chose cannot be cleared, only replaced.
+                item(Text("default mode", comment: "Start pickers: the agent's own mode"), on: c.stop.isEmpty) {
+                    var n = c
+                    n.stop = ""
+                    choice = n
+                }
+                .disabled(!proposedStop.isEmpty)
+                ForEach(ProposalStart.offeredStops(guarded: guarded), id: \.id) { offer in
+                    if offer.asksFirst {
+                        item(Text("\(StopRing.word(offer.id)) – asks first", comment: "Settings › Projects: a stop a project that asks does not start in"), on: false) {}
+                            .disabled(true)
+                    } else {
+                        item(Text(verbatim: StopRing.word(offer.id)), on: c.stop == offer.id) {
+                            var n = c
+                            n.stop = offer.id
+                            choice = n
+                        }
+                    }
+                }
+            } label: { StopButton.label(word, glyph: c.stop).hidden() }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .font(.style(.meta).weight(.medium))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .disabled(entry.declineOnly)
+                .help(entry.declineOnly ? DeclineOnly.help : "")
+                .accessibilityLabel(Text("Mode, \(word)", comment: "Mode button: VoiceOver"))
+                .accessibilityIdentifier("wsproposal.mode")
+        }
+        .contentShape(StopInkStyle.shape)
+        .modifier(StopInkStyle(stop: c.stop))
     }
 }
 

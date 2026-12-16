@@ -81,24 +81,26 @@ func inboxCmd() *cobra.Command {
 // inboxStartCmd starts a workspace an agent proposed (a wsproposal:… entry),
 // with the agent, model or name the person picks instead of the proposed ones.
 func inboxStartCmd() *cobra.Command {
-	var harnessName, model, effort, name string
+	var harnessName, model, effort, name, stop string
 	c := &cobra.Command{
 		Use:   "start <entry-id>",
 		Short: "Start a workspace an agent proposed",
 		Long: long("The entry (wsproposal:<id>, as `sulky inbox` shows it; the id alone works too) is a workspace a planning "+
 			"agent asked for with sulky's start_workspace tool: a harness, a model and a first prompt. Starting it creates "+
 			"the workspace and runs the prompt there; the planning agent is told after its turn.",
-			"--harness, --model, --effort and --name replace the proposed ones. Another harness drops the proposed "+
-				"model and effort unless you give them too. Decline with `sulky inbox ack`."),
+			"--harness, --model, --effort, --name and --stop replace the proposed ones. Another harness drops the proposed "+
+				"model and effort unless you give them too; the stop stays. A project with approvals = \"ask\" starts only in "+
+				"plan or ask. Decline with `sulky inbox ack`."),
 		Example: examples(
 			"sulky inbox start wsproposal:w4k8m2q7x3dn",
 			"sulky inbox start w4k8m2q7x3dn --harness opencode --model deepseek-v4.1-flash-free",
+			"sulky inbox start w4k8m2q7x3dn --stop plan",
 		),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var ws store.Workspace
 			p := api.WorkspaceAcceptProposalParams{Proposal: strings.TrimPrefix(args[0], "wsproposal:"),
-				Harness: harnessName, Model: model, Effort: effort, Name: name}
+				Harness: harnessName, Model: model, Effort: effort, Name: name, Stop: stop}
 			if err := call(api.MWorkspaceAcceptProposal, p, &ws); err != nil {
 				return err
 			}
@@ -110,6 +112,7 @@ func inboxStartCmd() *cobra.Command {
 	c.Flags().StringVar(&model, "model", "", "start with this model instead of the proposed one")
 	c.Flags().StringVar(&effort, "effort", "", "start with this effort instead of the proposed one")
 	c.Flags().StringVar(&name, "name", "", "name the workspace this instead")
+	c.Flags().StringVar(&stop, "stop", "", "start its agent in this stop instead of the proposed one: plan, ask, edits or auto")
 	return c
 }
 
@@ -227,13 +230,16 @@ func printWorkspaceProposal(n int, e api.InboxEntry) {
 	if r.Effort != "" {
 		what += " · " + r.Effort
 	}
+	if r.Stop != "" {
+		what += " · stop " + r.Stop
+	}
 	fmt.Printf("   workspace %s · %s\n", r.Title, what)
 	fmt.Printf("   %s\n", trunc(strings.Join(strings.Fields(r.Body), " "), 100))
 	if r.PlannerArchived {
 		fmt.Printf("   %s was archived, so it can only be declined → sulky inbox ack %s\n", e.Workspace, e.ID)
 		return
 	}
-	fmt.Printf("   → start: sulky inbox start %s [--harness … --model …]   decline: sulky inbox ack %s [--reason …]\n", e.ID, e.ID)
+	fmt.Printf("   → start: sulky inbox start %s [--harness … --model … --stop …]   decline: sulky inbox ack %s [--reason …]\n", e.ID, e.ID)
 }
 
 func watchInbox() error {

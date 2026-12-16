@@ -817,15 +817,16 @@ type InboxReview struct {
 	// workspace_proposed: the proposal (workspace.accept_proposal), the
 	// harness, model and effort it would start with ("": the project's),
 	// where it would work (Place: new, a worktree on a new branch, or
-	// direct in a project without git) and what a new branch starts from
+	// direct in a project without git), what a new branch starts from
 	// (Base; "parent": the proposing agent's branch, "": the default
-	// branch).
+	// branch) and the stop its agent starts in (Stop; "": the project's).
 	Proposal string `json:"proposal,omitempty"`
 	Harness  string `json:"harness,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
 	Place    string `json:"place,omitempty"`
 	Base     string `json:"base,omitempty"`
+	Stop     string `json:"stop,omitempty"`
 	// PlannerArchived (workspace_proposed): the proposing agent's
 	// workspace is archived, so the proposal can only be declined
 	// (workspace.accept_proposal refuses it). Read from the store each

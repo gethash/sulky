@@ -909,7 +909,7 @@ $ sulky inbox
 1. PROPOSED  web/planner  <age>  wsproposal:<id>
   workspace cart · project harness/m1
   fix the cart rounding
-  → start: sulky inbox start wsproposal:<id> [--harness … --model …]  decline: sulky inbox ack wsproposal:<id> [--reason …]
+  → start: sulky inbox start wsproposal:<id> [--harness … --model … --stop …]  decline: sulky inbox ack wsproposal:<id> [--reason …]
 
 $ sulky inbox start wsproposal:nothere
 sulky: no workspace proposal nothere

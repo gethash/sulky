@@ -64,8 +64,16 @@ func (s *Server) orchestrationTools() []tool {
 		"base": str("What the new branch starts from: \"parent\" for this workspace's branch (commit first, so your plan " +
 			"is in it), a branch name, or empty for the default branch."),
 	}
+	stop := func(edits string) map[string]any {
+		return str("The stop its agent starts in: plan (it reads and plans, changes nothing, and asks the person to approve " +
+			"its plan), ask (every edit and command asks the person), edits (" + edits + ") or auto (it asks " +
+			"nothing a policy leaves open); empty: the project's (harnesses shows it). A project that asks before edits " +
+			"takes only plan and ask; edits or auto beyond the project's own stop wait for the person.")
+	}
+	start["stop"] = stop("edits in its worktree pass")
 	if s.NoGit {
 		where = "in this project's folder, which has no git: it works on the same files as you"
+		start["stop"] = stop("edits in the project folder pass")
 		start["name"] = str("Short name for the workspace: lower-case letters, digits, '-' (default: made from the prompt).")
 		delete(start, "base")
 	}
@@ -116,13 +124,13 @@ func (s *Server) callOrchestration(ctx context.Context, name string, args json.R
 		return out, true, err
 	case "start_workspace":
 		var a struct {
-			Prompt, Harness, Model, Effort, Name, Base string
+			Prompt, Harness, Model, Effort, Name, Base, Stop string
 		}
 		if err := json.Unmarshal(args, &a); err != nil {
 			return "", true, err
 		}
 		out, err := s.startWorkspace(api.WorkspaceSpawnParams{Session: s.Session, Prompt: a.Prompt, Harness: a.Harness, Model: a.Model,
-			Effort: a.Effort, Name: a.Name, Base: a.Base})
+			Effort: a.Effort, Name: a.Name, Base: a.Base, Stop: a.Stop})
 		return out, true, err
 	case "workspaces":
 		res, err := s.children()
@@ -178,6 +186,10 @@ func (s *Server) harnesses() (string, error) {
 			if pc.Model != "" {
 				fmt.Fprintf(&b, ", model %s", pc.Model)
 			}
+			fmt.Fprintf(&b, ", stop %s", cmp.Or(pc.DefaultStop, "none (the harness's mode)"))
+			if pc.Approvals == "ask" {
+				b.WriteString("; the project asks before edits: start_workspace takes stop plan or ask only")
+			}
 			b.WriteString("\n")
 		}
 	}
@@ -218,6 +230,12 @@ func (s *Server) startWorkspace(q api.WorkspaceSpawnParams) (string, error) {
 	var res api.WorkspaceSpawnResult
 	if err := s.Call(api.MWorkspaceSpawn, q, &res); err != nil {
 		return "", err
+	}
+	if !res.Started && res.Stop != "" {
+		return fmt.Sprintf("Proposed, not started (proposal %s): stop %s answers requests itself, more than this project lets an "+
+			"agent start without the person. It waits in sulky's inbox until the person starts or declines it; you are told "+
+			"after your turn. Do not start it another way. workspaces shows the proposal, wait returns when it is started or "+
+			"declined.", res.Proposal, res.Stop), nil
 	}
 	if !res.Started && res.Limit > 0 {
 		return fmt.Sprintf("Proposed, not started (proposal %s): this project lets an agent start at most %d workspaces at once "+
@@ -472,6 +490,9 @@ func describe(res api.WorkspaceChildrenResult) string {
 				fmt.Fprintf(&b, "/%s", c.Model)
 			}
 		}
+		if w := stopWords(c.Stop); w != "" {
+			b.WriteString(w)
+		}
 		if c.Branch != "" {
 			fmt.Fprintf(&b, " · branch %s", c.Branch)
 		}
@@ -499,9 +520,21 @@ func describe(res api.WorkspaceChildrenResult) string {
 				fmt.Fprintf(&b, "/%s", p.Model)
 			}
 		}
+		if w := stopWords(p.Stop); w != "" {
+			b.WriteString(w)
+		}
 		fmt.Fprintf(&b, " · waiting for the person: %s\n", oneLine(cutText(p.Prompt, 120)))
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// stopWords names a stop other than ask (" · stop plan"), as the UIs
+// name a stop only when it is not Ask.
+func stopWords(stop string) string {
+	if stop == "" || stop == "ask" {
+		return ""
+	}
+	return " · stop " + stop
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

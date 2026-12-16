@@ -50,6 +50,7 @@ type fakeDaemon struct {
 	calls    []string
 	prompts  []api.SessionPromptParams
 	spawns   []api.WorkspaceSpawnParams
+	spawned  *api.WorkspaceSpawnResult // what workspace.spawn answers; nil: proposal p1
 	entries  []attention.Entry
 }
 
@@ -80,6 +81,9 @@ func (f *fakeDaemon) call(method string, params, result any) error {
 		p := params.(api.WorkspaceSpawnParams)
 		f.spawns = append(f.spawns, p)
 		*result.(*api.WorkspaceSpawnResult) = api.WorkspaceSpawnResult{Proposal: "p1"}
+		if f.spawned != nil {
+			*result.(*api.WorkspaceSpawnResult) = *f.spawned
+		}
 		return nil
 	case api.MSessionTranscript:
 		*result.(*api.SessionTranscriptResult) = api.SessionTranscriptResult{Entries: f.entries}
@@ -115,12 +119,53 @@ func TestOrchestrationArgs(t *testing.T) {
 	if p := f.prompts[0]; p.Session != "c1" || p.Text != "go on" || !p.AfterTurn || p.From != "s1" {
 		t.Fatalf("prompt %+v", p)
 	}
-	out, err := s.call(ctx, "start_workspace", json.RawMessage(`{"prompt":"do it","harness":"opencode","model":"m","base":"parent"}`))
+	out, err := s.call(ctx, "start_workspace", json.RawMessage(`{"prompt":"do it","harness":"opencode","model":"m","base":"parent","stop":"plan"}`))
 	if err != nil || !strings.Contains(out, "Proposed (proposal p1)") {
 		t.Fatalf("start_workspace: %q %v", out, err)
 	}
-	if p := f.spawns[0]; p.Session != "s1" || p.Prompt != "do it" || p.Harness != "opencode" || p.Model != "m" || p.Base != "parent" {
+	if p := f.spawns[0]; p.Session != "s1" || p.Prompt != "do it" || p.Harness != "opencode" || p.Model != "m" || p.Base != "parent" || p.Stop != "plan" {
 		t.Fatalf("spawn %+v", p)
+	}
+}
+
+// TestStartWorkspaceStop: the tool offers the stops, says why a start
+// waits for the person because of its stop, and the planner's list names
+// stops other than ask.
+func TestStartWorkspaceStop(t *testing.T) {
+	var start tool
+	for _, x := range (&Server{Orchestrate: true}).orchestrationTools() {
+		if x.Name == "start_workspace" {
+			start = x
+		}
+	}
+	stop, ok := start.InputSchema["properties"].(map[string]any)["stop"].(map[string]any)
+	if !ok {
+		t.Fatalf("start_workspace has no stop: %+v", start.InputSchema)
+	}
+	for _, w := range []string{"plan", "ask", "edits", "auto"} {
+		if !strings.Contains(stop["description"].(string), w) {
+			t.Errorf("stop's description does not name %s: %q", w, stop["description"])
+		}
+	}
+
+	f := &fakeDaemon{spawned: &api.WorkspaceSpawnResult{Proposal: "p2", Stop: "auto"}}
+	s := &Server{Session: "s1", Orchestrate: true, Call: f.call}
+	out, err := s.call(context.Background(), "start_workspace", json.RawMessage(`{"prompt":"go","stop":"auto"}`))
+	if err != nil || !strings.Contains(out, "Proposed, not started (proposal p2): stop auto answers requests itself") {
+		t.Fatalf("start_workspace held back by its stop: %q %v", out, err)
+	}
+
+	got := describe(api.WorkspaceChildrenResult{
+		Children:  []api.WorkspaceChild{{Workspace: "web/a", Harness: "fake", Stop: "plan", State: "ready"}, {Workspace: "web/b", Harness: "fake", Stop: "ask", State: "ready"}},
+		Proposals: []api.WorkspaceProposalInfo{{ID: "p2", Name: "c", Harness: "fake", Stop: "auto", Prompt: "go"}},
+	})
+	for _, want := range []string{"web/a · fake · stop plan ·", "web/b · fake · ", "proposal p2: c · fake · stop auto · waiting"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("describe: no %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "stop ask") {
+		t.Errorf("describe names ask:\n%s", got)
 	}
 }
 

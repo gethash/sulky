@@ -38,7 +38,12 @@ const SpawnBaseParent = "parent"
 // project's with the project's harness, else the harness's own. Name
 // empty: one made from the prompt. Base empty: each repo's default
 // branch; "parent" (SpawnBaseParent): the planner's branch; else a branch
-// to branch from.
+// to branch from. Stop is the stop the new agent starts in (plan, ask,
+// edits, auto); empty: as a start by the person, the project's stop with
+// the project's harness, else the harness's own mode. In a project with
+// approvals = "ask" edits and auto are refused; under agent_workspaces =
+// "start" edits or auto above the project's stop (none counts as ask)
+// waits for the person as a proposal.
 type WorkspaceSpawnParams struct {
 	Session string `json:"session"`
 	Name    string `json:"name,omitempty"`
@@ -47,6 +52,7 @@ type WorkspaceSpawnParams struct {
 	Effort  string `json:"effort,omitempty"`
 	Prompt  string `json:"prompt"`
 	Base    string `json:"base,omitempty"`
+	Stop    string `json:"stop,omitempty"`
 }
 
 // WorkspaceSpawnResult: Proposal is the proposal's id when it waits for
@@ -54,24 +60,31 @@ type WorkspaceSpawnParams struct {
 // was created (Started true). Note says what happens next, for the agent.
 // Limit is set when agent_workspaces = start proposed it anyway, because
 // the planner already has that many started workspaces that are not
-// archived (max_agent_workspaces).
+// archived (max_agent_workspaces). Stop is set when agent_workspaces =
+// start proposed it anyway because the stop asked for (edits, auto)
+// answers more by itself than the project's stop: it names that stop.
 type WorkspaceSpawnResult struct {
 	Proposal  string `json:"proposal,omitempty"`
 	Workspace string `json:"workspace,omitempty"`
 	Started   bool   `json:"started"`
 	Note      string `json:"note,omitempty"`
 	Limit     int    `json:"limit,omitempty"`
+	Stop      string `json:"stop,omitempty"`
 }
 
-// WorkspaceAcceptProposalParams: Harness, Model, Effort and Name replace
-// the proposal's when set. Another harness drops the proposal's model and
-// effort (they name the proposed harness's), unless given here too.
+// WorkspaceAcceptProposalParams: Harness, Model, Effort, Name and Stop
+// replace the proposal's when set. Another harness drops the proposal's
+// model and effort (they name the proposed harness's), unless given here
+// too; the stop stays, since every harness has the same stops. In a
+// project with approvals = "ask" edits and auto are refused, also when the
+// agent proposed them.
 type WorkspaceAcceptProposalParams struct {
 	Proposal string `json:"proposal"`
 	Harness  string `json:"harness,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
 	Name     string `json:"name,omitempty"`
+	Stop     string `json:"stop,omitempty"`
 }
 
 type WorkspaceChildrenParams struct {
@@ -98,6 +111,7 @@ type WorkspaceProposalInfo struct {
 	Effort        string `json:"effort,omitempty"`
 	Prompt        string `json:"prompt"`
 	Base          string `json:"base,omitempty"`
+	Stop          string `json:"stop,omitempty"`
 	CreatedAt     int64  `json:"created_at"`
 	// PlannerArchived: the proposing workspace is archived; the proposal
 	// can only be declined (InboxReview.PlannerArchived).
@@ -123,6 +137,7 @@ type WorkspaceChild struct {
 	SessionSince  int64    `json:"session_since,omitempty"`
 	Harness       string   `json:"harness,omitempty"`
 	Model         string   `json:"model,omitempty"`
+	Stop          string   `json:"stop,omitempty"` // the newest session's stop
 	PromptsQueued int      `json:"prompts_queued,omitempty"`
 	LastAnswer    string   `json:"last_answer,omitempty"`
 	LastError     string   `json:"last_error,omitempty"`

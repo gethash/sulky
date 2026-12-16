@@ -8,16 +8,17 @@ extension Fixtures {
                                  summary: "They wait for you in the inbox.")
     static let plannerRepo = repo("web", branch: "sulky/plan-checkout", ahead: 1, added: 46, changed: 1)
 
-    static func wsProposal(_ id: String, name: String, harness: String, model: String, since: Int, prompt: String) -> InboxEntry {
+    static func wsProposal(_ id: String, name: String, harness: String, model: String, since: Int, prompt: String, stop: String = "") -> InboxEntry {
         InboxEntry(projectId: "shop", projectName: "shop", workspace: "shop/plan-checkout", sessionId: "s20",
                    state: SessionState.awaitingInput, since: since, harness: "claude", id: "wsproposal:\(id)",
                    review: InboxReview(kind: ReviewKind.workspaceProposed, title: name, body: prompt, proposal: id,
-                                       harness: harness, model: model, place: "new", base: "parent"))
+                                       harness: harness, model: model, place: "new", base: "parent", stop: stop))
     }
 
     static let taxTestsPrompt = "Write tests for orderTotal() that pin per-order rounding: carts with 1, 3 and 40 items, mixed tax rates and a discount. Put them in src/cart/tax.test.ts next to the existing ones and leave src/cart/tax.ts alone. Run npm test -- cart and tell me what fails."
+    static let taxTestsPlanPrompt = "Plan the tests for orderTotal() that pin per-order rounding: carts with 1, 3 and 40 items, mixed tax rates and a discount. Read src/cart/tax.test.ts, list the cases you would add and where each goes, and change nothing until I have approved the plan."
     static let wsProposals: [InboxEntry] = [
-        wsProposal("p1", name: "tax-tests", harness: "opencode", model: "sonnet", since: ago(180), prompt: taxTestsPrompt),
+        wsProposal("p1", name: "tax-tests", harness: "opencode", model: "sonnet", since: ago(180), prompt: taxTestsPlanPrompt, stop: "plan"),
         wsProposal("p2", name: "invoice-round", harness: "codex", model: "gpt-5.5", since: ago(179),
                    prompt: "Move invoiceTotal() to the per-order helper in src/cart/tax.ts and update its five call sites."),
         wsProposal("p3", name: "tax-docs", harness: "claude", model: "haiku", since: ago(178),
@@ -69,8 +70,12 @@ extension Fixtures {
     static let taxTestsApproval = Approval(id: "s21:4", sessionId: "s21", requestSeq: 4, requestedAt: ago(60), toolKind: "execute",
                                            title: "npm test -- cart", detail: "npm test -- cart",
                                            options: #"[{"optionId":"once","name":"Allow once","kind":"allow_once"},{"optionId":"always","name":"Always","kind":"allow_always"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]"#)
-    static let invoiceRound = session("s22", state: SessionState.running, since: ago(180), harness: "codex", model: "gpt-5.5",
-                                      summary: "Moving invoiceTotal() to the per-order helper; 2 of 5 call sites done, the tests for them pass.")
+    static let invoiceRound: Session = {
+        var s = session("s22", state: SessionState.running, since: ago(180), harness: "codex", model: "gpt-5.5",
+                        summary: "Moving invoiceTotal() to the per-order helper; 2 of 5 call sites done, the tests for them pass.")
+        s.stop = "edits"
+        return s
+    }()
     static let taxDocs: Session = {
         var s = session("s23", state: SessionState.stopped, since: ago(360), model: "Haiku 4.5",
                         summary: "docs/tax.md explains per-order rounding with two worked examples; the changelog has an entry under 2.4.")
@@ -95,7 +100,7 @@ extension Fixtures {
     static let startedInbox: [InboxEntry] = {
         let tax = entry(shop, "tax-tests", taxTests, approvals: [taxTestsApproval])
         let fixtures = wsProposal("p4", name: "cart-fixtures", harness: "opencode", model: "haiku", since: ago(240),
-                                  prompt: "Add fixtures for carts with 40 items and three tax rates to test/fixtures.")
+                                  prompt: "Plan fixtures for carts with 40 items and three tax rates in test/fixtures.", stop: "plan")
         return [tax, needs[1], fixtures]
     }()
 
@@ -121,7 +126,7 @@ extension Fixtures {
     static let sulkyTrail: [Entry] = [
         Entry(seq: 1, ts: ago(320), kind: "prompt", text: "Hand the parts to cheaper agents and tell me when they are done."),
         sulkyCall(2, "m1", "harnesses", SulkyInput(), result: "claude: …"),
-        sulkyCall(3, "m2", "start_workspace", SulkyInput(prompt: "Write tests for orderTotal() that pin per-order rounding.", harness: "opencode", model: "sonnet-5.5", name: "tax-tests"),
+        sulkyCall(3, "m2", "start_workspace", SulkyInput(prompt: "Write tests for orderTotal() that pin per-order rounding.", harness: "opencode", model: "sonnet-5.5", name: "tax-tests", stop: "plan"),
                   result: "Proposed (proposal p1). The person decides…"),
         sulkyCall(4, "m3", "start_workspace", SulkyInput(prompt: "Move invoiceTotal() to the per-order helper.", harness: "codex", model: "gpt-5.5", name: "invoice-round"),
                   result: "Started workspace shop/invoice-round. Its agent begins…"),
@@ -144,6 +149,23 @@ extension Fixtures {
         return s
     }()
 
+    /// A proposal the project's own stop held back: under agent_workspaces =
+    /// "start" the agent asked for Auto in a project that stops at Ask.
+    static let heldProposal = wsProposal("p5", name: "invoice-fix", harness: "codex", model: "gpt-5.5", since: ago(120),
+                                         prompt: "Move invoiceTotal() to the per-order rounding helper, update its call sites and run npm test -- invoice until it passes.",
+                                         stop: "auto")
+
+    /// The project as the proposals' scenes see it: not asking first,
+    /// stopping at Ask, workspaces of agents proposed or started at once.
+    static func openConfig(agentWorkspaces: String) -> ProjectConfig {
+        var c = shopConfig
+        c.approvals = ""
+        c.guarded = false
+        c.defaultStop = ""
+        c.agentWorkspaces = agentWorkspaces
+        return c
+    }
+
     /// A proposal whose planner's workspace was archived: decline only.
     static let archivedProposal: InboxEntry = {
         var e = wsProposals[0]
@@ -154,11 +176,12 @@ extension Fixtures {
 
 extension Scenes {
     /// A staged window on the planner with its proposals.
-    @MainActor static func proposalsApp() -> AppModel {
+    @MainActor static func proposalsApp(agentWorkspaces: String = AgentWorkspaces.propose) -> AppModel {
         let m = AppModel.staged(status: Fixtures.wsProposalStatus, inbox: Fixtures.wsProposalInbox, selected: "shop/plan-checkout",
                                 options: Fixtures.claudeAsk, entries: Fixtures.plannerTranscript, harnesses: Fixtures.harnesses + [Fixtures.codex])
         m.harnessOptions["opencode"] = Fixtures.openCodeOptions
         m.harnessOptions["claude"] = Fixtures.claudeOptions
+        m.projectConfigs["shop"] = Fixtures.openConfig(agentWorkspaces: agentWorkspaces)
         return m
     }
 
@@ -196,6 +219,13 @@ extension Scenes {
                     }
                 }
                 .frame(width: 300)
+            }.padding(16).environment(m))
+        },
+        GalleryScene(id: "WorkspaceProposalCard-held", source: .component, title: "Held back by the project's own stop: Auto under agent_workspaces = start", width: 720) {
+            let m = proposalsApp(agentWorkspaces: AgentWorkspaces.start)
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("The agent asked for Auto in a project that stops at Ask, so it waits for you and says why")
+                WorkspaceProposalCard(entry: Fixtures.heldProposal, parentBranch: "sulky/plan-checkout")
             }.padding(16).environment(m))
         },
         GalleryScene(id: "WorkspaceProposalCard-archived", source: .component, title: "A proposal whose planner's workspace was archived: decline only", width: 720) {

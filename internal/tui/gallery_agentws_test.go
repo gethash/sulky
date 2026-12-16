@@ -209,6 +209,42 @@ func planTwo() []projSpec {
 	return ps
 }
 
+// planPlan is planDay with the coupon tests proposed in Plan.
+func planPlan() []projSpec {
+	ps := planDay()
+	ps[0].ws[4].wsProposals[0].Stop = "plan"
+	return ps
+}
+
+// planAuto is planTwo with Codex proposed in Auto on the invoice module,
+// and the coupon tests in Plan.
+func planAuto() []projSpec {
+	ps := planTwo()
+	ps[0].ws[4].wsProposals[0].Stop = "auto"
+	ps[0].ws[4].wsProposals[1].Stop = "plan"
+	return ps
+}
+
+// projectConfig changes the shop's config the daemon would serve, and
+// asks for it again when the model had it already.
+func projectConfig(t *testing.T, m *Model, fn func(c *api.ProjectConfig)) {
+	t.Helper()
+	var g *galleryConn
+	switch c := m.conn.(type) {
+	case *galleryConn:
+		g = c
+	case *recConn:
+		g = c.galleryConn
+	default:
+		t.Fatalf("no staged connection: %T", m.conn)
+	}
+	c := g.configs["shop"]
+	fn(&c)
+	g.configs["shop"] = c
+	m.cfgsAsked = nil
+	drive(t, m, m.projectCfgsFor(), 0)
+}
+
 // planDeclined is planDay after x: the proposal is gone.
 func planDeclined() []projSpec {
 	ps := planDay()
@@ -306,6 +342,21 @@ func init() {
 			setup: func(t *testing.T, m *Model) { pickCoupon(t, m); notInstalled(m, "opencode"); key(t, m, "y") }},
 		scene{id: "wsproposal-archived", group: "Agent workspaces", title: "The planner's workspace was archived: the proposal is dim and decline only; y says why", cols: 160, rows: 24, data: planArchived, concept: true,
 			setup: func(t *testing.T, m *Model) { pickCoupon(t, m); key(t, m, "y") }},
+		scene{id: "wsproposal-stop", group: "Agent workspaces", title: "A proposal with a stop: the row and the block name it when it is not Ask (board 97)", cols: 160, rows: 24, data: planPlan, concept: true,
+			setup: pickCoupon},
+		scene{id: "wsproposal-stop-auto", group: "Agent workspaces", title: "Auto in yellow; in a project that starts agent workspaces by itself the block says why it waits", cols: 160, rows: 24, data: planAuto, concept: true,
+			setup: func(t *testing.T, m *Model) {
+				projectConfig(t, m, func(c *api.ProjectConfig) { c.AgentWorkspaces, c.Approvals = "start", "" })
+				pickEntry(m, "wsproposal:p8")
+			}},
+		scene{id: "wsproposal-mode", group: "Agent workspaces", title: "m: the third row Mode, default · plan · ask · edits · auto", cols: 100, rows: 12, data: planPlan, concept: true,
+			setup: func(t *testing.T, m *Model) {
+				projectConfig(t, m, func(c *api.ProjectConfig) { c.Approvals = "" })
+				pickCoupon(t, m)
+				key(t, m, "m")
+			}},
+		scene{id: "wsproposal-mode-guarded", group: "Agent workspaces", title: "m in a project that asks first: no edits and auto, and the line says so", cols: 100, rows: 12, data: planPlan, concept: true,
+			setup: func(t *testing.T, m *Model) { pickCoupon(t, m); key(t, m, "m") }},
 		scene{id: "wsproposal-80", group: "Agent workspaces", title: "At 80 columns the list stands alone; the keys keep their verbs", cols: 80, rows: 12, data: planDay, concept: true,
 			setup: pickCoupon},
 		scene{id: "started-list", group: "Agent workspaces", title: "Workspaces the planner started stand one level under it (↳), in the board's order among themselves (board 98)", cols: 160, rows: 34, data: planStarted, concept: true,

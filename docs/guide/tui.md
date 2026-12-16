@@ -253,14 +253,14 @@ If opening pull requests for several repos fails part-way, the result line inclu
 
 ### Workspaces an agent proposes
 
-A workspace a planning agent proposed ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) is a PROPOSED row in Needs you too: the proposed title, then `new workspace on OpenCode · Qwen 3.6 27B: <prompt>` (`the project's agent` when it names none).
+A workspace a planning agent proposed ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) is a PROPOSED row in Needs you too: the proposed title, then `new workspace on OpenCode · Qwen 3.6 27B · Plan: <prompt>` (`the project's agent` when it names none). The stop it starts in stands after the model unless it is Ask or left to the project: Plan dim, Edits and Auto in yellow, like a session's.
 
-The planner's pane lists each proposal under its chips: the title, the agent and model (`API key $` in yellow where the harness bills per key), the place (`new branch from <the planner's branch>`) and up to four lines of the prompt.
+The planner's pane lists each proposal under its chips: the title, the agent and model (`API key $` in yellow where the harness bills per key), the stop, the place (`new branch from <the planner's branch>`) and up to four lines of the prompt. In a project that starts agent workspaces by itself, a proposal in Edits or Auto that asks less than the project's stop says why it waits: `waits for you: Auto asks less than this project’s Ask`.
 
 The keys act on the selected Needs you row, and on the planner's row in Projects, where they take its oldest proposal (the footer names it: `y start “Coupon tests” (the oldest of 2)`; after `y` the status line says how many more wait; `x` there answers a pending approval or declines a pull request proposal of the planner first):
 
 - `y` starts it as proposed (an agent that is not installed is refused before anything is sent);
-- `m` opens a form with the agent and the model for this start only (`←`/`→` on Agent lists that agent's models, `enter` starts, `esc` sends nothing);
+- `m` opens a form with the agent, the model and the mode (Plan, Ask, Edits, Auto) for this start only (`←`/`→` on Agent lists that agent's models; Mode offers `default`, the project's, only when the proposal names no stop, and another agent keeps the stop; `enter` starts, `esc` sends nothing). In a project with `approvals = "ask"` the Mode row offers `plan` and `ask` only (and `default`), and says so; `y` on an Edits or Auto proposal there is refused with `m picks plan or ask`;
 - `x` declines it with an optional reason the planner gets after its turn.
 
 After `y` the new workspace is selected in Projects.

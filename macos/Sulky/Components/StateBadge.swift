@@ -176,7 +176,7 @@ enum Ask {
                         AskDetail(r.draft ? String(localized: "draft: \(r.title)", comment: "Proposed pull request: a draft and its title") : r.title))
             }
             if r.kind == ReviewKind.workspaceProposed {
-                // “Workspace proposed · tax-tests · OpenCode · Sonnet 5.5”;
+                // “Workspace proposed · tax-tests · OpenCode · Sonnet 5.5 · Plan”;
                 // its planner's workspace archived, what is left to do.
                 return (LocalizedStringResource("Workspace proposed", comment: "Ask label: an agent proposed a workspace"),
                         AskDetail([r.title, r.plannerArchived ? DeclineOnly.words : agent(entry)].filter { !$0.isEmpty }.joined(separator: " · ")))
@@ -207,10 +207,11 @@ enum Ask {
         }
     }
 
-    /// A proposed workspace's harness and model as the review names them.
+    /// A proposed workspace's harness, model and stop (when not Ask) as the
+    /// review names them.
     static func agent(_ entry: InboxEntry) -> String {
         guard let r = entry.review else { return "" }
-        return [harnessName(r.harness), r.model].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [harnessName(r.harness), r.model, ProposalStart.namesStop(r.stop) ? StopRing.word(r.stop) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// “run `npm test -- --watch=false`”; a subagent's: “subagent: run …”.

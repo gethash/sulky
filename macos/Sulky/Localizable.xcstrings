@@ -26611,6 +26611,18 @@
         }
       }
     },
+    "starts in the project’s mode": {
+      "comment": "Workspace proposal card: no stop chosen, the agent starts in the project's own mode",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "startet im Modus des Projekts"
+          }
+        }
+      }
+    },
     "stays in plan mode": {
       "comment": "Approve plan: what an option means",
       "extractionState": "manual",
@@ -28264,6 +28276,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "wartet auf dich · %@"
+          }
+        }
+      }
+    },
+    "waits for you: %@ asks less than this project’s %@": {
+      "comment": "Workspace proposal card: the agent asked for a stop that asks less than the project's own, so the proposal waits",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf dich: %1$@ fragt weniger als dieses Projekt (%2$@)"
           }
         }
       }

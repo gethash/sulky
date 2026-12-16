@@ -53,6 +53,9 @@ public struct SulkyWords: Equatable, Sendable {
     /// A started or proposed workspace's agent as the call named it ("" none).
     public var harness = ""
     public var model = ""
+    /// The stop it starts in, when the call names one other than ask
+    /// (`ProposalStart.namesStop`); "" otherwise.
+    public var stop = ""
     /// The line under the call: the answer, the prompt it sends, the error.
     public var detail = ""
     /// The further calls of the same tool call, in order (OpenCode's code
@@ -98,7 +101,9 @@ extension SulkyCall {
         let error = state == .failed ? Self.firstLine(res) : ""
         func or(_ a: String, _ b: String) -> String { a.isEmpty ? b : a }
         func w(_ kind: SulkyWords.Kind, _ detail: String, agent: Bool = false) -> SulkyWords {
-            SulkyWords(kind: kind, state: state, harness: agent ? input.harness : "", model: agent ? Self.modelLabel(harness: input.harness, value: input.model, resolve: modelName) : "", detail: detail)
+            var words = SulkyWords(kind: kind, state: state, harness: agent ? input.harness : "", model: agent ? Self.modelLabel(harness: input.harness, value: input.model, resolve: modelName) : "", detail: detail)
+            if agent, ProposalStart.namesStop(input.stop) { words.stop = input.stop }
+            return words
         }
         switch tool {
         case "start_workspace":

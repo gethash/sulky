@@ -79,6 +79,20 @@ struct SulkyWordsTests {
         #expect(call.words(status: "completed") == want)
     }
 
+    /// A start names the stop it asks for unless it is ask (issue #7).
+    @Test func startNamesItsStop() {
+        func stop(_ value: String) -> String {
+            SulkyCall(tool: "start_workspace", input: SulkyInput(harness: "opencode", name: "a", stop: value), result: "Proposed (proposal p1).")
+                .words(status: "completed").stop
+        }
+        #expect(stop("plan") == "plan")
+        #expect(stop("auto") == "auto")
+        #expect(stop("ask") == "")
+        #expect(stop("") == "")
+        let prompt = SulkyCall(tool: "send_prompt", input: SulkyInput(stop: "plan", workspace: "a", text: "go")).words(status: "completed")
+        #expect(prompt.stop == "")
+    }
+
     /// The model is named as its harness lists it; an unlisted one loses
     /// its provider (the TUI's TestSulkyModelLabel).
     @Test func modelDisplayName() {

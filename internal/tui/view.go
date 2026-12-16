@@ -1011,14 +1011,10 @@ func stopMark(s store.Session) string {
 // stopLabel is the stop's word, styled; "" for Ask, none or an ended
 // session.
 func stopLabel(s store.Session) string {
-	word := stopWord(s.Stop)
-	switch {
-	case word == "" || s.EndedAt != 0:
+	if s.EndedAt != 0 {
 		return ""
-	case s.Stop == "plan":
-		return sDim.Render(word)
 	}
-	return sWarn.Render(word)
+	return stopInk(s.Stop)
 }
 
 // ---- the chip line ----

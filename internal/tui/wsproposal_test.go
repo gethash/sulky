@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/gethash/sulky/internal/api"
@@ -59,7 +60,7 @@ func TestWorkspaceProposalStart(t *testing.T) {
 		"new workspace on OpenCode · Sonnet 5.5: Write",
 		"⇡ the agent proposes a new workspace: Coupon tests",
 		"OpenCode · Sonnet 5.5 · API key $ · new branch from sulky/cart-rework",
-		"y start it · m change agent or model · x decline",
+		"y start it · m change agent, model or mode · x decline",
 		"y start · m change · x decline",
 		"started 1 workspace",
 	} {
@@ -351,7 +352,7 @@ func TestPlannerRowProposals(t *testing.T) {
 	v := plain(m)
 	for _, want := range []string{
 		"y start “Coupon tests” (the oldest of 2) · m change · x decline",
-		"y start it · m change agent or model · x decline (with a reason for the", "agent) – the oldest first",
+		"y start it · m change agent, model or mode · x decline (with a reason for", "the agent) – the oldest first",
 	} {
 		if !strings.Contains(v, want) {
 			t.Errorf("missing %q:\n%s", want, v)
@@ -392,7 +393,7 @@ func TestPlannerRowProposals(t *testing.T) {
 	ps[0].ws[4].approvals = []store.Approval{{ID: "p1:9", SessionID: "p1", Title: "Run npm test"}}
 	m, r = conceptModel(t, ps)
 	pick(m, "board", "shop/cart-rework")
-	if v := plain(m); !strings.Contains(v, "x declines it once the approval is") || !strings.Contains(v, "answered – the oldest first") {
+	if v := plain(m); !strings.Contains(v, "x declines it once the approval") || !strings.Contains(v, "is answered – the oldest first") {
 		t.Errorf("the block says x waits for the approval:\n%s", v)
 	}
 	key(t, m, "x")
@@ -412,5 +413,143 @@ func TestPlannerRowProposals(t *testing.T) {
 	key(t, m, "m")
 	if m.view != viewOptions || m.picker == nil || m.picker.start != nil {
 		t.Errorf("m on a planner without proposals opens its agent's options: view %v", m.view)
+	}
+}
+
+// A proposal with a stop names it in the row and the block, never Ask;
+// Plan is dim, Edits and Auto in the warning colour.
+func TestWorkspaceProposalStopWords(t *testing.T) {
+	m, _ := conceptModel(t, planAuto())
+	pickEntry(m, "wsproposal:p8")
+	drive(t, m, m.afterSelection(), 0)
+	v := plain(m)
+	for _, want := range []string{
+		"new workspace on Codex · Auto: Split src/invoic",
+		"new workspace on OpenCode · Sonnet 5.5 · Plan: ",
+		"Codex · Auto · new branch from main",
+		"y start it · m change agent, model or mode · x decline",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("missing %q:\n%s", want, v)
+		}
+	}
+	setLook(true, colorprofile.TrueColor)
+	defer setLook(true, colorprofile.ASCII)
+	it, _ := m.selected()
+	if row := m.wsProposalRows(it, 140)[1]; !strings.Contains(row, sWarn.Render("Auto")) || strings.Contains(row, sDim.Render("Auto")) {
+		t.Errorf("Auto is yellow: %q", row)
+	}
+	pickEntry(m, "wsproposal:p7")
+	it, _ = m.selected()
+	if row := m.wsProposalRows(it, 140)[1]; !strings.Contains(row, sDim.Render("Plan")) || strings.Contains(row, sWarn.Render("Plan")) {
+		t.Errorf("Plan is dim: %q", row)
+	}
+	for _, stop := range []string{"", "ask"} {
+		ps := planDay()
+		ps[0].ws[4].wsProposals[0].Stop = stop
+		m, _ := conceptModel(t, ps)
+		pickEntry(m, "wsproposal:p7")
+		drive(t, m, m.afterSelection(), 0)
+		if v := plain(m); !strings.Contains(v, "new workspace on OpenCode · Sonnet 5.5: Write") || strings.Contains(v, "Ask") {
+			t.Errorf("stop %q: Ask is never named:\n%s", stop, v)
+		}
+	}
+}
+
+// y sends no stop; the flash names the proposed one.
+func TestWorkspaceProposalStartKeepsItsStop(t *testing.T) {
+	m, r := conceptModel(t, planPlan())
+	pickEntry(m, "wsproposal:p7")
+	key(t, m, "y")
+	var q api.WorkspaceAcceptProposalParams
+	if !lastRec(r, api.MWorkspaceAcceptProposal, &q) || q != (api.WorkspaceAcceptProposalParams{Proposal: "p7"}) {
+		t.Errorf("y starts as proposed, got %+v", q)
+	}
+	if m.flash != "started “Coupon tests” on OpenCode · Sonnet 5.5 · Plan – shop/coupon-tests" {
+		t.Errorf("flash %q", m.flash)
+	}
+}
+
+// m: the Mode row opens on the proposal's stop; moving to another and
+// enter sends it; a harness change alone keeps the stop.
+func TestWorkspaceProposalMode(t *testing.T) {
+	m, r := conceptModel(t, planPlan())
+	projectConfig(t, m, func(c *api.ProjectConfig) { c.Approvals = "" })
+	pickEntry(m, "wsproposal:p7")
+	key(t, m, "m")
+	v := plain(m)
+	// The proposal names plan, so no "default": accept keeps a named stop.
+	for _, want := range []string{"Mode", "‹ Plan ›", "plan · ask · edits · auto"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("missing %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "asks first") || strings.Contains(v, "default · plan") {
+		t.Errorf("an unguarded project has no guard line, a named stop no default:\n%s", v)
+	}
+
+	// Another agent alone: the stop stays the proposal's, none is sent.
+	key(t, m, "l", "enter")
+	var q api.WorkspaceAcceptProposalParams
+	if !lastRec(r, api.MWorkspaceAcceptProposal, &q) || q.Harness != "claude" || q.Stop != "" {
+		t.Errorf("a harness change keeps the stop and sends none, got %+v", q)
+	}
+
+	// The Mode row: plan → ask → edits → auto, enter sends it.
+	pickEntry(m, "wsproposal:p7")
+	key(t, m, "m", "j", "j", "l", "l", "l")
+	if v := plain(m); !strings.Contains(v, "‹ Auto ›") {
+		t.Errorf("→ moves through the modes:\n%s", v)
+	}
+	key(t, m, "enter")
+	q = api.WorkspaceAcceptProposalParams{}
+	if !lastRec(r, api.MWorkspaceAcceptProposal, &q) || q.Stop != "auto" || q.Harness != "" || q.Model != "" {
+		t.Errorf("enter sends the stop alone, got %+v", q)
+	}
+	if !strings.Contains(m.flash, "on OpenCode · Sonnet 5.5 · Auto – ") {
+		t.Errorf("flash %q", m.flash)
+	}
+}
+
+// In a project that asks first the form offers no edits and no auto and
+// says so; the daemon's refusal reads as a hint for m.
+func TestWorkspaceProposalModeGuarded(t *testing.T) {
+	m, r := conceptModel(t, planPlan()) // the concept's shop asks (approvals = "ask")
+	pickEntry(m, "wsproposal:p7")
+	key(t, m, "m")
+	v := plain(m)
+	if !strings.Contains(v, "plan · ask") || strings.Contains(v, "plan · ask · edits") || !strings.Contains(v, "this project asks first: edits and auto are not offered") {
+		t.Errorf("the guarded form:\n%s", v)
+	}
+	key(t, m, "esc")
+
+	r.failWith(func(method, _ string) error {
+		if method == api.MWorkspaceAcceptProposal {
+			return &api.Error{Code: api.CodeApp, Message: `project shop asks before edits and commands (approvals = "ask"): start in plan or ask`}
+		}
+		return nil
+	})
+	key(t, m, "y")
+	if m.flash != "shop asks before edits and commands – m picks plan or ask" {
+		t.Errorf("flash %q", m.flash)
+	}
+}
+
+// A proposal in Auto in a project that starts agent workspaces by itself
+// waits because it asks less than the project's stop; the block says so.
+func TestWorkspaceProposalHeldBack(t *testing.T) {
+	m, _ := conceptModel(t, planAuto())
+	pickEntry(m, "wsproposal:p8")
+	drive(t, m, m.afterSelection(), 0)
+	if v := plain(m); strings.Contains(v, "waits for you:") {
+		t.Errorf("a project that proposes holds nothing back:\n%s", v)
+	}
+	projectConfig(t, m, func(c *api.ProjectConfig) { c.AgentWorkspaces, c.DefaultStop = "start", "" })
+	if v := plain(m); !strings.Contains(v, "waits for you: Auto asks less than this project’s Ask") {
+		t.Errorf("held back:\n%s", v)
+	}
+	projectConfig(t, m, func(c *api.ProjectConfig) { c.AgentWorkspaces, c.DefaultStop = "start", "auto" })
+	if v := plain(m); strings.Contains(v, "waits for you:") {
+		t.Errorf("the project's own stop is not held back:\n%s", v)
 	}
 }

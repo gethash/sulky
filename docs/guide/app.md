@@ -69,7 +69,7 @@ The title and its project, and a row of chips, each only when it has something t
 - **PR**: the pull request's number and state (“PR #57 draft”, open, merged, closed); a click opens Changes, where its checks are. An agent's proposal is a card above the composer.
 - **Run**: the dev server and its port, also before its first start: Start, Stop, Restart, the page.
 - **Subagents** (`v`, Workspace › Show Subagents).
-- **Started**, the last chip of a workspace whose agent started or proposed others ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)): “Started 3 · 1 waits for you” (“Started none yet · 3 proposed” before the first). Its popover, the Started list, has a row per workspace (dot, title, state and age; agent · model · API key $ · branch ↑ · pull request; its ask or the first lines of its last answer) and a row per proposal that waits for you; ↑↓ move, ↩ opens, Esc closes.
+- **Started**, the last chip of a workspace whose agent started or proposed others ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)): “Started 3 · 1 waits for you” (“Started none yet · 3 proposed” before the first). Its popover, the Started list, has a row per workspace (dot, title, state and age; agent · model · stop · API key $ · branch ↑ · pull request, the stop named only when it is not Ask; its ask or the first lines of its last answer) and a row per proposal that waits for you; ↑↓ move, ↩ opens, Esc closes.
 - **Started by** in a workspace an agent started: “Started by `<title>`”, a click opens that workspace (⌘[ comes back). When it branched from the planner's branch, the Branch chip adds “· from `<branch>`”.
 
 ### Transcript
@@ -110,7 +110,7 @@ Links read as links: `ink` text with a `dim` underline, never blue; a search hit
 
 #### Calls of sulky's own tools
 
-Calls of sulky's own tools are worded by what they did to the workspaces, as in the TUI, instead of the harness's title (“sulky: wait”, “execute”): “Proposed workspace tax-tests · OpenCode · qwen3.6-27b”, “Started workspace shop/tax-tests …”, “Prompted tax-tests”, “Queued a prompt for tax-tests”, “Waited for 3 workspaces”, “Read the answer of docs”, “Read terminal run”, “Committed “…””, “Proposed a pull request “…””; while one runs it says so (“Waiting for tax-tests”, also on the activity line), a failed one reads “failed prompt tax-docs” with a red dot.
+Calls of sulky's own tools are worded by what they did to the workspaces, as in the TUI, instead of the harness's title (“sulky: wait”, “execute”): “Proposed workspace tax-tests · OpenCode · qwen3.6-27b · Plan” (the stop it asked for, unless Ask), “Started workspace shop/tax-tests …”, “Prompted tax-tests”, “Queued a prompt for tax-tests”, “Waited for 3 workspaces”, “Read the answer of docs”, “Read terminal run”, “Committed “…””, “Proposed a pull request “…””; while one runs it says so (“Waiting for tax-tests”, also on the activity line), a failed one reads “failed prompt tax-docs” with a red dot.
 
 A short line under each call names its prompt, the answer (what changed in a wait) or the error; it follows the call live.
 
@@ -396,7 +396,9 @@ Opening pushes and asks the forge, which takes a few seconds. Meanwhile the card
 
 ### A proposed workspace
 
-A proposed workspace ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) shows under Review as “Workspace proposed · `<name>` · `<agent>` · `<model>`” (never in Needs you, the Dock badge or the menu bar's count) and as a card above the planner's composer, one proposal at a time (“1 of 3”): the name with “new branch from <the planner's branch>”, the agent and the model as pop-ups (API key $ where the harness bills per key; “proposed: …” once you changed them), the prompt (Show Whole Prompt for all of it), Decline… and Start Workspace.
+A proposed workspace ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) shows under Review as “Workspace proposed · `<name>` · `<agent>` · `<model>` · `<stop>`” (the stop only when it is not Ask; never in Needs you, the Dock badge or the menu bar's count) and as a card above the planner's composer, one proposal at a time (“1 of 3”): the name with “new branch from <the planner's branch>”, the agent and the model as pop-ups (API key $ where the harness bills per key; “proposed: …” once you changed anything), the mode the agent chose to start in, the prompt (Show Whole Prompt for all of it), Decline… and Start Workspace.
+
+The Mode row is a pop-up with the mode button's look (the stop's word and ink step, without ⇧⇥) and the stop's one-line meaning beside it: “default mode” (the project's own), Plan, Ask, Edits or Auto, never the agent's own modes. In a project that asks before tools run Edits and Auto read “– asks first” and cannot be chosen, and the daemon refuses them if the project began to ask after the agent proposed (the result line says so and the card stays). With `agent_workspaces = "start"`, an agent's Edits or Auto above the project's own stop does not start by itself; the card then says “waits for you: Auto asks less than this project's Ask”. A stop the agent chose cannot be cleared to “default mode”, only replaced; changing the agent keeps the stop.
 
 Start tells the planner after its turn; Decline… takes an optional reason the agent gets the same way. The row's menu has Open `<planner>`, Start Workspace, Start With Another Agent… (the card with its agent pop-up focused), Peek, Snooze… and Decline Proposal…; Acknowledge (`e`) and `z` then `e` open Decline… instead of dropping it, and the peek shows the prompt with Decline and Start.
 

@@ -60,6 +60,9 @@ func oneSulkyWords(c *attention.SulkyCall, status string, failed bool, label fun
 	case attention.ToolStartWorkspace:
 		name := cmp.Or(in.Name, "a workspace")
 		meta := agentMeta(in.Harness, in.Model, label)
+		if w := stopWord(in.Stop); w != "" {
+			meta += " · " + w
+		}
 		if state == "running" || state == "failed" {
 			return pick("Starting workspace "+name, "", "start workspace "+name) + meta, cmp.Or(under, firstLine(in.Prompt))
 		}

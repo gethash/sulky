@@ -52,10 +52,10 @@ func TestSulkyCallPerHarness(t *testing.T) {
 	}{
 		{"claude", []step{
 			upd(`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"mcp__sulky__start_workspace","title":"sulky: start_workspace","kind":"other","status":"pending",
-				"rawInput":{"prompt":"Write the tax tests","harness":"opencode","model":"sonnet-5.5","name":"tax-tests"},"_meta":{"claudeCode":{"toolName":"mcp__sulky__start_workspace"}}}`),
+				"rawInput":{"prompt":"Write the tax tests","harness":"opencode","model":"sonnet-5.5","name":"tax-tests","stop":"plan"},"_meta":{"claudeCode":{"toolName":"mcp__sulky__start_workspace"}}}`),
 			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"c1","_meta":{"claudeCode":{"toolName":"mcp__sulky__start_workspace","toolResponse":[{"type":"text","text":"Proposed (proposal p1). The person decides."}]}}}`),
 			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Proposed (proposal p1). The person decides."}}]}`),
-		}, `{"tool":"start_workspace","input":{"prompt":"Write the tax tests","harness":"opencode","model":"sonnet-5.5","name":"tax-tests"},"result":"Proposed (proposal p1). The person decides."}`},
+		}, `{"tool":"start_workspace","input":{"prompt":"Write the tax tests","harness":"opencode","model":"sonnet-5.5","name":"tax-tests","stop":"plan"},"result":"Proposed (proposal p1). The person decides."}`},
 		{"codex", []step{
 			upd(`{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"execute","title":"sulky: send_prompt","status":"in_progress",
 				"rawInput":{"server":"sulky","tool":"send_prompt","arguments":{"workspace":"tax-tests","text":"Run them again"}},"_meta":{"is_mcp_tool_call":true}}`),

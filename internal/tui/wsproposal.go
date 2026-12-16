@@ -18,13 +18,20 @@ import (
 // Workspace proposals (agent_workspaces = "propose"): a
 // planning agent asks for a new workspace with an agent, a model and a
 // first prompt. The entry waits in Needs you under the planner's
-// workspace until y starts it, m changes its agent or model first, or x
+// workspace until y starts it, m changes its agent, model or mode first, or x
 // declines it with a reason for the agent; on the planner's row in
 // Projects the same keys act on its oldest proposal. A workspace an agent
 // started stands one level under its planner in Projects (“↳ <title>”)
 // and says “started by” in its chips. The UI never calls them children.
 
 type harnessesMsg struct{ list []api.HarnessInfo }
+
+// projectCfgMsg is a project's config, loaded for the held-back line of
+// its proposals.
+type projectCfgMsg struct {
+	id  string
+	cfg api.ProjectConfig
+}
 
 // startFormMsg opens the start form (m on a proposal) with what it needs.
 type startFormMsg struct {
@@ -41,9 +48,15 @@ func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
 			m.harnesses = msg.list
 		}
 		return nil, true
+	case projectCfgMsg:
+		m.setProjectCfg(msg.cfg)
+		return nil, true
 	case startFormMsg:
 		if msg.harnesses != nil {
 			m.harnesses = msg.harnesses
+		}
+		if msg.cfg.ID != "" {
+			m.setProjectCfg(msg.cfg)
 		}
 		m.picker = newStartPicker(msg.it, msg.harnesses, msg.cfg, m.titleOfRef(msg.it.ref), plannerBranch(msg.it))
 		m.prevView, m.view = m.view, viewOptions
@@ -64,6 +77,68 @@ func (m *Model) harnessesFor() tea.Cmd {
 		_ = m.call(api.MHarnessList, nil, &list) // without it the agent is named without billing
 		return harnessesMsg{list}
 	}
+}
+
+// setProjectCfg keeps a project's config (project.config) for the
+// proposals of its planners.
+func (m *Model) setProjectCfg(cfg api.ProjectConfig) {
+	if m.projectCfgs == nil {
+		m.projectCfgs = map[string]api.ProjectConfig{}
+	}
+	m.projectCfgs[cfg.ID] = cfg
+}
+
+// projectCfgsFor asks project.config, once per project, for a project
+// with a workspace proposal that names edits or auto: whether the project
+// starts agent workspaces by itself (agent_workspaces = start) tells why
+// that proposal waits for the person.
+func (m *Model) projectCfgsFor() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, e := range m.inbox {
+		if !isWSProposal(e) || stopRank(e.Review.Stop) < stopRank("edits") || m.cfgsAsked[e.ProjectID] {
+			continue
+		}
+		if m.cfgsAsked == nil {
+			m.cfgsAsked = map[string]bool{}
+		}
+		m.cfgsAsked[e.ProjectID] = true
+		id := e.ProjectID
+		cmds = append(cmds, func() tea.Msg {
+			var cfg api.ProjectConfig
+			if err := m.call(api.MProjectConfig, api.ProjectRef{Project: id}, &cfg); err != nil {
+				return nil // the pane goes without the line
+			}
+			cfg.ID = id
+			return projectCfgMsg{id: id, cfg: cfg}
+		})
+	}
+	return tea.Batch(cmds...)
+}
+
+// stopRank orders the stops by how little they ask: Plan, Ask (also none),
+// Edits, Auto.
+func stopRank(stop string) int {
+	switch stop {
+	case "plan":
+		return 0
+	case "edits":
+		return 2
+	case "auto":
+		return 3
+	}
+	return 1
+}
+
+// heldBack is the line under a proposal's agent when it waits because
+// its stop asks less than the project's: only in a project that starts
+// agent workspaces by itself.
+func (m *Model) heldBack(projectID string, r *api.InboxReview) string {
+	cfg, ok := m.projectCfgs[projectID]
+	if !ok || cfg.AgentWorkspaces != "start" || stopRank(r.Stop) <= stopRank(cfg.DefaultStop) || stopRank(r.Stop) < stopRank("edits") {
+		return ""
+	}
+	project := cmp.Or(cfg.DefaultStop, "ask")
+	return "waits for you: " + attention.StopNames[r.Stop] + " asks less than this project’s " + attention.StopNames[project]
 }
 
 func isWSProposal(e api.InboxEntry) bool {
@@ -128,7 +203,7 @@ func (m *Model) wsProposalKey(key string, it item) tea.Cmd {
 	switch key {
 	case "y":
 		r := it.wsProposal
-		return m.startProposal(it, r.Harness, r.Model, false)
+		return m.startProposal(it, r.Harness, r.Model, false, "")
 	case "m":
 		return m.openStartForm(it)
 	case "x":
@@ -152,10 +227,11 @@ func (m *Model) harnessInfo(name string) (api.HarnessInfo, bool) {
 }
 
 // startProposal sends workspace.accept_proposal; changed: harness and
-// model come from the start form and replace the proposal's. An agent
+// model come from the start form and replace the proposal's; stop, when
+// not empty, replaces the proposal's stop. An agent
 // harness.list knows as not installed is refused here, the way the
 // daemon would, with the key that helps.
-func (m *Model) startProposal(it item, harness, model string, changed bool) tea.Cmd {
+func (m *Model) startProposal(it item, harness, model string, changed bool, stop string) tea.Cmd {
 	r := it.wsProposal
 	title := cmp.Or(r.Title, "the workspace")
 	if h, ok := m.harnessInfo(harness); ok && !h.Installed {
@@ -165,6 +241,7 @@ func (m *Model) startProposal(it item, harness, model string, changed bool) tea.
 	if changed {
 		params.Harness, params.Model = harness, model
 	}
+	params.Stop = stop
 	on := ""
 	if harness != "" {
 		on = " on " + agentName(harness)
@@ -172,9 +249,15 @@ func (m *Model) startProposal(it item, harness, model string, changed bool) tea.
 			on += " · " + name
 		}
 	}
+	if word := stopWord(cmp.Or(stop, r.Stop)); word != "" {
+		on += " · " + word
+	}
 	return func() tea.Msg {
 		var w store.Workspace
 		if err := m.call(api.MWorkspaceAcceptProposal, params, &w); err != nil {
+			if strings.Contains(err.Error(), "asks before edits and commands") {
+				return flashMsg{cmp.Or(it.projectID, it.project) + " asks before edits and commands – m picks plan or ask", true}
+			}
 			return flashMsg{err.Error(), true}
 		}
 		ref := w.Ref()
@@ -226,6 +309,23 @@ func (m *Model) proposedAgent(r *api.InboxReview) string {
 	return s
 }
 
+// proposedStop is the proposal's stop as a row names it: Plan dim,
+// Edits and Auto in the warning colour like a session's stop; none for
+// Ask or a stop left to the project.
+func proposedStop(r *api.InboxReview) string { return stopInk(r.Stop) }
+
+// stopInk is a stop's word, styled; "" for Ask and none.
+func stopInk(stop string) string {
+	switch word := stopWord(stop); {
+	case word == "":
+		return ""
+	case stop == "plan":
+		return sDim.Render(word)
+	default:
+		return sWarn.Render(word)
+	}
+}
+
 // placeText says where the proposed workspace would work: “new branch
 // from sulky/cart-rework” (the planner's branch), “direct in the project
 // folder”.
@@ -271,8 +371,12 @@ func (m *Model) wsProposalRows(it item, w int) []string {
 		return []string{label + " " + sDim.Render(title+meta), pad + sDim.Render(note)}
 	}
 	label := sProposal.Bold(true).Render(cell("PROPOSED", inboxLabelW))
-	line := "new workspace on " + m.proposedAgent(r) + ": " + oneLine(r.Body)
-	return []string{label + " " + title + sDim.Render(meta), pad + sDim.Render(line)}
+	line := sDim.Render("new workspace on " + m.proposedAgent(r))
+	if st := proposedStop(r); st != "" {
+		line += sDim.Render(" · ") + st
+	}
+	line += sDim.Render(": " + oneLine(r.Body))
+	return []string{label + " " + title + sDim.Render(meta), pad + line}
 }
 
 // plannerArchivedText says why a proposal whose planner was archived
@@ -294,7 +398,13 @@ func (m *Model) wsProposalBlocks(it item, w int) []string {
 		if h, ok := m.harnessInfo(r.Harness); ok && h.Auth == "api_key" {
 			what += sDim.Render(" · ") + sWarn.Render("API key $")
 		}
+		if st := proposedStop(r); st != "" {
+			what += sDim.Render(" · ") + st
+		}
 		block += truncate(what+sDim.Render(" · "+placeText(r, plannerBranch(it))), w) + "\n"
+		if held := m.heldBack(p.ProjectID, r); held != "" {
+			block += sDim.Render(truncate(held, w)) + "\n"
+		}
 		if body := oneLine(r.Body); body != "" {
 			lines := strings.Split(wrap(body, w), "\n")
 			if len(lines) > 4 {
@@ -307,12 +417,12 @@ func (m *Model) wsProposalBlocks(it item, w int) []string {
 		case r.PlannerArchived:
 			block += sDim.Render(wrap("decline only: "+it.ref+" was archived · x decline", w))
 		case it.entryID == p.ID:
-			block += sDim.Render(wrap("y start it · m change agent or model · x decline (with a reason for the agent)", w))
+			block += sDim.Render(wrap("y start it · m change agent, model or mode · x decline (with a reason for the agent)", w))
 		case it.section == "board" && i == 0:
 			// The planner's row in Projects: the keys act on the oldest.
-			keys := "y start it · m change agent or model · x decline (with a reason for the agent)"
+			keys := "y start it · m change agent, model or mode · x decline (with a reason for the agent)"
 			if len(it.approvals) > 0 || m.proposalOf(it.ref) != nil {
-				keys = "y start it · m change agent or model · x declines it once the " + map[bool]string{true: "approval", false: "pull request proposal"}[len(it.approvals) > 0] + " is answered"
+				keys = "y start it · m change agent, model or mode · x declines it once the " + map[bool]string{true: "approval", false: "pull request proposal"}[len(it.approvals) > 0] + " is answered"
 			}
 			if len(ps) > 1 {
 				keys += " – the oldest first"
@@ -369,8 +479,8 @@ func (m *Model) childMark(it item, w int) []string {
 
 // ---- the start form (m on a proposal) ----
 
-// startForm is the options screen for a proposal: the agent and the
-// model it starts with. The proposal itself stays as it came.
+// startForm is the options screen for a proposal: the agent, the model
+// and the mode (stop) it starts with. The proposal itself stays as it came.
 type startForm struct {
 	it        item
 	planner   string // the planner's title
@@ -378,6 +488,8 @@ type startForm struct {
 	harnesses []api.HarnessInfo
 	harness   string // what the proposal starts with (the project's when it names none)
 	model     string
+	stop      string // the proposal's stop ("": the project's)
+	guarded   bool   // the project asks first (approvals = "ask"): no edits, no auto
 }
 
 // openStartForm loads the agents and the project's defaults, then opens
@@ -397,7 +509,7 @@ func (m *Model) openStartForm(it item) tea.Cmd {
 // newStartPicker is the picker with an Agent and a Model row.
 func newStartPicker(it item, list []api.HarnessInfo, cfg api.ProjectConfig, planner, branch string) *picker {
 	r := it.wsProposal
-	f := &startForm{it: it, planner: planner, branch: branch, harnesses: list, harness: cmp.Or(r.Harness, cfg.Harness), model: r.Model}
+	f := &startForm{it: it, planner: planner, branch: branch, harnesses: list, harness: cmp.Or(r.Harness, cfg.Harness), model: r.Model, stop: r.Stop, guarded: cfg.Approvals == "ask"}
 	if r.Harness == "" && r.Model == "" {
 		f.model = cfg.Model
 	}
@@ -413,7 +525,7 @@ func newStartPicker(it item, list []api.HarnessInfo, cfg api.ProjectConfig, plan
 	p := &picker{ref: it.ref, start: f}
 	p.rows = append(p.rows, pickRow{opt: agent, idx: valueIndex(agent.Values, f.harness)})
 	p.rows[0].orig = p.rows[0].idx
-	p.rows = append(p.rows, f.modelRow(f.harness))
+	p.rows = append(p.rows, f.modelRow(f.harness), f.stopRow())
 	return p
 }
 
@@ -447,6 +559,27 @@ func (f *startForm) modelRow(h string) pickRow {
 	return pickRow{opt: o, idx: idx, orig: idx}
 }
 
+// stopRow lists the modes the start can ask for. The row opens on the
+// proposal's stop. “default” (the project's) is offered only when the
+// proposal names none: accept_proposal keeps a named stop unless another
+// one is given, like the model. A project that asks first offers Plan and
+// Ask only; a proposal that already names edits or auto there stays
+// visible as the current value, which the daemon would refuse.
+func (f *startForm) stopRow() pickRow {
+	o := attention.SessionOption{ID: "stop", Name: "Mode", Kind: attention.OptionMode}
+	if f.stop == "" {
+		o.Values = append(o.Values, attention.OptionValue{Value: "", Name: "default"})
+	}
+	for _, id := range stopOrder {
+		if f.guarded && stopRank(id) >= stopRank("edits") && id != f.stop {
+			continue
+		}
+		o.Values = append(o.Values, attention.OptionValue{Value: id, Name: attention.StopNames[id]})
+	}
+	idx := valueIndex(o.Values, f.stop)
+	return pickRow{opt: o, idx: idx, orig: idx}
+}
+
 func hasValue(vs []attention.OptionValue, v string) bool {
 	return slices.ContainsFunc(vs, func(x attention.OptionValue) bool { return x.Value == v })
 }
@@ -477,6 +610,16 @@ func (p *picker) chosen() (harness, model string) {
 	return harness, model
 }
 
+// chosenStop is the mode the form says; "" is default.
+func (p *picker) chosenStop() string {
+	for _, r := range p.rows {
+		if r.opt.ID == "stop" && len(r.opt.Values) > 0 {
+			return r.opt.Values[r.idx].Value
+		}
+	}
+	return ""
+}
+
 // startKey moves through the start form; another agent lists its models.
 func (m *Model) startKey(key string) {
 	p := m.picker
@@ -495,10 +638,11 @@ func (m *Model) applyStart() tea.Cmd {
 	f := p.start
 	m.view, m.picker = m.prevView, nil
 	h, model := p.chosen()
-	if h == f.harness && model == f.model {
-		return m.startProposal(f.it, h, model, false)
+	stop := p.chosenStop()
+	if stop == f.stop {
+		stop = "" // as proposed: the daemon keeps its own
 	}
-	return m.startProposal(f.it, h, model, true)
+	return m.startProposal(f.it, h, model, h != f.harness || model != f.model, stop)
 }
 
 // startFormView is the start form: what starts where, the agent and the
@@ -532,6 +676,9 @@ func (m *Model) startFormView() string {
 	}
 	for i, r := range p.rows {
 		b.WriteString(truncate(pickLine(r, i == p.cur, labelW, r.opt.ID == "agent"), m.width) + "\n")
+	}
+	if f.guarded {
+		b.WriteString(sDim.Render(truncate("this project asks first: edits and auto are not offered", m.width)) + "\n")
 	}
 	b.WriteString("\n" + sDim.Render(wrap("the proposal stays as it came: what you change here applies to this start only", m.width)) + "\n")
 	return b.String()
