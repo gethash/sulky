@@ -10,7 +10,7 @@ sulky's Linux tier is headless: the daemon, the CLI and the TUI run on a Linux m
 
 ## Install
 
-Each release has `sulky-<version>-linux-amd64.tar.gz`, `sulky-<version>-linux-arm64.tar.gz` and `SHA256SUMS` (`uname -m` says `x86_64` for amd64, `aarch64` for arm64). Until the first release is published, build them with `make dist` on any machine with Go, or take them from a CI run's `linux-archives` artifact.
+Each release has `sulky-<version>-linux-amd64.tar.gz`, `sulky-<version>-linux-arm64.tar.gz` and `SHA256SUMS` (`uname -m` says `x86_64` for amd64, `aarch64` for arm64). They ship with each published release; to build them yourself, run `make dist` on any machine with Go, or take them from a CI run's `linux-archives` artifact.
 
 ```bash
 v=v0.3.0 arch=amd64

@@ -21,7 +21,7 @@ A personal cockpit for coding agents. sulky runs Claude Code, OpenCode, Codex an
   - sulky warns when two workspaces change the same files.
   - `sulky ws prune` cleans up workspaces whose work has been merged.
 
-The native macOS app is built through packaging. The [release checklist](docs/handtest.md#release) tracks the first public release.
+The native macOS app is built through packaging; the first public releases (v0.1.0 and v0.2.0) are published. The [release checklist](docs/handtest.md#release) records what a real machine verified.
 
 ## Concepts
 

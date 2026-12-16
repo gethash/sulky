@@ -41,7 +41,7 @@ bin/sulky daemon &          # add --debug for more log output
 
 ## Building the app
 
-Releases are built with `make release` (below); until the first one is published, build it yourself. To build it you need Xcode and Go:
+Releases are built with `make release` (below); the first ones are published, and to build it yourself you need Xcode and Go:
 
 ```bash
 make app                      # → macos/build/sulky.app, signed with your "Apple Development" identity, else ad hoc
