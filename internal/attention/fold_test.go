@@ -919,6 +919,13 @@ func TestFoldPlanMarkdown(t *testing.T) {
 	if s.PlanMarkdown != "# Write hi\n\n1. write" || !rs[len(rs)-1].PlanChanged {
 		t.Fatalf("from the request: %q", s.PlanMarkdown)
 	}
+	// the approval names the plan, never its rawInput (issue #8)
+	if op := rs[len(rs)-1].Opened; op == nil || op.Detail != "Write hi · 3 lines" {
+		t.Fatalf("the approval's detail: %+v", op)
+	}
+	if text := PermissionText(rs[len(rs)-1].Index.Summary, rs[len(rs)-1].Opened); text != "Approve Plan\nWrite hi · 3 lines" {
+		t.Fatalf("the permission entry: %q", text)
+	}
 	// approved: the same plan as an update (no change), a checklist of the
 	// same turn beside it, a turn without a plan leaves both
 	s, rs = run(t, append(append([]step{}, base...), answer, md, items, end("b-3"), prompt("b-4"), end("b-4")))

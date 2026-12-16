@@ -1,8 +1,11 @@
 package attention
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/gethash/sulky/internal/acp"
 )
 
 func planPrompt(id string) step {
@@ -156,5 +159,40 @@ func TestFoldLastPlanCaps(t *testing.T) {
 		upd(`{"sessionUpdate":"plan_update","plan":{"type":"markdown","planId":"p","content":"  \n"}}`)))
 	if s.LastPlan != nil {
 		t.Fatalf("blank plan kept: %+v", s.LastPlan)
+	}
+}
+
+// TestPlanSummary: a plan request's detail is the plan's first heading
+// (else its first line) and its length; a switch_mode call without a plan
+// keeps the general rules.
+func TestPlanSummary(t *testing.T) {
+	long := strings.Repeat("x", 70)
+	for _, c := range []struct{ md, want string }{
+		{"# Round tax once per order\n\n## Context\n\nVAT.", "Round tax once per order · 5 lines"},
+		{"\n\n  ## Steps  \n1. a\n\n", "Steps · 2 lines"},
+		{"Just do it", "Just do it · 1 line"},
+		{"#\n\nFirst words\nmore", "First words · 4 lines"},
+		{"# " + long, strings.Repeat("x", 59) + "… · 1 line"},
+	} {
+		if got := planSummary(c.md); got != c.want {
+			t.Errorf("planSummary(%q) = %q, want %q", c.md, got, c.want)
+		}
+	}
+	call := func(kind, raw string) acp.ToolCallInfo {
+		return acp.ToolCallInfo{Kind: kind, RawInput: json.RawMessage(raw)}
+	}
+	for _, c := range []struct {
+		tc   acp.ToolCallInfo
+		want string
+	}{
+		{call("switch_mode", `{"plan":"# Write hi\n\n1. write"}`), "Write hi · 3 lines"},
+		{call("switch_mode", `{"plan":"  \n"}`), `{"plan":" \n"}`}, // oneLine folds the spaces
+		{call("switch_mode", `{"mode":"default"}`), `{"mode":"default"}`},
+		{call("execute", `{"command":"npm test","plan":"# not a plan request"}`), "npm test"},
+		{call("other", `{"plan":"# Write hi"}`), `{"plan":"# Write hi"}`},
+	} {
+		if got := approvalDetail(c.tc); got != c.want {
+			t.Errorf("approvalDetail(%s %s) = %q, want %q", c.tc.Kind, c.tc.RawInput, got, c.want)
+		}
 	}
 }

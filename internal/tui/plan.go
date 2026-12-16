@@ -13,6 +13,7 @@ import (
 
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
 )
 
@@ -167,19 +168,14 @@ func planAsk(it item) (planInfo, bool) {
 // planHeading is a plan's first non-empty line without its heading marks,
 // cut to 60 cells.
 func planHeading(md string) string {
-	for _, l := range strings.Split(strings.TrimSpace(md), "\n") {
-		if t := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#")); t != "" {
-			return truncate(t, 60)
-		}
-	}
-	return ""
+	return truncate(attention.PlanHeading(md), 60)
 }
 
 // planSummary is "Round tax once per order · 21 lines": the plan's first
-// heading (else its first line) and its length.
+// heading (else its first line) and its length, as an approval's detail
+// says it, but cut by terminal cells.
 func planSummary(md string) string {
-	md = strings.TrimSpace(md)
-	return planHeading(md) + " · " + plural(strings.Count(md, "\n")+1, "line")
+	return planHeading(md) + " · " + plural(attention.PlanLines(md), "line")
 }
 
 // planLine is the dim line under a workspace's header for a plan that is

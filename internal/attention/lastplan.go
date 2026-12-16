@@ -2,6 +2,7 @@ package attention
 
 import (
 	"encoding/json"
+	"fmt"
 	"path"
 	"strings"
 
@@ -111,6 +112,52 @@ func (s *State) notePlanFile(u *acp.SessionUpdate, ts int64, r *Result) {
 			s.setLastPlan(text, l.Path, ts, 0, r)
 		}
 	}
+}
+
+// switchModePlan is the markdown plan a request to leave plan mode carries
+// (Claude's "Approve Plan": kind switch_mode, rawInput.plan); false when
+// the call is another kind or its plan is blank.
+func switchModePlan(tc acp.ToolCallInfo) (string, bool) {
+	if tc.Kind != "switch_mode" {
+		return "", false
+	}
+	var in struct {
+		Plan string `json:"plan"`
+	}
+	if json.Unmarshal(tc.RawInput, &in) != nil || strings.TrimSpace(in.Plan) == "" {
+		return "", false
+	}
+	return in.Plan, true
+}
+
+// PlanHeading is the name of a markdown plan: its first non-empty line
+// without heading marks, uncut. The TUI and the approval's detail name a
+// plan by it.
+func PlanHeading(md string) string {
+	for _, l := range strings.Split(strings.TrimSpace(md), "\n") {
+		if t := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#")); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// PlanLines is the length of a markdown plan in lines, blank ones at its
+// start and end left out.
+func PlanLines(md string) int {
+	return strings.Count(strings.TrimSpace(md), "\n") + 1
+}
+
+// planSummary is the detail of a request to approve a plan, "Round tax
+// once per order · 21 lines", instead of the request's rawInput: the plan
+// itself stays readable in full as LastPlan.
+func planSummary(md string) string {
+	n := PlanLines(md)
+	lines := fmt.Sprintf("%d lines", n)
+	if n == 1 {
+		lines = "1 line"
+	}
+	return oneLine(PlanHeading(md), 60) + " · " + lines
 }
 
 func isClaudePlanFile(p string) bool {

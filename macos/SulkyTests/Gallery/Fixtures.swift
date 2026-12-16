@@ -37,8 +37,8 @@ enum Fixtures {
 
     static let planApproval = Approval(
         id: "s1:50", sessionId: "s1", requestSeq: 50, requestedAt: ago(60), toolKind: "switch_mode",
-        title: "Ready to code?",
-        detail: "1. Move rounding into orderTotal() · 2. Update tax.test.ts · 3. Run npm test",
+        title: "Approve Plan",
+        detail: "Round tax once per order · 21 lines",
         options: #"[{"optionId":"keep","name":"Exit Plan, Keep Asking","kind":"allow_once"},{"optionId":"auto","name":"Exit Plan, Auto…","kind":"allow_always"},{"optionId":"bypass","name":"Exit Plan, Bypass…","kind":"allow_always"},{"optionId":"plan","name":"Keep Planning","kind":"reject_once"}]"#)
 
     static func session(_ id: String, state: String, since: Int, harness: String = "claude", model: String = "Opus 5.5",
