@@ -26,6 +26,7 @@ const (
 	scopeOutput    keyScope = "tool output"
 	scopeArchived  keyScope = "archived workspace"
 	scopeRestore   keyScope = "restore"
+	scopePrune     keyScope = "prune"
 	scopeComposer  keyScope = "composer"
 	scopeForm      keyScope = "new workspace"
 	scopeConfirm   keyScope = "confirm"
@@ -110,6 +111,7 @@ var keyTable = []keyRow{
 	{show: "D", keys: []string{"D"}, scopes: []keyScope{scopeOverview}, section: "Workspace", what: "purge the marked archives after a confirm", foot: "D purge them"},
 	{show: "esc", keys: []string{"esc"}, scopes: []keyScope{scopeOverview}, section: "Workspace", what: "clear every mark", foot: "esc clear marks"},
 	{show: "o", keys: []string{"o"}, scopes: inList, section: "Workspace", what: "open in editor", editor: true},
+	{show: "W", keys: []string{"W"}, scopes: []keyScope{scopeOverview, scopeGit}, section: "Workspace", what: "the Prune screen: archive the workspaces whose work has landed or that stayed unused, and, if you turn it on, purge the histories of old archives; in a narrowed Git view, only that project"},
 
 	{show: "space", keys: []string{"space"}, scopes: []keyScope{scopeArchived}, section: "Archived", what: "fold the project's archived workspaces again", foot: "space fold"},
 	{show: "d", keys: []string{"d"}, scopes: []keyScope{scopeArchived}, section: "Archived", what: "the diff of its last run on the turn rail: all turns or one (the branch went with the worktree)", foot: "d diff"},
@@ -123,6 +125,13 @@ var keyTable = []keyRow{
 	{show: "tab", keys: []string{"tab"}, scopes: []keyScope{scopeRestore}, section: "Restore (R)", what: "where it works: a new branch, an existing branch, or directly in the project folder (the work stays on its branch)", foot: "tab place"},
 	{show: "p", keys: []string{"p"}, scopes: []keyScope{scopeRestore}, section: "Restore (R)", what: "a first prompt: an agent starts with it after the setup (without one, none starts)", foot: "p prompt"},
 	{show: "esc", keys: []string{"esc"}, scopes: []keyScope{scopeRestore}, section: "Restore (R)", what: "cancel", foot: "esc cancel"},
+
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopePrune}, section: "Prune (W)", what: "ask in the footer, a line for each step; y confirms: prune first, then the listed purges; with a purge only y confirms", foot: "enter prune"},
+	{show: "a", keys: []string{"a"}, scopes: []keyScope{scopePrune}, section: "Prune (W)", what: "the age a workspace must be unused: 1d, 7d, 14d, 30d, 90d; each step is a new report", foot: "a age"},
+	{show: "s", keys: []string{"s"}, scopes: []keyScope{scopePrune}, section: "Prune (W)", what: "stop agents that wait for you: on or off; each change is a new report", foot: "s stop"},
+	{show: "u", keys: []string{"u"}, scopes: []keyScope{scopePrune}, section: "Prune (W)", what: "also purge the histories of archives older than the purge age: off by default, then each archive is listed", foot: "u purge"},
+	{show: "b", keys: []string{"b"}, scopes: []keyScope{scopePrune}, section: "Prune (W)", what: "the purge section's age: 1d, 7d, 14d, 30d, 90d (only with the section on)", foot: "b age"},
+	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopePrune}, section: "Prune (W)", what: "close", foot: "esc close"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "the row", foot: "↑/↓ row"},
 	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeGit}, section: "Git (3)", what: "open the workspace in the Inbox", foot: "enter open"},

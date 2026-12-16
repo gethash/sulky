@@ -442,6 +442,8 @@ func (m *Model) gitKey(g *gitState, key string) (tea.Cmd, bool) {
 		return nil, true
 	case "f":
 		return m.gitFetchKey(g), true
+	case "W":
+		return m.openPrune(), true
 	case "enter", "d", "P", "w", "C":
 	default:
 		return nil, false

@@ -445,6 +445,34 @@ Each open project in Projects ends with a dim `► archived · 7` line (`50+` wh
   `y` purges them one after the other, never all-or-nothing: the status line reads `purged history for 3 archives`, a purge that fails is named (`not purged: Try a faster cart: …`) and its archive stays listed and marked. `enter` does not confirm.
 - Every other key on an archived row says `archived – read only`.
 
+### Prune with W
+
+`W` in the Inbox and in the Git view opens the Prune screen over the list: `workspace.prune` without apply, the same report as the app's Prune sheet, and nothing changes until you confirm. Narrowed to a project in Git it prunes (and purges) only that project; in the Inbox, which is never narrowed, every project.
+
+```
+Prune  older than ‹ 14d ›  ·  stop agents that wait for you: on   nothing changes until you confirm
+WORKSPACE         REASON                                    BRANCH            RESULT
+shop/coupon-api   pull request merged                       landed – deleted  archive
+shop/search-ui    pull request merged · agent waits, stops  landed – deleted  archive
+shop/cart-tax     branch merged · agent working                               keep
+orphaned folders (never deleted): ~/.sulky/worktrees/shop/tmp-1/web
+```
+
+The workspaces that go are bold, the ones that stay dim with the reason they stay; folders without a workspace are listed and never deleted. `a` cycles the age (1d, 7d, 14d, 30d, 90d), `s` turns "stop agents that wait for you" off and on; each change reads a new report.
+
+Below the report is a purge section, off by default: `[ ] also purge histories archived more than ‹ 30d › ago`, with how many archives that is. `u` turns it on and lists each archive as `D` with marks does (the day, its runs, each branch kept or deleted, and what a purge removes); `b` cycles its age. Past what fits the list says `… and 4 more`. With no archive that old it says so and `enter` only prunes. The list is read together with the report and the cutoff is fixed then, so `y` purges exactly the archives you saw: one archived later, by this very prune too, is always newer.
+
+`enter` asks in the footer, a line for each step, then one question:
+
+```
+archive 4 workspaces? landed branches are deleted; restore brings a workspace back
+purge history for 3 archives? their sessions, turn history and snapshots go for good
+  branches and their commits stay
+prune 4 and purge 3?  [y/N]
+```
+
+With archives to purge only `y` confirms, as for `D`; without, `y` or `enter` does. Prune runs first, then the purges one after the other, never all-or-nothing. The status line counts what went (`pruned: 4 archived · purged history for 3 archives`) or names what failed in red (`… · not purged: Cart icons: some repositories of shop/c…`); an archive that failed to purge stays archived. `esc` closes the screen.
+
 ## Subagents and terminals
 
 ### Subagents

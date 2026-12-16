@@ -194,7 +194,7 @@ func (m *Model) frameView() view {
 		switch v {
 		case viewHelp:
 			v = m.helpFrom
-		case viewDiff, viewOptions, viewPlan:
+		case viewDiff, viewOptions, viewPlan, viewPrune:
 			v = m.prevView
 		case viewTerminals, viewSubagents, viewSubagent, viewRewind:
 			v = m.overlayFrom

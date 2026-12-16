@@ -33,6 +33,8 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] Light and dark mode and the sidebar icon size Small: no clipped rows, the composer in both looks. The shots exist (`make vm-uitest SUITE=HandLookUITests`, in `/tmp/sulky-handlook` in the VM; no clipped row found mechanically), so only the look is left (open-points)
 - [ ] ⌃⌘S shows the left sidebar while the files sidebar is open (the UI test clicks the button; ⌘/, `?` and the menu are automated: `testKeyOverlayByCommandSlash`) (guide/app.md)
 
+- [ ] Prune and purge against a throwaway daemon with a few archives of different ages: Workspace › Prune… at 1 day, the purge section on, the alert's two lines, Cancel as default; Prune and Purge leaves the newer archives and the branches; narrowed to a project the title names it. In `sulky ui` the same with `W` (Inbox and Git view), `enter` not confirming with purge on, `y` doing both; `sulky ws purge --archived-before 1m` lists, `--yes` purges (guide/app.md, guide/tui.md, issue #6)
+
 ## App: chat, composer, transcript
 
 - [ ] The activity line's crossfade and dots look right while the agent only thinks. The burst of frames exists (`HandLookUITests`, `testActivityLine`), so only the look is left (open-points: chat view)

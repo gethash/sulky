@@ -63,6 +63,7 @@ const (
 	viewSubagent  // one subagent's transcript
 	viewRewind    // z: rewind to before an earlier prompt
 	viewPlan      // i: the agent's plan, full screen
+	viewPrune     // W: prune workspaces and purge old archives
 )
 
 type inputMode int
@@ -228,6 +229,7 @@ type Model struct {
 	confirmFn      func() tea.Cmd // nil with confirmLines: a refusal any key closes
 	confirmLines   []string       // above the question (w's dry run)
 	confirmYesOnly bool           // Enter cancels a purge
+	confirmFoot    string         // under the question: the keys, when the block names its own
 	// confirmAlt: a second answer to the question, F ("all 3 (--force)" for
 	// the marked workspaces); confirmAltText is what the question says
 	// after [y/N].
@@ -266,6 +268,7 @@ type Model struct {
 	archPanes  map[string]*archPane           // by archived workspace id
 	selectArch string                         // select this archived row once it appears
 	restore    *restoreState                  // R's confirm
+	prune      *pruneState                    // the Prune screen (W)
 	plan       *planPager                     // i: the plan being read
 	walk       *toolWalk                      // O: the cursor on the pane's tool calls
 	toolOuts   map[string]map[string]*toolOut // by session id, then tool call id: the outputs read with O
@@ -678,7 +681,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.paste(msg)
 	}
 	// Each group handles its own message types; no type is in two.
-	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updateHistory, m.updateTimeline} {
+	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline} {
 		if cmd, ok := update(msg); ok {
 			return m, cmd
 		}
@@ -1605,6 +1608,8 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.rewindKey(key)
 	case viewPlan:
 		return m.planKey(k)
+	case viewPrune:
+		return m.pruneKey(k)
 	case viewGit, viewActivity:
 		if cmd, ok := m.viewKey(key); ok {
 			return m, cmd
@@ -1732,6 +1737,11 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "G":
 		if m.view == viewOverview {
 			return m, m.groupKey()
+		}
+		return m, nil
+	case "W":
+		if m.view == viewOverview {
+			return m, m.openPrune()
 		}
 		return m, nil
 	case "n":
@@ -2373,7 +2383,7 @@ func (m *Model) resizeComposer() {
 
 func (m *Model) confirm(text string, fn func() tea.Cmd) tea.Cmd {
 	m.mode, m.confirmText, m.confirmFn, m.confirmLines = inputConfirm, text, fn, nil
-	m.confirmAlt, m.confirmAltText = nil, ""
+	m.confirmAlt, m.confirmAltText, m.confirmFoot = nil, "", ""
 	return nil
 }
 
@@ -2381,7 +2391,7 @@ func (m *Model) confirm(text string, fn func() tea.Cmd) tea.Cmd {
 // a refusal, which any key closes.
 func (m *Model) confirmBlock(lines []string, question string, fn func() tea.Cmd) tea.Cmd {
 	m.mode, m.confirmText, m.confirmFn, m.confirmLines = inputConfirm, question, fn, lines
-	m.confirmAlt, m.confirmAltText = nil, ""
+	m.confirmAlt, m.confirmAltText, m.confirmFoot = nil, "", ""
 	return nil
 }
 
@@ -2501,7 +2511,7 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.mode = inputNone
 		fn := m.confirmFn
 		yesOnly, alt := m.confirmYesOnly, m.confirmAlt
-		m.confirmLines, m.confirmYesOnly, m.confirmAlt, m.confirmAltText = nil, false, nil, ""
+		m.confirmLines, m.confirmYesOnly, m.confirmAlt, m.confirmAltText, m.confirmFoot = nil, false, nil, "", ""
 		if fn == nil { // a refusal: read, closed
 			return m, nil
 		}

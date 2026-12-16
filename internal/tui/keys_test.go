@@ -129,6 +129,7 @@ var keyScenes = map[keyScope]keyScene{
 		openArchivedRow(t, m, "shop", archTaxID)
 		key(t, m, "R")
 	}},
+	scopePrune: {concept: true, archive: true, setup: func(t *testing.T, m *Model) { key(t, m, "W") }},
 }
 
 // keyPre readies a scope for a key that would do nothing in it as the
@@ -192,6 +193,8 @@ var keyPre = map[string]func(t *testing.T, m *Model){
 	"tool output|b":    func(t *testing.T, m *Model) { key(t, m, "j") },
 	"tool output|pgup": func(t *testing.T, m *Model) { key(t, m, "j") },
 	"tool output|g":    func(t *testing.T, m *Model) { key(t, m, "j") },
+	// b cycles the purge section's age: it is on first.
+	"prune|b": func(t *testing.T, m *Model) { key(t, m, "u") },
 	// Enter does nothing in the pager but in the reason line.
 	"plan|enter": func(t *testing.T, m *Model) { key(t, m, "x") },
 }
@@ -303,6 +306,9 @@ func fingerprint(m *Model, c *countConn) string {
 	if r := m.restore; r != nil {
 		fmt.Fprintf(&b, " restore=%s/%s/%q", r.name, r.editing, r.prompt)
 	}
+	if p := m.prune; p != nil {
+		fmt.Fprintf(&b, " prune=%d/%v/%v/%d/%v", p.age, p.stop, p.purge, p.purgeAge, p.report != nil)
+	}
 	return b.String()
 }
 
@@ -378,6 +384,7 @@ var handlerScopes = map[string][]keyScope{
 	"updateInput":     {scopeComposer, scopeForm, scopeConfirm},
 	"archivedKey":     {scopeOverview, scopeArchived},
 	"restoreKey":      {scopeRestore},
+	"pruneKey":        {scopePrune},
 }
 
 // notInHelp are keys handlers take that help leaves out, by handler.

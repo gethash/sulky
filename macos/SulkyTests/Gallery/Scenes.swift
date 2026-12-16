@@ -1135,7 +1135,7 @@ enum Scenes {
             return AnyView(PurgeManySheet(staged: three, runs: Dictionary(uniqueKeysWithValues: zip(three.map(\.id), [2, 1, 3])))
                 .environment(Fixtures.creating(Fixtures.status)))
         },
-        GalleryScene(id: "25-prune",source: .board, title: "Prune: report first, then apply", width: 900) {
+        GalleryScene(id: "25-prune",source: .board, title: "Prune: report first, then apply", width: 900, height: 640) {
             let report = WorkspacePruneResult(items: [
                 PruneItem(workspace: "shop/coupon-api", reason: "pull request merged"),
                 PruneItem(workspace: "blog/old-banner", reason: "branch merged into base"),
@@ -1144,7 +1144,16 @@ enum Scenes {
                 PruneItem(workspace: "shop/cart-tax", reason: "branch merged", keep: "agent working"),
                 PruneItem(workspace: "infra/promo", reason: "never committed, unused for 30d", keep: "commits not merged in web"),
             ], orphans: [NSHomeDirectory() + "/.sulky/worktrees/shop/tmp-1/web"])
-            return AnyView(PruneSheet(staged: report).environment(AppModel.staged(status: Fixtures.status, inbox: [])))
+            // Purge on, as board 25's lead cell draws it: its own age, count and archive lines.
+            let purge = [
+                PurgeItem(id: "w-checkout-v1", workspace: "shop/checkout-v1", title: "Checkout page v1", archivedAt: Fixtures.day(32, 17, 0), runs: 2,
+                          branches: [PurgeBranch(repo: "shop/web", branch: "sulky/checkout-v1", state: "deleted")]),
+                PurgeItem(id: "w-round-prices", workspace: "shop/round-prices", title: "Fix rounded prices", archivedAt: Fixtures.day(36, 17, 0), runs: 1,
+                          branches: [PurgeBranch(repo: "shop/web", branch: "sulky/price-fix", state: "kept")]),
+                PurgeItem(id: "w-cart-icons", workspace: "shop/cart-icons", title: "Cart icons", archivedAt: Fixtures.day(44, 17, 0), runs: 3,
+                          branches: [PurgeBranch(repo: "shop/web", branch: "sulky/cart-icons", state: "deleted")]),
+            ]
+            return AnyView(PruneSheet(staged: report, purge: purge, purgeOn: true).environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
         GalleryScene(id: "08-quit", source: .board, title: "Uninstall sulky?", width: 460) {
             AnyView(UninstallSheet().environment(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)))
