@@ -392,6 +392,8 @@ Push (⇧⌘P, or Push in Changes) pushes and opens pull requests; the PR chip t
 
 An agent's proposal (sulky's [tools for agents](workspaces.md#sulkys-tools-for-agents)) shows under Review as “Pull request proposed” and as a card above the composer with its title, the description's first line (Description opens all of it), Open Pull Request and Decline… (an optional reason goes to the agent after its turn); selecting the row does not decline it, and its menu says Decline Proposal where others say Acknowledge.
 
+Opening pushes and asks the forge, which takes a few seconds. Meanwhile the card's button reads “Opening…” and the result line “opening the pull request in checkout-v2…”; Open and Decline are dimmed everywhere they appear (the card, the row's hover buttons and menu, z's Decline Proposal, the peek), and so is the Push sheet's Push and Open PR for that workspace. The Push sheet's own button reads “Pushing…” while it runs, and its line “pushing checkout-v2…”. If opening fails, the result line keeps the reason and the card is back as it was, ready to try again.
+
 ### A proposed workspace
 
 A proposed workspace ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) shows under Review as “Workspace proposed · `<name>` · `<agent>` · `<model>`” (never in Needs you, the Dock badge or the menu bar's count) and as a card above the planner's composer, one proposal at a time (“1 of 3”): the name with “new branch from <the planner's branch>”, the agent and the model as pop-ups (API key $ where the harness bills per key; “proposed: …” once you changed them), the prompt (Show Whole Prompt for all of it), Decline… and Start Workspace.

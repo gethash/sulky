@@ -103,6 +103,9 @@ type Daemon struct {
 	// spawnMu serialises workspace.spawn per planner workspace (by id),
 	// so two starts at once cannot both pass max_agent_workspaces.
 	spawnMu sync.Map
+	// prBusy holds the workspaces (by id) whose pull requests are being
+	// opened: a second open of the same workspace is refused, not queued.
+	prBusy sync.Map
 	// snaps counts the snapshots in flight: a stopping daemon waits for
 	// their git children (bounded by snapshotWait), which would otherwise
 	// go on writing into the repos after it exited. snapGate guards snaps

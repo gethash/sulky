@@ -363,10 +363,12 @@ struct PeekPanel: View {
                         }]
             }
             if e.isProposal {
-                return [CardAction(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal")) {
-                            Task { await model.declineProposal(e); model.peek.advance(model) }
+                let buttons = model.proposalActions(for: e.workspace)
+                return [CardAction(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal"),
+                                   disabled: !buttons.canDecline) {
+                            Task { if await model.declineProposal(e) { model.peek.advance(model) } }
                         },
-                        CardAction(title: LocalizedStringResource("Open Pull Request", comment: "Peek: a pull request ready to merge"), role: .primary) {
+                        CardAction(title: ProposalCard.openTitle(buttons), role: .primary, disabled: !buttons.canOpen) {
                             Task { await peek.remedy(model) }
                         }]
             }

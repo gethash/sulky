@@ -506,6 +506,106 @@ func TestPRKeyShowsPartialResult(t *testing.T) {
 	}
 }
 
+// gatedPRConn holds workspace.pr until release is closed, so a test can
+// press keys while the request is in flight.
+type gatedPRConn struct {
+	*fakeConn
+	release chan struct{}
+}
+
+func (c gatedPRConn) Call(ctx context.Context, method string, params, result any) error {
+	if method == api.MWorkspacePR {
+		<-c.release
+	}
+	return c.fakeConn.Call(ctx, method, params, result)
+}
+
+// pressY answers the open confirmation with y and returns what the request
+// will answer, without waiting for it.
+func pressY(m *Model) <-chan tea.Msg {
+	_, cmd := m.Update(kp("y"))
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	return done
+}
+
+// While workspace.pr runs, the status line says so, and P or x on the same
+// workspace only say it again: nothing goes to the daemon twice.
+func TestPRKeyWhileItRuns(t *testing.T) {
+	for _, tc := range []struct {
+		name, running string
+		proposal      bool
+	}{
+		{"push", "pushing Add the header…", false},
+		{"proposal", "opening pull request “Round the tax per order”…", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, f := setup(t)
+			gate := gatedPRConn{f, make(chan struct{})}
+			m.setConn(gate)
+			f.data[api.MWorkspacePR] = api.WorkspacePRResult{PRs: []api.RepoPR{{Repo: "shop/site", Number: 7, URL: "https://github.com/acme/site/pull/7", Created: true}}}
+			key(t, m, "enter", "l")
+			if tc.proposal {
+				m.inbox = append(m.inbox, api.InboxEntry{ID: "proposal:feat", Workspace: "shop/feat", Review: &api.InboxReview{Kind: api.ReviewPRProposed, Title: "Round the tax per order"}})
+				m.rebuild()
+			}
+			key(t, m, "P")
+			done := pressY(m)
+			if m.flash != tc.running || !m.flashBusy || m.flashErr || !m.openingPR["shop/feat"] {
+				t.Fatalf("while it runs: flash %q busy %v err %v opening %v", m.flash, m.flashBusy, m.flashErr, m.openingPR)
+			}
+			if !strings.Contains(m.footer(), tc.running) {
+				t.Fatalf("footer %q", m.footer())
+			}
+			word := "pushing"
+			if tc.proposal {
+				word = "opening"
+			}
+			// A second P asks nothing and sends nothing; x on a proposal too.
+			for _, k := range []string{"P", "x"} {
+				if k == "x" && !tc.proposal {
+					continue
+				}
+				m.flash = ""
+				key(t, m, k)
+				if m.mode != inputNone || m.flash != "already "+word+"…" || !m.flashBusy || m.flashErr {
+					t.Fatalf("%s meanwhile: mode %v flash %q busy %v err %v", k, m.mode, m.flash, m.flashBusy, m.flashErr)
+				}
+			}
+			close(gate.release)
+			msg := <-done
+			if _, cmd := m.Update(msg); cmd != nil {
+				drive(t, m, cmd, 0)
+			}
+			if got := f.find(api.MWorkspacePR); len(got) != 1 {
+				t.Fatalf("pr calls %v", got)
+			}
+			if len(m.openingPR) != 0 || m.flashBusy || m.flashErr || !strings.Contains(m.flash, "pull/7") {
+				t.Fatalf("after: flash %q busy %v err %v opening %v", m.flash, m.flashBusy, m.flashErr, m.openingPR)
+			}
+		})
+	}
+}
+
+// A failed open clears the in-flight mark too, and the next P asks again.
+func TestPRKeyFailureAllowsRetry(t *testing.T) {
+	m, f := setup(t)
+	f.fail = func(method, _ string) error {
+		if method == api.MWorkspacePR {
+			return errors.New("push failed in web: rejected")
+		}
+		return nil
+	}
+	key(t, m, "enter", "l", "P", "y")
+	if !m.flashErr || m.flash != "push failed in web: rejected" || len(m.openingPR) != 0 {
+		t.Fatalf("flash %q err %v opening %v", m.flash, m.flashErr, m.openingPR)
+	}
+	key(t, m, "P")
+	if m.mode != inputConfirm {
+		t.Fatalf("a second P after the failure must ask again, mode %v", m.mode)
+	}
+}
+
 // After a resync (the daemon dropped events for this client) the board and
 // every loaded transcript are fetched again.
 func TestResyncReloads(t *testing.T) {

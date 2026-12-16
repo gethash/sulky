@@ -1345,6 +1345,12 @@ var scenes = []scene{
 		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
 	{id: "proposal-open", group: "Agent proposals", title: "P: open it with the agent's title, text and draft flag", cols: 140, rows: 40, data: checkoutProposes,
 		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2"); key(t, m, "P") }},
+	{id: "proposal-opening", group: "Agent proposals", title: "y: the status line says it is opening the pull request until the answer comes", cols: 140, rows: 40, data: checkoutProposes,
+		setup: func(t *testing.T, m *Model) {
+			pickEntry(m, "proposal:shop-checkout-v2")
+			key(t, m, "P")
+			m.Update(kp("y")) // the request is left unanswered
+		}},
 	{id: "proposal-decline", group: "Agent proposals", title: "x: decline, with a reason the agent gets after its turn", cols: 140, rows: 40, data: checkoutProposes,
 		setup: func(t *testing.T, m *Model) {
 			pickEntry(m, "proposal:shop-checkout-v2")

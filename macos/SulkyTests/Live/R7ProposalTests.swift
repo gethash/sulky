@@ -65,6 +65,59 @@ struct R7ProposalTests {
         }
     }
 
+    /// One request per workspace: while the forge holds the open, the
+    /// model says so (the result line, the buttons' state), a second open
+    /// and a decline send nothing, and the answer leaves one pull request.
+    @Test func proposalOpensOnce() async throws {
+        var o = DaemonFixture.Options()
+        o.forge = true
+        try await withApp(o) { d, model, api in
+            let p = try await Self.propose(d, api, model, name: "o", title: "once")
+            #expect(model.proposalActions(for: "web/o") == ProposalActions.state(opening: false, online: true))
+            try await d.fakeGH!.setDelay(ms: 2000)
+
+            let first = Task { @MainActor in await model.openProposal(p) }
+            try await waitUntil("web/o is opening") { model.isOpeningPR("web/o") }
+            #expect(model.result?.busy == true && model.result?.text == "opening the pull request in \(model.title(of: "web/o"))…", "\(String(describing: model.result))")
+            #expect(model.proposalActions(for: "web/o") == ProposalActions.state(opening: true, online: true))
+
+            let clock = ContinuousClock()
+            var second = true
+            var declined = true
+            let took = await clock.measure {
+                second = await model.openProposal(p)
+                declined = await model.declineProposal(p)
+            }
+            #expect(!second && !declined)
+            #expect(took < .seconds(1), "a refused open answers at once, took \(took)")
+            #expect(model.isOpeningPR("web/o") && model.proposal(for: "web/o") != nil)
+
+            #expect(await first.value)
+            #expect(!model.isOpeningPR("web/o"))
+            #expect(model.result?.ok == true && model.result?.busy != true && model.result?.text.hasPrefix("pushed web, opened PR #1") == true, "\(String(describing: model.result))")
+            #expect(try await d.fakeGH!.pulls("web").count == 1)
+            try await waitUntil("the proposal leaves") { model.proposal(for: "web/o") == nil }
+        }
+    }
+
+    /// A failed open: the red reason stays in the result line, the proposal
+    /// stays, nothing is left in flight and the buttons come back.
+    @Test func proposalOpenFailureBringsTheButtonsBack() async throws {
+        var o = DaemonFixture.Options()
+        o.forge = true
+        o.forgeToken = false
+        try await withApp(o) { d, model, api in
+            let p = try await Self.propose(d, api, model, name: "f", title: "no token")
+            let opened = await model.openProposal(p)
+            #expect(!opened)
+            #expect(model.result?.ok == false && model.result?.busy != true, "\(String(describing: model.result))")
+            #expect(!model.isOpeningPR("web/f"))
+            #expect(model.proposalActions(for: "web/f") == ProposalActions.state(opening: false, online: true))
+            #expect(model.proposal(for: "web/f") != nil)
+            #expect(try await d.fakeGH!.pulls("web").isEmpty)
+        }
+    }
+
     /// Decline with a reason: the proposal leaves, no pull request opens,
     /// and the agent hears why once its turn ended. Without a reason it
     /// just leaves.

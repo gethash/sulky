@@ -244,8 +244,10 @@ The line above it shows what the commit will take: the number of files, the `cop
 
 A pull request an agent proposed is a PROPOSED row in Needs you, with the agent's title; its pane shows the title and the start of the description.
 
-- `P` opens it (pushes, then the pull request with the agent's title, description and draft flag);
+- `P` opens it (pushes, then the pull request with the agent's title, description and draft flag); after `y` the status line says `opening pull request “…”…` until the answer (`pushing <workspace>…` for `P` on a workspace without a proposal);
 - `x` declines it and asks for an optional reason the agent gets after its turn.
+
+While it is being opened, `P` and `x` on that workspace only say `already opening…` and send nothing.
 
 If opening pull requests for several repos fails part-way, the result line includes the links already returned.
 

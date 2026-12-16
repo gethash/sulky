@@ -392,9 +392,12 @@ enum SnoozeMenuBuilder {
             })
         } else if e.isProposal {
             // Acknowledging a proposal declines it: say so.
-            menu.addItem(ClosureMenuItem.make(title: String(localized: "Decline Proposal", comment: "Snooze menu: drop an agent's pull request proposal"), key: "e") {
+            let decline = ClosureMenuItem.make(title: String(localized: "Decline Proposal", comment: "Snooze menu: drop an agent's pull request proposal"), key: "e") {
                 Task { await model.declineProposal(e) }
-            })
+            }
+            // Declining what is being opened would race the request.
+            decline.isEnabled = model.proposalActions(for: e.workspace).canDecline
+            menu.addItem(decline)
         } else {
             menu.addItem(ClosureMenuItem.make(title: String(localized: "Acknowledge", comment: "Snooze menu"), key: "e") {
                 Task { await model.acknowledge(e) }

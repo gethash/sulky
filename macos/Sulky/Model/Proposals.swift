@@ -10,12 +10,26 @@ extension AppModel {
         inbox.first { $0.workspace == ref && $0.isProposal }
     }
 
+    /// Whether a pull request is being opened in the workspace, from any
+    /// entry point.
+    func isOpeningPR(_ ref: String) -> Bool { openingPR.contains(ref) }
+
+    /// What the proposal's buttons do now (card, Peek, rows).
+    func proposalActions(for ref: String) -> ProposalActions.State {
+        ProposalActions.state(opening: isOpeningPR(ref), online: isOnline)
+    }
+
     /// Open: `workspace.pr` without a title, so the daemon takes the
     /// proposal's title, body and draft flag, pushes, opens the pull
-    /// request and drops the proposal.
+    /// request and drops the proposal. The result line says it is under
+    /// way until the answer; a second open of the workspace, from
+    /// anywhere, sends nothing and answers false.
     @discardableResult
     func openProposal(_ e: InboxEntry) async -> Bool {
+        guard openingPR.begin(e.workspace) else { return false }
+        defer { openingPR.end(e.workspace) }
         markAnswered(e.workspace)
+        showBusy(String(localized: "opening the pull request in \(title(of: e.workspace))…", comment: "Result line: a proposed pull request is being pushed and opened; the workspace's title"))
         do {
             let r = try await client.call(SulkyMethods.workspacePr, WorkspacePRParams(workspace: e.workspace))
             show(ok: true, PushSheet.headline(r, ref: e.workspace))
@@ -32,6 +46,8 @@ extension AppModel {
     /// turn (the daemon refuses one when the session has ended).
     @discardableResult
     func declineProposal(_ e: InboxEntry, reason: String = "") async -> Bool {
+        // Declining what is being opened would race the request.
+        guard !isOpeningPR(e.workspace) else { return false }
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         markAnswered(e.workspace)
         guard let r = await perform(SulkyMethods.inboxAcknowledge, InboxEntryParams(entry: e.id, reason: why)) else { return false }
@@ -59,6 +75,14 @@ struct ProposalCard: View {
         _described = State(initialValue: described)
     }
 
+    /// The primary's word: Open Pull Request, “Opening…” while it runs.
+    static func openTitle(_ s: ProposalActions.State) -> LocalizedStringResource {
+        switch s.openTitle {
+        case .open: LocalizedStringResource("Open Pull Request", comment: "Peek: a pull request ready to merge")
+        case .opening: LocalizedStringResource("Opening…", comment: "Proposal card and Peek: the pull request is being pushed and opened")
+        }
+    }
+
     /// The opened description scrolls past this many lines.
     static let descriptionLines = 12
 
@@ -76,11 +100,12 @@ struct ProposalCard: View {
                 }
             }
             if !body.isEmpty { description(body) }
+            let buttons = model.proposalActions(for: entry.workspace)
             CardActions(actions: [
                 CardAction(title: LocalizedStringResource("Decline…", comment: "Ask card: drop an agent's pull request proposal"),
-                           identifier: "proposal.decline") { declining = true },
-                CardAction(title: LocalizedStringResource("Open Pull Request", comment: "Peek: a pull request ready to merge"),
-                           role: .primary, identifier: "proposal.open") { Task { await model.openProposal(entry) } },
+                           identifier: "proposal.decline", disabled: !buttons.canDecline) { declining = true },
+                CardAction(title: Self.openTitle(buttons),
+                           role: .primary, identifier: "proposal.open", disabled: !buttons.canOpen) { Task { await model.openProposal(entry) } },
             ], showKeys: false)
         }
         .accessibilityLabel(Text("\(Text("Pull request proposed", comment: "Ask label: an agent proposed a pull request")): \(r.title)"))

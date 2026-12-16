@@ -683,6 +683,8 @@ final class FakeGH: @unchecked Sendable {
         try await control("draft", ["repo": repo, "number": number, "draft": draft])
     }
     func setBare(repo: String, path: String) async throws { try await control("bare", ["repo": repo, "path": path]) }
+    /// Holds every request that creates a pull request for `ms` milliseconds (0 turns it off).
+    func setDelay(ms: Int) async throws { try await control("delay", ["ms": ms]) }
 
     /// The pull requests created for a repo (number, title, body, base, head.ref, draft).
     func pulls(_ repo: String) async throws -> [[String: Any]] {
