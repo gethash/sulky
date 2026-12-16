@@ -193,11 +193,7 @@ func (d *Daemon) indexSession(ctx context.Context, id string) error {
 			return err
 		}
 		if len(turns) > 0 || report != nil {
-			ev := bus.Event{Type: bus.SessionHistory, SessionID: id}
-			if s, err := d.store.Session(id); err == nil {
-				ev.ProjectID, ev.WorkspaceID = d.projectOf(s), s.WorkspaceID
-			}
-			d.bus.Publish(ev)
+			d.publishHistory(id)
 		}
 		b, rest.seq, rest.n, rest.ns, rest.nt = attention.NewTranscript(id), -1, 0, 0, 0
 		b.Seed(rest.at.Status, rest.at.ClosesRuns, rest.at.Root)
@@ -222,9 +218,35 @@ func (d *Daemon) indexSession(ctx context.Context, id string) error {
 		return err
 	}
 	if rest.seq < 0 {
-		return nil // nothing at rest since the last pass
+		// Nothing at rest since the last pass. A context report read here
+		// belongs to the last turn already recorded; agents send it after
+		// that turn ended, and no point at rest need ever follow. Write it
+		// now and keep the progress where it is: the next pass reads it
+		// again and writes the same values.
+		if b.Report == nil {
+			return nil
+		}
+		return d.writeReport(id, storeTurn(*b.Report))
 	}
 	return flush()
+}
+
+// writeReport applies a context report to the session's last recorded
+// turn and tells the clients that show its history.
+func (d *Daemon) writeReport(id string, report store.Turn) error {
+	if err := d.store.AddTurns(id, nil, &report); err != nil {
+		return err
+	}
+	d.publishHistory(id)
+	return nil
+}
+
+func (d *Daemon) publishHistory(id string) {
+	ev := bus.Event{Type: bus.SessionHistory, SessionID: id}
+	if s, err := d.store.Session(id); err == nil {
+		ev.ProjectID, ev.WorkspaceID = d.projectOf(s), s.WorkspaceID
+	}
+	d.bus.Publish(ev)
 }
 
 func (d *Daemon) registerSearch() {

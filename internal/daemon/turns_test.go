@@ -197,9 +197,11 @@ func TestTurnFacts(t *testing.T) {
 	// a run the agent starts itself after the turn (a background
 	// subagent) is a turn of its own, though an index pass starts in it
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "SUBAGENT"}, nil)
-	e.eventually(10*time.Second, "the agent's own run in the history", func() bool {
+	// The fake agent reports context and cost once more after its own
+	// run ended: the row is whole only with that report.
+	e.eventually(10*time.Second, "the agent's own run in the history, with its late report", func() bool {
 		e.must(api.MSessionContextHistory, api.Target{Workspace: "web"}, &h)
-		return len(h.Turns) == 4
+		return len(h.Turns) == 4 && h.Turns[3].ContextUsed == 1200
 	})
 	if own := h.Turns[3]; own.StartedAt == 0 || own.Tools == 0 || own.ContextSize == 0 {
 		t.Fatalf("history with the agent's own run: %+v", h.Turns)
