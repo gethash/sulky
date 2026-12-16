@@ -66,6 +66,9 @@ extension Message {
         case "workspace_name_taken":
             return String(localized: "“\(arg("name"))” is taken by an active workspace – restore it as \(arg("suggestion"))",
                           comment: "Restore refused: the name is taken; the next free one")
+        case "repo_no_commits":
+            return String(localized: "\(repo) has no commits yet – make a first commit, or start a direct workspace",
+                          comment: "Refused: a new worktree, an existing branch or a proposal in a repo without a commit; the repo's name")
         case "no_editor":
             return String(localized: "No editor found – install one, or check PATH", comment: "Open in Editor: the daemon found no editor (also Settings › Daemon, the Editor row)")
         case "planner_archived":

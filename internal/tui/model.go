@@ -235,7 +235,7 @@ type Model struct {
 	confirmAltText string
 	flash          string
 	flashErr       bool
-	flashBusy      bool            // the flash says what is under way, not what is done
+	flashBusy      bool            // the flash is dim, with no mark: what is under way, or why a key did nothing
 	fetching       map[string]bool // projects with a project.fetch in flight
 	openingPR      map[string]bool // workspace refs with a workspace.pr in flight
 	flashAt        time.Time

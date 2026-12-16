@@ -155,6 +155,16 @@ func underPath(f, p string) bool {
 	return f == p || strings.HasPrefix(f, p+"/")
 }
 
+// emptyTree is the id of the empty tree in the repo at dir (it differs
+// between SHA-1 and SHA-256 repos); hash-object without -w writes nothing.
+func emptyTree(dir string) (string, error) {
+	out, errOut, err := gitRun(dir, "", "hash-object", "-t", "tree", "--stdin")
+	if err != nil {
+		return "", fmt.Errorf("empty tree: %s", strings.TrimSpace(out+errOut))
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // Diff compares each git repo of the workspace with its base: committed and
 // uncommitted changes plus untracked files. In the main workspace (no
 // worktree) it shows the uncommitted changes against HEAD.
@@ -196,7 +206,17 @@ func Diff(w store.Workspace, o DiffOptions) []RepoDiff {
 			}
 			d.MergeBase = from
 		} else {
-			if !facts.mbOK {
+			if !facts.mbOK && shas[0] == "" {
+				// No commit yet (an unborn HEAD): everything in the folder is
+				// new, so the base is the empty tree.
+				t, err := emptyTree(r.Path)
+				if err != nil {
+					d.Error = err.Error()
+					out = append(out, d)
+					continue
+				}
+				facts.mergeBase = t
+			} else if !facts.mbOK {
 				mb, err := gitOut(r.Path, "merge-base", cmp.Or(shas[0], "HEAD"), cmp.Or(shas[1], d.Base))
 				if err != nil {
 					d.Error = "merge-base: " + strings.TrimSpace(mb)

@@ -101,7 +101,12 @@ extension AppModel {
         }
         let findings = (try? await client.call(SulkyMethods.projectCheck, WorkspaceRef(workspace: p.id))) ?? []
         let found = findings.filter { $0.level == CheckStatus.ok }.map(\.repo)
-        if !found.isEmpty {
+        if let m = findings.first(where: { $0.level == CheckStatus.warn && $0.msg?.id == "repo_no_commits" })?.msg {
+            // A repo without a commit: a warning beats “AGENTS.md found”.
+            let repo = repoShortName(m.args["repo"] ?? "")
+            show(warning: String(localized: "added project \(p.id) – \(repo) has no commits yet: workspaces work direct until its first commit",
+                                 comment: "Result line: a project was added whose repo has no commit; the id, the repo's name"))
+        } else if !found.isEmpty {
             show(ok: true, String(localized: "added project \(p.id) – AGENTS.md found in \(found.formatted(.list(type: .and)))", comment: "Result line"))
         } else if let f = findings.first(where: { $0.level != CheckStatus.ok }) {
             show(ok: true, String(localized: "added project \(p.id) – \(f.repo): \(f.message)", comment: "Result line"))

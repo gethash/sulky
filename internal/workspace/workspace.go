@@ -19,6 +19,7 @@ import (
 
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/paths"
 	"github.com/gethash/sulky/internal/store"
 )
@@ -314,10 +315,16 @@ func branchPlan(r store.Repo, branch, base string) (string, bool, error) {
 	if base == "" { // detached main checkout: pin the commit
 		out, err := gitOut(r.Path, "rev-parse", "HEAD")
 		if err != nil {
+			if !HasCommits(r.Path) {
+				return "", false, &NoCommitsError{Repo: r.ID, Name: r.Name}
+			}
 			return "", false, fmt.Errorf("%s: no commit to branch from", r.Path)
 		}
 		base = strings.TrimSpace(out)
 	} else if git(r.Path, "rev-parse", "--verify", "--quiet", base+"^{commit}") != nil {
+		if !HasCommits(r.Path) {
+			return "", false, &NoCommitsError{Repo: r.ID, Name: r.Name}
+		}
 		return "", false, fmt.Errorf("%s: no branch or commit %q to branch from", r.Name, base)
 	}
 	reuse := git(r.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch) == nil
@@ -594,6 +601,36 @@ func (m *Manager) planChosen(r store.Repo, dst, where string, rr RestoreRepo, kn
 		how = ""
 	}
 	return store.WorkspaceRepo{RepoID: r.ID, Path: dst, Branch: b, Base: landing, IsWorktree: true, IsGit: true, CreatedBranch: true, Restored: how}, start, nil
+}
+
+// NoCommitsError is a new worktree refused because its repo has no commit
+// yet (git init, nothing committed: HEAD names an unborn branch). Such a
+// repo has nothing a branch could start from; only a direct workspace,
+// which works in the folder itself, can run there until the first commit.
+type NoCommitsError struct {
+	Repo string // the repo's id, project/name
+	Name string // the repo's name
+}
+
+func (e *NoCommitsError) Error() string {
+	return e.Name + " has no commits yet: make a first commit, or start a direct workspace"
+}
+
+// Message is the error as a text clients say in their own language.
+func (e *NoCommitsError) Message() *msg.Message {
+	return msg.New(msg.RepoNoCommits, "repo", e.Repo)
+}
+
+// HasCommits reports whether the repo at dir has any commit: HEAD resolves,
+// or some local or remote-tracking branch exists (an orphan branch checked
+// out in a repo with history still counts). A read that fails says true:
+// only a repo known to be empty is refused for it.
+func HasCommits(dir string) bool {
+	if hasCommit(dir, "HEAD") {
+		return true
+	}
+	out, err := gitOut(dir, "for-each-ref", "--count=1", "--format=%(objectname)", "refs/heads", "refs/remotes")
+	return err != nil || strings.TrimSpace(out) != ""
 }
 
 // hasCommit reports whether rev names a commit r has.

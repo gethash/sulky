@@ -100,4 +100,10 @@ struct MessageTests {
         #expect(Message(id: "arrange_group_too_long", args: ["name": "Long", "max": "64"]).text == "“Long” is longer than 64 characters")
         #expect(Message(id: "arrange_group_twice", args: ["name": "Work"]).text == "There are two groups named “Work”")
     }
+
+    /// A repo without a commit: the refusal's one text.
+    @Test func repoWithoutCommits() {
+        #expect(Message(id: "repo_no_commits", args: ["repo": "fresh"]).text == "fresh has no commits yet – make a first commit, or start a direct workspace")
+        #expect(Message(id: "repo_no_commits", args: ["repo": "shop/fresh"]).text == "fresh has no commits yet – make a first commit, or start a direct workspace")
+    }
 }

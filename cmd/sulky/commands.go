@@ -182,6 +182,17 @@ func projectCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("project %s added (harness %s); main workspace: %s/main\n", res.ID, res.Harness, res.ID)
+			// What `project check` warns about is said now, not at the first
+			// workspace that fails (a repo without commits); the project is
+			// added either way.
+			var fs []struct{ Repo, Level, Message string } // harness.Finding; --harness shadows the package
+			if call(api.MProjectCheck, api.WorkspaceRef{Workspace: res.ID}, &fs) == nil {
+				for _, f := range fs {
+					if f.Level == "warn" {
+						fmt.Printf("! %s: %s\n", cmp.Or(f.Repo, res.ID), f.Message)
+					}
+				}
+			}
 			return nil
 		},
 	}

@@ -163,28 +163,51 @@ struct NewProjectSheet: View {
         }
     }
 
-    /// “git · main”, or “no git – referenced”: found here, as the daemon
-    /// would find it on this Mac.
+    /// “git · main”, “git · no commits yet”, or “no git – referenced”:
+    /// found here, as the daemon would find it on this Mac.
     static func gitLabel(_ url: URL) -> String {
         guard let branch = gitBranch(url) else { return String(localized: "no git – referenced", comment: "New Project: a folder that is no git repository") }
+        if hasNoCommits(url) { return String(localized: "git · no commits yet", comment: "New Project: a git repository whose HEAD has no commit") }
         return branch.isEmpty ? "git" : "git · \(branch)"
     }
 
     /// nil: no git repository; "": git, branch unknown (a detached HEAD).
     static func gitBranch(_ url: URL) -> String? {
+        guard let gitDir = gitDir(url) else { return nil }
+        guard let ref = headRef(gitDir) else { return "" }
+        return ref.hasPrefix("ref: refs/heads/") ? String(ref.dropFirst("ref: refs/heads/".count)) : ""
+    }
+
+    /// A repo whose HEAD names a branch that does not exist yet (`git
+    /// init`, nothing committed). Read from the files, no git run.
+    static func hasNoCommits(_ url: URL) -> Bool {
+        guard let gitDir = gitDir(url), let ref = headRef(gitDir), ref.hasPrefix("ref: refs/heads/") else { return false }
+        let name = String(ref.dropFirst("ref: ".count))
+        // A worktree keeps its refs in the main git dir.
+        var common = gitDir
+        if let c = try? String(contentsOf: gitDir.appending(path: "commondir"), encoding: .utf8) {
+            let path = c.trimmingCharacters(in: .whitespacesAndNewlines)
+            common = path.hasPrefix("/") ? URL(filePath: path) : gitDir.appending(path: path)
+        }
+        if FileManager.default.fileExists(atPath: common.appending(path: name).path) { return false }
+        let packed = (try? String(contentsOf: common.appending(path: "packed-refs"), encoding: .utf8)) ?? ""
+        return !packed.split(separator: "\n").contains { $0.hasSuffix(" " + name) }
+    }
+
+    /// The repo's git dir; nil without `.git`.
+    private static func gitDir(_ url: URL) -> URL? {
         let dotGit = url.appending(path: ".git")
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDir) else { return nil }
-        var gitDir = dotGit
-        if !isDir.boolValue {
-            // A worktree's .git is a file that names its git dir.
-            guard let line = try? String(contentsOf: dotGit, encoding: .utf8), line.hasPrefix("gitdir:") else { return "" }
-            let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
-            gitDir = path.hasPrefix("/") ? URL(filePath: path) : url.appending(path: path)
-        }
-        guard let head = try? String(contentsOf: gitDir.appending(path: "HEAD"), encoding: .utf8) else { return "" }
-        let ref = head.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ref.hasPrefix("ref: refs/heads/") ? String(ref.dropFirst("ref: refs/heads/".count)) : ""
+        if isDir.boolValue { return dotGit }
+        // A worktree's .git is a file that names its git dir.
+        guard let line = try? String(contentsOf: dotGit, encoding: .utf8), line.hasPrefix("gitdir:") else { return dotGit }
+        let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.hasPrefix("/") ? URL(filePath: path) : url.appending(path: path)
+    }
+
+    private static func headRef(_ gitDir: URL) -> String? {
+        (try? String(contentsOf: gitDir.appending(path: "HEAD"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func choose() {

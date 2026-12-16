@@ -797,6 +797,21 @@ $ sulky project rm docs --yes
 project docs removed from config.toml
 its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
 
+$ sulky project add fresh --repo e=$EMPTY
+project fresh added (harness claude); main workspace: fresh/main
+! fresh/e: e has no commits yet: a new workspace needs a first commit; a direct workspace works now
+
+$ sulky ws new fresh first --no-session
+sulky: e has no commits yet: make a first commit, or start a direct workspace
+[exit 1]
+
+$ sulky ws new fresh first --place direct --no-session
+workspace fresh/first created at $EMPTY (PORT=<port>)
+
+$ sulky project rm fresh --yes
+project fresh removed from config.toml
+its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
+
 $ sulky project set web agent_workspaces=sometimes
 sulky: project.web: agent_workspaces must be "propose", "start" or "off", not "sometimes"
 [exit 1]

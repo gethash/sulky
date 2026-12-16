@@ -86,7 +86,7 @@ Each session records its harness, version and authentication mode. A subscriptio
 
 A project can default to a new branch, a branch selected by the person, or the project directory. The configuration value for branch selection is `branching = "pick"`. A creation request specifies `place = "branch"` and the branch name. A project with only ordinary directories works directly. The workspace can derive its short name from the first prompt. A user-set title takes precedence over the agent's title.
 
-For a new worktree, the daemon prepares the repositories, copies the configured files, reserves ports and runs setup. If setup fails, its output is available in the setup terminal and the first prompt stays held for retry. Direct workspaces share their project directories and skip worktree setup. See [workspace placement](guide/workspaces.md#where-a-workspace-works).
+For a new worktree, the daemon prepares the repositories, copies the configured files, reserves ports and runs setup. If setup fails, its output is available in the setup terminal and the first prompt stays held for retry. Direct workspaces share their project directories and skip worktree setup. A git repository without any commit can only work directly: a new worktree there, a restore into one and an agent's proposal are refused with `repo_no_commits` (the proposal already when the agent makes it), and adding the project warns about it. See [workspace placement](guide/workspaces.md#where-a-workspace-works).
 
 ### 10.2 Running work
 

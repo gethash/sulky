@@ -52,6 +52,7 @@ type galleryConn struct {
 	runs        map[string][]store.Session          // earlier sessions by workspace ref, newest first
 	branches    map[string][]workspace.Branch       // by project
 	configs     map[string]api.ProjectConfig        // by project
+	noCommits   map[string]bool                     // projects whose repo has no commit yet
 	usage       []store.PlanWindow
 	holders     map[string]*store.BranchHolder // by branch: where the dry run says it is checked out
 	turns       map[string][]store.Turn        // finished turns by session id (session.context_history)
@@ -137,7 +138,7 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 		g.configs[q.Project] = c
 		res = c
 	case api.MProjectBranches:
-		res = api.ProjectBranchesResult{Project: p.Project, Repos: []api.RepoBranches{{Repo: p.Project + "/site", Branches: g.branches[p.Project]}}}
+		res = api.ProjectBranchesResult{Project: p.Project, Repos: []api.RepoBranches{{Repo: p.Project + "/site", Branches: g.branches[p.Project], NoCommits: g.noCommits[p.Project]}}}
 	case api.MConfigDaemon:
 		res = api.DaemonConfig{PortBlock: 10}
 	case api.MWorkspaceCreate: // only the dry run behind N's preview
@@ -772,6 +773,7 @@ func (g *galleryConn) load(ps []projSpec) {
 	g.runs = map[string][]store.Session{}
 	g.branches = map[string][]workspace.Branch{}
 	g.configs = map[string]api.ProjectConfig{}
+	g.noCommits = map[string]bool{}
 	g.usage = nil
 	g.turns = stagedTurns()
 	g.harnesses = stagedHarnesses()
@@ -1036,6 +1038,7 @@ type scene struct {
 	concept          bool              // include workspace details (earlier runs, subagents, terminals, branches, plan windows)
 	archive          bool              // with archived workspaces (boards 105, 106)
 	offline          bool
+	noCommits        bool // shop's repo has no commit yet (board 115)
 	noColor          bool
 	setup            func(t *testing.T, m *Model)
 	after            func() []projSpec // the data after setup (an answered session runs again)
@@ -1313,6 +1316,20 @@ var scenes = []scene{
 			typeText(m, "Split the invoice helpers into their own module, keep the exports.")
 			formSettle(t, m)
 		}},
+	{id: "input-new-nocommits", group: "New workspace", title: "N in a repo without commits: direct, and why (board 115)", cols: 100, rows: 13, data: conceptDay, concept: true, noCommits: true,
+		setup: func(t *testing.T, m *Model) {
+			pick(m, "board", "shop/round-tax")
+			key(t, m, "N")
+			typeText(m, "Add a README and a first page.")
+			formSettle(t, m)
+		}},
+	{id: "input-new-nocommits-tab", group: "New workspace", title: "tab keeps direct and says why, dim (board 115)", cols: 100, rows: 14, data: conceptDay, concept: true, noCommits: true,
+		setup: func(t *testing.T, m *Model) {
+			pick(m, "board", "shop/round-tax")
+			key(t, m, "N", "tab")
+			typeText(m, "Add a README and a first page.")
+			formSettle(t, m)
+		}},
 	{id: "input-attach", group: "Input", title: "ctrl+o: a file for the prompt (an image, a spec)", cols: 140, rows: 40,
 		setup: func(t *testing.T, m *Model) {
 			pick(m, "inbox", "shop/search-ui")
@@ -1532,6 +1549,7 @@ func renderScene(t *testing.T, sc scene) (*Model, string) {
 	if sc.archive {
 		g.loadArchive()
 	}
+	g.noCommits["shop"] = sc.noCommits
 	dial := func() (Conn, error) { return g, nil }
 	if sc.offline {
 		dial = func() (Conn, error) {

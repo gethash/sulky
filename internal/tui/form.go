@@ -26,7 +26,10 @@ type newForm struct {
 	pi       int
 	place    string // api.PlaceNew, PlaceBranch, PlaceDirect
 	noGit    bool   // the project has no git repo: always direct
-	base     string // the default branch new branches start from
+	// noCommits: a repo of the project has no commit yet, so only a direct
+	// workspace works until the first commit.
+	noCommits bool
+	base      string // the default branch new branches start from
 
 	// The existing branches (place branch): filtered by what is typed,
 	// newest first; picking: the filter has the keys, else the prompt.
@@ -54,6 +57,7 @@ type formConfigMsg struct {
 	branches  []workspace.Branch
 	branchErr string
 	portSize  int
+	noCommits bool // a repo of the project has no commit yet
 }
 
 type formPreviewMsg struct {
@@ -109,6 +113,9 @@ func (m *Model) loadFormConfig() tea.Cmd {
 				msg.branchErr = err.Error()
 			} else {
 				msg.branches, msg.branchErr = mergeBranches(b.Repos)
+				for _, r := range b.Repos {
+					msg.noCommits = msg.noCommits || r.NoCommits
+				}
 			}
 		}
 		return msg
@@ -151,6 +158,7 @@ func (m *Model) applyFormConfig(msg formConfigMsg) tea.Cmd {
 		return nil
 	}
 	f.noGit, f.branches, f.portSize, f.base = msg.cfg.NoGit, msg.branches, msg.portSize, ""
+	f.noCommits = msg.noCommits
 	f.loaded, f.branchErr = true, msg.branchErr
 	for _, r := range msg.cfg.Repos {
 		if r.DefaultBranch != "" {
@@ -165,7 +173,7 @@ func (m *Model) applyFormConfig(msg formConfigMsg) tea.Cmd {
 	}
 	f.chosen, f.picking = nil, false
 	switch {
-	case f.noGit:
+	case f.noGit, f.noCommits:
 		f.place = api.PlaceDirect
 	case msg.cfg.Branching == "pick":
 		f.place = api.PlaceBranch
@@ -355,8 +363,16 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeForm()
 		return m, nil
 	case "tab":
-		if f.noGit {
-			return m, flash("project "+f.project()+" has no git repo: its workspaces work in the folder directly", false)
+		if f.noGit || f.noCommits {
+			// A key that does nothing says why, but is no success: dim,
+			// without the green mark.
+			text := "project " + f.project() + " has no git repo: its workspaces work in the folder directly"
+			if !f.noGit {
+				text = "project " + f.project() + " has no commits yet: direct until its first commit"
+			}
+			m.flash, m.flashErr, m.flashBusy, m.flashAt = text, false, true, m.now()
+			at := m.flashAt
+			return m, m.after(flashTTL, func(time.Time) tea.Msg { return flashExpireMsg{at} })
 		}
 		i := 0
 		for j, p := range placeOrder {
@@ -510,6 +526,8 @@ func (m *Model) formView() string {
 	pl := sDim.Render("place  ") + "  " + sBold.Render("‹ "+place+" ›")
 	if f.noGit {
 		pl += sDim.Render("   no git repo: always direct")
+	} else if f.noCommits {
+		pl += sDim.Render("   no commits yet: direct until the first commit")
 	} else {
 		pl += sDim.Render("   tab: new branch · existing branch · direct")
 	}

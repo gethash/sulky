@@ -8,14 +8,14 @@ enum Place: String, CaseIterable {
     case new, branch, direct
 
     /// The place a project starts with: its `branching` (new, pick,
-    /// direct); a project without git always works directly.
-    static func of(_ c: ProjectConfig?) -> Place {
+    /// direct); a project without git, or a repo without a commit, always
+    /// works directly (`PlaceDefault`).
+    static func of(_ c: ProjectConfig?, noCommits: Bool = false) -> Place {
         guard let c else { return .new }
-        if c.noGit { return .direct }
-        switch c.branching {
-        case "pick": return .branch
-        case "direct": return .direct
-        default: return .new
+        switch PlaceDefault.of(noGit: c.noGit, noCommits: noCommits, branching: c.branching) {
+        case .new: return .new
+        case .branch: return .branch
+        case .direct: return .direct
         }
     }
 }
@@ -105,10 +105,17 @@ enum Place: String, CaseIterable {
     var config: ProjectConfig? { app?.projectConfigs[project] ?? stagedConfig }
 
     /// Where it goes: chosen, else the project's branching.
-    var place: Place { chosenPlace ?? Place.of(config) }
+    var place: Place { chosenPlace ?? Place.of(config, noCommits: noCommits) }
 
     /// Without git only direct is possible.
     var noGit: Bool { config?.noGit == true }
+
+    /// A git repo of the project has no commit yet: no worktree can start
+    /// from it, so New and Existing branch wait for the first commit and
+    /// the composer starts at Direct. The project's Branching is not
+    /// touched; `branches` is re-read while this holds, so the composer
+    /// follows it again once a commit exists.
+    var noCommits: Bool { !noGit && branches.contains { $0.noCommits } }
 
     func setProject(_ id: String) {
         guard !fixed, id != project else { return }
@@ -218,6 +225,7 @@ enum Place: String, CaseIterable {
             return branch.isEmpty ? String(localized: "pick a branch · ⌥⌘P", comment: "Place chip: no branch picked yet") : nil
         case .direct:
             if noGit { return String(localized: "no git: works in the folder", comment: "Place chip: a project without git") }
+            if noCommits { return String(localized: "no commits yet: works in the folder", comment: "Place chip: a git repo without a commit") }
             let others = sharing
             if !others.isEmpty {
                 return String(localized: "shares the folder with \(others.formatted(.list(type: .and)))", comment: "Place chip: other workspaces work in the project folder")
@@ -291,6 +299,8 @@ enum Place: String, CaseIterable {
         var p = WorkspaceCreateParams(project: project, prompt: prompt, harness: start.harness, model: start.model, effort: start.effort,
                                       stop: start.stop, attachments: attachments, dryRun: dryRun)
         p.place = chosenPlace?.rawValue ?? ""
+        // The default follows the repo, not the project's Branching: say it.
+        if chosenPlace == nil, noCommits { p.place = Place.direct.rawValue }
         if place == .new { p.base = base }
         if place == .branch {
             p.place = Place.branch.rawValue
@@ -309,16 +319,27 @@ enum Place: String, CaseIterable {
         let p = project
         await app.loadStartDefaults(project: p)
         if ports == nil { ports = try? await app.client.call(SulkyMethods.configDaemon) }
-        if let b = try? await app.client.call(SulkyMethods.projectBranches, ProjectBranchesParams(project: p)), p == project {
-            branches = b.repos
-        }
+        await reloadBranches()
         await refreshPreview(prompt: composer.promptText)
     }
 
-    /// The dry run for what is chosen and typed now.
+    /// `project.branches` again.
+    func reloadBranches() async {
+        guard let app else { return }
+        let p = project
+        if let b = try? await app.client.call(SulkyMethods.projectBranches, ProjectBranchesParams(project: p)), p == project {
+            branches = b.repos
+        }
+    }
+
+    /// The dry run for what is chosen and typed now. While the repo has no
+    /// commit the branches are read again first, so the first commit
+    /// (made in a terminal) takes the composer back to the project's
+    /// Branching without a reload.
     func refreshPreview(prompt: String) async {
         guard let app else { return }
         let p = project
+        if noCommits { await reloadBranches() }
         do {
             let w = try await app.client.call(SulkyMethods.workspaceCreate, params(prompt: prompt, dryRun: true))
             guard p == project else { return }
@@ -326,7 +347,9 @@ enum Place: String, CaseIterable {
             refusal = nil
         } catch {
             guard p == project else { return }
-            refusal = SulkyError(error).description
+            // The daemon's text in the app's language, else its English one.
+            let e = SulkyError(error)
+            refusal = e.rpcText ?? e.description
         }
     }
 

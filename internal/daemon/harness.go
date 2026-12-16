@@ -20,6 +20,7 @@ import (
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/workspace"
 )
 
 func (d *Daemon) registerHarness() {
@@ -54,6 +55,14 @@ func (d *Daemon) registerHarness() {
 		}
 		f := harness.CheckInstructions(dirs)
 		sort.Slice(f, func(i, j int) bool { return f[i].Repo < f[j].Repo })
+		for _, r := range w.Repos {
+			if r.IsGit && !r.IsWorktree && !workspace.HasCommits(r.Path) {
+				_, name, _ := strings.Cut(r.RepoID, "/") // project/name
+				nc := &workspace.NoCommitsError{Repo: r.RepoID, Name: name}
+				f = append(f, harness.Finding{Repo: r.RepoID, Level: "warn", Msg: nc.Message(),
+					Message: nc.Name + " has no commits yet: a new workspace needs a first commit; a direct workspace works now"})
+			}
+		}
 		cfg := d.config()
 		if proj, ok := cfg.Project[w.ProjectID]; ok {
 			if msg := config.MCPWarning(proj, cfg.Harness[proj.Harness], proj.Harness); msg != "" {

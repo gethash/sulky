@@ -400,37 +400,33 @@ struct PlaceMenu: View {
         .background(Palette.raised)
         .font(.style(.body))
         .onAppear { branches = draft.place == .branch && draft.branch.isEmpty }
+        // The first commit may have landed since the composer opened.
+        .task { if draft.noCommits { await draft.reloadBranches() } }
     }
 
     /// Radio rows: the same geometry as every menu, the
     /// highlight 6 pt in and the text 16 pt in, rows 26 pt.
     @ViewBuilder private var choices: some View {
         if !draft.noGit {
-            PlaceRow(on: draft.place == .new, action: {
+            PlaceRow(on: draft.place == .new, off: draft.noCommits, action: {
                 draft.chosenPlace = .new
                 draft.placeOpen = false
             }, label: {
                 newBranchTitle(draft.base.isEmpty ? draft.defaultBase : draft.base)
             }, trailing: {
-                HStack(spacing: Space.s2) {
-                    Text("base", comment: "Place menu: the base of a new branch").font(.style(.meta)).foregroundStyle(Palette.dim)
-                    Picker(selection: $draft.base) {
-                        Text(verbatim: draft.defaultBase).tag("")
-                        ForEach(draft.branchList.filter { $0.name != draft.defaultBase }, id: \.name) { b in Text(verbatim: b.name).tag(b.name) }
-                    } label: {
-                        Text("Base", comment: "Place menu")
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .fixedSize()
-                    .onChange(of: draft.base) { draft.chosenPlace = .new }
+                if draft.noCommits {
+                    needsFirstCommit
+                } else {
+                    baseChoice
                 }
             })
-            PlaceRow(on: draft.place == .branch, action: { branches = true }, label: {
+            PlaceRow(on: draft.place == .branch, off: draft.noCommits, action: { branches = true }, label: {
                 Text("Existing branch…", comment: "Place menu")
-            }, trailing: { EmptyView() })
+            }, trailing: {
+                if draft.noCommits { needsFirstCommit }
+            })
         }
-        PlaceRow(on: draft.place == .direct, action: {
+        PlaceRow(on: draft.place == .direct, off: false, action: {
             draft.chosenPlace = .direct
             draft.placeOpen = false
         }, label: {
@@ -441,21 +437,57 @@ struct PlaceMenu: View {
         .accessibilityIdentifier("place.direct")
         if !draft.noGit {
             Rectangle().fill(Palette.line).frame(height: 0.5).padding(.vertical, Space.s1).padding(.horizontal, Space.s2)
-            // 11 pt `dim` like a head, 16 pt in; it wraps to a second line
-            // and never truncates. Before the first letter: sulky/…
-            TextRuns()
-                .adding(String(localized: "The branch is named from your prompt:", comment: "Place menu: how the new branch is named, then the branch"), Palette.dim)
-                .adding(" ", Palette.dim)
-                .adding(draft.newBranchName ?? "sulky/…", Palette.dim, font: .system(size: 11, design: .monospaced))
-                .text
-                .font(.style(.meta))
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
-                .padding(.bottom, Space.s1)
-                .accessibilityIdentifier("place.branchName")
+            if draft.noCommits {
+                // What changes after the first commit; it wraps, never truncates.
+                Text("\(repoShortName(draft.branches.first { $0.noCommits }?.repo ?? draft.project)) has no commits yet, so no branch can start from it. Direct works in the folder now; after the first commit the project’s Branching applies again.",
+                     comment: "Place menu foot: a repo without a commit; the repo's name")
+                    .font(.style(.meta))
+                    .foregroundStyle(Palette.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, Space.s1)
+                    .accessibilityIdentifier("place.noCommits")
+            } else {
+                // 11 pt `dim` like a head, 16 pt in; it wraps to a second line
+                // and never truncates. Before the first letter: sulky/…
+                TextRuns()
+                    .adding(String(localized: "The branch is named from your prompt:", comment: "Place menu: how the new branch is named, then the branch"), Palette.dim)
+                    .adding(" ", Palette.dim)
+                    .adding(draft.newBranchName ?? "sulky/…", Palette.dim, font: .system(size: 11, design: .monospaced))
+                    .text
+                    .font(.style(.meta))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, Space.s1)
+                    .accessibilityIdentifier("place.branchName")
+            }
         }
+    }
+
+    /// “base main ▾”: where a new branch starts.
+    private var baseChoice: some View {
+        HStack(spacing: Space.s2) {
+            Text("base", comment: "Place menu: the base of a new branch").font(.style(.meta)).foregroundStyle(Palette.dim)
+            Picker(selection: $draft.base) {
+                Text(verbatim: draft.defaultBase).tag("")
+                ForEach(draft.branchList.filter { $0.name != draft.defaultBase }, id: \.name) { b in Text(verbatim: b.name).tag(b.name) }
+            } label: {
+                Text("Base", comment: "Place menu")
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+            .onChange(of: draft.base) { draft.chosenPlace = .new }
+        }
+    }
+
+    /// The reason beside a dimmed row.
+    private var needsFirstCommit: some View {
+        Text("needs a first commit", comment: "Place menu: New and Existing branch wait until the repo has a commit")
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
     }
 
     /// “New branch from main”, the base in mono.
@@ -537,6 +569,9 @@ struct PlaceMenu: View {
 /// button; the trailing part keeps its own controls.
 private struct PlaceRow<Label: View, Trailing: View>: View {
     let on: Bool
+    /// Not possible now (a repo without a commit): dimmed, no action; the
+    /// trailing text says why.
+    let off: Bool
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @ViewBuilder let trailing: () -> Trailing
@@ -549,19 +584,29 @@ private struct PlaceRow<Label: View, Trailing: View>: View {
                     Circle()
                         .strokeBorder(on ? Palette.accent : Palette.lineStrong, lineWidth: on ? 4 : 1)
                         .frame(width: 12, height: 12)
-                    label().foregroundStyle(Palette.ink).lineLimit(1)
+                    label().foregroundStyle(off ? Palette.dim : Palette.ink).lineLimit(1)
                     Spacer(minLength: Space.s4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(off)
             .accessibilityAddTraits(on ? .isSelected : [])
             trailing()
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
-        .background(hover ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(hover && !off ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: 6))
         .onHover { hover = $0 }
+        // “New branch from main, dimmed, needs a first commit”.
+        .combinedForVoiceOver(off)
+    }
+}
+
+private extension View {
+    /// One VoiceOver element: the row and its reason read together.
+    @ViewBuilder func combinedForVoiceOver(_ on: Bool) -> some View {
+        if on { accessibilityElement(children: .combine) } else { self }
     }
 }

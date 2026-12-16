@@ -450,6 +450,12 @@ func TestBackgroundGitRunsNoRepoCode(t *testing.T) {
 		t.Fatalf("diff of the main workspace: %+v", d)
 	}
 	Commits(r, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if !HasCommits(r.Path) {
+		t.Fatal("HasCommits")
+	}
+	if _, err := emptyTree(r.Path); err != nil {
+		t.Fatal(err)
+	}
 	if got := Dirty(w, nil); len(got) != 1 {
 		t.Fatalf("dirty: %v", got)
 	}

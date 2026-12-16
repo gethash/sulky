@@ -46,6 +46,12 @@ func TestCLI(t *testing.T) {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
+	// A repo without commits (git init only), for a project added later.
+	empty := filepath.Join(t.TempDir(), "empty")
+	os.MkdirAll(empty, 0o755)
+	if out, err := exec.Command("git", "-C", empty, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 	// The editor is a stand-in, so what the machine has installed does not
 	// reach the output of `ws open --print`.
 	fakeCode := filepath.Join(home, "fakecode")
@@ -248,7 +254,7 @@ path = %q
 	sulky("ws", "archive", "web/feat", "--delete-branch", "--force")
 	sulky("ws", "ls")
 	archivedCLI(t, sulky, layout)
-	conceptCLI(t, sulky, layout, repo)
+	conceptCLI(t, sulky, layout, repo, empty)
 	agentWorkspacesCLI(t, sulky, layout)
 	sulky("ws", "new", "ops", "vpn", "--no-session") // the setup fails and waits in the inbox
 	sulky("inbox")
@@ -276,7 +282,7 @@ path = %q
 	sulky("ws", "archive", "web/feat", "-y") // -y answers questions; overriding a check stays --force
 
 	out := strings.NewReplacer("--turn "+firstTurn+"\n", "--turn <seq>\n", "turn "+firstTurn+";", "turn <seq>;").Replace(transcript.String())
-	got := normalize(out, map[string]string{home: "$SULKY_HOME", repo: "$REPO", bins.Dir: "$BIN"})
+	got := normalize(out, map[string]string{home: "$SULKY_HOME", repo: "$REPO", empty: "$EMPTY", bins.Dir: "$BIN"})
 	golden := filepath.Join("testdata", "cli.golden")
 	if *update {
 		os.MkdirAll("testdata", 0o755)
@@ -348,7 +354,7 @@ func lineDiff(want, got string) string {
 // conceptCLI covers the workspace concept: places, a name from the prompt,
 // titles, earlier sessions, branches, terminal titles and subagents. It
 // leaves nothing behind that the later steps of TestCLI would show.
-func conceptCLI(t *testing.T, sulky func(args ...string), layout paths.Layout, repo string) {
+func conceptCLI(t *testing.T, sulky func(args ...string), layout paths.Layout, repo, empty string) {
 	rpc := func(method string, params, out any) error {
 		c, err := api.Dial(layout.APISocket())
 		if err != nil {
@@ -478,6 +484,13 @@ func conceptCLI(t *testing.T, sulky func(args ...string), layout paths.Layout, r
 	sulky("project", "show", "docs")
 	sulky("project", "set", "docs", "branching=sideways")
 	sulky("project", "rm", "docs", "--yes")
+
+	// A repo without commits: project add says so at once, a new workspace
+	// is refused with the reason, a direct one works.
+	sulky("project", "add", "fresh", "--repo", "e="+empty)
+	sulky("ws", "new", "fresh", "first", "--no-session")
+	sulky("ws", "new", "fresh", "first", "--place", "direct", "--no-session")
+	sulky("project", "rm", "fresh", "--yes")
 
 	// Back to how the later steps expect it: no session, no new workspace.
 	for _, name := range []string{"fix-the-login-form-2", "wire-the-footer", "fix-the-login-form"} {

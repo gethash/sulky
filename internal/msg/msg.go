@@ -87,6 +87,10 @@ const (
 	// A workspace proposal whose proposing workspace was archived can
 	// only be declined: workspace (its ref).
 	PlannerArchived = "planner_archived"
+	// A new worktree (place new, a restore, a proposal) in a repo without
+	// any commit, which has nothing to branch from: repo. A direct
+	// workspace works there until the first commit.
+	RepoNoCommits = "repo_no_commits"
 	// workspace.restore under a name an active workspace has: name,
 	// suggestion (a free one).
 	WorkspaceNameTaken = "workspace_name_taken"

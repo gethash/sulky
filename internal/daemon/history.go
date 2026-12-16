@@ -233,7 +233,7 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 	// branch no repo has.
 	holdsOther := func(err error) (any, error) {
 		if !errors.Is(err, workspace.ErrBranchHoldsOther) {
-			return nil, err
+			return nil, noCommits(err)
 		}
 		var chosen interface{ ChosenBranch() bool }
 		if errors.As(err, &chosen) && chosen.ChosenBranch() {

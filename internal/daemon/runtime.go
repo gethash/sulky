@@ -240,7 +240,7 @@ func (d *Daemon) createWorkspaceBy(q api.WorkspaceCreateParams, spawnedBy string
 		w, err = d.ws.Create(q.Project, q.Name, opt)
 	}
 	if err != nil {
-		return w, err
+		return w, noCommits(err)
 	}
 	return d.created(w, q, p, from)
 }
@@ -293,7 +293,7 @@ func (d *Daemon) previewWorkspace(q api.WorkspaceCreateParams) (store.Workspace,
 	if err == nil && (q.Prompt != "" || len(q.Attachments) > 0) {
 		w.Start = &store.WorkspaceStart{Harness: q.Harness, Model: q.Model, Effort: q.Effort, Stop: q.Stop}
 	}
-	return w, err
+	return w, noCommits(err)
 }
 
 // firstLine is a script's first non-empty line: what a person recognizes

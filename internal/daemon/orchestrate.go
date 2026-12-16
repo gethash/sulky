@@ -155,6 +155,9 @@ func (d *Daemon) spawnWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 // probeWait: a probe that fails or takes longer leaves them unchecked,
 // and the agent's refusal becomes a start warning).
 func (d *Daemon) checkSpawn(ctx context.Context, planner store.Workspace, proj config.Project, req spawnRequest) error {
+	if err := d.needCommits(planner.ProjectID); err != nil {
+		return err
+	}
 	if req.Base == api.SpawnBaseParent {
 		if _, err := plannerBranch(planner); err != nil {
 			return err
