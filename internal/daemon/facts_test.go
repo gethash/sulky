@@ -1274,6 +1274,10 @@ func TestPlanMarkdown(t *testing.T) {
 	const plan = "# Write hi.txt\n\n1. Write hi.txt with one line.\n2. Check that it reads hi."
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PLANEXIT"}, nil)
 	a := e.waitApproval("web")
+	// the approval names the plan, never the request's JSON (issue #8)
+	if a.Detail != "Write hi.txt · 4 lines" {
+		t.Fatalf("the approval's detail: %q", a.Detail)
+	}
 	timeout := time.After(5 * time.Second)
 	for got := ""; got != plan; {
 		select {

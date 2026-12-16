@@ -1212,7 +1212,11 @@ func (s *Store) Apply(a Apply) error {
 		}
 	}
 	for _, ap := range a.Opened {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO approval(id,session_id,request_seq,rpc_id,requested_at,tool_kind,title,detail,options,subagent,mcp) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		// A log folded again brings the detail a newer fold gives (a
+		// plan's heading instead of its request's JSON); the rest of the
+		// row, the decision above all, stays.
+		if _, err := tx.Exec(`INSERT INTO approval(id,session_id,request_seq,rpc_id,requested_at,tool_kind,title,detail,options,subagent,mcp) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(id) DO UPDATE SET detail=excluded.detail WHERE detail IS NOT excluded.detail`,
 			ap.ID, a.SessionID, ap.RequestSeq, ap.RPCID, ap.RequestedAt, nullStr(ap.ToolKind), nullStr(ap.Title), nullStr(ap.Detail), nullStr(ap.Options), nullStr(ap.Subagent), nullStr(ap.MCP)); err != nil {
 			return err
 		}

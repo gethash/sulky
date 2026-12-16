@@ -213,3 +213,32 @@ func TestPurgeWorkspace(t *testing.T) {
 		}
 	}
 }
+
+// TestApprovalDetailFollowsFold: a log folded again by a newer daemon
+// brings a new detail for an approval already stored (issue #8: a plan's
+// heading instead of its request's JSON); its decision stays.
+func TestApprovalDetailFollowsFold(t *testing.T) {
+	s := openForUsage(t,
+		`INSERT INTO project(id,name,harness,created_at) VALUES('p','P','claude',1)`,
+		`INSERT INTO workspace(id,project_id,name,kind,path,created_at) VALUES('w','p','main','main','/a',1)`,
+		`INSERT INTO session(id,workspace_id,harness,auth_mode,driver,state,state_since,created_at) VALUES('s1','w','claude','subscription','sulky','running',1,1)`)
+	open := func(id, detail string) Approval {
+		return Approval{ID: id, SessionID: "s1", RequestSeq: 7, RPCID: "7", RequestedAt: 1, ToolKind: "switch_mode", Title: "Approve Plan", Detail: detail}
+	}
+	old := `{"plan":"# Write hi\n\n1. write"}`
+	if err := s.Apply(Apply{SessionID: "s1", Opened: []Approval{open("s1:7", old), open("s1:9", old)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DecideApproval("s1:9", "allow_once", "y", "user", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(Apply{SessionID: "s1", Opened: []Approval{open("s1:7", "Write hi · 3 lines"), open("s1:9", "Write hi · 3 lines")}}); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := s.Approval("s1:7"); err != nil || a.Detail != "Write hi · 3 lines" || a.Decision != "" {
+		t.Fatalf("open approval: %+v %v", a, err)
+	}
+	if a, err := s.Approval("s1:9"); err != nil || a.Detail != "Write hi · 3 lines" || a.Decision != "allow_once" || a.OptionID != "y" {
+		t.Fatalf("decided approval: %+v %v", a, err)
+	}
+}

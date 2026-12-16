@@ -128,9 +128,7 @@ struct ApprovalCard: View {
         let plan = approval.toolKind == "switch_mode"
         AskCardFrame(state: SessionState.needsApproval, label: Text(what), meta: meta, approval: true,
                      accessory: plan ? readPlan.map { read in AnyView(ReadPlanButton(showKey: showKeys, action: read)) } : nil) {
-            if let subject {
-                if plan { Text(verbatim: subject).foregroundStyle(Palette.dim).textSelection(.enabled) } else { ApprovalSubject(approval: approval) }
-            }
+            if subject != nil { ApprovalSubject(approval: approval) }
             if plan {
                 PlanOptionsList(rows: PlanReader.rows(approval.choices), showKeys: showKeys, consequence: consequence, decide: decide)
             } else {
@@ -165,7 +163,10 @@ struct ApprovalCard: View {
         return m
     }
 
+    /// What the card shows under its label. Approve plan has none (board
+    /// 33): Read Plan, the Plan chip and the plan's row name the plan.
     private var subject: String? {
+        if approval.toolKind == "switch_mode" { return nil }
         let s = approval.subject()
         return s.isEmpty ? nil : s
     }

@@ -1092,14 +1092,9 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 				s.selfRun = true
 				s.startTurn(e, r)
 			}
-			if p.ToolCall.Kind == "switch_mode" && a.Subagent == "" {
-				var in struct {
-					Plan string `json:"plan"`
-				}
-				if json.Unmarshal(p.ToolCall.RawInput, &in) == nil && strings.TrimSpace(in.Plan) != "" {
-					s.setPlanMarkdown(in.Plan, "", r)
-					s.setLastPlan(in.Plan, "", e.TS, e.Seq, r)
-				}
+			if plan, ok := switchModePlan(p.ToolCall); ok && a.Subagent == "" {
+				s.setPlanMarkdown(plan, "", r)
+				s.setLastPlan(plan, "", e.TS, e.Seq, r)
 			}
 			s.Approvals[m.IDKey()] = a
 			r.Opened = a
@@ -1641,7 +1636,13 @@ func (s *State) parentOf(m acp.SubagentMark) string {
 // any harness's shape (acp.Error.IsLimit).
 func IsLimitError(e *acp.Error) bool { return e.IsLimit() }
 
+// approvalDetail is what an approval asks to run or touch: the command,
+// path or URL in its rawInput, a plan's heading and length, else the
+// rawInput itself.
 func approvalDetail(tc acp.ToolCallInfo) string {
+	if plan, ok := switchModePlan(tc); ok {
+		return planSummary(plan)
+	}
 	var in map[string]any
 	if json.Unmarshal(tc.RawInput, &in) == nil {
 		for _, k := range []string{"command", "file_path", "path", "url", "pattern", "CommandLine", "Path", "code"} {
