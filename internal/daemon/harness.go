@@ -59,7 +59,7 @@ func (d *Daemon) registerHarness() {
 			if msg := config.MCPWarning(proj, cfg.Harness[proj.Harness], proj.Harness); msg != "" {
 				f = append(f, harness.Finding{Repo: "", Level: "warn", Message: msg})
 			}
-			if msg := supervisor.SulkyNameWarning(proj, w); msg != "" {
+			if msg := supervisor.SulkyNameWarning(proj); msg != "" {
 				f = append(f, harness.Finding{Repo: "", Level: "warn", Message: msg})
 			}
 		}

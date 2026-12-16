@@ -57,7 +57,7 @@ run        = "npm run dev -- --port $PORT"
 teardown   = "docker compose down"
 notify     = true
 commit_trailer = true           # commits name the agents that worked here: "Assisted-by: <agent> <model>"
-sulky_tools    = true           # sessions get sulky's MCP tools: commit, pull_request, pr_status, read_terminal
+sulky_tools    = true           # sessions get sulky's MCP tools: read_terminal; with a git repo commit, pull_request, pr_status
 agent_prs      = "propose"      # the pull_request tool proposes in the inbox; "open" opens at once
 agent_workspaces = "propose"    # start_workspace proposes in the inbox; "start" starts at once, "off" hides the tools
 max_agent_workspaces = 3        # under "start": at most this many started workspaces per planner, then it proposes; 0: no limit
@@ -208,7 +208,7 @@ The id must match `[a-z0-9][a-z0-9_-]*`, at most 63 characters, without dots: it
 | `teardown` | – | script run by `ws archive` of a worktree workspace (never in the project folder) |
 | `notify` | `true` | notifications for this project |
 | `commit_trailer` | `true` | `ws commit` and the agent's `commit` tool add the `Assisted-by:` trailer; `false` leaves it out, as does `--no-trailer` for one commit (`--trailer` adds it to one commit anyway). With it on, a commit the agent makes also names its session and turn (`Sulky-Session:`, `Sulky-Turn:`), so History and the Timeline can show who made it: the `commit` tool adds them, and for the agent's own `git commit` the harness (not terminals or the dev server) runs git with sulky's hooks (`core.hooksPath` = `~/.sulky/hooks` through `GIT_CONFIG_*`, `SULKY_TURN_FILE` and `SULKY_ASSISTED_FILE`), which add the session's `Assisted-by:` line too. The hooks run the repository's own hooks as before and never fail a commit. `false` turns both off, hooks included; a change applies from the next start or reclaim of a session. Codex passes the variables to its shell under its default `shell_environment_policy`; a policy of your own that drops `GIT_CONFIG_*` only costs the session lines, one that drops `GIT_CONFIG_KEY_<n>` but keeps `GIT_CONFIG_COUNT` makes every git command in the agent's shell fail ([findings](../spikes/codex.md)) |
-| `sulky_tools` | `true` | sessions in workspaces with a git repo get sulky's MCP server (`commit`, `pull_request`, `pr_status`, `read_terminal`) |
+| `sulky_tools` | `true` | sessions get sulky's MCP server: `read_terminal` and, unless `agent_workspaces = "off"`, the orchestration tools; in a workspace with a git repo also `commit`, `pull_request` and `pr_status` |
 | `agent_prs` | `"propose"` | what the `pull_request` tool does: `propose` puts it into the inbox for you to open, `open` pushes and opens it at once |
 | `agent_workspaces` | `"propose"` | what the `start_workspace` tool does: `propose` puts the workspace into the inbox for you to start (`sulky inbox start`), `start` creates it at once, `off` leaves out all orchestration tools; the TUI sets it with `m` on the project's line (see [agents that start workspaces](../guide/workspaces.md#agents-that-start-workspaces)) |
 | `max_agent_workspaces` | `3` | under `agent_workspaces = "start"`: how many started workspaces that are not archived a planner may have before its next `start_workspace` becomes a proposal in the inbox (the tool says why); `0` means no limit. Workspaces you start from a proposal count too, but starting one is never refused |

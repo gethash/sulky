@@ -322,6 +322,20 @@ path = %q
 	if err := e.call(api.MWorkspaceCommit, api.WorkspaceCommitParams{Workspace: "n/sort-the-notes", Message: "x"}, nil); err == nil || !strings.Contains(err.Error(), "no git repo") {
 		t.Fatalf("commit without git: %v", err)
 	}
+	// sulky's MCP server comes without its git tools (--no-git: pr_status
+	// fails in the server, not in the daemon), with read_terminal and the
+	// orchestration tools.
+	for _, c := range []struct{ text, want string }{
+		{"MCP", "mcp=sulky"},
+		{"MCPCALL:sulky.read_terminal {}", "mcp ok: "},
+		{"MCPCALL:sulky.harnesses {}", "mcp ok: "},
+		{"MCPCALL:sulky.pr_status {}", "mcp error: this workspace has no git repo"},
+	} {
+		e.prompt("n/sort-the-notes", c.text, "")
+		if got := answerOf(e, "n/sort-the-notes"); !strings.HasPrefix(got, c.want) {
+			t.Fatalf("%s: %q, want %q", c.text, got, c.want)
+		}
+	}
 	var br api.ProjectBranchesResult
 	e.must(api.MProjectBranches, api.ProjectBranchesParams{Project: "n"}, &br)
 	if len(br.Repos) != 0 {

@@ -311,15 +311,16 @@ func tshimCmd() *cobra.Command {
 }
 
 // mcpCmd is sulky's own MCP server for an agent session; the daemon puts
-// it into every worktree session's session/new.
+// it into every session's session/new (with --no-git where the workspace
+// has no git repo).
 func mcpCmd() *cobra.Command {
 	var session string
-	var noCommit, orchestrate bool
+	var noCommit, noGit, orchestrate bool
 	var maxWait int
 	c := &cobra.Command{
 		Use:    "mcp --session <id>",
 		Short:  "Serve sulky's agent tools over MCP on stdio",
-		Long:   long("The tools commit, pull_request and pr_status for one agent session; the daemon adds this server to every worktree session."),
+		Long:   long("The tools commit, pull_request, pr_status and read_terminal for one agent session; the daemon adds this server to every session unless the project sets sulky_tools = false, with --no-git where the workspace has no git repo."),
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -329,12 +330,13 @@ func mcpCmd() *cobra.Command {
 			if maxWait < 0 {
 				return fmt.Errorf("--max-wait must not be negative")
 			}
-			s := &agentmcp.Server{Session: session, NoCommit: noCommit, Orchestrate: orchestrate, WaitCap: maxWait, Call: call, Version: version}
+			s := &agentmcp.Server{Session: session, NoCommit: noCommit, NoGit: noGit, Orchestrate: orchestrate, WaitCap: maxWait, Call: call, Version: version}
 			return s.Serve(os.Stdin, os.Stdout)
 		},
 	}
 	c.Flags().StringVar(&session, "session", "", "the session the tools act for")
 	c.Flags().BoolVar(&noCommit, "no-commit", false, "leave out the commit tool")
+	c.Flags().BoolVar(&noGit, "no-git", false, "leave out the git tools commit, pull_request and pr_status")
 	c.Flags().BoolVar(&orchestrate, "orchestrate", false, "offer the tools that start and follow agents in other workspaces")
 	c.Flags().IntVar(&maxWait, "max-wait", 0, fmt.Sprintf("seconds one call of the tool wait blocks at most (0: %d)", agentmcp.MaxWait))
 	return c

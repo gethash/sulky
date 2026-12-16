@@ -74,7 +74,7 @@ The daemon initializes the adapter with ACP protocol version 1 and starts or loa
 
 ### 8.3 Shared project instructions and tools
 
-Project instructions belong in `AGENTS.md`. A `CLAUDE.md` that includes it lets both files lead to the same instructions. Project MCP servers are supplied to the session. Sulky can also supply its own MCP server in workspaces with a Git repository. The harness definition controls adapter-specific configuration such as Codex's MCP timeout.
+Project instructions belong in `AGENTS.md`. A `CLAUDE.md` that includes it lets both files lead to the same instructions. Project MCP servers are supplied to the session. Sulky can also supply its own MCP server; in a workspace without a Git repository it offers no commit, pull request or pull request status, only the terminals and the orchestration tools. The harness definition controls adapter-specific configuration such as Codex's MCP timeout.
 
 ## 9. Authentication and usage
 
