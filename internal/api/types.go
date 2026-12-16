@@ -1446,19 +1446,59 @@ type WorkspaceFileParams struct {
 	Session string `json:"session,omitempty"`
 }
 
-// WorkspacePurgeParams explicitly confirms deletion of an archived
-// workspace's history and snapshots. It leaves branches intact.
+// WorkspacePurgeParams explicitly confirms deletion of archived
+// workspaces' history and snapshots. It leaves branches intact.
+//
+// Workspace names one archive; without Confirm the call is refused.
+// Without Workspace a filter picks the archives: All, or those archived
+// before ArchivedBefore, optionally of one Project. A filter without
+// Confirm only reports what would go. ArchivedBefore is a point in time,
+// not an age, so the archives a report listed are the ones a confirmed
+// call purges: an archive made after the report is always newer.
 type WorkspacePurgeParams struct {
-	Workspace string `json:"workspace"`
+	Workspace string `json:"workspace,omitempty"`
 	Confirm   bool   `json:"confirm"`
+	// All: every archive (of Project, if set). Not with ArchivedBefore.
+	All bool `json:"all,omitempty"`
+	// ArchivedBefore (unix ms): the archives archived before it.
+	ArchivedBefore int64  `json:"archived_before,omitempty"`
+	Project        string `json:"project,omitempty"`
 }
 
 // WorkspacePurgeResult reports the archive and each snapshot ref dropped,
-// including progress if a repository could not be written.
+// including progress if a repository could not be written. A filter
+// fills Items instead, one per archive it matched, the most recently
+// archived first.
 type WorkspacePurgeResult struct {
-	ID        string   `json:"id"`
-	Workspace string   `json:"workspace"`
-	Repos     []string `json:"repos"`
+	ID        string      `json:"id"`
+	Workspace string      `json:"workspace"`
+	Repos     []string    `json:"repos"`
+	Items     []PurgeItem `json:"items,omitempty"`
+	// Applied: the filter's archives were purged (Confirm), not only
+	// listed.
+	Applied bool `json:"applied,omitempty"`
+}
+
+// PurgeItem is one archive a purge filter matched: what it is (the day it
+// was archived, its runs, its branches) and, once applied, whether it went.
+// One that failed stays archived; Error says why.
+type PurgeItem struct {
+	ID         string        `json:"id"`
+	Workspace  string        `json:"workspace"` // project/name
+	Title      string        `json:"title,omitempty"`
+	ArchivedAt int64         `json:"archived_at"`
+	Runs       int           `json:"runs"`
+	Branches   []PurgeBranch `json:"branches,omitempty"`
+	Done       bool          `json:"done,omitempty"`
+	Error      string        `json:"error,omitempty"`
+}
+
+// PurgeBranch is an archive's own branch in a repo; a purge never deletes
+// it. State: kept or deleted (workspace.BranchKept, BranchDeleted).
+type PurgeBranch struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	State  string `json:"state"`
 }
 
 // ProjectUsageParams: sessions started since Since (unix ms; 0: all) of

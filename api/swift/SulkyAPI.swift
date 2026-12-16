@@ -4194,6 +4194,76 @@ public struct PruneItem: Codable, Sendable, Equatable {
     }
 }
 
+public struct PurgeBranch: Codable, Sendable, Equatable {
+    public var repo: String
+    public var branch: String
+    public var state: String
+
+    public init(repo: String = "", branch: String = "", state: String = "") {
+        self.repo = repo
+        self.branch = branch
+        self.state = state
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case repo
+        case branch
+        case state
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        branch = try c.decodeIfPresent(String.self, forKey: .branch) ?? ""
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+    }
+}
+
+public struct PurgeItem: Codable, Sendable, Equatable {
+    public var id: String
+    public var workspace: String
+    public var title: String
+    public var archivedAt: Int
+    public var runs: Int
+    public var branches: [PurgeBranch]
+    public var done: Bool
+    public var error: String
+
+    public init(id: String = "", workspace: String = "", title: String = "", archivedAt: Int = 0, runs: Int = 0, branches: [PurgeBranch] = [], done: Bool = false, error: String = "") {
+        self.id = id
+        self.workspace = workspace
+        self.title = title
+        self.archivedAt = archivedAt
+        self.runs = runs
+        self.branches = branches
+        self.done = done
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case workspace
+        case title
+        case archivedAt = "archived_at"
+        case runs
+        case branches
+        case done
+        case error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        archivedAt = try c.decodeIfPresent(Int.self, forKey: .archivedAt) ?? 0
+        runs = try c.decodeIfPresent(Int.self, forKey: .runs) ?? 0
+        branches = try c.decodeIfPresent([PurgeBranch].self, forKey: .branches) ?? []
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+    }
+}
+
 public struct QueuedPrompt: Codable, Sendable, Equatable {
     public var id: String
     public var text: String
@@ -8149,21 +8219,33 @@ public struct WorkspacePruneResult: Codable, Sendable, Equatable {
 public struct WorkspacePurgeParams: Codable, Sendable, Equatable {
     public var workspace: String
     public var confirm: Bool
+    public var all: Bool
+    public var archivedBefore: Int
+    public var project: String
 
-    public init(workspace: String = "", confirm: Bool = false) {
+    public init(workspace: String = "", confirm: Bool = false, all: Bool = false, archivedBefore: Int = 0, project: String = "") {
         self.workspace = workspace
         self.confirm = confirm
+        self.all = all
+        self.archivedBefore = archivedBefore
+        self.project = project
     }
 
     enum CodingKeys: String, CodingKey {
         case workspace
         case confirm
+        case all
+        case archivedBefore = "archived_before"
+        case project
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
         confirm = try c.decodeIfPresent(Bool.self, forKey: .confirm) ?? false
+        all = try c.decodeIfPresent(Bool.self, forKey: .all) ?? false
+        archivedBefore = try c.decodeIfPresent(Int.self, forKey: .archivedBefore) ?? 0
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
     }
 }
 
@@ -8171,17 +8253,23 @@ public struct WorkspacePurgeResult: Codable, Sendable, Equatable {
     public var id: String
     public var workspace: String
     public var repos: [String]
+    public var items: [PurgeItem]
+    public var applied: Bool
 
-    public init(id: String = "", workspace: String = "", repos: [String] = []) {
+    public init(id: String = "", workspace: String = "", repos: [String] = [], items: [PurgeItem] = [], applied: Bool = false) {
         self.id = id
         self.workspace = workspace
         self.repos = repos
+        self.items = items
+        self.applied = applied
     }
 
     enum CodingKeys: String, CodingKey {
         case id
         case workspace
         case repos
+        case items
+        case applied
     }
 
     public init(from decoder: Decoder) throws {
@@ -8189,6 +8277,8 @@ public struct WorkspacePurgeResult: Codable, Sendable, Equatable {
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
         workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
         repos = try c.decodeIfPresent([String].self, forKey: .repos) ?? []
+        items = try c.decodeIfPresent([PurgeItem].self, forKey: .items) ?? []
+        applied = try c.decodeIfPresent(Bool.self, forKey: .applied) ?? false
     }
 }
 

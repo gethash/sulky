@@ -1189,7 +1189,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	}
 	olderThan := 14 * 24 * time.Hour
 	if q.OlderThan != "" {
-		v, err := parseAge(q.OlderThan)
+		v, err := api.ParseAge(q.OlderThan)
 		if err != nil {
 			return nil, err
 		}
@@ -1397,21 +1397,6 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 		}
 	}
 	return "", heads
-}
-
-// parseAge accepts Go durations and days ("14d").
-func parseAge(s string) (time.Duration, error) {
-	if strings.HasSuffix(s, "d") {
-		var n int
-		if _, err := fmt.Sscanf(strings.TrimSuffix(s, "d"), "%d", &n); err == nil && n >= 0 {
-			return time.Duration(n) * 24 * time.Hour, nil
-		}
-	}
-	v, err := time.ParseDuration(s)
-	if err != nil || v < 0 {
-		return 0, fmt.Errorf("invalid age %q (e.g. 14d, 36h)", s)
-	}
-	return v, nil
 }
 
 func roundAge(d time.Duration) string {

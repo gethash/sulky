@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
 )
@@ -466,6 +467,158 @@ func TestRestorePlace(t *testing.T) {
 		res.Repos[0].Note != "worked in the project folder: starts here-wt from main" {
 		t.Fatalf("direct restored in a worktree: %+v", res)
 	}
+}
+
+// TestPurgeByFilter: workspace.purge without a workspace takes a filter.
+// Without confirm it only lists; confirmed it purges the archives one
+// after the other, keeps their branches, names the one that failed and
+// purges the rest. An archive made after the cutoff is never in it.
+func TestPurgeByFilter(t *testing.T) {
+	e := newEnv(t)
+	web := filepath.Join(t.TempDir(), "web")
+	gitRepo(t, web)
+	shop := filepath.Join(t.TempDir(), "shop")
+	gitRepo(t, shop)
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth = "provider"
+
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "web"
+path = %q
+
+[project.shop]
+harness = "fake"
+[[project.shop.repo]]
+name = "shop"
+path = %q
+`, fakeBin, web, shop))
+	e.startDaemon()
+
+	archive := func(project, name string) store.Workspace {
+		t.Helper()
+		ref := project + "/" + name
+		e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: project, Name: name}, nil)
+		e.waitWS(ref, "ready")
+		e.must(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: ref}, nil)
+		var arch []store.Workspace
+		e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: project, Archived: true, Limit: 1}, &arch)
+		if len(arch) != 1 || arch[0].Ref() != ref {
+			t.Fatalf("archived %s: %+v", ref, arch)
+		}
+		return arch[0]
+	}
+	cart := archive("shop", "cart")
+	// One with a run, to count.
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "login", Prompt: "hello"}, nil)
+	e.waitSession("web/login")
+	e.waitState("web/login", attention.AwaitingInput)
+	e.must(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: "web/login", Stop: true}, nil)
+	login, _ := e.archivedByIDRef("web/login")
+	cutoff := max(cart.ArchivedAt, login.ArchivedAt) + 1
+	e.eventually(5*time.Second, "the clock passes the cutoff", func() bool { return time.Now().UnixMilli() > cutoff })
+	later := archive("web", "later")
+
+	purge := func(q api.WorkspacePurgeParams) api.WorkspacePurgeResult {
+		t.Helper()
+		var res api.WorkspacePurgeResult
+		e.must(api.MWorkspacePurge, q, &res)
+		return res
+	}
+	refs := func(res api.WorkspacePurgeResult) string {
+		var out []string
+		for _, it := range res.Items {
+			s := it.Workspace
+			if it.Done {
+				s += " done"
+			}
+			if it.Error != "" {
+				s += " failed"
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, " ")
+	}
+
+	// The report: the most recently archived first, with runs and branches;
+	// nothing changes.
+	res := purge(api.WorkspacePurgeParams{ArchivedBefore: cutoff})
+	if got := refs(res); got != "web/login shop/cart" || res.Applied {
+		t.Fatalf("report: %s %+v", got, res)
+	}
+	if it := res.Items[0]; it.ID != login.ID || it.Runs != 1 || it.ArchivedAt != login.ArchivedAt ||
+		len(it.Branches) != 1 || it.Branches[0] != (api.PurgeBranch{Repo: "web/web", Branch: "sulky/login", State: "kept"}) {
+		t.Fatalf("report item: %+v", it)
+	}
+	if res.Items[1].Runs != 0 {
+		t.Fatalf("an archive without runs: %+v", res.Items[1])
+	}
+	if got := refs(purge(api.WorkspacePurgeParams{All: true})); got != "web/later web/login shop/cart" {
+		t.Fatalf("report of all: %s", got)
+	}
+	if got := refs(purge(api.WorkspacePurgeParams{ArchivedBefore: cutoff, Project: "web"})); got != "web/login" {
+		t.Fatalf("report of web: %s", got)
+	}
+	for _, id := range []string{cart.ID, login.ID, later.ID} {
+		if _, ok := e.archivedByID(id); !ok {
+			t.Fatalf("a report purged %s", id)
+		}
+	}
+
+	// What the filter refuses: an empty call never reaches every archive.
+	for _, q := range []api.WorkspacePurgeParams{
+		{}, {Confirm: true}, {Project: "web", Confirm: true},
+		{All: true, ArchivedBefore: cutoff, Confirm: true},
+		{Workspace: login.ID, All: true, Confirm: true},
+		{All: true, Project: "nope"},
+	} {
+		if err := e.call(api.MWorkspacePurge, q, nil); err == nil {
+			t.Fatalf("purge %+v was not refused", q)
+		}
+	}
+
+	// Confirmed, narrowed to web: only login goes; its branch stays.
+	res = purge(api.WorkspacePurgeParams{ArchivedBefore: cutoff, Project: "web", Confirm: true})
+	if got := refs(res); got != "web/login done" || !res.Applied {
+		t.Fatalf("purge of web: %s", got)
+	}
+	if _, ok := e.archivedByID(login.ID); ok {
+		t.Fatal("login is still listed")
+	}
+	if err := exec.Command("git", "-C", web, "show-ref", "--verify", "refs/heads/sulky/login").Run(); err != nil {
+		t.Fatalf("purge deleted the branch: %v", err)
+	}
+
+	// A repo that cannot be written fails its archive; the rest still go.
+	if err := os.Rename(shop, shop+".away"); err != nil {
+		t.Fatal(err)
+	}
+	res = purge(api.WorkspacePurgeParams{All: true, Confirm: true})
+	if got := refs(res); got != "web/later done shop/cart failed" {
+		t.Fatalf("purge of all: %s %+v", got, res.Items)
+	}
+	if _, ok := e.archivedByID(cart.ID); !ok {
+		t.Fatal("the failed archive is gone")
+	}
+	if _, ok := e.archivedByID(later.ID); ok {
+		t.Fatal("later is still listed")
+	}
+}
+
+// archivedByIDRef is the newest archive of ref.
+func (e *env) archivedByIDRef(ref string) (store.Workspace, bool) {
+	e.t.Helper()
+	var arch []store.Workspace
+	e.must(api.MWorkspaceList, api.WorkspaceListParams{Archived: true, Limit: 500}, &arch)
+	for _, w := range arch {
+		if w.Ref() == ref {
+			return w, true
+		}
+	}
+	return store.Workspace{}, false
 }
 
 func TestArchivedSnapshotFilesAndPurge(t *testing.T) {

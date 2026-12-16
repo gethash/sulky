@@ -343,12 +343,27 @@ func restoredRepos(old, w store.Workspace, branch string) []api.RestoredRepo {
 	return out
 }
 
-// purgeWorkspace deletes only the selected archive's history. Each ref
-// deletion and session directory removal can safely be retried.
+// purgeWorkspace is workspace.purge: one archive's history, or the
+// archives a filter picks. Without Workspace the filter must say All or
+// ArchivedBefore, so an empty call never reaches every archive.
 func (d *Daemon) purgeWorkspace(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 	var q api.WorkspacePurgeParams
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
+	}
+	filter := q.All || q.ArchivedBefore != 0 || q.Project != ""
+	switch {
+	case q.Workspace != "" && filter:
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge either one archive or by filter (all, archived_before, project), not both"}
+	case q.Workspace != "":
+	case q.All && q.ArchivedBefore != 0:
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge all or those archived before a time, not both"}
+	case q.ArchivedBefore < 0:
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "archived_before must be a time (unix ms)"}
+	case q.All || q.ArchivedBefore > 0:
+		return d.purgeFiltered(ctx, q)
+	default:
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge needs an archive, or all or archived_before"}
 	}
 	if !q.Confirm {
 		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purging archive history requires confirmation"}
@@ -357,6 +372,65 @@ func (d *Daemon) purgeWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 	if err != nil {
 		return nil, err
 	}
+	return d.purgeArchive(ctx, w)
+}
+
+// purgeFiltered lists the archives q's filter picks and, with Confirm,
+// purges them one after the other: one that fails keeps its archive and
+// says why, and the rest still go.
+func (d *Daemon) purgeFiltered(ctx context.Context, q api.WorkspacePurgeParams) (api.WorkspacePurgeResult, error) {
+	res := api.WorkspacePurgeResult{Repos: []string{}, Items: []api.PurgeItem{}, Applied: q.Confirm}
+	// A project gone from config.toml may still have archives in the store.
+	if q.Project != "" {
+		if _, err := d.store.Project(q.Project); err != nil {
+			return res, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("unknown project %q", q.Project)}
+		}
+	}
+	wss, err := d.store.ArchivedWorkspaces(q.Project, q.ArchivedBefore, 0)
+	if err != nil {
+		return res, err
+	}
+	repos := map[string][]store.Repo{}
+	for _, w := range wss {
+		item := api.PurgeItem{ID: w.ID, Workspace: w.Ref(), Title: w.Title, ArchivedAt: w.ArchivedAt}
+		if ss, err := d.store.WorkspaceSessions(w.ID); err == nil {
+			item.Runs = len(ss)
+		}
+		rs, ok := repos[w.ProjectID]
+		if !ok {
+			rs, _ = d.store.AllRepos(w.ProjectID)
+			repos[w.ProjectID] = rs
+		}
+		for _, r := range workspace.AtRepos(w, rs).Repos {
+			if state := workspace.BranchStateOf(r); state != "" {
+				item.Branches = append(item.Branches, api.PurgeBranch{Repo: r.RepoID, Branch: r.Branch, State: state})
+			}
+		}
+		res.Items = append(res.Items, item)
+	}
+	if !q.Confirm {
+		return res, nil
+	}
+	for i := range res.Items {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		w, err := d.store.Workspace(res.Items[i].ID)
+		if err == nil {
+			_, err = d.purgeArchive(ctx, w)
+		}
+		if err != nil {
+			res.Items[i].Error = err.Error()
+			continue
+		}
+		res.Items[i].Done = true
+	}
+	return res, nil
+}
+
+// purgeArchive deletes only w's history. Each ref deletion and session
+// directory removal can safely be retried.
+func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.WorkspacePurgeResult, error) {
 	unlock, err := d.sup.LockWorkspace(ctx, w.ID)
 	if err != nil {
 		return nil, err
@@ -388,7 +462,7 @@ func (d *Daemon) purgeWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 			return nil, fmt.Errorf("invalid stored session id %q", s.ID)
 		}
 	}
-	res := api.WorkspacePurgeResult{ID: w.ID, Workspace: w.Ref(), Repos: []string{}}
+	res := &api.WorkspacePurgeResult{ID: w.ID, Workspace: w.Ref(), Repos: []string{}}
 	for _, r := range history.Repos {
 		if !r.HasGit() {
 			continue

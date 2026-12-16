@@ -627,4 +627,13 @@ func archivedCLI(t *testing.T, sulky func(args ...string), layout paths.Layout) 
 	sulky("ws", "archive", "web/feat-again", "--delete-branch")
 	sulky("ws", "purge", "web/feat-again")
 	sulky("ws", "purge", "web/feat-again", "--yes")
+	// By filter: a report without --yes, then the purge.
+	sulky("ws", "purge")
+	sulky("ws", "purge", "web/feat", "--all")
+	sulky("ws", "purge", "--all", "--archived-before", "1d")
+	sulky("ws", "purge", "--archived-before", "1d", "--project", "web")
+	sulky("ws", "purge", "--all", "--project", "nope")
+	sulky("ws", "purge", "--all", "--project", "web")
+	sulky("ws", "purge", "--all", "--project", "web", "--yes")
+	sulky("ws", "ls", "--archived", "web")
 }
