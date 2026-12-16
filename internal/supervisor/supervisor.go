@@ -485,7 +485,7 @@ func (s *Supervisor) plan(ws store.Workspace, hname, model, mode, effort, stop s
 			p.warnings = append(p.warnings, w)
 		}
 	}
-	if w := SulkyNameWarning(proj, ws); w != "" {
+	if w := SulkyNameWarning(proj); w != "" {
 		p.warnings = append(p.warnings, w)
 	}
 	if h.Auth == "api_key" {
@@ -863,18 +863,24 @@ func (s *Supervisor) mcpNames(p launchPlan) []string {
 	return out
 }
 
-// sulkyServer is sulky's own MCP server (`sulky mcp`) for a session in a
-// workspace with a git repo: commit, pull_request and pr_status for the
-// agent, so it goes through sulky instead of git, gh or glab. A harness
-// that runs MCP tools without asking does not get commit in a project
-// that asks before changes: there it would commit unasked. ok is false
-// where the session gets none (or the project names its own "sulky").
+// sulkyServer is sulky's own MCP server (`sulky mcp`) for a session:
+// commit, pull_request and pr_status for the agent, so it goes through
+// sulky instead of git, gh or glab, and read_terminal. A workspace
+// without a git repo gets it with --no-git, without the git tools: its
+// terminals and the orchestration tools need no git. A harness that runs
+// MCP tools without asking does not get commit in a project that asks
+// before changes: there it would commit unasked. ok is false where the
+// session gets none (sulky_tools = false, or the project names its own
+// "sulky").
 func (s *Supervisor) sulkyServer(p launchPlan, sessionID string) (acp.MCPServer, bool) {
-	if !p.proj.SulkyToolsEnabled() || !p.ws.HasGit() || len(s.ShimCommand) == 0 ||
+	if !p.proj.SulkyToolsEnabled() || len(s.ShimCommand) == 0 ||
 		slices.ContainsFunc(p.proj.MCP, func(m config.MCP) bool { return m.Name == SulkyMCP }) {
 		return acp.MCPServer{}, false
 	}
 	args := []string{"mcp", "--session", sessionID}
+	if !p.ws.HasGit() {
+		args = append(args, "--no-git")
+	}
 	if p.proj.Approvals == "ask" && p.h.SkipsMCP() {
 		args = append(args, "--no-commit")
 	}
@@ -888,15 +894,15 @@ func (s *Supervisor) sulkyServer(p launchPlan, sessionID string) (acp.MCPServer,
 }
 
 // SulkyNameWarning is the warning for a project whose own MCP server is
-// named like sulky's, in a workspace that would get sulky's ("" if none).
-// Without it the session silently lacks sulky's tools, and attention
-// reads the project server's calls as sulky's.
-func SulkyNameWarning(p config.Project, ws store.Workspace) string {
-	if !p.SulkyToolsEnabled() || !ws.HasGit() ||
+// named like sulky's while sulky's tools are on ("" if none). Without it
+// the session silently lacks sulky's tools, and attention reads the
+// project server's calls as sulky's.
+func SulkyNameWarning(p config.Project) string {
+	if !p.SulkyToolsEnabled() ||
 		!slices.ContainsFunc(p.MCP, func(m config.MCP) bool { return m.Name == SulkyMCP }) {
 		return ""
 	}
-	return fmt.Sprintf("project MCP server %q has sulky's name – sulky's own tools (commit, pull_request, …) are off in this session and calls to %q may be misread as sulky's; rename the project's server to fix this", SulkyMCP, SulkyMCP)
+	return fmt.Sprintf("project MCP server %q has sulky's name – sulky's own tools (read_terminal, commit, …) are off in this session and calls to %q may be misread as sulky's; rename the project's server to fix this", SulkyMCP, SulkyMCP)
 }
 
 // withMCPConfig puts srv into the Codex config JSON in env's variable

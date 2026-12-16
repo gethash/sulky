@@ -52,26 +52,35 @@ const orchestrationNote = " You can also hand work to other agents: start_worksp
 func (s *Server) orchestrationTools() []tool {
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	ws := str("The workspace, as workspaces lists it (project/name, or just its name).")
+	// Without git a new workspace works in the project folder itself, on
+	// the planner's own files: no branch, nothing to start from.
+	where := "a git worktree on a new branch"
+	start := map[string]any{
+		"prompt":  str("The first prompt for the new workspace's agent: the whole task, self-contained."),
+		"harness": str("Harness name from harnesses (default: the project's)."),
+		"model":   str("Model value from harnesses (default: the harness's or the project's)."),
+		"effort":  str("Effort value from harnesses, if the harness offers one."),
+		"name":    str("Short name for the workspace and its branch: lower-case letters, digits, '-' (default: made from the prompt)."),
+		"base": str("What the new branch starts from: \"parent\" for this workspace's branch (commit first, so your plan " +
+			"is in it), a branch name, or empty for the default branch."),
+	}
+	if s.NoGit {
+		where = "in this project's folder, which has no git: it works on the same files as you"
+		start["name"] = str("Short name for the workspace: lower-case letters, digits, '-' (default: made from the prompt).")
+		delete(start, "base")
+	}
 	return []tool{
 		{Name: "harnesses",
 			Description: "The coding-agent harnesses sulky can start (Claude Code, OpenCode, Codex, Antigravity CLI, …): whether each is installed, " +
 				"the models and efforts it offered its last session, and the project's default. Use the exact names with start_workspace.",
 			InputSchema: object(map[string]any{})},
 		{Name: "start_workspace",
-			Description: "Hand a task to another agent: a new sulky workspace (a git worktree on a new branch) whose agent runs " +
+			Description: "Hand a task to another agent: a new sulky workspace (" + where + ") whose agent runs " +
 				"the harness and model you name and starts with your prompt. Write the prompt so it stands on its own: that agent " +
 				"does not see this conversation. Depending on the project the person first approves it in sulky's inbox " +
 				"(the result says so; you are told when it starts or why not) or it starts at once. Follow it with workspaces " +
 				"and wait, read its answer with read_answer, and give it more work with send_prompt.",
-			InputSchema: object(map[string]any{
-				"prompt":  str("The first prompt for the new workspace's agent: the whole task, self-contained."),
-				"harness": str("Harness name from harnesses (default: the project's)."),
-				"model":   str("Model value from harnesses (default: the harness's or the project's)."),
-				"effort":  str("Effort value from harnesses, if the harness offers one."),
-				"name":    str("Short name for the workspace and its branch: lower-case letters, digits, '-' (default: made from the prompt)."),
-				"base": str("What the new branch starts from: \"parent\" for this workspace's branch (commit first, so your plan " +
-					"is in it), a branch name, or empty for the default branch."),
-			}, "prompt")},
+			InputSchema: object(start, "prompt")},
 		{Name: "workspaces",
 			Description: "The workspaces you (any agent of this workspace) started, with each agent's state (running, awaiting_input, " +
 				"needs_approval, …), harness, model, branch, pull requests and the last line it said; and the proposals still " +

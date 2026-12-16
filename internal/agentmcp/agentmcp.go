@@ -6,8 +6,9 @@
 // workspace's terminals (read_terminal), such as the dev server's output,
 // which the agent cannot see otherwise. With --orchestrate a
 // planning agent also hands work to agents in other workspaces (any
-// harness and model) and follows them. Every call goes to the daemon's
-// API; the server keeps no state.
+// harness and model) and follows them. In a workspace without a git repo
+// (--no-git) it offers no git tools, only read_terminal and orchestration.
+// Every call goes to the daemon's API; the server keeps no state.
 package agentmcp
 
 import (
@@ -16,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +33,9 @@ type Caller func(method string, params, result any) error
 type Server struct {
 	Session  string
 	NoCommit bool // the harness runs MCP tools without asking in a project that asks
+	// NoGit leaves out commit, pull_request and pr_status: the session's
+	// workspace has no git repo, so they could only fail.
+	NoGit bool
 	// Orchestrate offers the orchestration tools (start_workspace, …).
 	Orchestrate bool
 	// WaitCap caps the tool wait in seconds (0: MaxWait).
@@ -62,16 +67,35 @@ func object(props map[string]any, required ...string) map[string]any {
 	return o
 }
 
+// gitTools are the tools a workspace without a git repo does without.
+var gitTools = []string{"commit", "pull_request", "pr_status"}
+
+// errNoGit answers a git tool in a workspace without git, without asking
+// the daemon.
+var errNoGit = fmt.Errorf("this workspace has no git repo, so sulky offers no %s here", strings.Join(gitTools, ", "))
+
 func (s *Server) tools() []tool {
 	var out []tool
-	if !s.NoCommit {
+	if !s.NoCommit && !s.NoGit {
 		out = append(out, tool{Name: "commit",
 			Description: "Commit all changes of this sulky workspace (every repo of it) with the message. sulky adds the Assisted-by trailers " +
 				"the project wants and never commits files copied in by copy_files. Use this instead of git commit.",
 			InputSchema: object(map[string]any{"message": map[string]any{"type": "string", "description": "The commit message: a subject line, optionally a blank line and a body."}}, "message")})
 	}
-	out = append(out,
-		tool{Name: "pull_request",
+	if !s.NoGit {
+		out = append(out, prTools()...)
+	}
+	out = append(out, readTerminalTool())
+	if s.Orchestrate {
+		out = append(out, s.orchestrationTools()...)
+	}
+	return out
+}
+
+// prTools are pull_request and pr_status.
+func prTools() []tool {
+	return []tool{
+		{Name: "pull_request",
 			Description: "Propose a pull request (merge request on GitLab) for this workspace's commits on GitHub, GitLab or Forgejo. " +
 				"Use this instead of gh, glab, tea or git push: sulky pushes the branches and opens one pull request per repo, " +
 				"linked to each other. Usually the person opens it from sulky's inbox; the result says whether it is open already. Commit first.",
@@ -80,16 +104,11 @@ func (s *Server) tools() []tool {
 				"body":  map[string]any{"type": "string", "description": "Description in Markdown: what changed and why."},
 				"draft": map[string]any{"type": "boolean", "description": "Open it as a draft."},
 			}, "title")},
-		tool{Name: "pr_status",
+		{Name: "pr_status",
 			Description: "The pull requests of this workspace as sulky knows them: number, URL, state (open, merged, closed), " +
 				"checks (none, pending, success, failure) and whether the forge can merge it; also a proposal still waiting for the person.",
 			InputSchema: object(map[string]any{})},
-		readTerminalTool(),
-	)
-	if s.Orchestrate {
-		out = append(out, s.orchestrationTools()...)
 	}
-	return out
 }
 
 // Serve answers MCP requests from in until it ends.
@@ -126,8 +145,11 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 			if v == "" {
 				v = "2025-06-18"
 			}
-			instructions := "sulky runs this session in a git worktree of its own. Commit and open pull requests with these tools, " +
-				"not with git commit, git push, gh, glab or tea. read_terminal shows the workspace's terminals, such as the dev server's output."
+			instructions := "read_terminal shows the workspace's terminals, such as the dev server's output."
+			if !s.NoGit {
+				instructions = "sulky runs this session in a git worktree of its own. Commit and open pull requests with these tools, " +
+					"not with git commit, git push, gh, glab or tea. " + instructions
+			}
 			if s.Orchestrate {
 				instructions += orchestrationNote
 			}
@@ -205,6 +227,9 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 func (s *Server) call(ctx context.Context, name string, args json.RawMessage) (string, error) {
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
+	}
+	if s.NoGit && slices.Contains(gitTools, name) {
+		return "", errNoGit
 	}
 	if text, ok, err := s.callOrchestration(ctx, name, args); ok {
 		return text, err

@@ -150,7 +150,7 @@ sulky ws prune                    # later: what can go (merged PR or branch); ad
 
 ### sulky's tools for agents
 
-A session in a workspace with a git repo gets an MCP server of sulky's own (`sulky mcp`, started by the agent over stdio, talking to the daemon). Its tools tell the agent to use them instead of `git commit`, `git push`, `gh`, `glab` or `tea`:
+Every session gets an MCP server of sulky's own (`sulky mcp`, started by the agent over stdio, talking to the daemon). In a workspace with a git repo its tools tell the agent to use them instead of `git commit`, `git push`, `gh`, `glab` or `tea`; in one without git it offers only `read_terminal` (and the tools for [agents that start workspaces](#agents-that-start-workspaces)):
 
 - **`commit`** commits all changes of the workspace with the agent's message, like `sulky ws commit`: with the `Assisted-by:` trailers, never `copy_files`. With the trailers on it also names the session and its running turn (`Sulky-Session:`, `Sulky-Turn:`); so does a `git commit` the agent runs in its own shell, through sulky's git hooks, which then run your repository's hooks. History and the Timeline show those commits with their session; a commit you make yourself names none.
 - **`pull_request`** proposes a pull request with the agent's title, description and draft flag. It waits in the inbox (`sulky inbox`, the TUI and the app show it as PROPOSED, or “Pull request proposed”) until you open it with `sulky ws pr` (which takes the agent's title and text), `P` in the TUI or Open Pull Request in the app, or decline it with `sulky inbox ack <entry> [--reason …]`, `x` in the TUI or Decline… in the app.
@@ -159,7 +159,7 @@ A session in a workspace with a git repo gets an MCP server of sulky's own (`sul
 - **`pr_status`** reports the workspace's pull requests: state, checks, whether they can be merged, and a proposal still waiting for you.
 - **`read_terminal`** lets the agent see the workspace's terminals, which it cannot otherwise: the dev server (`run`), the setup script's log, your shells. Without a name it lists them with their state; with one it returns its last lines as plain text, escape sequences dropped (100 by default, at most 1,000 lines and the last 16 KB). It only reads, and only the terminals of the session's own workspace. To hand the agent a terminal's lines with a prompt instead, attach the terminal with `@`.
 
-Claude asks before it calls an MCP tool when its mode asks (`default`), Codex under `read-only`, Antigravity under `default`; a policy with `tool = "sulky.commit"` allows one by name. OpenCode does not ask for MCP tools, so in a project with `approvals = "ask"` its sessions get no `commit` tool. `sulky_tools = false` turns the server off for a project; a workspace without a git repo never gets it.
+Claude asks before it calls an MCP tool when its mode asks (`default`), Codex under `read-only`, Antigravity under `default`; a policy with `tool = "sulky.commit"` allows one by name. OpenCode does not ask for MCP tools, so in a project with `approvals = "ask"` its sessions get no `commit` tool. `sulky_tools = false` turns the server off for a project.
 
 #### In the project folder
 
@@ -167,7 +167,7 @@ The `main` workspace and direct workspaces get these tools too. They work in you
 
 ### Agents that start workspaces
 
-A planning agent (say Claude on an expensive model) can hand the work to agents on other harnesses and models. A session in a workspace with a git repo gets six more tools in the same server, unless the project sets `agent_workspaces = "off"` or `sulky_tools = false`:
+A planning agent (say Claude on an expensive model) can hand the work to agents on other harnesses and models. A session gets six more tools in the same server, unless the project sets `agent_workspaces = "off"` or `sulky_tools = false`. In a project without git a started workspace works in the project folder itself, on the same files as the planner (a direct workspace), and `start_workspace` takes no `base`:
 
 - **`harnesses`** lists the installed harnesses and their models, so the agent picks names that exist.
 - **`start_workspace`** asks for a new workspace with a harness, model, effort, name and a first prompt. `base: "parent"` branches from the planner's own branch, so a plan it committed is in the new workspace. A harness or model that is wrong fails in the tool call, not later in the inbox.

@@ -666,8 +666,8 @@ type Project struct {
 	// agent's commit tool; default true). A commit can leave it out too
 	// (workspace.commit no_trailer).
 	CommitTrailer *bool `toml:"commit_trailer"`
-	// SulkyTools gives every session sulky's own MCP server (commit,
-	// pull_request, pr_status; default true).
+	// SulkyTools gives every session sulky's own MCP server (read_terminal,
+	// and with a git repo commit, pull_request, pr_status; default true).
 	SulkyTools *bool `toml:"sulky_tools"`
 	// AgentPRs: what sulky's pull_request tool does: "propose" (default)
 	// puts the pull request into the inbox for the person to open, "open"

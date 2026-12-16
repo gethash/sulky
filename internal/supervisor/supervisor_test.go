@@ -73,16 +73,26 @@ func TestSulkyServerThroughEnv(t *testing.T) {
 	if _, ok := s.sulkyServer(own, "s1"); ok {
 		t.Fatal("sulky's server next to the project's")
 	}
-	if w := SulkyNameWarning(own.proj, own.ws); !strings.Contains(w, "rename") {
+	if w := SulkyNameWarning(own.proj); !strings.Contains(w, "rename") {
 		t.Fatalf("name warning: %q", w)
 	}
-	if w := SulkyNameWarning(p.proj, p.ws); w != "" {
+	if w := SulkyNameWarning(p.proj); w != "" {
 		t.Fatalf("warning without a clash: %q", w)
 	}
-	// No git: no server in either place.
+	// No git: the server without its git tools, in either place.
 	p.ws.Repos = nil
+	if srv, ok := s.sulkyServer(p, "s1"); !ok || !slices.Equal(srv.Args, []string{"mcp", "--session", "s1", "--no-git", "--orchestrate", "--max-wait", "480"}) {
+		t.Fatalf("no git, codex: %v %q", ok, srv.Args)
+	}
+	p.h = cfg.Harness["claude"]
+	if got := names(s.mcpServers(p, "s1")); !slices.Equal(got, []string{"docs ", "sulky mcp --session s1 --no-git --orchestrate --max-wait 480"}) {
+		t.Fatalf("no git, claude: %q", got)
+	}
+	// sulky_tools = false: none, with git or without.
+	off := false
+	p.proj.SulkyTools = &off
 	if _, ok := s.sulkyServer(p, "s1"); ok {
-		t.Fatal("a server for a workspace without git")
+		t.Fatal("a server with sulky_tools = false")
 	}
 }
 
@@ -162,8 +172,9 @@ func TestPlanWindowsOfClaude(t *testing.T) {
 }
 
 // With approvals = "ask", OpenCode gets an ask rule for every MCP server
-// of the session, sulky's own included, so sulky's commit tool stays; an
-// ask_env of one's own without ask_mcp_env gets none, and commit goes.
+// of the session, sulky's own included (also without git), so sulky's
+// commit tool stays; an ask_env of one's own without ask_mcp_env gets
+// none, and commit goes.
 func TestAskEnvPerSession(t *testing.T) {
 	s := &Supervisor{Layout: paths.Layout{Home: "/h"}, ShimCommand: []string{"/bin/sulky", "shim"}}
 	p := launchPlan{
@@ -195,9 +206,15 @@ func TestAskEnvPerSession(t *testing.T) {
 			t.Fatalf("%q: warning %q", c.conf, w)
 		}
 	}
-	// Without sulky's server (no git) only the project's servers.
+	// Without git sulky's server stays (without its git tools), and so
+	// does its ask rule.
 	p.ws.Repos = nil
-	if got := s.mcpNames(p); !slices.Equal(got, []string{"docs"}) {
+	if got := s.mcpNames(p); !slices.Equal(got, []string{"docs", "sulky"}) {
 		t.Fatalf("no git: %q", got)
+	}
+	cfg, _ := config.Parse(nil)
+	p.h = cfg.Harness["opencode"]
+	if env, err := p.h.AskEnvFor(s.mcpNames(p)); err != nil || !strings.Contains(env["OPENCODE_CONFIG_CONTENT"], `"sulky_*":"ask"`) {
+		t.Fatalf("no git: env %q %v", env, err)
 	}
 }
