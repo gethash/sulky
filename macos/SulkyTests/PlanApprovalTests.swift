@@ -13,7 +13,7 @@ import Testing
 
     @Test func theRowSaysExitPlanMode() {
         #expect(Ask.approvalDetail(plan("Round tax once per order · 21 lines")).plain == "exit plan mode")
-        #expect(Ask.approvalDetail(plan(#"{"plan":"# Round tax once per order\n\n## Context"}"#)).plain == "exit plan mode", "no JSON from an older daemon")
+        #expect(Ask.approvalDetail(plan(##"{"plan":"# Round tax once per order\n\n## Context"}"##)).plain == "exit plan mode", "no JSON from an older daemon")
         #expect(Ask.approvalDetail(plan("Round tax once per order · 21 lines", subagent: "Find callers")).plain == "subagent: exit plan mode")
         #expect(String(localized: ApprovalCard.what(plan(""))) == "Approve plan")
     }
