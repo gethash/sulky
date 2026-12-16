@@ -148,7 +148,7 @@ Revert, cherry-pick into a session and squashing agent commits before a pull req
 
 ## 17. Delivery status
 
-The daemon, CLI, TUI and native macOS app are implemented. Packaging exists for the app and for headless Linux. The first signed public macOS release and its end-to-end update check are pending. See [release verification](handtest.md#release).
+The daemon, CLI, TUI and native macOS app are implemented. Packaging exists for the app and for headless Linux. The first signed public macOS releases (v0.1.0 and v0.2.0) are published, with the Homebrew tap and the Sparkle appcast in place. See [release verification](handtest.md#release).
 
 ## 18. Operational risks
 

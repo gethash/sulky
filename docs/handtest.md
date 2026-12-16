@@ -100,11 +100,11 @@ These items moved out of the hand test; the test named after each checks them. L
 
 ## Release
 
-- [ ] Codesign: "Always Allow" for the Developer ID key (open-points)
-- [ ] One real `make release` with notarization; the app opens without a Gatekeeper warning (open-points)
-- [ ] Sparkle's EdDSA key set as `SULKY_SPARKLE_PUBLIC_KEY` (open-points)
-- [ ] Optional: a provisioning profile with Time Sensitive Notifications (`SULKY_PROVISIONING_PROFILE`); approvals break through Focus (open-points)
-- [ ] The repo `gethash/homebrew-tap` exists with cask `sulky-app` and formula `sulky` (open-points)
-- [ ] The first tag and its GitHub release with DMG, zip and appcast (open-points)
-- [ ] `brew audit` in the tap passes (open-points)
-- [ ] A real Sparkle update from one release to the next; the SMAppService daemon agent survives it (open-points, PROJECT.md §17)
+- [x] Codesign: "Always Allow" for the Developer ID key (open-points)
+- [x] One real `make release` with notarization; the app opens without a Gatekeeper warning (open-points)
+- [x] Sparkle's EdDSA key set as `SULKY_SPARKLE_PUBLIC_KEY` (open-points)
+- [x] Optional: a provisioning profile with Time Sensitive Notifications (`SULKY_PROVISIONING_PROFILE`); approvals break through Focus (open-points)
+- [x] The repo `gethash/homebrew-tap` exists with cask `sulky-app` and formula `sulky` (open-points)
+- [x] The first tag and its GitHub release with DMG, zip and appcast (open-points)
+- [x] `brew audit` in the tap passes (open-points)
+- [x] A real Sparkle update from one release to the next; the SMAppService daemon agent survives it (open-points, PROJECT.md §17)
