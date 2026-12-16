@@ -405,6 +405,10 @@ struct ResultAction {
     /// The projects with a `project.fetch` in flight: their Fetch buttons
     /// read “Fetching…” and Workspace › Fetch is off meanwhile.
     var fetching: Set<String> = []
+    /// The workspaces with a `workspace.pr` in flight (the proposal card's
+    /// Open, the row, Peek, z, the Push sheet): every way in shows
+    /// “Opening…” and none can start a second request.
+    var openingPR = InFlight<String>()
     /// A proposed workspace whose Decline… alert is open (the card's
     /// button, the row's menu, z then e): the card asks for a reason.
     var decliningProposal: String?

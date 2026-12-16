@@ -989,11 +989,14 @@ struct SidebarInboxRow: View {
             ])
         }
         if entry.isProposal, !entry.isSnoozed {
+            // While it opens both stay, dimmed and unchanged: the result
+            // line carries the words.
+            let buttons = model.proposalActions(for: entry.workspace)
             return RowActions(items: [
-                .init(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal")) {
+                .init(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal"), disabled: !buttons.canDecline) {
                     Task { await model.declineProposal(entry) }
                 },
-                .init(title: LocalizedStringResource("Open", comment: "Row quick action: open the pull request an agent proposed"), primary: true) {
+                .init(title: LocalizedStringResource("Open", comment: "Row quick action: open the pull request an agent proposed"), primary: true, disabled: !buttons.canOpen) {
                     Task { await model.openProposal(entry) }
                 },
             ])
@@ -1087,6 +1090,7 @@ struct SidebarInboxRow: View {
         }
         if entry.isProposal {
             Button { Task { await model.openProposal(entry) } } label: { Text("Open Pull Request", comment: "Peek: a pull request ready to merge") }
+                .disabled(!model.proposalActions(for: entry.workspace).canOpen)
         }
         if !entry.isSnoozed {
             Button { model.highlight(entry); model.peek.open(model) } label: { Text("Peek", comment: "Row menu") }
@@ -1097,6 +1101,7 @@ struct SidebarInboxRow: View {
             if entry.isProposal {
                 // Acknowledging a proposal declines it: say so.
                 Button { Task { await model.declineProposal(entry) } } label: { Text("Decline Proposal", comment: "Snooze menu: drop an agent's pull request proposal") }
+                    .disabled(!model.proposalActions(for: entry.workspace).canDecline)
             } else {
                 Button { Task { await model.acknowledge(entry) } } label: { Text("Acknowledge", comment: "Row menu") }
             }

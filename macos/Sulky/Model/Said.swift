@@ -34,6 +34,8 @@ extension Message {
             return String(localized: "\(repo) has no origin remote", comment: "Fetch: a repo without a remote named origin has nothing to fetch")
         case "no_token":
             return Self.noToken(arg("forge"))
+        case "pr_in_progress":
+            return String(localized: "a pull request is already being opened in \(shortName(arg("workspace")))", comment: "Push or Open Pull Request refused: another request of the workspace runs (from another window or the CLI)")
         case "uncommitted_changes":
             return String(localized: "uncommitted changes in \(repo)", comment: "Archive: a repo has changes")
         case "status_unreadable":

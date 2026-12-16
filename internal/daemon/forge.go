@@ -520,8 +520,16 @@ func (d *Daemon) openPRsOf(ctx context.Context, w store.Workspace, q api.Workspa
 	return res, err
 }
 
+// makePRs pushes and opens the pull requests of w. One open per workspace
+// runs at a time: another call (the person's, the agent's in auto mode)
+// while it runs is refused at once, since both would push and race to
+// create the same pull request.
 func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.WorkspacePRParams) (api.WorkspacePRResult, error) {
 	res := api.WorkspacePRResult{}
+	if _, busy := d.prBusy.LoadOrStore(w.ID, struct{}{}); busy {
+		return res, &api.Error{Code: api.CodeApp, Message: "a pull request is already being opened in " + w.Ref(), Msg: msg.New(msg.PRInProgress, "workspace", w.Ref())}
+	}
+	defer d.prBusy.Delete(w.ID)
 	type made struct {
 		f      forge.Forge
 		repo   forge.Repo

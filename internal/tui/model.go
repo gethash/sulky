@@ -237,6 +237,7 @@ type Model struct {
 	flashErr       bool
 	flashBusy      bool            // the flash says what is under way, not what is done
 	fetching       map[string]bool // projects with a project.fetch in flight
+	openingPR      map[string]bool // workspace refs with a workspace.pr in flight
 	flashAt        time.Time
 	refreshQueue   bool
 	selectRef      string // select this board row once it appears (a new workspace)
@@ -1044,6 +1045,10 @@ func (m *Model) updateFlash(msg tea.Msg) (tea.Cmd, bool) {
 		delete(m.fetching, msg.project)
 		return m.updateFlash(flashMsg{msg.text, msg.err})
 
+	case prDoneMsg:
+		delete(m.openingPR, msg.ref)
+		return m.updateFlash(flashMsg{msg.text, msg.err})
+
 	case arrangeMsg:
 		if p := m.pending; p != nil {
 			p.inFlight--
@@ -1844,6 +1849,9 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 func (m *Model) decideKey(key string, it item) tea.Cmd {
 	if p := m.proposalOf(it.ref); key == "x" && len(it.approvals) == 0 && p != nil {
 		// Declining a proposal: an optional reason goes to the agent.
+		if m.openingPR[it.ref] {
+			return m.refuseWhileOpening(it.ref)
+		}
 		it.entryID, it.proposal = p.ID, p.Review
 		return m.startInput(inputDecline, it, "decline – reason for the agent (optional): ")
 	}
@@ -2028,11 +2036,15 @@ func (m *Model) pushKey(it item) tea.Cmd {
 		return flash(wsTitle(it.ws)+" has no git repo: nothing to push", true)
 	}
 	ref, title := it.ref, wsTitle(it.ws)
+	if m.openingPR[ref] {
+		return m.refuseWhileOpening(ref)
+	}
 	var names []string
 	for _, r := range it.ws.Repos {
 		names = append(names, strings.TrimPrefix(r.RepoID, it.projectID+"/"))
 	}
 	label := "push " + title + " and open pull requests?"
+	running := "pushing " + title + "…"
 	if len(names) > 0 {
 		label = "push " + strings.Join(names, ", ") + " of " + title + " and open pull requests?"
 	}
@@ -2043,8 +2055,16 @@ func (m *Model) pushKey(it item) tea.Cmd {
 			draft = " as a draft"
 		}
 		label = "open the proposed pull request “" + trunc(p.Review.Title, 50) + "”" + draft + " (push " + cmp.Or(strings.Join(names, ", "), title) + ")?"
+		running = "opening pull request “" + trunc(p.Review.Title, 50) + "”…"
 	}
 	return m.confirm(label, func() tea.Cmd {
+		// The push and the forge call take seconds: the status line says
+		// so until the answer comes, and P or x meanwhile only say so too.
+		if m.openingPR == nil {
+			m.openingPR = map[string]bool{}
+		}
+		m.openingPR[ref] = true
+		m.flash, m.flashErr, m.flashBusy, m.flashAt = running, false, true, time.Now()
 		return func() tea.Msg {
 			var res api.WorkspacePRResult
 			err := m.call(api.MWorkspacePR, api.WorkspacePRParams{Workspace: ref}, &res)
@@ -2058,13 +2078,30 @@ func (m *Model) pushKey(it item) tea.Cmd {
 			}
 			if err != nil {
 				if len(parts) == 0 {
-					return flashMsg{err.Error(), true}
+					return prDoneMsg{ref, err.Error(), true}
 				}
 				parts = append(parts, err.Error())
 			}
-			return flashMsg{"PR: " + strings.Join(parts, "  "), err != nil}
+			return prDoneMsg{ref, "PR: " + strings.Join(parts, "  "), err != nil}
 		}
 	})
+}
+
+// prDoneMsg is workspace.pr's answer, worded for the status line.
+type prDoneMsg struct {
+	ref, text string
+	err       bool
+}
+
+// refuseWhileOpening answers P or x on a workspace whose pull request is
+// being opened. Nothing failed, so the line is dim, not red.
+func (m *Model) refuseWhileOpening(ref string) tea.Cmd {
+	what := "pushing"
+	if m.proposalOf(ref) != nil {
+		what = "opening"
+	}
+	m.flash, m.flashErr, m.flashBusy, m.flashAt = "already "+what+"…", false, true, time.Now()
+	return nil
 }
 
 // turnNames tells a hunk's turns apart: the current run's are numbered in

@@ -52,6 +52,9 @@ const (
 	NoCommits     = "no_commits"
 	PushFailed    = "push_failed" // repo, detail (git's own words)
 	NoToken       = "no_token"    // forge ("GitHub")
+	// workspace.pr while that workspace's pull requests are already being
+	// opened: workspace (its ref).
+	PRInProgress = "pr_in_progress"
 	// project.fetch: repo; detail (git's own words) for FetchFailed.
 	FetchFailed   = "fetch_failed"
 	FetchNoOrigin = "fetch_no_origin"

@@ -161,7 +161,9 @@ struct PushSheet: View {
                 } else {
                     Button { dismiss() } label: { Text("Cancel", comment: "Button") }.keyboardShortcut(.cancelAction)
                     Button { run() } label: {
-                        if mergeRequests {
+                        if busy {
+                            Text("Pushing…", comment: "Push sheet: the button while the push and the pull requests run")
+                        } else if mergeRequests {
                             Text("Push and Open MR", comment: "Push sheet: the button for GitLab repos")
                         } else {
                             Text("Push and Open PR", comment: "Push sheet: the button")
@@ -169,7 +171,7 @@ struct PushSheet: View {
                     }
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(.borderedProminent)
-                        .disabled(busy || !model.isOnline)
+                        .disabled(busy || model.isOpeningPR(ref) || !model.isOnline)
                 }
             }
         }
@@ -316,8 +318,13 @@ struct PushSheet: View {
     }
 
     private func run() {
+        // One request per workspace: the proposal card, row, Peek and z
+        // read the same set.
+        guard model.openingPR.begin(ref) else { return }
         busy = true
+        model.showBusy(String(localized: "pushing \(model.title(of: ref))…", comment: "Result line: the Push sheet is pushing the workspace; its title"))
         Task {
+            defer { model.openingPR.end(ref) }
             let params = WorkspacePRParams(workspace: ref, draft: draft)
             do {
                 let r = try await model.client.call(SulkyMethods.workspacePr, params)

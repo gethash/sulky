@@ -185,7 +185,9 @@ import SwiftUI
             await model.perform(SulkyMethods.sessionReclaim, Target(session: e.sessionId), done: String(localized: "reclaimed"))
         default:
             if e.isProposal {
-                await model.openProposal(e)
+                // Refused (it is opening already) or failed: the proposal
+                // stays, so does the panel.
+                guard await model.openProposal(e) else { return }
                 break
             }
             if e.isWorkspaceProposal {

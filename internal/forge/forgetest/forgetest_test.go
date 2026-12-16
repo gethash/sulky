@@ -156,3 +156,78 @@ func TestBinary(t *testing.T) {
 		t.Fatal("fakegh did not end when stdin closed")
 	}
 }
+
+// TestDelay: the delay holds the request that creates a pull request in
+// every dialect, counts it while it is held, and leaves reads alone.
+func TestDelay(t *testing.T) {
+	const delay = 300 * time.Millisecond
+	for _, c := range []struct{ kind, path, body string }{
+		{"github", "/repos/" + forgetest.Owner + "/site/pulls", `{"head":"a","base":"main","title":"T"}`},
+		{"forgejo", "/repos/" + forgetest.Owner + "/site/pulls", `{"head":"a","base":"main","title":"T"}`},
+		{"gitlab", "/projects/acme%2Fsite/merge_requests", `{"source_branch":"a","target_branch":"main","title":"T"}`},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			fake := forgetest.NewForge(c.kind)
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			if code, _, _ := call(t, "POST", srv.URL+forgetest.Control+"delay", `{"ms":300}`, false); code != 200 {
+				t.Fatalf("delay control: %d", code)
+			}
+			token := "Bearer " + forgetest.Token
+			if c.kind == "forgejo" {
+				token = "token " + forgetest.Token
+			}
+			done := make(chan int, 1)
+			start := time.Now()
+			go func() {
+				req, _ := http.NewRequest("POST", srv.URL+c.path, strings.NewReader(c.body))
+				req.Header.Set("Authorization", token)
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					done <- 0
+					return
+				}
+				resp.Body.Close()
+				done <- resp.StatusCode
+			}()
+			deadline := time.Now().Add(10 * time.Second)
+			for fake.CreateRequests() == 0 {
+				if time.Now().After(deadline) {
+					t.Fatal("the create request never arrived")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			// A read is not held while the create is.
+			code, _, _ := call(t, "GET", srv.URL+forgetest.Control+"pulls?repo=site", "", false)
+			select {
+			case <-done:
+				t.Fatal("the create was answered before the read")
+			default:
+			}
+			if code != 200 {
+				t.Fatalf("a read during the delay: %d", code)
+			}
+			if code := <-done; code != 201 {
+				t.Fatalf("create: %d", code)
+			}
+			if took := time.Since(start); took < delay {
+				t.Fatalf("create answered after %v, want at least %v", took, delay)
+			}
+			if n := len(fake.Pulls("site")); n != 1 {
+				t.Fatalf("pulls: %d", n)
+			}
+			call(t, "POST", srv.URL+forgetest.Control+"delay", `{"ms":0}`, false)
+			start = time.Now()
+			req, _ := http.NewRequest("POST", srv.URL+c.path, strings.NewReader(c.body))
+			req.Header.Set("Authorization", token)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if took := time.Since(start); took >= delay {
+				t.Fatalf("create with the delay off took %v", took)
+			}
+		})
+	}
+}

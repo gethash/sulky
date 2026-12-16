@@ -131,6 +131,19 @@ extension Scenes {
                 ProposalCard(entry: Fixtures.proposalEntry, described: true)
             }.padding(16).environment(m))
         },
+        GalleryScene(id: "ProposalCard-opening", source: .component, title: "A proposal while its pull request opens: Opening… and Decline… dimmed, the result line under way; then it failed and the buttons are back", width: 720) {
+            let m = AppModel.staged(status: Fixtures.proposalStatus, inbox: Fixtures.proposalInbox, selected: "shop/price-rules", options: Fixtures.claudeAsk)
+            m.openingPR.begin("shop/price-rules")
+            let back = AppModel.staged(status: Fixtures.proposalStatus, inbox: Fixtures.proposalInbox, selected: "shop/price-rules", options: Fixtures.claudeAsk)
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("Opening")
+                ProposalCard(entry: Fixtures.proposalEntry).environment(m)
+                ResultLine(message: ResultMessage(ok: true, text: "opening the pull request in price-rules…", busy: true))
+                Caption("Failed: the card as it was, the buttons back, the reason in red")
+                ProposalCard(entry: Fixtures.proposalEntry).environment(back)
+                ResultLine(message: ResultMessage(ok: false, text: "push failed in web: rejected (non-fast-forward) – pull and push again"))
+            }.padding(16))
+        },
         GalleryScene(id: "MCPApproval", source: .component, title: "An MCP approval in words: the inbox row, the card and the peek's head; the arguments as key: value lines", width: 720) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             @MainActor func entry(_ a: Approval) -> InboxEntry { Fixtures.entry(Fixtures.shop, "checkout-v2", Fixtures.checkout, approvals: [a]) }

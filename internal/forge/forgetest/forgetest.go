@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // What the fake accepts and reports.
@@ -49,6 +50,10 @@ type Server struct {
 	// noChecks: the token may not read checks (403), like a fine-grained
 	// GitHub token without Checks and Commit statuses in a private repo.
 	noChecks bool
+	// delay holds every request that creates a pull request before it is
+	// served (SetDelay); creates counts those requests as they arrive.
+	delay   time.Duration
+	creates int
 }
 
 // New returns a fake GitHub without repositories and pull requests.
@@ -140,6 +145,43 @@ func (s *Server) repoInfo(w http.ResponseWriter, repo string) {
 	json.NewEncoder(w).Encode(map[string]any{"name": repo, "default_branch": b})
 }
 
+// SetDelay holds every request that creates a pull request (or merge
+// request) for d before the fake serves it, so a test can keep a caller
+// busy while its request is in flight; 0 turns it off. Other requests are
+// not delayed.
+func (s *Server) SetDelay(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.delay = d
+}
+
+// CreateRequests counts the requests to create a pull request that have
+// arrived, delayed ones included, so a test can wait until one is in flight.
+func (s *Server) CreateRequests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.creates
+}
+
+// holdCreate counts a request that creates a pull request and waits out the
+// delay, before ServeHTTP takes the lock that serves the other requests.
+func (s *Server) holdCreate(r *http.Request) {
+	path := strings.TrimSuffix(r.URL.Path, "/")
+	if r.Method != "POST" || !(strings.HasSuffix(path, "/pulls") || strings.HasSuffix(path, "/merge_requests")) {
+		return
+	}
+	s.mu.Lock()
+	s.creates++
+	d := s.delay
+	s.mu.Unlock()
+	if d > 0 {
+		select {
+		case <-time.After(d):
+		case <-r.Context().Done():
+		}
+	}
+}
+
 // Kind is the forge the fake speaks.
 func (s *Server) Kind() string { return s.kind }
 
@@ -215,6 +257,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.control(w, r)
 		return
 	}
+	s.holdCreate(r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	auth := "Bearer " + Token
@@ -545,6 +588,8 @@ func (s *Server) forgejo(w http.ResponseWriter, r *http.Request) {
 //	POST /_control/default_branch {"repo": "site", "branch": "trunk"}
 //	POST /_control/branch_tip {"repo": "site", "branch": "main", "sha": "<commit>"}
 //	POST /_control/compare   {"repo": "site", "from": "<commit>", "to": "<commit>", "count": 3}
+//	POST /_control/delay     {"ms": 1500}  holds every request that creates a pull request
+//	                         for that long (0 turns it off)
 //	GET  /_control/pulls?repo=site   → the pull requests as Pulls returns them
 const Control = "/_control/"
 
@@ -562,6 +607,7 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		From        string `json:"from"`
 		To          string `json:"to"`
 		Count       int    `json:"count"`
+		MS          int    `json:"ms"`
 	}
 	if r.Method == "POST" {
 		b, _ := io.ReadAll(r.Body)
@@ -588,6 +634,8 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 		s.SetBranchTip(in.Repo, in.Branch, in.SHA)
 	case "compare":
 		s.SetCompare(in.Repo, in.From, in.To, in.Count)
+	case "delay":
+		s.SetDelay(time.Duration(in.MS) * time.Millisecond)
 	case "pulls":
 		pulls := s.Pulls(r.URL.Query().Get("repo"))
 		if pulls == nil {

@@ -11923,6 +11923,18 @@
         }
       }
     },
+    "Opening…": {
+      "comment": "Proposal card and Peek: the pull request is being pushed and opened",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geöffnet…"
+          }
+        }
+      }
+    },
     "Opens the Usage window": {
       "comment": "Sidebar foot for VoiceOver",
       "extractionState": "manual",
@@ -13004,6 +13016,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pusht jedes Repo mit Commits nach origin und öffnet seinen Pull Request."
+          }
+        }
+      }
+    },
+    "Pushing…": {
+      "comment": "Push sheet: the button while the push and the pull requests run",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gepusht…"
           }
         }
       }
@@ -18727,6 +18751,18 @@
         }
       }
     },
+    "a pull request is already being opened in %@": {
+      "comment": "Push or Open Pull Request refused: another request of the workspace runs (from another window or the CLI)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@ wird bereits ein Pull Request geöffnet"
+          }
+        }
+      }
+    },
     "a worktree each in %@ on %@": {
       "comment": "New workspace: what happens; repos and the branch",
       "extractionState": "manual",
@@ -24097,6 +24133,18 @@
         }
       }
     },
+    "opening the pull request in %@…": {
+      "comment": "Result line: a proposed pull request is being pushed and opened; the workspace's title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request in %@ wird geöffnet…"
+          }
+        }
+      }
+    },
     "opens it": {
       "comment": "Header chip for VoiceOver: the Started by chip opens the other workspace",
       "extractionState": "manual",
@@ -24688,6 +24736,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ gepusht; %2$@"
+          }
+        }
+      }
+    },
+    "pushing %@…": {
+      "comment": "Result line: the Push sheet is pushing the workspace; its title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird gepusht…"
           }
         }
       }
