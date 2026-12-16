@@ -254,7 +254,23 @@ func TestClaudePlanner(t *testing.T) {
 	})
 
 	e.reload(opts{project: `agent_workspaces = "start"`})
-	e.answerAll(s.ID) // told that the child started, it may call wait, which asks
+	// Told that the child started, the planner runs a turn of its own (it
+	// may call wait, which asks). That turn may not have begun yet when the
+	// planner still waits for input, so wait for its prompt in the
+	// transcript, nothing held back, and the turn's end.
+	e.eventually(turnTimeout, "the planner hears the child started and ends that turn", func() bool {
+		var aps []store.Approval
+		_ = e.call(api.MApprovalList, api.ApprovalListParams{Session: s.ID}, &aps)
+		for _, a := range aps {
+			e.decide(a, "allow_once")
+		}
+		told := false
+		for _, en := range e.transcript(s.ID, "").Entries {
+			told = told || (en.Kind == attention.KindPrompt && strings.Contains(en.Text, "started the workspace"))
+		}
+		cur := e.session(s.ID)
+		return told && len(aps) == 0 && len(cur.PromptsQueued) == 0 && cur.State == attention.AwaitingInput
+	})
 	e.prompt(s.ID, "Call sulky's start_workspace tool exactly once with "+oc+`, name "second" and prompt "Reply with the single word second-ok.". Then end your turn.`)
 	e.eventually(turnTimeout, "the second workspace starts at once", func() bool {
 		var aps []store.Approval
