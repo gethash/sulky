@@ -2162,6 +2162,16 @@
         "message": {
           "type": "string"
         },
+        "msg": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "repo": {
           "type": "string"
         }
@@ -3971,6 +3981,9 @@
         },
         "error": {
           "type": "string"
+        },
+        "no_commits": {
+          "type": "boolean"
         },
         "repo": {
           "type": "string"

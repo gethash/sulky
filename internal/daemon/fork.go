@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -170,6 +171,9 @@ func (d *Daemon) rewindFiles(ws store.Workspace, src store.Session, to string, t
 			n = fmt.Sprintf("%s-%d", n, i)
 		}
 		pre, err := d.ws.Preview(ws.ProjectID, n, workspace.CreateOptions{Ports: portRange(d.config())})
+		if errors.As(err, new(*workspace.NoCommitsError)) {
+			return noCommits(err) // no name helps
+		}
 		if err != nil {
 			continue
 		}

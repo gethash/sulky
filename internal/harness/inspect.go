@@ -17,6 +17,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/paths"
 )
 
@@ -275,6 +276,9 @@ type Finding struct {
 	Repo    string `json:"repo"`
 	Level   string `json:"level"` // ok | info | warn
 	Message string `json:"message"`
+	// Msg is Message as a text clients say in their own language; absent
+	// for findings that have none yet.
+	Msg *msg.Message `json:"msg,omitempty"`
 }
 
 // CheckInstructions verifies that project instructions are harness-neutral
@@ -290,13 +294,13 @@ func CheckInstructions(repos map[string]string) []Finding {
 		own := hasClaude && hasOwnContent(string(claude))
 		switch {
 		case agents && !own:
-			out = append(out, Finding{name, "ok", "AGENTS.md is the single source for all harnesses"})
+			out = append(out, Finding{Repo: name, Level: "ok", Message: "AGENTS.md is the single source for all harnesses"})
 		case agents && own:
-			out = append(out, Finding{name, "warn", "CLAUDE.md has its own instructions – OpenCode, Codex and Antigravity won't see them; move them to AGENTS.md and keep only `@AGENTS.md` in CLAUDE.md"})
+			out = append(out, Finding{Repo: name, Level: "warn", Message: "CLAUDE.md has its own instructions – OpenCode, Codex and Antigravity won't see them; move them to AGENTS.md and keep only `@AGENTS.md` in CLAUDE.md"})
 		case !agents && hasClaude:
-			out = append(out, Finding{name, "warn", "instructions only in CLAUDE.md – rename it to AGENTS.md (read by Claude Code, OpenCode, Codex and Antigravity)"})
+			out = append(out, Finding{Repo: name, Level: "warn", Message: "instructions only in CLAUDE.md – rename it to AGENTS.md (read by Claude Code, OpenCode, Codex and Antigravity)"})
 		default:
-			out = append(out, Finding{name, "info", "no AGENTS.md – agents start without project instructions"})
+			out = append(out, Finding{Repo: name, Level: "info", Message: "no AGENTS.md – agents start without project instructions"})
 		}
 	}
 	return out

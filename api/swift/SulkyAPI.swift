@@ -2443,17 +2443,20 @@ public struct InstructionFinding: Codable, Sendable, Equatable {
     public var repo: String
     public var level: String
     public var message: String
+    public var msg: Message?
 
-    public init(repo: String = "", level: String = "", message: String = "") {
+    public init(repo: String = "", level: String = "", message: String = "", msg: Message? = nil) {
         self.repo = repo
         self.level = level
         self.message = message
+        self.msg = msg
     }
 
     enum CodingKeys: String, CodingKey {
         case repo
         case level
         case message
+        case msg
     }
 
     public init(from decoder: Decoder) throws {
@@ -2461,6 +2464,7 @@ public struct InstructionFinding: Codable, Sendable, Equatable {
         repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
         level = try c.decodeIfPresent(String.self, forKey: .level) ?? ""
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
+        msg = try c.decodeIfPresent(Message.self, forKey: .msg)
     }
 }
 
@@ -4283,13 +4287,15 @@ public struct RepoBranches: Codable, Sendable, Equatable {
     public var branches: [Branch]
     public var truncated: Bool
     public var error: String
+    public var noCommits: Bool
 
-    public init(repo: String = "", defaultBranch: String = "", branches: [Branch] = [], truncated: Bool = false, error: String = "") {
+    public init(repo: String = "", defaultBranch: String = "", branches: [Branch] = [], truncated: Bool = false, error: String = "", noCommits: Bool = false) {
         self.repo = repo
         self.defaultBranch = defaultBranch
         self.branches = branches
         self.truncated = truncated
         self.error = error
+        self.noCommits = noCommits
     }
 
     enum CodingKeys: String, CodingKey {
@@ -4298,6 +4304,7 @@ public struct RepoBranches: Codable, Sendable, Equatable {
         case branches
         case truncated
         case error
+        case noCommits = "no_commits"
     }
 
     public init(from decoder: Decoder) throws {
@@ -4307,6 +4314,7 @@ public struct RepoBranches: Codable, Sendable, Equatable {
         branches = try c.decodeIfPresent([Branch].self, forKey: .branches) ?? []
         truncated = try c.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        noCommits = try c.decodeIfPresent(Bool.self, forKey: .noCommits) ?? false
     }
 }
 

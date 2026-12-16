@@ -1136,7 +1136,7 @@ Check that a project's instructions suit every harness
 sulky project check <project>
 ```
 
-AGENTS.md should be the single source of instructions, so every harness reads the same. The check also warns where a harness would run MCP tools without asking.
+AGENTS.md should be the single source of instructions, so every harness reads the same. The check also warns where a harness would run MCP tools without asking, and about a repo without commits, where only a direct workspace works until the first commit.
 
 ### sulky project fetch
 

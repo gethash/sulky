@@ -33,5 +33,6 @@ Start with `sulky doctor`: it checks the daemon, its `PATH`, git, Node.js and ev
 | a session is in `error` | `sulky s show` gives the last error; `sessions/<id>/harness.stderr.log` and `shim.log` have the details; `sulky s reclaim` continues it |
 | `setup failed` | `sulky ws term <workspace> setup` shows the output; fix it and run `sulky ws setup <workspace>` |
 | model or mode is ignored, with a warning | the agent does not offer that value; the warning lists what it offers |
+| `<repo> has no commits yet` when a workspace starts | the repo was made with `git init` and has no commit, so no branch can start from it: make a first commit (an empty one does: `git commit --allow-empty -m init`), or start a direct workspace (`--place direct`) |
 | `ws archive` refuses | an active session (`--stop` stops it; an open approval or a handoff refuses even then: answer or reclaim it), uncommitted changes (commit, or `--force`), or a branch that has not landed (keep it, or `--force` with `--delete-branch`); a branch sulky did not create is always kept |
 | `ws pr` fails | `sulky forge status`; the repo needs an `origin` on a host listed in `[forge.github]`, `[forge.gitlab]` or `[forge.forgejo] hosts` |

@@ -58,6 +58,10 @@ type RepoBranches struct {
 	Branches      []workspace.Branch `json:"branches"`
 	Truncated     bool               `json:"truncated,omitempty"`
 	Error         string             `json:"error,omitempty"`
+	// NoCommits: the repo has no commit yet (git init, nothing
+	// committed). Only a direct workspace works there until the first
+	// commit; a new or branch one is refused with msg.RepoNoCommits.
+	NoCommits bool `json:"no_commits,omitempty"`
 }
 
 type WorkspaceRenameParams struct {

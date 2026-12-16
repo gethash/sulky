@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -120,6 +121,7 @@ func (d *Daemon) projectBranches(ctx context.Context, c *api.Conn, p json.RawMes
 		if len(bs) > limit {
 			bs, rb.Truncated = bs[:limit], true
 		}
+		rb.NoCommits = len(bs) == 0 && !workspace.HasCommits(r.Path)
 		held := workspace.CheckedOut(r.Path)
 		for i := range bs {
 			if path, ok := held[bs[i].Name]; ok && bs[i].Remote == "" {
@@ -130,6 +132,35 @@ func (d *Daemon) projectBranches(ctx context.Context, c *api.Conn, p json.RawMes
 		res.Repos = append(res.Repos, rb)
 	}
 	return res, nil
+}
+
+// noCommits gives a new worktree refused for a repo without commits its
+// message id, so that clients say it in their own words and can offer a
+// direct workspace; any other error passes through unchanged.
+func noCommits(err error) error {
+	var nc *workspace.NoCommitsError
+	if !errors.As(err, &nc) {
+		return err
+	}
+	return &api.Error{Code: acp.CodeInvalidParams, Message: err.Error(), Msg: nc.Message()}
+}
+
+// needCommits refuses a new worktree in the project before anything is
+// proposed or made when one of its git repos has no commit yet: an agent
+// learns it from its tool call, and a proposal accepted later gets the
+// same refusal and stays in the inbox.
+func (d *Daemon) needCommits(projectID string) error {
+	repos, err := d.store.Repos(projectID)
+	if err != nil {
+		return err
+	}
+	for _, r := range repos {
+		if r.IsGit && !workspace.HasCommits(r.Path) {
+			nc := &workspace.NoCommitsError{Repo: r.ID, Name: r.Name}
+			return &api.Error{Code: acp.CodeInvalidParams, Message: r.Name + " has no commits yet: a new workspace needs a first commit in it", Msg: nc.Message()}
+		}
+	}
+	return nil
 }
 
 // projectHasGit reports whether a repo of the project is under git.

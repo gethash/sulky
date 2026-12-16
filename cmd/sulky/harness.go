@@ -187,7 +187,8 @@ func projectCheckCmd() *cobra.Command {
 		Use:   "check <project>",
 		Short: "Check that a project's instructions suit every harness",
 		Long: long("AGENTS.md should be the single source of instructions, so every harness reads the same. " +
-			"The check also warns where a harness would run MCP tools without asking."),
+			"The check also warns where a harness would run MCP tools without asking, and about a repo without " +
+			"commits, where only a direct workspace works until the first commit."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var fs []harness.Finding

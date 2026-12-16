@@ -15,7 +15,7 @@ struct ResultLine: View {
                 // Under way: the idle dot's ring, not a spinner.
                 Dot(color: Palette.gray, hollow: true)
             } else {
-                Dot(color: warning ? Palette.yellow : message.ok ? Palette.ok : Palette.red)
+                Dot(color: warning || message.warns ? Palette.yellow : message.ok ? Palette.ok : Palette.red)
             }
             statement.adding(message.ref.isEmpty ? "" : " · " + message.ref, Palette.dim).text
                 .font(.style(.body))

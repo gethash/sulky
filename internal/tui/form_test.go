@@ -94,6 +94,38 @@ func TestNewWorkspaceWithoutGit(t *testing.T) {
 	if mm.form.place != api.PlaceDirect || !strings.Contains(mm.flash, "has no git repo") {
 		t.Fatalf("tab without git: %q %q", mm.form.place, mm.flash)
 	}
+	if v := plain(mm); strings.Contains(v, "✓") || mm.flashErr {
+		t.Fatalf("a key that does nothing is no success, no error:\n%s", v)
+	}
+}
+
+// A repo without a commit takes only a direct workspace: the form says
+// so, and tab keeps direct with a dim line, no green mark.
+func TestNewWorkspaceNoCommits(t *testing.T) {
+	mm, r := conceptModel(t, nil)
+	r.noCommits["shop"] = true
+	pick(mm, "board", "shop/cart-tax")
+	key(t, mm, "N")
+	if mm.form.place != api.PlaceDirect || !mm.form.noCommits {
+		t.Fatalf("without commits: place %q", mm.form.place)
+	}
+	if v := plain(mm); !strings.Contains(v, "no commits yet: direct until the first commit") || strings.Contains(v, "tab: new branch") {
+		t.Fatalf("place hint:\n%s", v)
+	}
+	key(t, mm, "tab")
+	if mm.form.place != api.PlaceDirect || !strings.Contains(mm.flash, "has no commits yet") || mm.flashErr {
+		t.Fatalf("tab without commits: %q %q", mm.form.place, mm.flash)
+	}
+	v := plain(mm)
+	if !strings.Contains(v, "project shop has no commits yet: direct until its first commit") || strings.Contains(v, "✓") {
+		t.Fatalf("tab line:\n%s", v)
+	}
+	// With a commit it is board 92 again.
+	r.noCommits["shop"] = false
+	key(t, mm, "esc", "N")
+	if mm.form.noCommits || mm.form.place != api.PlaceNew {
+		t.Fatalf("with commits: place %q", mm.form.place)
+	}
 }
 
 // N on a short terminal: the screen keeps its height, the composer's text

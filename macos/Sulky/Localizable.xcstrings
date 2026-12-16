@@ -528,6 +528,30 @@
         }
       }
     },
+    "%@ has no commits yet – make a first commit, or start a direct workspace": {
+      "comment": "Refused: a new worktree, an existing branch or a proposal in a repo without a commit; the repo's name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat noch keine Commits – mach einen ersten Commit oder starte einen direkten Workspace"
+          }
+        }
+      }
+    },
+    "%@ has no commits yet, so no branch can start from it. Direct works in the folder now; after the first commit the project’s Branching applies again.": {
+      "comment": "Place menu foot: a repo without a commit; the repo's name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat noch keine Commits, also kann kein Branch davon ausgehen. Direkt arbeitet jetzt im Ordner; nach dem ersten Commit gilt wieder die Verzweigung des Projekts."
+          }
+        }
+      }
+    },
     "%@ has no origin": {
       "comment": "Result line: a repo without an origin remote has nothing to fetch",
       "extractionState": "manual",
@@ -18855,6 +18879,18 @@
         }
       }
     },
+    "added project %@ – %@ has no commits yet: workspaces work direct until its first commit": {
+      "comment": "Result line: a project was added whose repo has no commit; the id, the repo's name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt %@ angelegt – %@ hat noch keine Commits: Workspaces arbeiten direkt bis zum ersten Commit"
+          }
+        }
+      }
+    },
     "added project %@ – %@: %@": {
       "comment": "Result line",
       "localizations": {
@@ -22274,6 +22310,18 @@
         }
       }
     },
+    "git · no commits yet": {
+      "comment": "New Project: a git repository whose HEAD has no commit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git · noch keine Commits"
+          }
+        }
+      }
+    },
     "hand off": {
       "comment": "Help overlay",
       "localizations": {
@@ -23134,6 +23182,18 @@
         }
       }
     },
+    "needs a first commit": {
+      "comment": "Place menu: New and Existing branch wait until the repo has a commit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "braucht einen ersten Commit"
+          }
+        }
+      }
+    },
     "needs a look": {
       "comment": "Check list: VoiceOver status",
       "extractionState": "manual",
@@ -23362,6 +23422,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "noch keine Commits"
+          }
+        }
+      }
+    },
+    "no commits yet: works in the folder": {
+      "comment": "Place chip: a git repo without a commit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noch keine Commits: arbeitet im Ordner"
           }
         }
       }

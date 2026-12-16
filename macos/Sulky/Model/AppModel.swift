@@ -66,6 +66,8 @@ struct ResultMessage: Equatable, Identifiable {
     var action: ResultAction?
     /// Under way, not done: a hollow ring instead of a dot, never faded.
     var busy = false
+    /// A yellow dot: done, with something to know (`show(warning:)`).
+    var warns = false
 
     static func == (a: ResultMessage, b: ResultMessage) -> Bool { a.id == b.id }
 }
@@ -1083,6 +1085,13 @@ struct ResultAction {
         result = ResultMessage(ok: ok, text: text)
         resultTask?.cancel()
         guard ok else { return }
+        scheduleResultClear()
+    }
+
+    /// Done, with a warning worth more than the good news: a yellow dot,
+    /// gone after 5 s like every result.
+    func show(warning text: String) {
+        result = ResultMessage(ok: true, text: text, warns: true)
         scheduleResultClear()
     }
 

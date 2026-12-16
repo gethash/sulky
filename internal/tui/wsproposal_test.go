@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -22,6 +23,27 @@ func lastRec(r *recConn, method string, v any) bool {
 	}
 	json.Unmarshal([]byte(cs[len(cs)-1]), v)
 	return true
+}
+
+// y before the repo's first commit: the daemon refuses with its words,
+// they show in red and the proposal stays in Needs you.
+func TestWorkspaceProposalRefusedWithoutCommits(t *testing.T) {
+	m, r := conceptModel(t, planDay())
+	r.failWith(func(method, _ string) error {
+		if method == api.MWorkspaceAcceptProposal {
+			return fmt.Errorf("shop has no commits yet: make a first commit, or start a direct workspace")
+		}
+		return nil
+	})
+	pickEntry(m, "wsproposal:p7")
+	drive(t, m, m.afterSelection(), 0)
+	key(t, m, "y")
+	if !m.flashErr || !strings.Contains(m.flash, "has no commits yet") {
+		t.Fatalf("flash %q (err %v)", m.flash, m.flashErr)
+	}
+	if v := plain(m); !strings.Contains(v, "PROPOSED") {
+		t.Errorf("the proposal left Needs you:\n%s", v)
+	}
 }
 
 // A workspace proposal waits in Needs you as PROPOSED with its agent and
