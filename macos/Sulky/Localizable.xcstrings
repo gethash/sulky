@@ -456,6 +456,18 @@
         }
       }
     },
+    "%@ failed, stay archived": {
+      "comment": "Result line: Prune and Purge, the archives that failed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fehlgeschlagen, bleiben archiviert"
+          }
+        }
+      }
+    },
     "%@ failed, stay selected": {
       "comment": "Result line: Purge N Histories, the archives that failed",
       "extractionState": "manual",
@@ -464,6 +476,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ fehlgeschlagen, bleiben ausgewählt"
+          }
+        }
+      }
+    },
+    "%@ failed, stays archived": {
+      "comment": "Result line: Prune and Purge, the archive that failed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fehlgeschlagen, bleibt archiviert"
           }
         }
       }
@@ -2108,6 +2132,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld archivierte Workspaces ausgewählt"
+          }
+        }
+      }
+    },
+    "%lld archives": {
+      "comment": "Prune sheet: how many archives the purge takes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Archiv"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Archive"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld archive"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld archives"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld archives that old": {
+      "comment": "Prune sheet: how many archives the purge would take, section off",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld so altes Archiv"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld so alte Archive"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld archive that old"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld archives that old"
+                }
+              }
+            }
           }
         }
       }
@@ -5818,6 +5926,60 @@
         }
       }
     },
+    "Also purge histories archived more than": {
+      "comment": "Prune sheet: the purge section's checkbox",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch Verläufe löschen, die vor mehr als"
+          }
+        }
+      }
+    },
+    "Also purge histories archived more than %lld days ago": {
+      "comment": "Prune sheet: the purge checkbox for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Auch Verläufe löschen, die vor mehr als %lld Tag archiviert wurden"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Auch Verläufe löschen, die vor mehr als %lld Tagen archiviert wurden"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Also purge histories archived more than %lld day ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Also purge histories archived more than %lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Always": {
       "comment": "Card: always allow",
       "localizations": {
@@ -6160,6 +6322,18 @@
         }
       }
     },
+    "Archive %lld workspaces.": {
+      "comment": "Prune sheet: the alert's prune line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces archivieren."
+          }
+        }
+      }
+    },
     "Archive 1 Workspace": {
       "comment": "Archive N sheet: the button",
       "extractionState": "manual",
@@ -6192,6 +6366,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Workspace archivieren…"
+          }
+        }
+      }
+    },
+    "Archive 1 workspace.": {
+      "comment": "Prune sheet: the alert's prune line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace archivieren."
           }
         }
       }
@@ -9619,6 +9805,18 @@
         }
       }
     },
+    "Its sessions, turn history and snapshots go for good; its branches and their commits stay.": {
+      "comment": "Prune sheet: the alert's purge line, what goes, one archive",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Sitzungen, der Turn-Verlauf und die Snapshots sind für immer weg; sein Branch und dessen Commits bleiben."
+          }
+        }
+      }
+    },
     "Its workspaces stay on disk. sulky takes the project out of config.toml; comments elsewhere in the file stay.": {
       "comment": "Settings › Projects: alert when a project is removed",
       "extractionState": "manual",
@@ -9730,6 +9928,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Art"
+          }
+        }
+      }
+    },
+    "Landed branches are deleted; Restore brings a workspace back.": {
+      "comment": "Prune sheet: the alert's prune line, what happens",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelandete Branches werden gelöscht; Wiederherstellen holt einen Workspace zurück."
           }
         }
       }
@@ -12691,6 +12901,54 @@
         }
       }
     },
+    "Prune %lld Workspaces and Purge %lld Histories?": {
+      "comment": "Prune sheet: the alert's title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces aufräumen und %lld Verläufe löschen?"
+          }
+        }
+      }
+    },
+    "Prune %lld Workspaces and Purge 1 History?": {
+      "comment": "Prune sheet: the alert's title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces aufräumen und 1 Verlauf löschen?"
+          }
+        }
+      }
+    },
+    "Prune 1 Workspace and Purge %lld Histories?": {
+      "comment": "Prune sheet: the alert's title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace aufräumen und %lld Verläufe löschen?"
+          }
+        }
+      }
+    },
+    "Prune 1 Workspace and Purge 1 History?": {
+      "comment": "Prune sheet: the alert's title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace aufräumen und 1 Verlauf löschen?"
+          }
+        }
+      }
+    },
     "Prune Workspaces": {
       "comment": "Prune sheet: title",
       "localizations": {
@@ -12698,6 +12956,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Workspaces aufräumen"
+          }
+        }
+      }
+    },
+    "Prune Workspaces in %@": {
+      "comment": "Prune sheet: title when narrowed to one project",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspaces in %@ aufräumen"
+          }
+        }
+      }
+    },
+    "Prune and Purge": {
+      "comment": "Prune sheet: the alert's button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufräumen und löschen"
+          }
+        }
+      }
+    },
+    "Prune and Purge…": {
+      "comment": "Prune sheet: the button when the purge section is on",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufräumen und löschen …"
           }
         }
       }
@@ -12833,6 +13127,18 @@
         }
       }
     },
+    "Purge age": {
+      "comment": "Prune sheet: the purge pop-up for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alter für das Löschen"
+          }
+        }
+      }
+    },
     "Purge history for “%@”?": {
       "comment": "Purge history sheet title",
       "extractionState": "manual",
@@ -12841,6 +13147,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verlauf von „%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Purge the history of %lld archives.": {
+      "comment": "Prune sheet: the alert's purge line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Verlauf von %lld Archiven löschen."
+          }
+        }
+      }
+    },
+    "Purge the history of 1 archive.": {
+      "comment": "Prune sheet: the alert's purge line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Verlauf von 1 Archiv löschen."
           }
         }
       }
@@ -17046,6 +17376,18 @@
         }
       }
     },
+    "Their sessions, turn history and snapshots go for good; branches and their commits stay.": {
+      "comment": "Prune sheet: the alert's purge line, what goes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Sitzungen, der Turn-Verlauf und die Snapshots sind für immer weg; Branches und ihre Commits bleiben."
+          }
+        }
+      }
+    },
     "There are two groups named “%@”": {
       "comment": "Sidebar: two groups would have the same name",
       "extractionState": "manual",
@@ -19075,6 +19417,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Arbeitszeit der Agenten"
+          }
+        }
+      }
+    },
+    "ago": {
+      "comment": "Prune sheet: after the purge age",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "archiviert wurden"
           }
         }
       }
@@ -23381,6 +23735,30 @@
         }
       }
     },
+    "no archive was archived that long ago": {
+      "comment": "Prune sheet: the purge section is on and no archive is that old",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "so lange zurück wurde kein Archiv angelegt"
+          }
+        }
+      }
+    },
+    "no archives that old": {
+      "comment": "Prune sheet: the purge section is off and no archive is that old",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine so alten Archive"
+          }
+        }
+      }
+    },
     "no branch matches": {
       "comment": "Place menu: the filter found nothing",
       "extractionState": "manual",
@@ -24673,6 +25051,18 @@
         }
       }
     },
+    "purged": {
+      "comment": "Prune sheet: an archive's history went",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gelöscht"
+          }
+        }
+      }
+    },
     "purged %lld histories": {
       "comment": "Result line: Purge N Histories, some failed",
       "extractionState": "manual",
@@ -24705,6 +25095,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verlauf von %lld archivierten Workspaces gelöscht"
+          }
+        }
+      }
+    },
+    "purged history for %lld archives": {
+      "comment": "Result line: Prune and Purge, the purge step",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf von %lld Archiven gelöscht"
+          }
+        }
+      }
+    },
+    "purged history for 1 archive": {
+      "comment": "Result line: Prune and Purge, the purge step",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf von 1 Archiv gelöscht"
           }
         }
       }
@@ -25087,6 +25501,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "entfernt: %@"
+          }
+        }
+      }
+    },
+    "removes their sessions, turn history and snapshots for good; branches and their commits stay": {
+      "comment": "Prune sheet: what the purge removes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "löscht ihre Sitzungen, den Turn-Verlauf und die Snapshots für immer; Branches und ihre Commits bleiben"
           }
         }
       }

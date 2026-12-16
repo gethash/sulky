@@ -63,6 +63,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `D` | purge the marked archives after a confirm | Inbox |
 | `esc` | clear every mark | Inbox |
 | `o` | open in editor | Inbox, Board |
+| `W` | the Prune screen: archive the workspaces whose work has landed or that stayed unused, and, if you turn it on, purge the histories of old archives; in a narrowed Git view, only that project | Inbox, Git |
 
 ## Archived
 
@@ -84,6 +85,17 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `tab` | where it works: a new branch, an existing branch, or directly in the project folder (the work stays on its branch) | restore |
 | `p` | a first prompt: an agent starts with it after the setup (without one, none starts) | restore |
 | `esc` | cancel | restore |
+
+## Prune (W)
+
+| Keys | What | Where |
+|---|---|---|
+| `enter` | ask in the footer, a line for each step; y confirms: prune first, then the listed purges; with a purge only y confirms | prune |
+| `a` | the age a workspace must be unused: 1d, 7d, 14d, 30d, 90d; each step is a new report | prune |
+| `s` | stop agents that wait for you: on or off; each change is a new report | prune |
+| `u` | also purge the histories of archives older than the purge age: off by default, then each archive is listed | prune |
+| `b` | the purge section's age: 1d, 7d, 14d, 30d, 90d (only with the section on) | prune |
+| `esc/q` | close | prune |
 
 ## Git (3)
 

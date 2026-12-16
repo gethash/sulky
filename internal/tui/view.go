@@ -250,6 +250,8 @@ func (m *Model) body(h int) string {
 		body = m.helpView(h)
 	case viewOptions:
 		body = m.optionsView(h)
+	case viewPrune:
+		body = m.pruneView(h)
 	case viewPlan:
 		body = m.planScreen(m.width, h)
 	case viewDiff:
@@ -339,6 +341,8 @@ func (m *Model) footer() string {
 		return m.helpFooter()
 	case m.flash != "":
 		return truncate(m.flashText(), m.width)
+	case m.view == viewPrune:
+		return m.pruneFoot()
 	case m.walkOn():
 		return truncate(sDim.Render(hints(scopeWalk, "j", "enter", "h", "O", "y", "Y", "esc")), m.width)
 	case m.sidePanel() && m.tl != nil:
@@ -2228,7 +2232,7 @@ func helpBand(blocks [][]string, cols, colW int) []string {
 
 // viewScopes are the views help can be opened from and their keys' scope.
 var viewScopes = map[view]keyScope{viewOverview: scopeOverview, viewBoard: scopeBoard, viewGit: scopeGit, viewActivity: scopeActivity, viewDiff: scopeDiff, viewOptions: scopeOptions,
-	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewPlan: scopePlan}
+	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewPlan: scopePlan, viewPrune: scopePrune}
 
 // helpScope is the scope of the keys help was opened over: the view's, or
 // History's or the Timeline's in the diff view while it shows.

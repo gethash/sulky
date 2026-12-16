@@ -428,7 +428,11 @@ Main archives too, and so does a direct workspace: the sheet names the folders, 
 
 ### Prune…
 
-Workspace › Prune… shows the report before it archives anything; a workspace it keeps says why (agent working, an approval waits, uncommitted changes, commits not merged in a repo). “Stop agents that wait for you” (on by default) archives a landed workspace whose agent only waits, stopping it; an agent in the middle of a turn keeps its workspace.
+Workspace › Prune… shows the report before it archives anything; a workspace it keeps says why (agent working, an approval waits, uncommitted changes, commits not merged in a repo). “Older than” offers 1, 7, 14, 30 and 90 days. “Stop agents that wait for you” (on by default) archives a landed workspace whose agent only waits, stopping it; an agent in the middle of a turn keeps its workspace. Prune… follows the project in view: on All Projects it takes every project, with a project narrowed only that one, and the title says so (“Prune Workspaces in shop”). Prune archives; Restore undoes it, and it never purges.
+
+Under the report, “Also purge histories archived more than [30 days] ago” is off until you turn it on. It has its own age (1, 7, 14, 30 or 90 days) and its own count, and turned on it lists every archive it would purge: the day it was archived, its runs and its branch, kept or deleted (a long list scrolls in place). A purge removes the archives' sessions, turn history and snapshots for good; their branches and commits stay. The list is made when the report is, and the app purges exactly the archives listed, one after the other: an archive made later, by this very prune too, is newer than the cutoff and stays. With no archive that old the section says so and the sheet behaves as with the section off.
+
+With the section off, ↩ prunes. With it on, Close is the default button and the main button reads Prune and Purge… (Purge N Histories… when nothing is left to prune); it asks once, with a line for each step and Cancel the default, and has no shortcut. Prune runs first, then the purges. The result line counts both (“pruned: 4 archived · purged history for 3 archives”) and names an archive that failed, which stays archived. Offline both buttons are off; a daemon older than the app puts its refusal under the checkbox and prune still works. Archives can also be purged by hand (see Several at once above) or with `sulky ws purge --archived-before <age>`.
 
 ### Archived workspaces
 

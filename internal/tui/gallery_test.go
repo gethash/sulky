@@ -219,8 +219,10 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 		res = gitHubForge("you")
 	case api.MWorkspaceConflicts:
 		res = api.ConflictsResult{CheckedAt: g.status.GitCheckedAt, Conflicts: g.status.Conflicts}
-	case api.MWorkspacePrune: // report only, and nothing to report
-		res = api.WorkspacePruneResult{}
+	case api.MWorkspacePrune: // the Git view asks without an age for the orphans: nothing to report
+		var q api.WorkspacePruneParams
+		json.Unmarshal(b, &q)
+		res = g.pruneReport(q)
 	case api.MProjectActivity:
 		var ap api.ProjectActivityParams
 		json.Unmarshal(b, &ap)
@@ -234,6 +236,10 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 	case api.MWorkspacePurge:
 		var q api.WorkspacePurgeParams
 		json.Unmarshal(b, &q)
+		if q.Workspace == "" && !q.Confirm && (q.All || q.ArchivedBefore != 0) { // a filter without confirm lists
+			res = api.WorkspacePurgeResult{Items: g.purgeList(q)}
+			break
+		}
 		if !q.Confirm {
 			return fmt.Errorf("purge requires confirmation")
 		}

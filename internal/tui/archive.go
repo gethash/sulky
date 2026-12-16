@@ -782,6 +782,9 @@ func (m *Model) confirmBlockView() string {
 	if m.confirmFn != nil {
 		lines = append(lines, truncate(sAccent.Render(m.confirmText)+sDim.Render("  [y/N]"+m.confirmAltText), m.width))
 	}
+	if m.confirmFoot != "" {
+		lines = append(lines, truncate(m.confirmFoot, m.width))
+	}
 	return strings.Join(lines, "\n")
 }
 

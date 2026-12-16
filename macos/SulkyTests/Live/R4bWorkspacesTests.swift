@@ -548,4 +548,113 @@ struct R4bWorkspacesTests {
             #expect(FileManager.default.fileExists(atPath: orphan), "orphans are never deleted")
         }
     }
+
+    /// Prune and purge: the purge section lists only the archives older
+    /// than its cutoff, the run prunes first and then purges exactly those,
+    /// and an archive this prune made stays (it is newer than the cutoff).
+    @Test func pruneAndPurgeOlderArchives() async throws {
+        try await withApp { d, model, api in
+            for n in ["a", "b", "l"] { _ = try await api.call(SulkyMethods.workspaceCreate, WorkspaceCreateParams(project: "web", name: n)) }
+            try await waitUntil("three workspaces") { ["a", "b", "l"].allSatisfy { model.row("web/\($0)")?.workspace.state == WorkspaceState.ready } }
+            try await retitle(api, model, "web/a", "Alpha")
+            try await retitle(api, model, "web/b", "Bravo")
+            let path = try #require(model.row("web/l")?.workspace.repos.first?.path)
+            try d.write("index.html", "landed\n", in: path)
+            _ = try await api.call(SulkyMethods.workspaceCommit, WorkspaceCommitParams(workspace: "web/l", message: "Landed"))
+            try await d.git(d.repo, "merge", "-q", "--ff-only", "sulky/l")
+
+            func archivedAt(_ title: String) async throws -> Int {
+                var at = 0
+                try await waitUntil("\(title) archived") {
+                    let list = try await api.call(SulkyMethods.workspaceList, WorkspaceListParams(project: "web", archived: true, limit: 50))
+                    at = list.first { $0.title == title }?.archivedAt ?? 0
+                    return at > 0
+                }
+                return at
+            }
+            _ = try await api.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: "web/a"))
+            let first = try await archivedAt("Alpha")
+            // The second archive is made later, so a cutoff between them lists only the first.
+            try await waitUntil("the clock moved on") { Int(Date().timeIntervalSince1970 * 1000) > first + 20 }
+            _ = try await api.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: "web/b"))
+            let second = try await archivedAt("Bravo")
+            #expect(second > first)
+
+            let day = 86_400_000
+            let between = (first + second) / 2
+            let p = PruneModel(model: model)
+            p.days = 0
+            p.purgeDays = 1
+            p.now = { Date(timeIntervalSince1970: Double(between + day) / 1000) }
+            await p.loadReport()
+            await p.loadPurge()
+            #expect(p.cutoff == between)
+            #expect(p.purgeList?.map(\.title) == ["Alpha"], "only the archive older than the cutoff")
+            #expect(p.purgeList?.first?.branches.first?.branch == "sulky/a" && p.purgeList?.first?.runs == 0)
+            #expect(p.purgeRefusal == nil)
+            // Off, the list is made for its count and the button prunes.
+            #expect(p.action == .prune && p.prunable >= 1)
+            // On, the button prunes and purges, and asks.
+            p.purgeOn = true
+            #expect(p.action == .pruneAndPurge && p.action.asks && !p.action.isDefault)
+
+            await p.run()
+            #expect(p.applied && p.action == .none)
+            #expect(model.result?.ok == true)
+            let line = try #require(model.result?.text)
+            #expect(line.hasPrefix("pruned: ") && line.hasSuffix(" archived · purged history for 1 archive"), "\(line)")
+            try await waitUntil("web/l archived") { model.row("web/l") == nil }
+            let rest = try await api.call(SulkyMethods.workspaceList, WorkspaceListParams(project: "web", archived: true, limit: 50)).map(\.title)
+            #expect(!rest.contains("Alpha"), "the listed archive is purged")
+            #expect(rest.contains("Bravo"), "an archive newer than the cutoff stays")
+            #expect(rest.count >= 2, "what this prune archived is newer than the cutoff and stays: \(rest)")
+        }
+    }
+
+    /// A purge that fails is named and the others still go; with nothing to
+    /// prune the run only purges.
+    @Test func purgeOnlyNamesWhatFailed() async throws {
+        try await withApp { _, model, api in
+            for n in ["a", "b"] { _ = try await api.call(SulkyMethods.workspaceCreate, WorkspaceCreateParams(project: "web", name: n)) }
+            try await waitUntil("two workspaces") { ["a", "b"].allSatisfy { model.row("web/\($0)")?.workspace.state == WorkspaceState.ready } }
+            try await retitle(api, model, "web/a", "Alpha")
+            try await retitle(api, model, "web/b", "Bravo")
+            for n in ["a", "b"] { _ = try await api.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: "web/\(n)")) }
+            try await waitUntil("both archived") {
+                try await api.call(SulkyMethods.workspaceList, WorkspaceListParams(project: "web", archived: true, limit: 50)).count >= 2
+            }
+            let p = PruneModel(model: model, project: "web")
+            p.days = 90
+            p.purgeDays = 1
+            // Two days on: both archives are older than a day.
+            p.now = { Date().addingTimeInterval(2 * 86_400) }
+            p.purgeOn = true
+            await p.loadReport()
+            await p.loadPurge()
+            #expect(Set(p.purgeList?.map(\.title) ?? []) == ["Alpha", "Bravo"])
+            #expect(p.prunable == 0 && p.action == .purgeOnly)
+            // One is purged behind the sheet's back: its call fails, the other goes.
+            let gone = try #require(p.purgeList?.first { $0.title == "Alpha" })
+            _ = try await api.call(SulkyMethods.workspacePurge, WorkspacePurgeParams(workspace: gone.id, confirm: true))
+            await p.run()
+            #expect(model.result?.text == "purged 1 history – Alpha failed, stays archived" && model.result?.ok == false)
+            #expect(p.purgeErrors[gone.id] != nil && p.purgedIDs.count == 1)
+            let rest = try await api.call(SulkyMethods.workspaceList, WorkspaceListParams(project: "web", archived: true, limit: 50)).map(\.title)
+            #expect(!rest.contains("Bravo"))
+        }
+    }
+
+    /// The result line counts both steps and names an archive that failed.
+    @Test func pruneAndPurgeResultWords() {
+        let ok = PruneChoices.Outcome(archived: 4, pruned: true, purge: PurgeBatch.outcome(["a", "b", "c"], failed: []), purged: true)
+        #expect(PruneModel.result(ok, failedNames: []) == "pruned: 4 archived · purged history for 3 archives")
+        let one = PruneChoices.Outcome(archived: 1, pruned: true, purge: PurgeBatch.outcome(["a"], failed: []), purged: true)
+        #expect(PruneModel.result(one, failedNames: []) == "pruned: 1 archived · purged history for 1 archive")
+        let bad = PruneChoices.Outcome(archived: 4, pruned: true, purge: PurgeBatch.outcome(["a", "b", "c"], failed: ["b"]), purged: true)
+        #expect(PruneModel.result(bad, failedNames: ["Cart icons"]) == "pruned: 4 archived · purged 2 histories – Cart icons failed, stays archived")
+        let all = PruneChoices.Outcome(purge: PurgeBatch.outcome(["a", "b"], failed: ["a", "b"]), purged: true)
+        #expect(PruneModel.result(all, failedNames: ["Alpha", "Bravo"]) == "nothing purged – Alpha and Bravo failed, stay archived")
+        let only = PruneChoices.Outcome(archived: 3, archiveFailed: 1, pruned: true)
+        #expect(PruneModel.result(only, failedNames: []) == "pruned: 3 archived, 1 failed")
+    }
 }
