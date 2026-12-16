@@ -201,8 +201,13 @@ type Model struct {
 	// (its agent's billing and model names); asked once one is in the inbox.
 	harnesses      []api.HarnessInfo
 	harnessesAsked bool
-	subscribed     map[string]bool
-	details        map[string]*wsDetail // by workspace id
+	// projectCfgs: project.config of the projects whose workspace
+	// proposals name edits or auto, for the held-back line (cfgsAsked: once
+	// per project).
+	projectCfgs map[string]api.ProjectConfig
+	cfgsAsked   map[string]bool
+	subscribed  map[string]bool
+	details     map[string]*wsDetail // by workspace id
 
 	diffLines  []string
 	diffFiles  []diffFile
@@ -733,7 +738,7 @@ func (m *Model) updateConn(msg tea.Msg) (tea.Cmd, bool) {
 		m.status, m.inbox, m.usage, m.editor = msg.status, msg.inbox, msg.usage, msg.editor
 		m.settleLayout()
 		m.rebuild()
-		return tea.Batch(m.afterSelection(), m.harnessesFor(), m.refreshArchived()), true
+		return tea.Batch(m.afterSelection(), m.harnessesFor(), m.projectCfgsFor(), m.refreshArchived()), true
 
 	case eventMsg:
 		return m.onEvent(msg), true

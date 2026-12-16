@@ -171,14 +171,14 @@ The `main` workspace and direct workspaces get these tools too. They work in you
 
 A planning agent (say Claude on an expensive model) can hand the work to agents on other harnesses and models. A session gets six more tools in the same server, unless the project sets `agent_workspaces = "off"` or `sulky_tools = false`. In a project without git a started workspace works in the project folder itself, on the same files as the planner (a direct workspace), and `start_workspace` takes no `base`:
 
-- **`harnesses`** lists the installed harnesses and their models, so the agent picks names that exist.
-- **`start_workspace`** asks for a new workspace with a harness, model, effort, name and a first prompt. `base: "parent"` branches from the planner's own branch, so a plan it committed is in the new workspace. A harness or model that is wrong, or a repo without any commit, fails in the tool call, not later in the inbox; a proposal accepted after its repo lost its commits is refused and stays in the inbox.
-- **`workspaces`** lists what its agents proposed and started, with state, branch, pull requests and the last answer.
+- **`harnesses`** lists the installed harnesses and their models, and the project's default harness, model and stop, so the agent picks names that exist.
+- **`start_workspace`** asks for a new workspace with a harness, model, effort, name, [stop](sessions.md#mode-model-and-effort) and a first prompt. `base: "parent"` branches from the planner's own branch, so a plan it committed is in the new workspace. A harness, model or stop that is wrong, or a repo without any commit, fails in the tool call, not later in the inbox; a proposal accepted after its repo lost its commits is refused and stays in the inbox.
+- **`workspaces`** lists what its agents proposed and started, with state, stop (when it is not ask), branch, pull requests and the last answer.
 - **`send_prompt`** sends a follow-up prompt to one of those workspaces, after its current turn.
 - **`wait`** returns when a started workspace's turn ends, needs you, or after `timeout_s` (default 120, at most the planner's harness's `wait_max`: 480 seconds for Claude Code, OpenCode and Codex, 120 for Antigravity, which gives up on an MCP call after 180 seconds, and always two minutes below `stalled_after`, since OpenCode and Antigravity log nothing while it waits). The answer names what still runs, and the agent calls `wait` again. Codex gives up on an MCP call after 300 seconds unless the server's own config says otherwise, so sulky hands Codex its server through `CODEX_CONFIG` with a longer `tool_timeout_sec` (see [`mcp_config_env`](../reference/configuration.md#harnessname)).
 - **`read_answer`** returns a workspace's whole answer to the last prompt.
 
-The planner's transcript words these calls by what they did, not by the harness's tool title (`sulky: wait`, OpenCode's `execute`): “Proposed workspace tax-tests · OpenCode · qwen3.6-27b”, “Started workspace shop/tax-tests · Codex · gpt-6.2-sol”, “Prompted tax-tests”, “Waited for 3 workspaces”, “Read the answer of tax-tests”, with a dim line of the answer under each in the TUI (the prompt it sent, what changed during a wait). A call still running says what it does (“Waiting for every started workspace”), a failed one names its error. The same holds for `commit` and `pull_request` (“Committed “subject””, “Proposed a pull request “title””).
+The planner's transcript words these calls by what they did, not by the harness's tool title (`sulky: wait`, OpenCode's `execute`): “Proposed workspace tax-tests · OpenCode · qwen3.6-27b · Plan” (the stop it asked for, unless Ask), “Started workspace shop/tax-tests · Codex · gpt-6.2-sol”, “Prompted tax-tests”, “Waited for 3 workspaces”, “Read the answer of tax-tests”, with a dim line of the answer under each in the TUI (the prompt it sent, what changed during a wait). A call still running says what it does (“Waiting for every started workspace”), a failed one names its error. The same holds for `commit` and `pull_request` (“Committed “subject””, “Proposed a pull request “title””).
 
 #### While the planner waits
 
@@ -188,15 +188,27 @@ The entry comes back as soon as the `wait` returns or the planner's session ends
 
 What `agent_workspaces` does with `start_workspace`:
 
-- **`propose`** (default): the proposal waits in the inbox as PROPOSED (`workspace <name> · <harness>/<model>` and the prompt) and sends a notification (“Workspace proposed: `<name>`”, see [notifications](harnesses.md#notifications)). `sulky inbox start <entry> [--harness … --model …]` creates the workspace and runs the prompt there; `sulky inbox ack <entry> [--reason …]` declines it. In the TUI, `y`, `m` (another agent or model) and `x` do the same on the PROPOSED row, or on the planner's row in Projects for its oldest proposal. Starting tells the planner after its turn, a reason reaches it the same way.
+- **`propose`** (default): the proposal waits in the inbox as PROPOSED (`workspace <name> · <harness>/<model>` and the prompt) and sends a notification (“Workspace proposed: `<name>`”, see [notifications](harnesses.md#notifications)). `sulky inbox start <entry> [--harness … --model … --stop …]` creates the workspace and runs the prompt there; `sulky inbox ack <entry> [--reason …]` declines it. In the TUI, `y`, `m` (another agent, model or mode) and `x` do the same on the PROPOSED row, or on the planner's row in Projects for its oldest proposal. Starting tells the planner after its turn, a reason reaches it the same way.
   - When the planner's workspace is archived, its proposals stay in the inbox but can only be declined (without a reason: no agent of it runs). The inbox entry and `workspace.children` mark them `planner_archived`, read from the store each time; `workspace.accept_proposal` refuses them and says why.
 - **`start`**: the workspace is created and started at once. In a project with `approvals = "ask"` whose planner's harness runs MCP tools without asking (a harness of your own with `ask_skips_mcp`; the built-in ones ask), a start still waits for you. Which harnesses do that is `ask_skips_mcp` in `harness.list`, the effective value.
+  - `edits` or `auto` beyond the project's `stop` waits for you as a proposal ([the stop a started agent works in](#the-stop-a-started-agent-works-in)).
   - A planner starts at most `max_agent_workspaces` workspaces at once (default 3, `0` for no limit): when its workspace already has that many started workspaces that are not archived, the next `start_workspace` waits in the inbox as a proposal, and the tool tells the agent why. Archiving one frees its place. The setting limits concurrent child workspaces. There is no spending cap. You can start the proposal all the same; that is your decision, not the agent's.
 - **`off`**: the six tools are not offered.
 
 Set it with `sulky project set <project> agent_workspaces=start`, in `config.toml`, with `m` on the project's line in the TUI, or in the app's Settings › Projects. The limit is `sulky project set <project> max_agent_workspaces=5`, in `config.toml`, or the Workspace limit row under `m` in the TUI.
 
 One level only: a workspace an agent started gets no orchestration tools (only `commit`, `pull_request`, `pr_status` and `read_terminal`), and a planner sends prompts only to workspaces its own agents started. `sulky ws ls` marks them with `↳ <planner workspace>`, the TUI and the app list them one level under their planner; a prompt the planner sent (the first one and every `send_prompt`) shows in the transcript with its origin, `Entry.from`, and carries the same `from` in its live `session_event` and, while it is held, in the session's `prompts_queued` (a session whose shim speaks protocol 1 logs no origin); the API's `session.prompt` takes a `from` session for this, accepted only from a session of the planner's workspace and only for a workspace that planner started.
+
+#### The stop a started agent works in
+
+`stop` in `start_workspace` (`plan`, `ask`, `edits` or `auto`) is the stop the new agent starts in; without it the agent starts as one you start: in the project's `stop` with the project's harness, else in the harness's own mode. “Plan first” is the usual case: the agent reads and writes a plan, changes nothing, and asks you to approve its plan, as any agent in plan does. The planner cannot change the stop afterwards; only you can, in the started workspace.
+
+An agent never gives another agent more room than you gave the project:
+
+- In a project with `approvals = "ask"`, `start_workspace` takes only `plan` and `ask`; `edits` and `auto` fail in the tool call and say why.
+- Under `agent_workspaces = "start"`, `edits` or `auto` beyond the project's `stop` (none counts as `ask`) does not start: it waits in the inbox as a proposal, and the tool tells the agent why. With `stop = "auto"` on the project an agent's `auto` starts at once, since that is your own setting. `plan` and `ask` always start at once.
+
+The proposal shows the stop it asks for (`· stop plan` in `sulky inbox`), and starting it takes another one: `sulky inbox start <entry> --stop ask`. A project that came to ask before edits after the proposal refuses its `edits` or `auto`; the proposal stays, and you start it with another stop.
 
 A new session in the planner's workspace keeps control of what an earlier one started. A policy with `tool = "sulky.start_workspace"` answers the agent's request to use a tool, not the proposal; that is always yours.
 

@@ -2349,9 +2349,10 @@ public struct InboxReview: Codable, Sendable, Equatable {
     public var effort: String
     public var place: String
     public var base: String
+    public var stop: String
     public var plannerArchived: Bool
 
-    public init(kind: String = "", files: Int = 0, repo: String = "", prNumber: Int = 0, prUrl: String = "", checks: String = "", title: String = "", body: String = "", draft: Bool = false, proposal: String = "", harness: String = "", model: String = "", effort: String = "", place: String = "", base: String = "", plannerArchived: Bool = false) {
+    public init(kind: String = "", files: Int = 0, repo: String = "", prNumber: Int = 0, prUrl: String = "", checks: String = "", title: String = "", body: String = "", draft: Bool = false, proposal: String = "", harness: String = "", model: String = "", effort: String = "", place: String = "", base: String = "", stop: String = "", plannerArchived: Bool = false) {
         self.kind = kind
         self.files = files
         self.repo = repo
@@ -2367,6 +2368,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
         self.effort = effort
         self.place = place
         self.base = base
+        self.stop = stop
         self.plannerArchived = plannerArchived
     }
 
@@ -2386,6 +2388,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
         case effort
         case place
         case base
+        case stop
         case plannerArchived = "planner_archived"
     }
 
@@ -2406,6 +2409,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
         place = try c.decodeIfPresent(String.self, forKey: .place) ?? ""
         base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
         plannerArchived = try c.decodeIfPresent(Bool.self, forKey: .plannerArchived) ?? false
     }
 }
@@ -6314,6 +6318,7 @@ public struct SulkyInput: Codable, Sendable, Equatable {
     public var effort: String
     public var name: String
     public var base: String
+    public var stop: String
     public var workspace: String
     public var text: String
     public var workspaces: [String]
@@ -6323,13 +6328,14 @@ public struct SulkyInput: Codable, Sendable, Equatable {
     public var body: String
     public var draft: Bool
 
-    public init(prompt: String = "", harness: String = "", model: String = "", effort: String = "", name: String = "", base: String = "", workspace: String = "", text: String = "", workspaces: [String] = [], timeoutS: Int = 0, message: String = "", title: String = "", body: String = "", draft: Bool = false) {
+    public init(prompt: String = "", harness: String = "", model: String = "", effort: String = "", name: String = "", base: String = "", stop: String = "", workspace: String = "", text: String = "", workspaces: [String] = [], timeoutS: Int = 0, message: String = "", title: String = "", body: String = "", draft: Bool = false) {
         self.prompt = prompt
         self.harness = harness
         self.model = model
         self.effort = effort
         self.name = name
         self.base = base
+        self.stop = stop
         self.workspace = workspace
         self.text = text
         self.workspaces = workspaces
@@ -6347,6 +6353,7 @@ public struct SulkyInput: Codable, Sendable, Equatable {
         case effort
         case name
         case base
+        case stop
         case workspace
         case text
         case workspaces
@@ -6365,6 +6372,7 @@ public struct SulkyInput: Codable, Sendable, Equatable {
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
         workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         workspaces = try c.decodeIfPresent([String].self, forKey: .workspaces) ?? []
@@ -7270,13 +7278,15 @@ public struct WorkspaceAcceptProposalParams: Codable, Sendable, Equatable {
     public var model: String
     public var effort: String
     public var name: String
+    public var stop: String
 
-    public init(proposal: String = "", harness: String = "", model: String = "", effort: String = "", name: String = "") {
+    public init(proposal: String = "", harness: String = "", model: String = "", effort: String = "", name: String = "", stop: String = "") {
         self.proposal = proposal
         self.harness = harness
         self.model = model
         self.effort = effort
         self.name = name
+        self.stop = stop
     }
 
     enum CodingKeys: String, CodingKey {
@@ -7285,6 +7295,7 @@ public struct WorkspaceAcceptProposalParams: Codable, Sendable, Equatable {
         case model
         case effort
         case name
+        case stop
     }
 
     public init(from decoder: Decoder) throws {
@@ -7294,6 +7305,7 @@ public struct WorkspaceAcceptProposalParams: Codable, Sendable, Equatable {
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
     }
 }
 
@@ -7381,12 +7393,13 @@ public struct WorkspaceChild: Codable, Sendable, Equatable {
     public var sessionSince: Int
     public var harness: String
     public var model: String
+    public var stop: String
     public var promptsQueued: Int
     public var lastAnswer: String
     public var lastError: String
     public var prs: [RepoPR]
 
-    public init(workspace: String = "", title: String = "", spawnedBy: String = "", state: String = "", stateDetail: String = "", startPending: Bool = false, branch: String = "", sessionId: String = "", sessionState: String = "", sessionSince: Int = 0, harness: String = "", model: String = "", promptsQueued: Int = 0, lastAnswer: String = "", lastError: String = "", prs: [RepoPR] = []) {
+    public init(workspace: String = "", title: String = "", spawnedBy: String = "", state: String = "", stateDetail: String = "", startPending: Bool = false, branch: String = "", sessionId: String = "", sessionState: String = "", sessionSince: Int = 0, harness: String = "", model: String = "", stop: String = "", promptsQueued: Int = 0, lastAnswer: String = "", lastError: String = "", prs: [RepoPR] = []) {
         self.workspace = workspace
         self.title = title
         self.spawnedBy = spawnedBy
@@ -7399,6 +7412,7 @@ public struct WorkspaceChild: Codable, Sendable, Equatable {
         self.sessionSince = sessionSince
         self.harness = harness
         self.model = model
+        self.stop = stop
         self.promptsQueued = promptsQueued
         self.lastAnswer = lastAnswer
         self.lastError = lastError
@@ -7418,6 +7432,7 @@ public struct WorkspaceChild: Codable, Sendable, Equatable {
         case sessionSince = "session_since"
         case harness
         case model
+        case stop
         case promptsQueued = "prompts_queued"
         case lastAnswer = "last_answer"
         case lastError = "last_error"
@@ -7438,6 +7453,7 @@ public struct WorkspaceChild: Codable, Sendable, Equatable {
         sessionSince = try c.decodeIfPresent(Int.self, forKey: .sessionSince) ?? 0
         harness = try c.decodeIfPresent(String.self, forKey: .harness) ?? ""
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
         promptsQueued = try c.decodeIfPresent(Int.self, forKey: .promptsQueued) ?? 0
         lastAnswer = try c.decodeIfPresent(String.self, forKey: .lastAnswer) ?? ""
         lastError = try c.decodeIfPresent(String.self, forKey: .lastError) ?? ""
@@ -8064,10 +8080,11 @@ public struct WorkspaceProposalInfo: Codable, Sendable, Equatable {
     public var effort: String
     public var prompt: String
     public var base: String
+    public var stop: String
     public var createdAt: Int
     public var plannerArchived: Bool
 
-    public init(id: String = "", sourceSession: String = "", name: String = "", harness: String = "", model: String = "", effort: String = "", prompt: String = "", base: String = "", createdAt: Int = 0, plannerArchived: Bool = false) {
+    public init(id: String = "", sourceSession: String = "", name: String = "", harness: String = "", model: String = "", effort: String = "", prompt: String = "", base: String = "", stop: String = "", createdAt: Int = 0, plannerArchived: Bool = false) {
         self.id = id
         self.sourceSession = sourceSession
         self.name = name
@@ -8076,6 +8093,7 @@ public struct WorkspaceProposalInfo: Codable, Sendable, Equatable {
         self.effort = effort
         self.prompt = prompt
         self.base = base
+        self.stop = stop
         self.createdAt = createdAt
         self.plannerArchived = plannerArchived
     }
@@ -8089,6 +8107,7 @@ public struct WorkspaceProposalInfo: Codable, Sendable, Equatable {
         case effort
         case prompt
         case base
+        case stop
         case createdAt = "created_at"
         case plannerArchived = "planner_archived"
     }
@@ -8103,6 +8122,7 @@ public struct WorkspaceProposalInfo: Codable, Sendable, Equatable {
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
         prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? ""
         base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
         createdAt = try c.decodeIfPresent(Int.self, forKey: .createdAt) ?? 0
         plannerArchived = try c.decodeIfPresent(Bool.self, forKey: .plannerArchived) ?? false
     }
@@ -8651,8 +8671,9 @@ public struct WorkspaceSpawnParams: Codable, Sendable, Equatable {
     public var effort: String
     public var prompt: String
     public var base: String
+    public var stop: String
 
-    public init(session: String = "", name: String = "", harness: String = "", model: String = "", effort: String = "", prompt: String = "", base: String = "") {
+    public init(session: String = "", name: String = "", harness: String = "", model: String = "", effort: String = "", prompt: String = "", base: String = "", stop: String = "") {
         self.session = session
         self.name = name
         self.harness = harness
@@ -8660,6 +8681,7 @@ public struct WorkspaceSpawnParams: Codable, Sendable, Equatable {
         self.effort = effort
         self.prompt = prompt
         self.base = base
+        self.stop = stop
     }
 
     enum CodingKeys: String, CodingKey {
@@ -8670,6 +8692,7 @@ public struct WorkspaceSpawnParams: Codable, Sendable, Equatable {
         case effort
         case prompt
         case base
+        case stop
     }
 
     public init(from decoder: Decoder) throws {
@@ -8681,6 +8704,7 @@ public struct WorkspaceSpawnParams: Codable, Sendable, Equatable {
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
         prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? ""
         base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
     }
 }
 
@@ -8690,13 +8714,15 @@ public struct WorkspaceSpawnResult: Codable, Sendable, Equatable {
     public var started: Bool
     public var note: String
     public var limit: Int
+    public var stop: String
 
-    public init(proposal: String = "", workspace: String = "", started: Bool = false, note: String = "", limit: Int = 0) {
+    public init(proposal: String = "", workspace: String = "", started: Bool = false, note: String = "", limit: Int = 0, stop: String = "") {
         self.proposal = proposal
         self.workspace = workspace
         self.started = started
         self.note = note
         self.limit = limit
+        self.stop = stop
     }
 
     enum CodingKeys: String, CodingKey {
@@ -8705,6 +8731,7 @@ public struct WorkspaceSpawnResult: Codable, Sendable, Equatable {
         case started
         case note
         case limit
+        case stop
     }
 
     public init(from decoder: Decoder) throws {
@@ -8714,6 +8741,7 @@ public struct WorkspaceSpawnResult: Codable, Sendable, Equatable {
         started = try c.decodeIfPresent(Bool.self, forKey: .started) ?? false
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         limit = try c.decodeIfPresent(Int.self, forKey: .limit) ?? 0
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
     }
 }
 

@@ -92,7 +92,7 @@ For a new worktree, the daemon prepares the repositories, copies the configured 
 
 Each workspace can have an agent, terminals and a development server. The daemon provides their workspace path, identifiers and allocated port range. Terminal shims retain the PTY and buffered output across daemon restarts. Multiple direct workspaces can use the same files at once. The UI identifies shared work, and file rewind is refused while another live session shares the folder.
 
-A planner can propose or start child workspaces according to project policy. Those workspaces have their own sessions. A planner can prompt its children, wait for their turns and read the results. Children cannot start further workspaces. The project can limit how many active children the planner starts. This limit controls concurrency and carries no monetary budget. See [agents that start workspaces](guide/workspaces.md#agents-that-start-workspaces).
+A planner can propose or start child workspaces according to project policy. Those workspaces have their own sessions. The planner can choose the stop a child starts in, such as plan first. It cannot choose a stop the project's approvals forbid. Under `start`, a stop that asks less than the project's own waits for the person as a proposal. A planner can prompt its children, wait for their turns and read the results. Children cannot start further workspaces. The project can limit how many active children the planner starts. This limit controls concurrency and carries no monetary budget. See [agents that start workspaces](guide/workspaces.md#agents-that-start-workspaces).
 
 ### 10.3 Completing and archiving work
 

@@ -103,6 +103,7 @@ type SulkyInput struct {
 	Effort  string `json:"effort,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Base    string `json:"base,omitempty"`
+	Stop    string `json:"stop,omitempty"`
 	// send_prompt, read_answer: the workspace (as the agent names it:
 	// project/name or name); send_prompt's Text.
 	Workspace string `json:"workspace,omitempty"`
@@ -330,7 +331,7 @@ func inputOf(raw json.RawMessage) *SulkyInput {
 		return ""
 	}
 	in := &SulkyInput{Prompt: str("prompt"), Harness: str("harness"), Model: str("model"), Effort: str("effort"), Name: str("name"),
-		Base: str("base"), Workspace: str("workspace"), Text: str("text"), Message: str("message"), Title: str("title"), Body: str("body")}
+		Base: str("base"), Stop: str("stop"), Workspace: str("workspace"), Text: str("text"), Message: str("message"), Title: str("title"), Body: str("body")}
 	var list []json.RawMessage
 	if json.Unmarshal(m["workspaces"], &list) == nil {
 		for _, x := range list {

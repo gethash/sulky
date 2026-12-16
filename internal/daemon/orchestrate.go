@@ -35,6 +35,9 @@ type spawnRequest struct {
 	Effort  string `json:"effort,omitempty"`
 	Prompt  string `json:"prompt"`
 	Base    string `json:"base,omitempty"`
+	// Stop is the stop the agent starts in; a proposal stored before it
+	// existed has none and starts as before.
+	Stop string `json:"stop,omitempty"`
 }
 
 func (d *Daemon) registerOrchestrate() {
@@ -95,7 +98,7 @@ func (d *Daemon) spawnWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 		return nil, err
 	}
 	req := spawnRequest{Name: strings.TrimSpace(q.Name), Harness: strings.TrimSpace(q.Harness), Model: strings.TrimSpace(q.Model),
-		Effort: strings.TrimSpace(q.Effort), Prompt: q.Prompt, Base: strings.TrimSpace(q.Base)}
+		Effort: strings.TrimSpace(q.Effort), Prompt: q.Prompt, Base: strings.TrimSpace(q.Base), Stop: strings.TrimSpace(q.Stop)}
 	if strings.TrimSpace(req.Prompt) == "" {
 		return nil, invalid("a workspace an agent starts needs a prompt: the first task for its agent")
 	}
@@ -111,7 +114,10 @@ func (d *Daemon) spawnWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 	cfg := d.config()
 	propose := proj.AgentWorkspacesOrDefault() == config.AgentWorkspacesPropose ||
 		(proj.Approvals == "ask" && cfg.Harness[s.Harness].SkipsMCP()) // the harness would not ask before this tool
-	limit := 0
+	limit, raised := 0, ""
+	if !propose && stopAboveProject(proj, req.Stop) {
+		propose, raised = true, req.Stop
+	}
 	if n := proj.MaxAgentWorkspacesOrDefault(); !propose && n > 0 {
 		kids, err := d.store.SpawnedWorkspaces(planner.ID)
 		if err != nil {
@@ -133,11 +139,15 @@ func (d *Daemon) spawnWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 		d.bus.Publish(bus.Event{Type: bus.InboxChanged, ProjectID: planner.ProjectID, WorkspaceID: planner.ID, SessionID: s.ID})
 		note := "proposed: it waits in sulky's inbox until the person starts or declines it (you are told either way, after your turn); " +
 			"the tools workspaces and wait show when it runs"
-		if limit > 0 {
+		switch {
+		case raised != "":
+			note = fmt.Sprintf("stop %s answers requests itself, more than this project's stop %s, so an agent cannot start it "+
+				"without the person; it waits in the inbox as a proposal: ", raised, cmp.Or(proj.Stop, config.StopAsk)) + note
+		case limit > 0:
 			note = fmt.Sprintf("this project lets an agent start at most %d workspaces at once (max_agent_workspaces), and yours "+
 				"that are not archived reach that; this one waits in the inbox as a proposal: ", limit) + note
 		}
-		return api.WorkspaceSpawnResult{Proposal: pr.ID, Note: note, Limit: limit}, nil
+		return api.WorkspaceSpawnResult{Proposal: pr.ID, Note: note, Limit: limit, Stop: raised}, nil
 	}
 	w, err := d.startSpawned(s, planner, req)
 	if err != nil {
@@ -147,13 +157,28 @@ func (d *Daemon) spawnWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 		Note: "started: its agent begins once the workspace is ready; follow it with the tools wait and read_answer"}, nil
 }
 
+// stopRank orders the stops by how much they answer themselves.
+func stopRank(stop string) int { return slices.Index(config.StopIDs, stop) }
+
+// stopAboveProject reports whether an agent asks for a stop that answers
+// requests itself (edits, auto) beyond the project's stop (none counts as
+// ask): an agent may not give another agent more than the person set, so
+// such a start waits for the person.
+func stopAboveProject(proj config.Project, stop string) bool {
+	if stop == "" || config.StopAsks(stop) {
+		return false
+	}
+	return stopRank(stop) > stopRank(cmp.Or(proj.Stop, config.StopAsk))
+}
+
 // checkSpawn checks what an agent asked for before anything is made, so
-// a wrong harness or model fails in the agent's tool call and not later
-// in the inbox: the start's own preparation (harness installed, key) and
-// the model and effort among those the harness offered its last session,
-// or, before it ran one, a probe of it (probe.go; waited for at most
-// probeWait: a probe that fails or takes longer leaves them unchecked,
-// and the agent's refusal becomes a start warning).
+// a wrong harness, model or stop fails in the agent's tool call and not
+// later in the inbox: the start's own preparation (harness installed,
+// key), a stop the harness has and, in a project with approvals = "ask",
+// one that asks, and the model and effort among those the harness offered
+// its last session, or, before it ran one, a probe of it (probe.go;
+// waited for at most probeWait: a probe that fails or takes longer leaves
+// them unchecked, and the agent's refusal becomes a start warning).
 func (d *Daemon) checkSpawn(ctx context.Context, planner store.Workspace, proj config.Project, req spawnRequest) error {
 	if err := d.needCommits(planner.ProjectID); err != nil {
 		return err
@@ -164,8 +189,21 @@ func (d *Daemon) checkSpawn(ctx context.Context, planner store.Workspace, proj c
 		}
 	}
 	hname := cmp.Or(req.Harness, proj.Harness)
-	if _, ok := d.config().Harness[hname]; !ok {
+	h, ok := d.config().Harness[hname]
+	if !ok {
 		return invalid("unknown harness %q (the tool harnesses lists them)", hname)
+	}
+	if req.Stop != "" {
+		if !slices.Contains(config.StopIDs, req.Stop) {
+			return invalid("no stop %q (%s)", req.Stop, strings.Join(config.StopIDs, ", "))
+		}
+		if len(h.StopSettings(req.Stop)) == 0 {
+			return invalid("harness %s has no stop %q", hname, req.Stop)
+		}
+		if proj.Approvals == "ask" && !config.StopAsks(req.Stop) {
+			return invalid("project %s asks before edits and commands (approvals = \"ask\"): start in %s or %s",
+				planner.ProjectID, config.StopPlan, config.StopAsk)
+		}
 	}
 	if err := d.sup.CheckStart(planner, hname, req.Model, req.Effort); err != nil {
 		return invalid("%v", err)
@@ -228,7 +266,7 @@ func (d *Daemon) startSpawned(s store.Session, planner store.Workspace, req spaw
 		base = b
 	}
 	return d.createWorkspaceBy(api.WorkspaceCreateParams{Project: planner.ProjectID, Name: req.Name, Place: api.PlaceNew, Base: base,
-		Prompt: req.Prompt, Harness: req.Harness, Model: req.Model, Effort: req.Effort}, s.ID)
+		Prompt: req.Prompt, Harness: req.Harness, Model: req.Model, Effort: req.Effort, Stop: req.Stop}, s.ID)
 }
 
 // acceptProposal is workspace.accept_proposal.
@@ -262,6 +300,7 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	req.Model = cmp.Or(strings.TrimSpace(q.Model), req.Model)
 	req.Effort = cmp.Or(strings.TrimSpace(q.Effort), req.Effort)
 	req.Name = cmp.Or(strings.TrimSpace(q.Name), req.Name)
+	req.Stop = cmp.Or(strings.TrimSpace(q.Stop), req.Stop)
 	s, err := d.store.Session(pr.SourceSession)
 	if err != nil {
 		putBack()
@@ -299,6 +338,9 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	with := cmp.Or(req.Harness, proj.Harness)
 	if req.Model != "" {
 		with += ", model " + req.Model
+	}
+	if req.Stop != "" {
+		with += ", stop " + req.Stop
 	}
 	text := fmt.Sprintf("The person started the workspace %s you proposed (harness %s). Follow it with sulky's tools workspaces, wait and read_answer.",
 		w.Ref(), with)
@@ -372,7 +414,7 @@ func (d *Daemon) wsProposalEntries(rows []store.BoardRow) []api.InboxEntry {
 		}
 		e := api.InboxEntry{ID: wsProposalEntry(p.ID), ProjectID: p.ProjectID, ProjectName: p.ProjectID, SessionID: p.SourceSession, Since: p.CreatedAt,
 			Review: &api.InboxReview{Kind: api.ReviewWorkspaceProposed, Proposal: p.ID, Title: proposalTitle(req), Body: req.Prompt,
-				Harness: req.Harness, Model: req.Model, Effort: req.Effort, Place: api.PlaceNew, Base: req.Base}}
+				Harness: req.Harness, Model: req.Model, Effort: req.Effort, Place: api.PlaceNew, Base: req.Base, Stop: req.Stop}}
 		if !d.projectHasGit(p.ProjectID) {
 			e.Review.Place, e.Review.Base = api.PlaceDirect, ""
 		}
@@ -416,7 +458,7 @@ func (d *Daemon) workspaceChildren(ctx context.Context, c *api.Conn, p json.RawM
 			continue
 		}
 		res.Proposals = append(res.Proposals, api.WorkspaceProposalInfo{ID: p.ID, SourceSession: p.SourceSession, Name: req.Name, Harness: req.Harness,
-			Model: req.Model, Effort: req.Effort, Prompt: req.Prompt, Base: req.Base, CreatedAt: p.CreatedAt, PlannerArchived: planner.ArchivedAt != 0})
+			Model: req.Model, Effort: req.Effort, Prompt: req.Prompt, Base: req.Base, Stop: req.Stop, CreatedAt: p.CreatedAt, PlannerArchived: planner.ArchivedAt != 0})
 	}
 	kids, err := d.store.SpawnedWorkspaces(s.WorkspaceID)
 	if err != nil {
@@ -451,7 +493,7 @@ func (d *Daemon) child(w store.Workspace) api.WorkspaceChild {
 	if s.EndedAt != 0 {
 		c.SessionState = attention.Stopped
 	}
-	c.Harness, c.Model, c.PromptsQueued = s.Harness, s.Model, len(s.PromptsQueued)
+	c.Harness, c.Model, c.Stop, c.PromptsQueued = s.Harness, s.Model, s.Stop, len(s.PromptsQueued)
 	c.LastAnswer, c.LastError = cut(s.LastSummary, 300), s.LastError
 	return c
 }

@@ -126,13 +126,14 @@ sulky inbox start <entry-id> [flags]
 
 The entry (wsproposal:&lt;id&gt;, as `sulky inbox` shows it; the id alone works too) is a workspace a planning agent asked for with sulky's start\_workspace tool: a harness, a model and a first prompt. Starting it creates the workspace and runs the prompt there; the planning agent is told after its turn.
 
---harness, --model, --effort and --name replace the proposed ones. Another harness drops the proposed model and effort unless you give them too. Decline with `sulky inbox ack`.
+--harness, --model, --effort, --name and --stop replace the proposed ones. Another harness drops the proposed model and effort unless you give them too; the stop stays. A project with approvals = "ask" starts only in plan or ask. Decline with `sulky inbox ack`.
 
 Examples:
 
 ```
 sulky inbox start wsproposal:w4k8m2q7x3dn
 sulky inbox start w4k8m2q7x3dn --harness opencode --model deepseek-v4.1-flash-free
+sulky inbox start w4k8m2q7x3dn --stop plan
 ```
 
 Flags:
@@ -141,6 +142,7 @@ Flags:
 - `--harness string`: start with this harness instead of the proposed one
 - `--model string`: start with this model instead of the proposed one
 - `--name string`: name the workspace this instead
+- `--stop string`: start its agent in this stop instead of the proposed one: plan, ask, edits or auto
 
 ### sulky status
 

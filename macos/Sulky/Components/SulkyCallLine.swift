@@ -121,7 +121,7 @@ extension SulkyWords {
     /// “ · OpenCode · Sonnet 5.5”: the agent a start or proposal named,
     /// the model as its harness lists it.
     var agent: String {
-        [harnessName(harness), model].filter { !$0.isEmpty }.map { " · " + $0 }.joined()
+        [harnessName(harness), model, stop.isEmpty ? "" : StopRing.word(stop)].filter { !$0.isEmpty }.map { " · " + $0 }.joined()
     }
 
     /// The tool line's words.

@@ -25,10 +25,11 @@ struct R8WorkspaceProposalTests {
 
     /// The planner's agent proposes a workspace; returns its entry.
     @MainActor
-    static func propose(_ api: SulkyClient, _ model: AppModel, name: String, harness: String = "fake2", prompt: String) async throws -> InboxEntry {
+    static func propose(_ api: SulkyClient, _ model: AppModel, name: String, harness: String = "fake2", prompt: String, stop: String = "") async throws -> InboxEntry {
         let before = model.workspaceProposals(for: planner).count
+        let stopKey = stop.isEmpty ? "" : #","stop":"\#(stop)""#
         try await R7ProposalTests.say(api, model, planner,
-                                      #"MCPCALL:sulky.start_workspace {"name":"\#(name)","harness":"\#(harness)","prompt":"\#(prompt)"}"#, want: "Proposed")
+                                      #"MCPCALL:sulky.start_workspace {"name":"\#(name)","harness":"\#(harness)","prompt":"\#(prompt)"\#(stopKey)}"#, want: "Proposed")
         try await waitUntil("the proposal of \(name) in the inbox") { model.workspaceProposals(for: planner).count == before + 1 }
         return try #require(model.workspaceProposals(for: planner).first { $0.review?.title == name })
     }
@@ -96,6 +97,53 @@ struct R8WorkspaceProposalTests {
             try await waitUntil("the planner hears it", timeout: 20) {
                 model.row(Self.planner)?.session?.lastSummary.contains("The person started the workspace web/tax-tests you proposed") == true
             }
+        }
+    }
+
+    /// The stop an agent chose (`start_workspace` `stop`) is on the review,
+    /// in the row's words, and kept when the person starts it as it is; a
+    /// stop picked on the card replaces it and a harness change keeps it.
+    /// Then the project begins to ask first: the daemon refuses Auto, the
+    /// result line says so and the proposal stays.
+    @Test func proposalStartsWithItsStop() async throws {
+        var o = Self.options()
+        o.harnessExtra = R2SessionTests.stopsHarness
+        o.extraHarnessLines["fake2"] = R2SessionTests.stopsHarness
+        try await withApp(o) { _, model, api in
+            try await Self.startPlanner(api, model)
+            let plan = try await Self.propose(api, model, name: "plan-first", prompt: "plan it", stop: "plan")
+            #expect(plan.review?.stop == "plan")
+            #expect(Ask.of(plan, agent: { model.proposedAgent($0) }).detail.plain == "plan-first · fake2 · Plan")
+            #expect(model.proposedAgent(plan) == "fake2 · Plan")
+            let picked = try await Self.propose(api, model, name: "picked", prompt: "other stop", stop: "plan")
+            let auto = try await Self.propose(api, model, name: "auto-one", prompt: "no guard yet", stop: "auto")
+            let plain = try await Self.propose(api, model, name: "plain", prompt: "no stop")
+            #expect(plain.review?.stop == "" && model.proposedAgent(plain) == "fake2")
+
+            // As proposed: the stop is not sent, the child starts in it.
+            #expect(await model.startProposal(plan))
+            #expect(model.result?.text == "started plan-first with fake2 · Plan, the agent hears it after its turn", "\(String(describing: model.result))")
+            try await waitUntil("web/plan-first starts in Plan", timeout: 20) { model.row("web/plan-first")?.session?.stop == "plan" }
+
+            // Another stop on the card replaces it; Ask is not named.
+            #expect(await model.startProposal(picked, stop: "ask"))
+            #expect(model.result?.text == "started picked with fake2, the agent hears it after its turn", "\(String(describing: model.result))")
+            try await waitUntil("web/picked starts in Ask", timeout: 20) { model.row("web/picked")?.session?.stop == "ask" }
+
+            // Another harness keeps the stop; the proposal had none, the card chose Edits.
+            #expect(await model.startProposal(plain, harness: "fake", model: "", effort: "", stop: "edits"))
+            #expect(model.result?.text == "started plain with fake · Edits, the agent hears it after its turn", "\(String(describing: model.result))")
+            try await waitUntil("web/plain starts in Edits", timeout: 20) { model.row("web/plain")?.session?.stop == "edits" }
+
+            // The project began to ask after the agent proposed: refused, the proposal stays.
+            _ = try await api.call(SulkyMethods.projectUpdate, ProjectUpdateParams(project: "web", approvals: "ask"))
+            #expect(await model.startProposal(auto) == false)
+            let refusal = try #require(model.result)
+            #expect(!refusal.ok && refusal.text.contains("asks before edits and commands"), "\(refusal.text)")
+            #expect(model.workspaceProposals(for: Self.planner).map(\.id) == [auto.id])
+            // …and another stop on the card starts it.
+            #expect(await model.startProposal(auto, stop: "plan"))
+            try await waitUntil("web/auto-one starts in Plan", timeout: 20) { model.row("web/auto-one")?.session?.stop == "plan" }
         }
     }
 

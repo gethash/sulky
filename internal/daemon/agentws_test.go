@@ -567,6 +567,195 @@ path = %q
 // count (it keeps its state everywhere else), also across a daemon
 // restart, and comes back when the wait returns. The planner's trail
 // carries its calls of sulky's tools with input and answer.
+// TestAgentWorkspaceStop: a planner names the stop its workspace's agent
+// starts in. The stop goes with the proposal and the person may change it;
+// a project that asks before edits takes only plan and ask, and under
+// agent_workspaces = "start" edits or auto beyond the project's stop wait
+// for the person.
+func TestAgentWorkspaceStop(t *testing.T) {
+	e := newEnv(t)
+	tmp := t.TempDir()
+	for _, name := range []string{"web", "go", "goauto", "ask"} {
+		gitRepo(t, filepath.Join(tmp, name))
+	}
+	cfg := func(askApprovals string) string {
+		return fmt.Sprintf(`
+[harness.fake]
+command   = [%[1]q]
+auth      = "provider"
+ask_mode  = "default"
+ask_modes = ["default", "plan"]
+stops     = { plan = ["plan"], ask = ["default"], edits = ["acceptEdits"], auto = ["auto"] }
+
+[harness.noplan]
+command = [%[1]q]
+auth    = "provider"
+stops   = { ask = ["default"], auto = ["auto"] }
+
+[project.web]
+harness   = "fake"
+%[6]s
+[[project.web.repo]]
+name = "web"
+path = %[2]q
+
+[project.go]
+harness          = "fake"
+agent_workspaces = "start"
+[[project.go.repo]]
+name = "go"
+path = %[3]q
+
+[project.goauto]
+harness          = "fake"
+agent_workspaces = "start"
+stop             = "auto"
+[[project.goauto.repo]]
+name = "goauto"
+path = %[4]q
+
+[project.ask]
+harness          = "fake"
+approvals        = "ask"
+agent_workspaces = "start"
+[[project.ask.repo]]
+name = "ask"
+path = %[5]q
+`, fakeBin, filepath.Join(tmp, "web"), filepath.Join(tmp, "go"), filepath.Join(tmp, "goauto"), filepath.Join(tmp, "ask"), askApprovals)
+	}
+	e.writeConfig(cfg(""))
+	e.startDaemon()
+
+	planner := func(ref string) store.Session {
+		t.Helper()
+		p, n, _ := strings.Cut(ref, "/")
+		e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: p, Name: n}, nil)
+		e.must(api.MSessionStart, api.SessionStartParams{Workspace: ref, Prompt: "hello"}, nil)
+		return e.waitSummary(ref, "echo: hello")
+	}
+	spawn := func(s store.Session, name, stop string) (api.WorkspaceSpawnResult, error) {
+		var res api.WorkspaceSpawnResult
+		err := e.call(api.MWorkspaceSpawn, api.WorkspaceSpawnParams{Session: s.ID, Name: name, Prompt: "task " + name, Stop: stop}, &res)
+		return res, err
+	}
+	stopOf := func(ref, want string) {
+		t.Helper()
+		_, name, _ := strings.Cut(ref, "/")
+		e.waitSummary(ref, "echo: task "+name)
+		if s := e.session(ref); s.Stop != want {
+			t.Fatalf("%s starts in stop %q, want %q", ref, s.Stop, want)
+		}
+	}
+	proposal := func(id string) api.InboxEntry {
+		t.Helper()
+		for _, x := range e.inboxAll() {
+			if x.Review != nil && x.Review.Kind == api.ReviewWorkspaceProposed && x.Review.Proposal == id {
+				return x
+			}
+		}
+		t.Fatalf("no proposal %s in the inbox", id)
+		return api.InboxEntry{}
+	}
+
+	// Propose: the stop goes with the proposal, from the agent's tool too.
+	web := planner("web/plan")
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/plan"},
+		Text: `MCPCALL:sulky.start_workspace {"name":"first","prompt":"task first","stop":"plan"}`}, nil)
+	e.eventually(10*time.Second, "the proposal from the tool", func() bool {
+		s := e.session("web/plan")
+		return s.State == attention.AwaitingInput && strings.HasPrefix(s.LastSummary, "mcp ok: Proposed (proposal ")
+	})
+	var kids api.WorkspaceChildrenResult
+	e.must(api.MWorkspaceChildren, api.WorkspaceChildrenParams{Session: web.ID}, &kids)
+	if len(kids.Proposals) != 1 || kids.Proposals[0].Stop != "plan" {
+		t.Fatalf("proposals %+v", kids.Proposals)
+	}
+	first := kids.Proposals[0].ID
+	if r := proposal(first).Review; r.Stop != "plan" {
+		t.Fatalf("the inbox entry's stop %q", r.Stop)
+	}
+	// Accepted as proposed, it starts in plan; another stop the person
+	// picks wins, and survives another harness.
+	e.must(api.MWorkspaceAcceptProposal, api.WorkspaceAcceptProposalParams{Proposal: first}, nil)
+	stopOf("web/first", "plan")
+	res, err := spawn(web, "second", "plan")
+	if err != nil || res.Started {
+		t.Fatalf("second: %+v %v", res, err)
+	}
+	e.must(api.MWorkspaceAcceptProposal, api.WorkspaceAcceptProposalParams{Proposal: res.Proposal, Harness: "noplan", Stop: "auto"}, nil)
+	stopOf("web/second", "auto")
+	e.must(api.MWorkspaceChildren, api.WorkspaceChildrenParams{Session: web.ID}, &kids)
+	for _, c := range kids.Children {
+		if want := map[string]string{"web/first": "plan", "web/second": "auto"}[c.Workspace]; c.Stop != want {
+			t.Fatalf("child %s stop %q, want %q", c.Workspace, c.Stop, want)
+		}
+	}
+
+	// Values that cannot start fail in the agent's call.
+	for _, c := range []struct{ stop, harness, want string }{
+		{"yolo", "", `no stop "yolo"`},
+		{"plan", "noplan", `harness noplan has no stop "plan"`},
+	} {
+		var r api.WorkspaceSpawnResult
+		err := e.call(api.MWorkspaceSpawn, api.WorkspaceSpawnParams{Session: web.ID, Harness: c.harness, Prompt: "x", Stop: c.stop}, &r)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("stop %q on %q: %v, want %q", c.stop, c.harness, err, c.want)
+		}
+	}
+
+	// Start: plan and ask start at once, edits and auto beyond the
+	// project's stop wait for the person, and say why.
+	gop := planner("go/plan")
+	for _, stop := range []string{"plan", "ask"} {
+		if res, err := spawn(gop, "go-"+stop, stop); err != nil || !res.Started {
+			t.Fatalf("start in %s: %+v %v", stop, res, err)
+		}
+		stopOf("go/go-"+stop, stop)
+	}
+	for _, stop := range []string{"edits", "auto"} {
+		res, err := spawn(gop, "held-"+stop, stop)
+		if err != nil || res.Started || res.Stop != stop || res.Proposal == "" || !strings.Contains(res.Note, "more than this project's stop ask") {
+			t.Fatalf("start in %s: %+v %v", stop, res, err)
+		}
+	}
+	// The person's own stop = "auto" lets an agent start in auto.
+	gauto := planner("goauto/plan")
+	if res, err := spawn(gauto, "free", "auto"); err != nil || !res.Started {
+		t.Fatalf("auto under the project's auto: %+v %v", res, err)
+	}
+	stopOf("goauto/free", "auto")
+
+	// A project that asks before edits takes plan and ask only.
+	ask := planner("ask/plan")
+	for _, stop := range []string{"edits", "auto"} {
+		if _, err := spawn(ask, "no-"+stop, stop); err == nil || !strings.Contains(err.Error(), `approvals = "ask"`) {
+			t.Fatalf("%s in a project that asks: %v", stop, err)
+		}
+	}
+	if res, err := spawn(ask, "fine", "plan"); err != nil || !res.Started {
+		t.Fatalf("plan in a project that asks: %+v %v", res, err)
+	}
+	stopOf("ask/fine", "plan")
+
+	// A project that came to ask after the proposal: an auto proposal is
+	// refused and stays; the person starts it in plan.
+	res, err = spawn(web, "later", "auto")
+	if err != nil || res.Started {
+		t.Fatalf("later: %+v %v", res, err)
+	}
+	e.writeConfig(cfg(`approvals = "ask"`))
+	e.must(api.MConfigReload, nil, nil)
+	if err := e.call(api.MWorkspaceAcceptProposal, api.WorkspaceAcceptProposalParams{Proposal: res.Proposal}, nil); err == nil ||
+		!strings.Contains(err.Error(), `approvals = "ask"`) {
+		t.Fatalf("auto accepted in a project that asks: %v", err)
+	}
+	if r := proposal(res.Proposal).Review; r.Stop != "auto" {
+		t.Fatalf("the refused proposal's stop %q", r.Stop)
+	}
+	e.must(api.MWorkspaceAcceptProposal, api.WorkspaceAcceptProposalParams{Proposal: res.Proposal, Stop: "plan"}, nil)
+	stopOf("web/later", "plan")
+}
+
 func TestPlannerWaitHoldsInbox(t *testing.T) {
 	e := newEnv(t)
 	repo := filepath.Join(t.TempDir(), "go")

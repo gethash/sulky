@@ -172,14 +172,15 @@ struct StartedList: View {
         .accessibilityIdentifier("started.row." + e.id)
     }
 
-    /// “OpenCode · Sonnet 5.5 · API key $0.42 · sulky/tax-tests ↑1 · PR #12”.
+    /// “OpenCode · Sonnet 5.5 · Plan · API key $0.42 · sulky/tax-tests ↑1 · PR #12”.
     private func facts(_ r: BoardRow) -> Text {
         var runs = TextRuns()
         var first = true
         func sep() { if !first { runs.add(" · ", Palette.dim) }; first = false }
         if let s = r.session {
             sep()
-            runs.add(model.agentWords(harness: s.harness, model: s.model), Palette.dim)
+            // The stop of a running agent; an ended one has none to name.
+            runs.add(model.agentWords(harness: s.harness, model: s.model, stop: s.isActive ? s.stop : ""), Palette.dim)
             if s.billedPerKey {
                 runs.add(" · ", Palette.dim)
                 runs.add(AgentChip.money(s), Palette.money)

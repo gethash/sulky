@@ -104,7 +104,7 @@ var keyTable = []keyRow{
 	{show: "d", keys: []string{"d"}, scopes: inList, section: "Workspace", what: "the diff: with an agent's run, all its turns on a turn rail (t/T), else the branch against its base; hunks name their turn", foot: "d diff"},
 	{show: "C", keys: []string{"C"}, scopes: inList, section: "Workspace", what: "commit all changes (Assisted-by trailer, never copy_files)", foot: "C commit"},
 	{show: "P", keys: []string{"P"}, scopes: inList, section: "Workspace", what: "push and open pull requests; on a proposal, the agent's title, text and draft flag", foot: "P push"},
-	{show: "y", keys: []string{"y"}, scopes: inList, section: "Workspace", what: "on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent or model first)", foot: "y start"},
+	{show: "y", keys: []string{"y"}, scopes: inList, section: "Workspace", what: "on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent, model or mode first)", foot: "y start"},
 	{show: "x", keys: []string{"x"}, scopes: inList, section: "Workspace", what: "on a proposal (pull request or workspace; on a planner's row, its oldest workspace proposal): decline it, with an optional reason for the agent", foot: "x decline"},
 	{show: "w", keys: []string{"w"}, scopes: inList, section: "Workspace", what: "archive the workspace, main too, after a dry run (a landed one with its branch); an agent that waits stops, one mid-turn after a warning; marked ones (M) together", foot: "w archive"},
 	{show: "M", keys: []string{"M"}, scopes: []keyScope{scopeOverview}, section: "Workspace", what: "mark a workspace or archive (again unmarks)", foot: "M mark"},

@@ -56,7 +56,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `d` | the diff: with an agent's run, all its turns on a turn rail (t/T), else the branch against its base; hunks name their turn | Inbox, Board |
 | `C` | commit all changes (Assisted-by trailer, never copy_files) | Inbox, Board |
 | `P` | push and open pull requests; on a proposal, the agent's title, text and draft flag | Inbox, Board |
-| `y` | on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent or model first) | Inbox, Board |
+| `y` | on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent, model or mode first) | Inbox, Board |
 | `x` | on a proposal (pull request or workspace; on a planner's row, its oldest workspace proposal): decline it, with an optional reason for the agent | Inbox, Board |
 | `w` | archive the workspace, main too, after a dry run (a landed one with its branch); an agent that waits stops, one mid-turn after a warning; marked ones (M) together | Inbox, Board |
 | `M` | mark a workspace or archive (again unmarks) | Inbox |
