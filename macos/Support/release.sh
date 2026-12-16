@@ -259,7 +259,15 @@ stage=$out/dmg
 mkdir -p "$stage"
 ditto "$app" "$stage/sulky.app"
 ln -s /Applications "$stage/Applications"
-hdiutil create -volname "sulky $version" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$dmg" >/dev/null
+rm -f "$dmg"
+# macOS 27 deprecates `hdiutil create -volname -format` in favour of
+# `diskutil image create from`, which builds an APFS image; the app needs
+# macOS 26 anyway. The hdiutil branch stays for Macs without `diskutil image`.
+if diskutil image create from --help >/dev/null 2>&1; then
+	diskutil image create from --format ULFO --volumeName "sulky $version" "$stage" "$dmg" >/dev/null
+else
+	hdiutil create -volname "sulky $version" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$dmg" >/dev/null
+fi
 rm -rf "$stage"
 limit 300 codesign --force --sign "$identity" $ts "$dmg"
 codesign --verify --strict --verbose=2 "$dmg"
