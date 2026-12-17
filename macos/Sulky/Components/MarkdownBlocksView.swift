@@ -81,16 +81,23 @@ nonisolated private func messageBlocks(_ blocks: [MarkdownBlock], code: Font) ->
 /// The body of an agent's message: its blocks, spaced as board “Markdown
 /// in the transcript” draws them. Search hits (`marks`) are underlined in
 /// text, cells and code alike. A link opens in the browser; ⌘-click
-/// copies it.
+/// copies it. The prose between code, tables, images and rules is one
+/// selectable text (`ProseText`); with `message`, its context menu copies
+/// the whole message.
 struct MessageBody: View {
     let blocks: [MessageBlock]
     var marks: [String] = []
+    /// The message's Markdown source, for Copy Message.
+    var message: String?
+    /// The message's seq: its place in the transcript's selection across
+    /// messages (`proseSelection`); nil: it selects on its own.
+    var entry: Int?
 
     var body: some View {
         // One stack also for a lone paragraph: a table or fence that
         // arrives while the message streams keeps the text's identity
         // (and its selection).
-        MessageBlocks(blocks: blocks, marks: marks)
+        MessageBlocks(blocks: blocks, marks: marks, message: message, entry: entry)
             .modifier(LinkClicks())
     }
 
@@ -110,26 +117,57 @@ struct MessageBody: View {
 
 /// Blocks one above the other: 8 pt between paragraphs and lists, 10
 /// around tables and code, 14 before a heading and around a rule, 6 after
-/// a heading; 2 inside a list item. `dim` for a quote and a done task.
+/// a heading, 2 inside a list item. A run of prose is one text view; a
+/// block inside a list item or quote keeps its indent, its item's marker
+/// beside it and the quote's bar.
 struct MessageBlocks: View {
     let blocks: [MessageBlock]
     var marks: [String] = []
-    var dim = false
-    /// Inside a list item: the item's blocks sit 2 pt apart.
-    var tight = false
-    var depth = 0
+    var message: String?
+    var entry: Int?
+    @Environment(\.proseSelection) private var selection
 
     var body: some View {
+        let segments = MessageProse.segments(MessageProse.leaves(blocks))
+        let joined = entry != nil && selection != nil
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
-                MessageBlockView(block: b, marks: marks, dim: dim, depth: depth)
-                    .padding(.top, i == 0 ? 0 : gap(blocks[i - 1], b))
+            ForEach(Array(segments.enumerated()), id: \.offset) { i, s in
+                let gap = i == 0 ? 0 : s.first.gap
+                segment(s, key: joined ? entry.map { ProseKey(entry: $0, segment: i) } : nil)
+                    .padding(.top, gap - lead(s))
+                    .overlay(alignment: .topLeading) {
+                        // A quote's bar through the gap between two segments.
+                        ForEach(MessageProse.barsAcross(i == 0 ? nil : segments[i - 1], s), id: \.self) { x in
+                            Rectangle().fill(Palette.lineStrong)
+                                .frame(width: MessageProse.quoteBar, height: gap)
+                                .offset(x: x)
+                        }
+                    }
             }
         }
     }
 
-    private func gap(_ above: MessageBlock, _ b: MessageBlock) -> CGFloat {
-        if tight { return 2 }
+    /// A prose run's space above its first glyphs, inside the text view:
+    /// the gap above it shrinks by that much (above the first one too).
+    private func lead(_ s: ProseSegment) -> CGFloat {
+        if case .prose(let leaves) = s { ProseStyle.lead(leaves) } else { 0 }
+    }
+
+    @ViewBuilder private func segment(_ s: ProseSegment, key: ProseKey?) -> some View {
+        switch s {
+        case .prose(let leaves):
+            let baseline = ProseStyle.firstBaseline(leaves)
+            ProseText(leaves: leaves, marks: marks, message: message, key: key)
+                .alignmentGuide(.firstTextBaseline) { _ in baseline }
+        case .block(let leaf):
+            if case .block(let b) = leaf.content {
+                ProseBlock(leaf: leaf, block: b, marks: marks, message: message, key: key)
+            }
+        }
+    }
+
+    /// The gap above `b`, after `above`.
+    nonisolated static func gap(_ above: MessageBlock, _ b: MessageBlock) -> CGFloat {
         switch (above, b) {
         case (_, .heading): return 14
         case (.heading, _): return 6
@@ -140,55 +178,102 @@ struct MessageBlocks: View {
     }
 }
 
-/// One block of a message.
+/// A block drawn as a view of its own, at its leaf's place: indented, the
+/// markers of the list items it opens beside it, quote bars to its left.
+private struct ProseBlock: View {
+    let leaf: ProseLeaf
+    let block: MessageBlock
+    let marks: [String]
+    let message: String?
+    let key: ProseKey?
+    @Environment(\.proseSelection) private var selection
+
+    var body: some View {
+        let start = leaf.markers.first?.x ?? leaf.indent
+        let covered = key.map { selection?.covers($0) == true } ?? false
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            ForEach(Array(leaf.markers.enumerated()), id: \.offset) { k, m in
+                let next = k + 1 < leaf.markers.count ? leaf.markers[k + 1].x : leaf.indent
+                ProseMarkerView(marker: m.marker)
+                    .frame(width: next - m.x, alignment: .leading)
+            }
+            MessageBlockView(block: block, marks: marks)
+                // Inside a selection across messages: copied whole.
+                .overlay {
+                    if covered {
+                        RoundedRectangle(cornerRadius: Radius.row)
+                            .fill(Color(nsColor: .selectedTextBackgroundColor).opacity(0.5))
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+        .padding(.leading, start)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topLeading) {
+            ForEach(leaf.quotes, id: \.self) { x in
+                Rectangle().fill(Palette.lineStrong)
+                    .frame(width: MessageProse.quoteBar)
+                    .frame(maxHeight: .infinity)
+                    .offset(x: x)
+            }
+        }
+        // The prose's text view has its own menu with the same item.
+        .contextMenu {
+            if let message {
+                Button {
+                    FencedCode.copy(message)
+                } label: {
+                    Text("Copy Message", comment: "Transcript: copies the agent's whole message (context menu, VoiceOver action)")
+                }
+            }
+        }
+    }
+}
+
+/// A list item's marker beside a block that opens it (a fence or table as
+/// an item's first block); in prose the text view draws it.
+private struct ProseMarkerView: View {
+    let marker: ProseMarker
+
+    var body: some View {
+        switch marker {
+        case .bullet(let nested):
+            Text(verbatim: nested ? "◦" : "•").foregroundStyle(Palette.dim)
+        case .number(let n):
+            Text(verbatim: n).foregroundStyle(Palette.dim).monospacedDigit()
+        case .task(let checked):
+            RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(checked ? Color.clear : Palette.lineStrong, lineWidth: 1)
+                .background(RoundedRectangle(cornerRadius: 3).fill(checked ? Palette.ink : Color.clear))
+                .overlay {
+                    if checked {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.window)
+                    }
+                }
+                .frame(width: 12, height: 12)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A block that is not prose: a rule, an image, a table, fenced code.
 struct MessageBlockView: View {
     let block: MessageBlock
     var marks: [String] = []
-    var dim = false
-    var depth = 0
 
     var body: some View {
         switch block {
-        case .text(let a): paragraph(a)
-        case .heading(let level, let a): heading(level, a)
-        case .list(let l): MessageListView(list: l, marks: marks, dim: dim, depth: depth)
-        case .quote(let q):
-            MessageBlocks(blocks: q, marks: marks, dim: true, depth: depth)
-                .padding(.leading, 12)
-                .overlay(alignment: .leading) { Rectangle().fill(Palette.lineStrong).frame(width: 2) }
         case .rule:
             Rectangle().fill(Palette.lineStrong).frame(height: 0.5).frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
         case .image(let source, let alt): MessageImage(source: source, alt: alt)
         case .table(let t): MessageTableView(table: t, marks: marks)
         case .code(let language, let text): FencedCode(language: language, code: text, marks: marks)
+        case .text, .heading, .list, .quote:
+            // Prose: `ProseText` lays it out.
+            EmptyView()
         }
-    }
-
-    private func paragraph(_ a: AttributedString) -> some View {
-        // Every line, always: a stack that is short of height must not
-        // cut the words to their first line.
-        Text(linked(underlined(a, marks)))
-            .foregroundStyle(dim ? Palette.dim : Palette.ink)
-            .lineSpacing(TypeStyle.body.lineSpacing)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// h1 17/22, h2 15/20, h3–h6 13/18, all semibold `ink`; no rule under
-    /// a heading.
-    private func heading(_ level: Int, _ a: AttributedString) -> some View {
-        let (size, line): (CGFloat, CGFloat) = switch level {
-        case 1: (17, 22)
-        case 2: (15, 20)
-        default: (13, 18)
-        }
-        let natural = NSFont.systemFont(ofSize: size).ascender - NSFont.systemFont(ofSize: size).descender
-        return Text(linked(underlined(a, marks)))
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(Palette.ink)
-            .lineSpacing(max(0, line - natural))
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -252,60 +337,6 @@ struct LinkUnderline: ViewModifier {
             .underline(color: hovering ? Palette.ink : Palette.dim)
             .onHover { hovering = $0 }
             .pointerStyle(.link)
-    }
-}
-
-/// A list: bullets and numbers in `dim`, 20 pt in per level, nested
-/// bullets as rings; a task item has a 12 pt box instead (filled `ink`
-/// when done, its words then `dim`). The boxes show state only.
-struct MessageListView: View {
-    let list: MessageList
-    var marks: [String] = []
-    var dim = false
-    var depth = 0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(list.items.enumerated()), id: \.offset) { i, item in
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    marker(i, item)
-                        .frame(width: 20, alignment: .leading)
-                    MessageBlocks(blocks: item.blocks, marks: marks, dim: dim || item.checked == true, tight: true, depth: depth + 1)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityValue(item.checked.map { $0 ? Text("done", comment: "Transcript for VoiceOver: a checked task in a list") : Text("not done", comment: "Transcript for VoiceOver: an unchecked task in a list") } ?? Text(verbatim: ""))
-            }
-        }
-    }
-
-    @ViewBuilder private func marker(_ i: Int, _ item: MessageList.Item) -> some View {
-        if let checked = item.checked {
-            TaskBox(checked: checked)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-        } else if list.ordered {
-            Text(verbatim: "\(list.start + i).").foregroundStyle(Palette.dim).monospacedDigit()
-        } else {
-            Text(verbatim: depth == 0 ? "•" : "◦").foregroundStyle(Palette.dim)
-        }
-    }
-}
-
-/// A task item's box: a `line-strong` outline, or filled `ink` with a
-/// check in the ground's colour.
-private struct TaskBox: View {
-    let checked: Bool
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 3)
-            .strokeBorder(checked ? Color.clear : Palette.lineStrong, lineWidth: 1)
-            .background(RoundedRectangle(cornerRadius: 3).fill(checked ? Palette.ink : Color.clear))
-            .overlay {
-                if checked {
-                    Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.window)
-                }
-            }
-            .frame(width: 12, height: 12)
-            .accessibilityHidden(true)
     }
 }
 
@@ -522,16 +553,26 @@ struct FencedCode: View {
     }
 }
 
-/// The row's accessibility actions: one Copy per code block, as the row
-/// is one element and the corners' buttons are out of reach.
+/// The row's accessibility actions: Copy Message, and one Copy per code
+/// block, as the row is one element and the corners' buttons are out of
+/// reach.
 struct CodeCopyActions: ViewModifier {
     let blocks: [MessageBlock]
+    /// The message's Markdown source: a Copy Message action too.
+    var message: String?
 
     func body(content: Content) -> some View {
         // One shape with or without code: a fence that opens while the
         // message streams keeps the row's identity.
         let codes = MessageBody.code(blocks)
         content.accessibilityActions {
+            if let message {
+                Button {
+                    FencedCode.copy(message)
+                } label: {
+                    Text("Copy Message", comment: "Transcript: copies the agent's whole message (context menu, VoiceOver action)")
+                }
+            }
             ForEach(Array(codes.enumerated()), id: \.offset) { i, code in
                 Button {
                     FencedCode.copy(code)

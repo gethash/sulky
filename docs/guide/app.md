@@ -104,7 +104,11 @@ They are labelled “as the file stands now”, since they come from the run's d
 
 A tool call that put out text ends in a chevron after its words. A click on the row, or → on the focused row, opens that call's output under it; ← or another click closes it. The block shows the last 10 lines in SF Mono, unwrapped (a long line scrolls sideways); “Show all 42 lines” on top opens the rest in place, and when the daemon cut some (it keeps the last 200 lines, at most 16 KB, per call) the top line says “… 160 lines cut”. ⌥⌘O opens every call's output at once in the same block; ⌥⌘O again closes them, the calls you opened stay open. What is open survives scrolling. A failed call carries a red dot and “· failed” on its own row.
 
-Copying: the block's text is selectable, and Copy in its top corner (while the pointer is over it) copies the whole kept output, not just the lines shown. The row itself is a button: its context menu has Copy Command (the whole command, not the row's shortened one) and Copy Output, and ⌘C on the focused row copies its command. Selection stays within one entry (a message, a thought, an output block). Thoughts render their bold, italic and code, still cut to three lines.
+Select text inside a tool’s output and press ⌘C, or hover over the block and click Copy to take the whole retained output. The tool row’s context menu offers Copy Command and Copy Output. Pressing ⌘C on the focused row copies the full command, even when the row shows a shortened version. Thoughts show bold, italic and code and are limited to three lines.
+
+Drag through an agent’s answer to select paragraphs, headings, lists and quotes. You can keep dragging into other answers in the same run. The app highlights intervening code blocks, tables and images and copies them whole. Your prompts, thoughts and tool output each have their own selection and are skipped when you drag between answers.
+
+Press ⌘C to copy the selection as plain text. Task boxes become `[ ]` and `[x]`. A blank line separates messages and blocks. To copy an entire answer with its original Markdown, right-click it and choose **Copy Message**. VoiceOver offers the same action.
 
 Links read as links: `ink` text with a `dim` underline, never blue; a search hit's underline is `ink`. Bare `http(s)://` addresses in the agent's words, thoughts, your prompt and tool output are links too. A click opens the browser, ⌘-click copies the address. The context shows “compacted 14:02” only when the harness reported a compaction (Claude Code and OpenCode do, Codex does not).
 

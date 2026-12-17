@@ -176,6 +176,7 @@ struct TranscriptView: View {
     /// Following the output, “New output” and the pinned prompt
     /// (`TranscriptFollow`).
     @State private var follow = TranscriptFollowing()
+    @State private var proseSelection = ProseSelection()
     /// A click or Tab gives the transcript focus: ⇧⇥ then moves through the
     /// mode ring as in the composer (scope `.composer`).
     @FocusState private var focused: Bool
@@ -202,6 +203,11 @@ struct TranscriptView: View {
             in: folded)
         let hit = model.session.revealSeq.flatMap { TranscriptBlock.id(of: $0, in: shown) }
         let ids = shown.map(\.id)
+        let streaming = TranscriptBlock.streaming(blocks, running: model.session.turnRunning)
+        let messages = shown.compactMap { block -> ProseSelection.Message? in
+            guard case .message(let e, _) = block else { return nil }
+            return .init(entry: e.seq, text: e.text, streaming: streaming == e.seq)
+        }
         // The turn ended, a background subagent works on (and may
         // ask): the sentence stands under the turn's end.
         let turnEnded: Bool = if case .turnEnd? = blocks.last { true } else { false }
@@ -255,7 +261,8 @@ struct TranscriptView: View {
                 .environment(\.openTurnDiff, model.session.turnDiffAction)
                 .environment(\.openTurnFile, model.session.turnFileAction)
                 .environment(\.markdownMemo, model.session.markdown)
-                .environment(\.streamingMessage, TranscriptBlock.streaming(blocks, running: model.session.turnRunning))
+                .environment(\.proseSelection, proseSelection)
+                .environment(\.streamingMessage, streaming)
                 .environment(\.expandToolOutput, model.session.expandToolOutput)
                 .environment(\.toolOutputs, model.session.toolOutputs)
                 .environment(\.readPlan, EnvironmentAction(id: ObjectIdentifier(model)) { _ in
@@ -289,6 +296,8 @@ struct TranscriptView: View {
             .opacity(stale ? 0.6 : 1)
         }
         .accessibilityIdentifier("transcript.scroll")
+        .onChange(of: model.session.shownID) { proseSelection.clear() }
+        .onChange(of: messages, initial: true) { proseSelection.update(messages) }
         .coordinateSpace(.named(TranscriptFollowing.space))
         // Short transcripts start at the top; long ones open at their end.
         // Following the output is ours (TranscriptFollow), not a size
