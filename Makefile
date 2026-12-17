@@ -29,7 +29,7 @@ dist:
 		mkdir -p dist/$$name; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "-X main.version=$(VERSION)" -o dist/$$name/sulky ./cmd/sulky; \
 		cp LICENSE README.md docs/guide/linux.md dist/$$name/; \
-		COPYFILE_DISABLE=1 tar -C dist -czf dist/$$name.tar.gz $$name; \
+		COPYFILE_DISABLE=1 tar --no-xattrs -C dist -czf dist/$$name.tar.gz $$name; \
 		rm -rf dist/$$name; \
 	done
 	cd dist && $(SHA256) *.tar.gz > SHA256SUMS
