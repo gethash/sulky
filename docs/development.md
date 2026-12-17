@@ -117,7 +117,7 @@ cp packaging/homebrew/Casks/sulky-app.rb <tap>/Casks/ && cp packaging/homebrew/F
 
 The release then holds the DMG, the Sparkle zip, both Linux archives, `appcast.xml` and one `SHA256SUMS` with four lines (`sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS` checks the files you downloaded; add `--ignore-missing` for a subset). Do not upload the two per-step `SHA256SUMS` files: a release cannot hold two assets with one name.
 
-The app reads the appcast from `releases/latest/download/appcast.xml`, the newest release's, so each release carries an appcast with its own item; Sparkle needs no more than that to update any older version (release notes: a `sulky-0.3.0.md` beside the zip goes into the item). Sparkle compares `CFBundleVersion`, which `make release` sets to `x.y.z`, so pre-releases (`0.3.0-rc1`) stay out of the appcast and the tap, and `gh release create --prerelease` keeps them from becoming the latest release.
+The app reads the appcast from `releases/latest/download/appcast.xml`, the newest release's, so each release carries an appcast with its own item; Sparkle needs no more than that to update any older version (release notes: for a `sulky-0.3.0.md` beside the zip, `generate_appcast` links the item to `releases/latest/download/sulky-0.3.0.md` rather than embedding it, so upload that file with the release too, or the update dialog shows a 404). Sparkle compares `CFBundleVersion`, which `make release` sets to `x.y.z`, so pre-releases (`0.3.0-rc1`) stay out of the appcast and the tap, and `gh release create --prerelease` keeps them from becoming the latest release.
 
 ## Contributing
 
