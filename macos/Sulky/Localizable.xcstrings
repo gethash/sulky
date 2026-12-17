@@ -1293,6 +1293,18 @@
         }
       }
     },
+    "%@ · branch status unknown": {
+      "comment": "Sidebar tree: an archived workspace's tooltip",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Branch-Status unbekannt"
+          }
+        }
+      }
+    },
     "%@ · context": {
       "comment": "Project detail: sessions by context",
       "extractionState": "manual",
@@ -7859,6 +7871,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kosten, wie gemeldet: %@. %@"
+          }
+        }
+      }
+    },
+    "Could not check the branch. Each turn still shows what it changed.": {
+      "comment": "History: branch status unavailable",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Branch konnte nicht geprüft werden. Jeder Turn zeigt weiter, was er geändert hat."
           }
         }
       }
@@ -17038,18 +17062,6 @@
         }
       }
     },
-    "The branch is gone, so are its commits. Each turn still shows what it changed.": {
-      "comment": "History files sidebar: the branch was deleted",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Branch ist weg und mit ihm seine Commits. Jeder Turn zeigt weiter, was er geändert hat."
-          }
-        }
-      }
-    },
     "The branch is named from your prompt:": {
       "comment": "Place menu: how the new branch is named, then the branch",
       "extractionState": "manual",
@@ -17058,6 +17070,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Branch wird nach deinem Prompt benannt:"
+          }
+        }
+      }
+    },
+    "The branch was deleted. The turns are still available.": {
+      "comment": "History: the deleted branch's tooltip",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Branch wurde gelöscht. Die Turns bleiben verfügbar."
           }
         }
       }
@@ -20359,6 +20383,18 @@
         }
       }
     },
+    "branch status unknown": {
+      "comment": "History: the last divider",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch-Status unbekannt"
+          }
+        }
+      }
+    },
     "by %@": {
       "comment": "History for VoiceOver: who made a commit",
       "extractionState": "manual",
@@ -21306,18 +21342,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "gelöscht"
-          }
-        }
-      }
-    },
-    "deleted when it was archived · the turns stay": {
-      "comment": "History files sidebar: a deleted branch",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "beim Archivieren gelöscht · die Turns bleiben"
           }
         }
       }
@@ -26635,6 +26659,18 @@
         }
       }
     },
+    "status of branch %@ unknown": {
+      "comment": "History header for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status von Branch %@ unbekannt"
+          }
+        }
+      }
+    },
     "stays in plan mode": {
       "comment": "Approve plan: what an option means",
       "extractionState": "manual",
@@ -26760,18 +26796,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "sulky kann deinen nächsten Prompt halten und senden, wenn das Fenster zurückgesetzt wird."
-          }
-        }
-      }
-    },
-    "sulky deleted the branch when it archived the workspace; the turns stay": {
-      "comment": "History: the deleted branch's tooltip",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sulky hat den Branch beim Archivieren des Workspace gelöscht; die Turns bleiben"
           }
         }
       }

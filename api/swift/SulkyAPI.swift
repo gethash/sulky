@@ -4691,15 +4691,17 @@ public struct RestoredRepo: Codable, Sendable, Equatable {
     public var branch: String
     public var oldBranch: String
     public var oldBranchDeleted: Bool
+    public var oldBranchUnknown: Bool
     public var base: String
     public var note: String
 
-    public init(repo: String = "", how: String = "", branch: String = "", oldBranch: String = "", oldBranchDeleted: Bool = false, base: String = "", note: String = "") {
+    public init(repo: String = "", how: String = "", branch: String = "", oldBranch: String = "", oldBranchDeleted: Bool = false, oldBranchUnknown: Bool = false, base: String = "", note: String = "") {
         self.repo = repo
         self.how = how
         self.branch = branch
         self.oldBranch = oldBranch
         self.oldBranchDeleted = oldBranchDeleted
+        self.oldBranchUnknown = oldBranchUnknown
         self.base = base
         self.note = note
     }
@@ -4710,6 +4712,7 @@ public struct RestoredRepo: Codable, Sendable, Equatable {
         case branch
         case oldBranch = "old_branch"
         case oldBranchDeleted = "old_branch_deleted"
+        case oldBranchUnknown = "old_branch_unknown"
         case base
         case note
     }
@@ -4721,6 +4724,7 @@ public struct RestoredRepo: Codable, Sendable, Equatable {
         branch = try c.decodeIfPresent(String.self, forKey: .branch) ?? ""
         oldBranch = try c.decodeIfPresent(String.self, forKey: .oldBranch) ?? ""
         oldBranchDeleted = try c.decodeIfPresent(Bool.self, forKey: .oldBranchDeleted) ?? false
+        oldBranchUnknown = try c.decodeIfPresent(Bool.self, forKey: .oldBranchUnknown) ?? false
         base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }

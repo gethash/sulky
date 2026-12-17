@@ -94,8 +94,9 @@ struct RunPagerTests {
         #expect(RestoreWay(RestoredRepo(repo: "web", how: "direct")) == .direct)
         #expect(RestoreWay(RestoredRepo(repo: "web", how: "left_out", oldBranch: "sulky/x")) == .leftOut(old: "sulky/x"))
         #expect(RestoreWay(RestoredRepo(repo: "web", how: "branched", branch: "x-redo", oldBranch: "sulky/x")) == .branched(branch: "x-redo", old: "sulky/x"))
-        #expect(RestoreWay(RestoredRepo(repo: "web", how: "direct", oldBranch: "sulky/x")) == .folder(old: "sulky/x", deleted: false))
-        #expect(RestoreWay(RestoredRepo(repo: "web", how: "direct", oldBranch: "sulky/x", oldBranchDeleted: true)) == .folder(old: "sulky/x", deleted: true))
+        #expect(RestoreWay(RestoredRepo(repo: "web", how: "direct", oldBranch: "sulky/x")) == .folder(old: "sulky/x", state: .kept))
+        #expect(RestoreWay(RestoredRepo(repo: "web", how: "direct", oldBranch: "sulky/x", oldBranchDeleted: true)) == .folder(old: "sulky/x", state: .deleted))
+        #expect(RestoreWay(RestoredRepo(repo: "web", how: "direct", oldBranch: "sulky/x", oldBranchUnknown: true)) == .folder(old: "sulky/x", state: .unknown))
     }
 
     @Test func restoreChoice() {

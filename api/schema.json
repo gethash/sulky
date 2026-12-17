@@ -4390,6 +4390,9 @@
         "old_branch_deleted": {
           "type": "boolean"
         },
+        "old_branch_unknown": {
+          "type": "boolean"
+        },
         "repo": {
           "type": "string"
         }

@@ -218,8 +218,12 @@ import SwiftUI
                     " " + String(localized: "at the archived commit", comment: "Restore sheet: a named branch starts where the work was"), "")
         case .direct:
             return (String(localized: "works in the project folder again", comment: "Restore sheet: a direct workspace"), "", "", "")
-        case .folder(let old, let deleted):
-            return deleted
+        case .folder(let old, let state):
+            if state == .unknown {
+                return (String(localized: "works in the project folder;", comment: "Restore sheet: a worktree restored direct") + " ", old,
+                        " · " + String(localized: "branch status unknown", comment: "History: the last divider"), "")
+            }
+            return state == .deleted
                 ? (String(localized: "works in the project folder;", comment: "Restore sheet: a worktree restored direct") + " ", old,
                    " " + String(localized: "was deleted: the work is on no branch", comment: "Restore sheet: restored direct, its branch deleted"), "")
                 : (String(localized: "works in the project folder; the work stays on", comment: "Restore sheet: a worktree restored direct, its branch kept") + " ", old, "", "")

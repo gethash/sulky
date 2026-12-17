@@ -707,7 +707,7 @@ func wsSessionsCmd() *cobra.Command {
 }
 
 // listArchived prints workspace.list {archived}: id, ref, title, when it
-// was archived and each repo's branch, kept or deleted.
+// was archived and each repo's branch status.
 func listArchived(p api.WorkspaceListParams, args []string) error {
 	var wss []store.Workspace
 	if err := call(api.MWorkspaceList, p, &wss); err != nil {
@@ -843,6 +843,9 @@ func wsPurgeCmd() *cobra.Command {
 			"sulky ws purge --all --project web --yes"),
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("archived-before") && before == "" {
+				return fmt.Errorf("--archived-before needs an age (e.g. 30d, 36h)")
+			}
 			filter := all || before != "" || project != ""
 			if len(args) == 1 && filter {
 				return fmt.Errorf("purge either one archive or by --all / --archived-before, not both")
@@ -866,7 +869,7 @@ func wsPurgeCmd() *cobra.Command {
 	}
 	yesFlag(c, &yes, "confirm deleting the archived history")
 	c.Flags().BoolVar(&all, "all", false, "every archive (of --project, if given)")
-	c.Flags().StringVar(&before, "archived-before", "", "the archives archived longer ago than this, e.g. 30d or 36h")
+	c.Flags().StringVar(&before, "archived-before", "", "the archives archived longer ago than this (whole days or a duration, e.g. 30d or 36h)")
 	projectFlag(c, &project, "")
 	return c
 }

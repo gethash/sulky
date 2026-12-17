@@ -566,7 +566,7 @@ func wsCmd() *cobra.Command {
 			"and pull request; all projects, or one.",
 			"A workspace an agent started says by whom: “↳ <project>/<workspace>” after its title.",
 			"--archived lists the archived workspaces instead, the most recently archived first, with their id "+
-				"and whether each branch was kept or deleted. Their history stays readable by that id (`sulky ws "+
+				"and each branch's status (kept, deleted or unknown). Their history stays readable by that id (`sulky ws "+
 				"sessions`, `sulky ws diff`), and `sulky ws restore` brings one back."),
 		Example: examples(
 			"sulky ws ls web",

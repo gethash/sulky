@@ -79,18 +79,26 @@ public enum PruneChoices {
         public var ok: Bool { archiveFailed == 0 && purge.failed.isEmpty }
     }
 
-    /// One archive's branches for its line: each branch once (a project's
-    /// repos often share the branch name), kept or deleted, in the
-    /// daemon's order. A state the app does not know reads as kept, which
-    /// is what a purge always leaves.
-    public static func branches(_ item: PurgeItem) -> [(name: String, kept: Bool)] {
-        var seen: Set<String> = []
-        var out: [(name: String, kept: Bool)] = []
-        for b in item.branches where !b.branch.isEmpty {
-            let kept = b.state != "deleted"
-            guard seen.insert("\(b.branch) \(kept)").inserted else { continue }
-            out.append((b.branch, kept))
+    /// The multi-archive purge sheet gets the same facts from workspace.list.
+    public static func branches(_ workspace: Workspace) -> [(name: String, state: ArchivedBranchState)] {
+        let branches = workspace.repos.filter(\.isWorktree).map {
+            PurgeBranch(repo: $0.repoId, branch: $0.branch, state: $0.branchState)
         }
-        return out
+        return distinctBranches(branches)
+    }
+
+    public static func branches(_ item: PurgeItem) -> [(name: String, state: ArchivedBranchState)] {
+        distinctBranches(item.branches)
+    }
+
+    /// Repos often share a branch name. Keep each distinct status for
+    /// that name in daemon order, even when only one repo was unreachable.
+    private static func distinctBranches(_ branches: [PurgeBranch]) -> [(name: String, state: ArchivedBranchState)] {
+        var seen: [String: Set<ArchivedBranchState>] = [:]
+        return branches.compactMap { b in
+            let state = ArchivedBranchState(b.state)
+            guard !b.branch.isEmpty, seen[b.branch, default: []].insert(state).inserted else { return nil }
+            return (b.branch, state)
+        }
     }
 }

@@ -1026,8 +1026,7 @@ struct R8ConceptTests {
 
             // The fixture's 100 ports hold ten workspace blocks: free two.
             for ref in ["web/r", "web/c"] {
-                _ = try? await api.call(SulkyMethods.sessionStop, Target(workspace: ref))
-                _ = try await api.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: ref, force: true))
+                _ = try await api.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: ref, force: true, stop: true))
             }
             try await waitUntil("archived") { model.row("web/r") == nil && model.row("web/c") == nil }
 

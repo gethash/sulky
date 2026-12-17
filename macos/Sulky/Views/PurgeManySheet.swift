@@ -92,11 +92,10 @@ struct PurgeManySheet: View {
         if let runs {
             out.add(" · " + String(localized: "\(runs) runs", comment: "History header: how many runs the archived workspace had"), Palette.dim)
         }
-        if let b = HistoryBranch(w, commits: nil) {
+        for b in PruneChoices.branches(w) {
             out.add(" · ", Palette.dim)
             out.add(b.name, Palette.dim, font: .style(.code))
-            out.add(" " + (b.kept ? String(localized: "kept", comment: "History: the archived workspace's branch still exists")
-                                  : String(localized: "deleted", comment: "History: the archived workspace's branch was deleted")), Palette.dim)
+            out.add(" " + b.state.label, Palette.dim)
         }
         return out.text
     }

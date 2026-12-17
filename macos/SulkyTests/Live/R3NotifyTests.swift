@@ -115,7 +115,12 @@ struct R3NotifyTests {
             #expect(first.content.userInfo["approval"] as? String != "")
 
             model.select(ref: "web/a")
-            try await waitUntil("the approval in the session") { !model.session.openApprovals.isEmpty }
+            // Withdrawal compares consecutive inbox snapshots. The session
+            // can receive the approval before the first snapshot includes it.
+            try await waitUntil("the approval in the session and inbox") {
+                guard let id = model.session.openApprovals.first?.id else { return false }
+                return model.entry("web/a")?.approvals.contains { $0.id == id && $0.isOpen } == true
+            }
             await model.decide(try #require(model.session.openApprovals.first), decision: Decision.allowOnce)
             // The ask is answered: its banner leaves, though the finished
             // turn keeps the session in the inbox.

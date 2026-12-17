@@ -1,11 +1,43 @@
 package workspace
 
 import (
+	"os"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/gethash/sulky/internal/store"
 )
+
+func TestArchivedBranchState(t *testing.T) {
+	t.Parallel()
+	_, repo := placesEnv(t)
+	r := store.WorkspaceRepo{Path: repo, IsWorktree: true, Branch: "sulky/feat"}
+	check := func(want string) {
+		t.Helper()
+		if got := BranchStateOf(r); got != want {
+			t.Errorf("branch state = %q, want %q", got, want)
+		}
+	}
+	run(t, repo, "branch", r.Branch)
+	check("kept")
+	if err := os.Rename(repo, repo+".away"); err != nil {
+		t.Fatal(err)
+	}
+	check("unknown")
+	if note := ArchivedCommits(r).Note; !strings.Contains(note, "could not check") {
+		t.Errorf("unavailable repo: %q", note)
+	}
+	if err := os.Rename(repo+".away", repo); err != nil {
+		t.Fatal(err)
+	}
+	check("kept")
+	run(t, repo, "branch", "-D", r.Branch)
+	run(t, repo, "branch", r.Branch+"/other")
+	check("deleted")
+	r.IsWorktree = false
+	check("")
+}
 
 // ResolveAny: an id exactly (archived too), a ref the active workspace
 // first, else the newest archived one of that name; Resolve stays active

@@ -58,12 +58,17 @@ struct PruneChoicesTests {
             PurgeBranch(repo: "web", branch: "sulky/x", state: "kept"),
             PurgeBranch(repo: "api", branch: "sulky/x", state: "kept"),
             PurgeBranch(repo: "docs", branch: "sulky/x", state: "deleted"),
+            PurgeBranch(repo: "away", branch: "sulky/x", state: "unknown"),
             PurgeBranch(repo: "odd", branch: "sulky/y", state: "mystery"),
             PurgeBranch(repo: "none", branch: "", state: "kept"),
         ])
         let b = PruneChoices.branches(item)
-        #expect(b.map(\.name) == ["sulky/x", "sulky/x", "sulky/y"])
-        #expect(b.map(\.kept) == [true, false, true])
+        #expect(b.map(\.name) == ["sulky/x", "sulky/x", "sulky/x", "sulky/y"])
+        #expect(b.map(\.state) == [.kept, .deleted, .unknown, .unknown])
         #expect(PruneChoices.branches(PurgeItem(id: "w")).isEmpty)
+        var w = Workspace(id: "w")
+        w.repos = item.branches.map { WorkspaceRepo(branch: $0.branch, isWorktree: true, branchState: $0.state) }
+        w.repos.append(WorkspaceRepo(branch: "main", isWorktree: false))
+        #expect(PruneChoices.branches(w).map(\.state) == b.map(\.state))
     }
 }

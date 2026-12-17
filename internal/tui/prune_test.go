@@ -151,7 +151,7 @@ func TestPrunePurgeConfirm(t *testing.T) {
 	m, r := pruneModel(t, 100, 30)
 	key(t, m, "W", "u")
 	v := plain(m)
-	for _, want := range []string{"Checkout page v1", "archived Nov 14 · 2 runs · sulky/checkout-v1 deleted", "1 run ", "removes their sessions, turn history and snapshots; branches and their commits stay", "enter prune 4 · purge 3", "b age"} {
+	for _, want := range []string{"Checkout page v1", "archived Nov 14 · 2 runs · sulky/checkout-v1 deleted", "1 run ", "sulky/cart-icons unknown", "removes their sessions, turn history and snapshots; branches and their commits stay", "enter prune 4 · purge 3", "b age"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("section misses %q:\n%s", want, v)
 		}

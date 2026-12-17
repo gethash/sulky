@@ -596,6 +596,24 @@ path = %q
 	if err := os.Rename(shop, shop+".away"); err != nil {
 		t.Fatal(err)
 	}
+	res = purge(api.WorkspacePurgeParams{All: true, Project: "shop"})
+	if len(res.Items) != 1 || len(res.Items[0].Branches) != 1 || res.Items[0].Branches[0].State != "unknown" {
+		t.Errorf("preview while shop is unavailable: %+v", res.Items)
+	}
+	if w, ok := e.archivedByID(cart.ID); !ok || w.Repos[0].BranchState != "unknown" {
+		t.Errorf("archive while shop is unavailable: %+v", w.Repos)
+	}
+	if h := e.history(api.WorkspaceHistoryParams{Workspace: cart.ID}); len(h) != 1 || !strings.Contains(h[0].Note, "could not check") {
+		t.Errorf("history while shop is unavailable: %+v", h)
+	}
+	if f := e.fileHistory(api.WorkspaceFileHistoryParams{Workspace: cart.ID, Path: "a.txt"}); !strings.Contains(f.Note, "could not check") {
+		t.Errorf("file history while shop is unavailable: %+v", f)
+	}
+	var plan api.WorkspaceRestoreResult
+	e.must(api.MWorkspaceRestore, api.WorkspaceRestoreParams{Workspace: cart.ID, Place: api.PlaceDirect, DryRun: true}, &plan)
+	if len(plan.Repos) != 1 || !plan.Repos[0].OldBranchUnknown || plan.Repos[0].OldBranchDeleted || !strings.Contains(plan.Repos[0].Note, "could not check") {
+		t.Errorf("direct restore while shop is unavailable: %+v", plan.Repos)
+	}
 	res = purge(api.WorkspacePurgeParams{All: true, Confirm: true})
 	if got := refs(res); got != "web/later done shop/cart failed" {
 		t.Fatalf("purge of all: %s %+v", got, res.Items)
@@ -605,6 +623,12 @@ path = %q
 	}
 	if _, ok := e.archivedByID(later.ID); ok {
 		t.Fatal("later is still listed")
+	}
+	if err := os.Rename(shop+".away", shop); err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := e.archivedByID(cart.ID); !ok || w.Repos[0].BranchState != "kept" {
+		t.Errorf("archive after shop returns: %+v", w.Repos)
 	}
 }
 

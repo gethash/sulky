@@ -342,7 +342,7 @@ With title, kind, state, port, path and each repo's branch, changes, position ag
 
 A workspace an agent started says by whom: “↳ &lt;project&gt;/&lt;workspace&gt;” after its title.
 
---archived lists the archived workspaces instead, the most recently archived first, with their id and whether each branch was kept or deleted. Their history stays readable by that id (`sulky ws sessions`, `sulky ws diff`), and `sulky ws restore` brings one back.
+--archived lists the archived workspaces instead, the most recently archived first, with their id and each branch's status (kept, deleted or unknown). Their history stays readable by that id (`sulky ws sessions`, `sulky ws diff`), and `sulky ws restore` brings one back.
 
 Examples:
 
@@ -450,7 +450,7 @@ Only reports, unless --yes archives them: never a workspace with an active sessi
 
 Flags:
 
-- `--older-than string`: how long a workspace without commits must be unused, e.g. 7d or 36h (default "14d")
+- `--older-than string`: how long a workspace without commits must be unused (whole days or a duration, e.g. 7d or 36h) (default "14d")
 - `--project string`: only this project
 - `--stop`: also archive workspaces whose agent waits for you, stopping it
 - `-y`, `--yes`: archive the candidates
@@ -478,7 +478,7 @@ sulky ws purge --all --project web --yes
 Flags:
 
 - `--all`: every archive (of --project, if given)
-- `--archived-before string`: the archives archived longer ago than this, e.g. 30d or 36h
+- `--archived-before string`: the archives archived longer ago than this (whole days or a duration, e.g. 30d or 36h)
 - `--project string`: only this project
 - `-y`, `--yes`: confirm deleting the archived history
 

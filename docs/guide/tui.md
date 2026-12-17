@@ -418,7 +418,7 @@ In a folder another workspace works in, and in a folder without git, only the co
 
 Each open project in Projects ends with a dim `► archived · 7` line (`50+` while more may follow). `space` or `enter` unfolds it (`workspace.list {archived}`): one dim row per archived workspace with the day it was archived, newest first; more load as the selection reaches the last row. `space` on a row folds them again. `enter` on an archived lane in Activity opens its row here.
 
-- An archived workspace's pane is read only: its title with `archived Dec 3`, a chip line (each branch `kept` or `deleted`, the pull request, the runs and their agents), `d diff · R restore`, then every run from the first, each behind its divider, ending with `archived Dec 3 18:40 · branch kept`. `pgup` and `pgdown` scroll the runs; at the first run loaded, the runs before it load.
+- An archived workspace's pane is read only: its title with `archived Dec 3`, a chip line (each branch `kept`, `deleted` or `unknown` if Git could not check it, the pull request, the runs and their agents), `d diff · R restore`, then every run from the first, each behind its divider, ending with `archived Dec 3 18:40 · branch kept`. `pgup` and `pgdown` scroll the runs; at the first run loaded, the runs before it load.
 - `d` shows its last run's turns on the turn rail (all turns, each turn), from the snapshots the archive kept; there is no row for the branch, since the worktree is gone.
 
 - `R` restores it as a new workspace, after one confirm that says what each repo does (`web, api: continue sulky/tax-export`, or `deleted when archived – sulky/tax-export new from main`).
@@ -431,7 +431,7 @@ Each open project in Projects ends with a dim `► archived · 7` line (`50+` wh
   - The restored workspace is selected; the archived workspace's last runs stand above `restored from archive · archived Dec 3`, right away (before any agent runs) and then above its own runs.
 
 - `D` opens the purge confirmation. Only `y` deletes the selected archive’s sessions, turn history and snapshots. Branches and their commits stay.
-- `M` marks an archived row (an accent `*`; `M` again unmarks, `esc` clears every mark); the footer reads `3 archives marked · D purge them`. Marks hold while the lists reload and fall away for an archive that is gone. `D` then asks once, whatever row is selected, with a line per marked archive (the day, its runs when its pane was loaded, each branch kept or deleted; past what fits, `… and 4 more`):
+- `M` marks an archived row (an accent `*`; `M` again unmarks, `esc` clears every mark); the footer reads `3 archives marked · D purge them`. Marks hold while the lists reload and fall away for an archive that is gone. `D` then asks once, whatever row is selected, with a line per marked archive (the day, its runs when its pane was loaded, each branch's status; past what fits, `… and 4 more`):
 
   ```
   purge history for 3 marked archives?
@@ -460,7 +460,7 @@ orphaned folders (never deleted): ~/.sulky/worktrees/shop/tmp-1/web
 
 The workspaces that go are bold, the ones that stay dim with the reason they stay; folders without a workspace are listed and never deleted. `a` cycles the age (1d, 7d, 14d, 30d, 90d), `s` turns "stop agents that wait for you" off and on; each change reads a new report.
 
-Below the report is a purge section, off by default: `[ ] also purge histories archived more than ‹ 30d › ago`, with how many archives that is. `u` turns it on and lists each archive as `D` with marks does (the day, its runs, each branch kept or deleted, and what a purge removes); `b` cycles its age. Past what fits the list says `… and 4 more`. With no archive that old it says so and `enter` only prunes. The list is read together with the report and the cutoff is fixed then, so `y` purges exactly the archives you saw: one archived later, by this very prune too, is always newer.
+Below the report is a purge section, off by default: `[ ] also purge histories archived more than ‹ 30d › ago`, with how many archives that is. `u` turns it on and lists each archive as `D` with marks does (the day, its runs, each branch's status, and what a purge removes); `b` cycles its age. Past what fits the list says `… and 4 more`. With no archive that old it says so and `enter` only prunes. The list is read together with the report and the cutoff is fixed then, so `y` purges exactly the archives you saw: one archived later, by this very prune too, is always newer.
 
 `enter` asks in the footer, a line for each step, then one question:
 

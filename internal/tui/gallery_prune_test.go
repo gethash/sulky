@@ -59,7 +59,7 @@ func purgeStaged() []api.PurgeItem {
 		{ID: "shop-arch-price-fix", Workspace: "shop/price-fix", Title: "Fix rounded prices", ArchivedAt: archivedOn(11, 10, 12, 0), Runs: 1,
 			Branches: []api.PurgeBranch{{Repo: "shop/site", Branch: "sulky/price-fix", State: "kept"}}},
 		{ID: "shop-arch-cart-icons", Workspace: "shop/cart-icons", Title: "Cart icons", ArchivedAt: archivedOn(11, 2, 12, 0), Runs: 3,
-			Branches: []api.PurgeBranch{{Repo: "shop/site", Branch: "sulky/cart-icons", State: "deleted"}}},
+			Branches: []api.PurgeBranch{{Repo: "shop/site", Branch: "sulky/cart-icons", State: "unknown"}}},
 	}
 }
 

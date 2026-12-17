@@ -12,6 +12,20 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
+func TestArchivedEndUnknown(t *testing.T) {
+	w := store.Workspace{Repos: []store.WorkspaceRepo{
+		{IsWorktree: true, BranchState: "unknown"},
+		{IsWorktree: true, BranchState: "kept"},
+	}}
+	if got := archivedEnd(w, time.Now()); !strings.HasSuffix(got, "branches kept and unknown") {
+		t.Fatal(got)
+	}
+	r := &restoreState{repos: []api.RestoredRepo{{Repo: "site", How: api.RestoreDirect, OldBranch: "sulky/x", OldBranchUnknown: true}}}
+	if got := restoreRepos(r); !strings.Contains(got, "could not check branch sulky/x") {
+		t.Fatal(got)
+	}
+}
+
 // archiveModel builds an archive view with the supplied projects and
 // terminal dimensions.
 func archiveModel(t *testing.T, ps []projSpec, w, h int) (*Model, *recConn) {
