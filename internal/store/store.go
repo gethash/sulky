@@ -415,9 +415,8 @@ type WorkspaceRepo struct {
 	Forge     string `json:"forge,omitempty"`
 	ForgeHost string `json:"forge_host,omitempty"`
 	// BranchState, for an archived workspace's worktree repo in
-	// workspace.list {archived}: whether its branch is still there, kept
-	// or deleted (archive --delete-branch, or deleted by hand). Never
-	// stored.
+	// workspace.list {archived}: kept, deleted or unknown if the repo
+	// could not be checked. Never stored.
 	BranchState string `json:"branch_state,omitempty"`
 	// Head, for an archived workspace's worktree repo: the commit its
 	// worktree had checked out when it was archived ("": archived before

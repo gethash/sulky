@@ -215,8 +215,7 @@ struct PruneSheet: View {
         for b in PruneChoices.branches(item) {
             out.add(" · ", Palette.dim)
             out.add(b.name, Palette.dim, font: .style(.code))
-            out.add(" " + (b.kept ? String(localized: "kept", comment: "History: the archived workspace's branch still exists")
-                                  : String(localized: "deleted", comment: "History: the archived workspace's branch was deleted")), Palette.dim)
+            out.add(" " + b.state.label, Palette.dim)
         }
         return out.text
     }

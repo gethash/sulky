@@ -13,6 +13,7 @@ import (
 const (
 	BranchKept    = "kept"
 	BranchDeleted = "deleted"
+	BranchUnknown = "unknown"
 )
 
 // AtRepos returns w with each git repo's path set to the project's repo
@@ -41,30 +42,48 @@ func AtRepos(w store.Workspace, repos []store.Repo) store.Workspace {
 
 // BranchStateOf says whether an archived workspace's own branch is still
 // in the repo (r.Path the project's repo folder, as AtRepos sets it):
-// kept or deleted; "" for a repo without a branch of its own (a direct
-// workspace's, a plain folder). One ref lookup, no repo code.
+// unknown when git cannot check, "" without a branch of its own.
 func BranchStateOf(r store.WorkspaceRepo) string {
 	if !r.IsWorktree || r.Branch == "" {
 		return ""
 	}
-	if git(r.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+r.Branch) == nil {
-		return BranchKept
+	if r.Path == "" {
+		return BranchUnknown
 	}
-	return BranchDeleted
+	_, stderr, err := gitRun(r.Path, "", "show-ref", "--verify", "--quiet", "refs/heads/"+r.Branch)
+	switch {
+	case err == nil:
+		return BranchKept
+	case exitCode(err) == 1 && stderr == "":
+		return BranchDeleted
+	default:
+		return BranchUnknown
+	}
 }
 
-// ArchivedCommits is BranchCommits for an archived workspace's repo (r.Path
-// the project's repo folder): the commits of its branch while the branch
-// exists. A deleted branch, or a direct workspace that had none of its
-// own, gives no commits and says why in Note.
-func ArchivedCommits(r store.WorkspaceRepo) RepoCommits {
+// ArchivedBranchNote explains why history cannot list the archived
+// branch's commits. An empty note means the branch can be read.
+func ArchivedBranchNote(r store.WorkspaceRepo) string {
 	switch BranchStateOf(r) {
 	case BranchKept:
-		return BranchCommits(r)
+		return ""
 	case BranchDeleted:
-		return RepoCommits{Repo: r.RepoID, Branch: r.Branch, Base: r.Base, Commits: []BranchCommit{},
-			Note: "branch " + r.Branch + " was deleted: its commits are no longer listed"}
+		return "branch " + r.Branch + " was deleted: its commits are no longer listed"
+	case BranchUnknown:
+		return "could not check branch " + r.Branch + ": its commits are unavailable"
+	default:
+		return "the workspace worked in the project folder: it had no branch of its own"
 	}
-	return RepoCommits{Repo: r.RepoID, Base: r.Base, Commits: []BranchCommit{},
-		Note: "the workspace worked in the project folder: it had no branch of its own"}
+}
+
+// ArchivedCommits is BranchCommits for an archived workspace's repo.
+func ArchivedCommits(r store.WorkspaceRepo) RepoCommits {
+	if note := ArchivedBranchNote(r); note != "" {
+		res := RepoCommits{Repo: r.RepoID, Base: r.Base, Commits: []BranchCommit{}, Note: note}
+		if r.IsWorktree {
+			res.Branch = r.Branch
+		}
+		return res
+	}
+	return BranchCommits(r)
 }

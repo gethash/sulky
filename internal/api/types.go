@@ -1495,7 +1495,7 @@ type PurgeItem struct {
 }
 
 // PurgeBranch is an archive's own branch in a repo; a purge never deletes
-// it. State: kept or deleted (workspace.BranchKept, BranchDeleted).
+// it. State: kept, deleted or unknown if git could not check.
 type PurgeBranch struct {
 	Repo   string `json:"repo"`
 	Branch string `json:"branch"`
@@ -1538,7 +1538,7 @@ type WorkspaceListParams struct {
 	// only on request.
 	Landed bool `json:"landed,omitempty"`
 	// Archived lists the archived workspaces instead, the most recently
-	// archived first, each repo with its branch_state (kept or deleted).
+	// archived first, each repo with its branch_state (kept, deleted or unknown).
 	// Before (unix ms, an archived_at) pages back: only those archived
 	// before it; Limit caps the page (0: 50). Both apply only with
 	// Archived. A full page may have more.

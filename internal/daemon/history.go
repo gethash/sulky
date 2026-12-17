@@ -290,11 +290,18 @@ func restoredRepos(old, w store.Workspace, branch string) []api.RestoredRepo {
 			out = append(out, api.RestoredRepo{Repo: o.RepoID, How: api.RestoreLeftOut, OldBranch: o.Branch,
 				Note: "no longer in the project: left out"})
 		case !r.IsWorktree && o.IsWorktree && o.Branch != "":
-			note := fmt.Sprintf("works in the project folder; the archived work stays on %s – check it out there to go on with it", o.Branch)
-			if o.BranchState == workspace.BranchDeleted {
-				note = fmt.Sprintf("works in the project folder; branch %s was deleted, so the archived work is on no branch (restore onto a branch to have it on one)", o.Branch)
+			direct := api.RestoredRepo{Repo: o.RepoID, How: api.RestoreDirect, OldBranch: o.Branch}
+			switch o.BranchState {
+			case workspace.BranchKept:
+				direct.Note = fmt.Sprintf("works in the project folder; the archived work stays on %s – check it out there to go on with it", o.Branch)
+			case workspace.BranchDeleted:
+				direct.OldBranchDeleted = true
+				direct.Note = fmt.Sprintf("works in the project folder; branch %s was deleted, so the archived work is on no branch (restore onto a branch to have it on one)", o.Branch)
+			default:
+				direct.OldBranchUnknown = true
+				direct.Note = fmt.Sprintf("works in the project folder; could not check branch %s", o.Branch)
 			}
-			out = append(out, api.RestoredRepo{Repo: o.RepoID, How: api.RestoreDirect, OldBranch: o.Branch, OldBranchDeleted: o.BranchState == workspace.BranchDeleted, Note: note})
+			out = append(out, direct)
 		case !r.IsWorktree:
 			out = append(out, api.RestoredRepo{Repo: o.RepoID, How: api.RestoreDirect, Note: "works in the project folder again"})
 		case !o.IsWorktree: // a direct or main workspace now in a worktree

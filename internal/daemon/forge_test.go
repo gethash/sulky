@@ -951,6 +951,11 @@ command = %q
 	if err := e.call(api.MWorkspacePrune, api.WorkspacePruneParams{Project: "nope"}, nil); err == nil || !strings.Contains(err.Error(), `unknown project "nope"`) {
 		t.Fatalf("prune of an unknown project: %v", err)
 	}
+	for _, age := range []string{"0.5d", "106752d"} {
+		if err := e.call(api.MWorkspacePrune, api.WorkspacePruneParams{OlderThan: age, Apply: true}, nil); err == nil {
+			t.Fatalf("prune accepted %q", age)
+		}
+	}
 	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{OlderThan: "0d", Apply: true}, &pres)
 	var got *api.PruneItem
 	for i := range pres.Items {

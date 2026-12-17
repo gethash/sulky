@@ -488,6 +488,22 @@ sulky: purging archive history requires --yes
 $ sulky ws purge web/feat-again --yes
 purged history for web/feat-again (<id>)
 
+$ sulky ws purge --archived-before 0.<age>
+sulky: invalid age "0.<age>" (e.g. <age>, 36h)
+[exit 1]
+
+$ sulky ws purge --archived-before 0oopsd --yes
+sulky: invalid age "0oopsd" (e.g. <age>, 36h)
+[exit 1]
+
+$ sulky ws purge --archived-before <sha> --yes
+sulky: invalid age "<sha>" (e.g. <age>, 36h)
+[exit 1]
+
+$ sulky ws purge --archived-before= --all --yes
+sulky: --archived-before needs an age (e.g. <age>, 36h)
+[exit 1]
+
 $ sulky ws purge
 sulky: name an archive, or pick them with --all or --archived-before <age>
 [exit 1]

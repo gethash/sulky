@@ -253,7 +253,7 @@ path = %q
 	sulky("ws", "archive", "web/feat", "--delete-branch", "--force", "--dry-run")
 	sulky("ws", "archive", "web/feat", "--delete-branch", "--force")
 	sulky("ws", "ls")
-	archivedCLI(t, sulky, layout)
+	archivedCLI(t, sulky, layout, repo)
 	conceptCLI(t, sulky, layout, repo, empty)
 	agentWorkspacesCLI(t, sulky, layout)
 	sulky("ws", "new", "ops", "vpn", "--no-session") // the setup fails and waits in the inbox
@@ -595,7 +595,7 @@ func agentWorkspacesCLI(t *testing.T, sulky func(args ...string), layout paths.L
 // archivedCLI covers an archived workspace's history and its restore:
 // web/feat was archived with its branch deleted just before. It leaves
 // only archived workspaces behind.
-func archivedCLI(t *testing.T, sulky func(args ...string), layout paths.Layout) {
+func archivedCLI(t *testing.T, sulky func(args ...string), layout paths.Layout, repo string) {
 	rpc := func(method string, params, out any) error {
 		c, err := api.Dial(layout.APISocket())
 		if err != nil {
@@ -627,6 +627,25 @@ func archivedCLI(t *testing.T, sulky func(args ...string), layout paths.Layout) 
 	sulky("ws", "archive", "web/feat-again", "--delete-branch")
 	sulky("ws", "purge", "web/feat-again")
 	sulky("ws", "purge", "web/feat-again", "--yes")
+	// Invalid ages must leave even a confirmed purge unable to touch history.
+	snapshot := func() string {
+		t.Helper()
+		out, err := exec.Command("git", "-C", repo, "rev-parse", "--verify", "refs/sulky/snapshots/"+archivedID).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	before := snapshot()
+	sulky("ws", "purge", "--archived-before", "0.5d")
+	sulky("ws", "purge", "--archived-before", "0oopsd", "--yes")
+	sulky("ws", "purge", "--archived-before", "106752d", "--yes")
+	sulky("ws", "purge", "--archived-before=", "--all", "--yes")
+	var after api.WorkspaceSessionsResult
+	if err := rpc(api.MWorkspaceSessions, api.WorkspaceSessionsParams{Workspace: archivedID}, &after); err != nil ||
+		len(after.Sessions) != len(ss.Sessions) || after.Sessions[0].ID != ss.Sessions[0].ID || snapshot() != before {
+		t.Fatalf("invalid age changed archived history: %+v %v", after, err)
+	}
 	// By filter: a report without --yes, then the purge.
 	sulky("ws", "purge")
 	sulky("ws", "purge", "web/feat", "--all")

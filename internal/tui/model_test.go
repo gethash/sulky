@@ -141,19 +141,25 @@ func fixture() *fakeConn {
 	}
 }
 
-// driveWait bounds how long drive waits for a command that has not
-// finished. Timers do not block: see testAfter. Commands known to block
-// longer are not run at all: see blocks.
-const driveWait = 100 * time.Millisecond
+// Even an in-memory snapshot can take time under the race detector.
+// Bound the wait for a stuck command without losing a slow reply.
+const driveWait = 5 * time.Second
 
-// blocks reports the commands that never finish within driveWait: the
-// event wait (no test sends on its fake connection's channel) and the
-// cursor blink (530 ms). drive drops them without waiting, as it would
-// after driveWait; waiting for each was most of this package's time. They
-// are told by their code, since a tea.Cmd carries nothing else.
+// blocks identifies the event wait (no test sends on the fake
+// connection's channel) and the cursor blink. Neither drives the test.
+// A tea.Cmd carries only its function, so identify them by their code.
 func blocks(c tea.Cmd) bool {
 	name := runtime.FuncForPC(reflect.ValueOf(c).Pointer()).Name()
-	return strings.Contains(name, "waitEvent.func") || strings.Contains(name, "cursor.(*Model).BlinkCmd.func")
+	return strings.Contains(name, "waitEvent.func") || strings.Contains(name, "cursor.(*Model).Blink.func")
+}
+
+func TestDriveSkipsBlockingCommands(t *testing.T) {
+	m := newTestModel(nil)
+	for _, cmd := range []tea.Cmd{waitEvent(&fakeConn{}), m.input.Focus(), m.ta.Focus()} {
+		if cmd != nil && !blocks(cmd) {
+			t.Errorf("drive would wait for %s", runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name())
+		}
+	}
 }
 
 // testAfter stands in for tea.Tick: a timer shorter than 300 ms fires at
@@ -174,8 +180,7 @@ func newTestModel(dial Dialer) *Model {
 }
 
 // drive runs commands and feeds their messages back into the model, in
-// order. The commands of a batch run at once and share one driveWait; a
-// command still blocked after it is dropped, one that blocks is not run.
+// order. Each batch runs concurrently and shares one deadline.
 func drive(t *testing.T, m *Model, cmd tea.Cmd, depth int) {
 	t.Helper()
 	driveAll(t, m, []tea.Cmd{cmd}, depth)
@@ -198,7 +203,7 @@ func driveAll(t *testing.T, m *Model, cmds []tea.Cmd, depth int) {
 	expired := make(chan struct{})
 	timer := time.AfterFunc(driveWait, func() { close(expired) })
 	defer timer.Stop()
-	for _, ch := range results {
+	for i, ch := range results {
 		if ch == nil {
 			continue
 		}
@@ -209,7 +214,8 @@ func driveAll(t *testing.T, m *Model, cmds []tea.Cmd, depth int) {
 			select {
 			case msg = <-ch:
 			case <-expired:
-				continue
+				name := runtime.FuncForPC(reflect.ValueOf(cmds[i]).Pointer()).Name()
+				t.Fatalf("TUI command %s did not finish within %s", name, driveWait)
 			}
 		}
 		switch msg := msg.(type) {

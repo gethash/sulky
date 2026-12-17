@@ -175,7 +175,9 @@ type RestoredRepo struct {
 	// OldBranchDeleted (how direct): the archived worktree's branch is
 	// gone, so its work is on no branch the project folder could check
 	// out; a restore onto a branch (new) still goes on from it.
-	OldBranchDeleted bool   `json:"old_branch_deleted,omitempty"`
+	OldBranchDeleted bool `json:"old_branch_deleted,omitempty"`
+	// OldBranchUnknown (how direct): git could not check the old branch.
+	OldBranchUnknown bool   `json:"old_branch_unknown,omitempty"`
 	Base             string `json:"base,omitempty"`
 	Note             string `json:"note"`
 }

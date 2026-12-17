@@ -663,7 +663,11 @@ func archivedEnd(w store.Workspace, now time.Time) string {
 	case len(c) == 1:
 		text += " · branches " + c[0]
 	case len(c) > 1:
-		text += " · branches kept and deleted"
+		// Put the known, present branches first.
+		if c[0] == "deleted" && c[1] == "kept" {
+			c[0], c[1] = c[1], c[0]
+		}
+		text += " · branches " + strings.Join(c[:len(c)-1], ", ") + " and " + c[len(c)-1]
 	}
 	return text
 }
@@ -1631,6 +1635,8 @@ func restoreRepos(r *restoreState) string {
 		case api.RestoreDirect:
 			what = "the project folder again"
 			switch {
+			case x.OldBranchUnknown:
+				what = "the project folder – could not check branch " + x.OldBranch
 			case x.OldBranchDeleted:
 				what = "the project folder – " + x.OldBranch + " was deleted: the work is on no branch"
 			case x.OldBranch != "":

@@ -584,6 +584,7 @@ struct Sidebar: View {
     /// “tax-export · branch kept”, “spike-x · branch deleted”.
     static func archivedTooltip(_ w: Workspace) -> String {
         let states = Set(w.repos.map(\.branchState))
+        if states.contains("unknown") { return String(localized: "\(w.name) · branch status unknown", comment: "Sidebar tree: an archived workspace's tooltip") }
         if states.contains("deleted") { return String(localized: "\(w.name) · branch deleted", comment: "Sidebar tree: an archived workspace's tooltip") }
         if states.contains("kept") { return String(localized: "\(w.name) · branch kept", comment: "Sidebar tree: an archived workspace's tooltip") }
         return w.name

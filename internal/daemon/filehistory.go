@@ -109,13 +109,8 @@ func (d *Daemon) workspaceFileHistory(ctx context.Context, c *api.Conn, p json.R
 	next := ""
 	readGit := r.HasGit()
 	if readGit && archived {
-		switch workspace.BranchStateOf(r) {
-		case workspace.BranchKept:
-		case workspace.BranchDeleted:
-			res.Note, readGit = "branch "+r.Branch+" was deleted: its commits are no longer listed", false
-		default:
-			res.Note, readGit = "the workspace worked in the project folder: it had no branch of its own", false
-		}
+		res.Note = workspace.ArchivedBranchNote(r)
+		readGit = res.Note == ""
 	} else if readGit && !r.IsWorktree {
 		r.Branch = workspace.CurrentBranch(r.Path) // the branch the folder has now ("" detached)
 	}

@@ -182,6 +182,9 @@ func wsPruneCmd() *cobra.Command {
 				"keeps its workspace."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := api.ParseAge(olderThan); err != nil {
+				return err
+			}
 			var res api.WorkspacePruneResult
 			if err := call(api.MWorkspacePrune, api.WorkspacePruneParams{OlderThan: olderThan, Apply: yes, Project: project, Stop: stop}, &res); err != nil {
 				return err
@@ -217,7 +220,7 @@ func wsPruneCmd() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().StringVar(&olderThan, "older-than", "14d", "how long a workspace without commits must be unused, e.g. 7d or 36h")
+	c.Flags().StringVar(&olderThan, "older-than", "14d", "how long a workspace without commits must be unused (whole days or a duration, e.g. 7d or 36h)")
 	yesFlag(c, &yes, "archive the candidates")
 	c.Flags().BoolVar(&stop, "stop", false, "also archive workspaces whose agent waits for you, stopping it")
 	projectFlag(c, &project, "p")

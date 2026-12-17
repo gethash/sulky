@@ -160,6 +160,15 @@ public enum ArchivePurge {
     }
 }
 
+/// Only a positive check can say whether an archived branch still exists.
+public enum ArchivedBranchState: String, Sendable {
+    case kept, deleted, unknown
+
+    public init(_ value: String) {
+        self = Self(rawValue: value) ?? .unknown
+    }
+}
+
 /// What restoring an archived workspace does with one repo,
 /// from `workspace.restore`'s answer (`RestoredRepo.how`).
 public enum RestoreWay: Equatable, Sendable {
@@ -172,9 +181,8 @@ public enum RestoreWay: Equatable, Sendable {
     case branched(branch: String, old: String)
     /// A direct workspace works in the project folder again.
     case direct
-    /// A worktree workspace now works in the project folder: its work
-    /// stays on its old branch, or (deleted) on none.
-    case folder(old: String, deleted: Bool)
+    /// A worktree workspace now works in the project folder.
+    case folder(old: String, state: ArchivedBranchState)
     /// The repo left the project.
     case leftOut(old: String)
 
@@ -183,7 +191,9 @@ public enum RestoreWay: Equatable, Sendable {
         case "continued": self = .continues(branch: r.branch, fromRemote: false)
         case "from_remote": self = .continues(branch: r.branch, fromRemote: true)
         case "branched": self = .branched(branch: r.branch, old: r.oldBranch)
-        case "direct": self = r.oldBranch.isEmpty ? .direct : .folder(old: r.oldBranch, deleted: r.oldBranchDeleted)
+        case "direct":
+            let state: ArchivedBranchState = r.oldBranchUnknown ? .unknown : (r.oldBranchDeleted ? .deleted : .kept)
+            self = r.oldBranch.isEmpty ? .direct : .folder(old: r.oldBranch, state: state)
         case "left_out": self = .leftOut(old: r.oldBranch)
         default: self = .fresh(branch: r.branch, base: r.base, old: r.oldBranch)
         }

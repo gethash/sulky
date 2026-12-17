@@ -37,11 +37,25 @@ struct HistoryHeaderView: View {
     }
 }
 
+extension ArchivedBranchState {
+    var label: String {
+        switch self {
+        case .kept: String(localized: "kept", comment: "History: the archived workspace's branch still exists")
+        case .deleted: String(localized: "deleted", comment: "History: the archived workspace's branch was deleted")
+        case .unknown: String(localized: "unknown", comment: "History: the branch could not be checked")
+        }
+    }
+
+    static var unavailable: String {
+        String(localized: "Could not check the branch. Each turn still shows what it changed.", comment: "History: branch status unavailable")
+    }
+}
+
 /// The branch an archived workspace worked on, as its header and files
 /// sidebar say it: “sulky/tax-export kept · ↑4” or “sulky/spike-x deleted”.
 struct HistoryBranch: Equatable {
     let name: String
-    let kept: Bool
+    let state: ArchivedBranchState
     /// The branch's own commits, when known.
     var ahead = 0
     /// Its repos, when more than one worked on it.
@@ -54,22 +68,16 @@ struct HistoryBranch: Equatable {
         let worktrees = w.repos.filter(\.isWorktree).filter { !$0.branch.isEmpty }
         guard let first = worktrees.first else { return nil }
         name = first.branch
-        kept = first.branchState != "deleted"
+        state = ArchivedBranchState(first.branchState)
         ahead = commits?.filter { $0.branch == first.branch }.map(\.commits.count).max() ?? 0
-        repos = worktrees.map { repoShortName($0.repoId, path: $0.path) }
-    }
-
-    init(name: String, kept: Bool, ahead: Int = 0) {
-        self.name = name
-        self.kept = kept
-        self.ahead = ahead
+        repos = worktrees.filter { $0.branch == name && ArchivedBranchState($0.branchState) == state }.map { repoShortName($0.repoId, path: $0.path) }
     }
 }
 
 /// The top of an archived workspace's history (HistoryHeader README), in
 /// place of SessionHeader: line 1 the title, “· project” and Restore…;
 /// line 2 the hollow gray dot and “archived 3 Dec”, the Branch chip
-/// (kept, or deleted and no button), a pull request that was opened, and
+/// (a button only when kept), a pull request that was opened, and
 /// the runs.
 struct HistoryHeader: View {
     let title: String
@@ -136,24 +144,25 @@ struct HistoryHeader: View {
     }
 
     @ViewBuilder private func branchChip(_ b: HistoryBranch) -> some View {
-        if b.kept {
+        if b.state == .kept {
             HeaderChip(popup: false, action: showChanges) {
                 TextRuns().adding(b.name, Palette.ink)
-                    .adding(" " + String(localized: "kept", comment: "History: the archived workspace's branch still exists"), Palette.dim)
+                    .adding(" " + b.state.label, Palette.dim)
                     .adding(b.ahead > 0 ? " · ↑\(b.ahead)" : "", Palette.dim).text
             }
             .accessibilityIdentifier("history.branch")
         } else {
-            // Deleted: dimmed, no button.
+            // No verified branch to open.
             TextRuns().adding(b.name, Palette.dim)
-                .adding(" " + String(localized: "deleted", comment: "History: the archived workspace's branch was deleted"), Palette.dim).text
+                .adding(" " + b.state.label, Palette.dim).text
                 .font(.style(.meta))
                 .lineLimit(1)
                 .padding(.horizontal, 9)
                 .frame(height: 22)
                 .background(Palette.fill1.opacity(0.5), in: Capsule())
                 .fixedSize()
-                .help(Text("sulky deleted the branch when it archived the workspace; the turns stay", comment: "History: the deleted branch's tooltip"))
+                .help(Text(verbatim: b.state == .unknown ? ArchivedBranchState.unavailable
+                           : String(localized: "The branch was deleted. The turns are still available.", comment: "History: the deleted branch's tooltip")))
                 .accessibilityIdentifier("history.branch")
         }
     }
@@ -180,8 +189,11 @@ struct HistoryHeader: View {
         var parts = [String(localized: "\(title), archived workspace in \(project)", comment: "History header for VoiceOver"),
                      String(localized: "archived \(ArchivedDay.spoken(archivedAt))", comment: "History header for VoiceOver: the day it was archived")]
         if let branch {
-            parts.append(branch.kept ? String(localized: "branch \(branch.name) kept", comment: "History header for VoiceOver")
-                                     : String(localized: "branch \(branch.name) deleted", comment: "History header for VoiceOver"))
+            switch branch.state {
+            case .kept: parts.append(String(localized: "branch \(branch.name) kept", comment: "History header for VoiceOver"))
+            case .deleted: parts.append(String(localized: "branch \(branch.name) deleted", comment: "History header for VoiceOver"))
+            case .unknown: parts.append(String(localized: "status of branch \(branch.name) unknown", comment: "History header for VoiceOver"))
+            }
         }
         return parts.joined(separator: ", ")
     }
@@ -303,7 +315,9 @@ struct HistoryTranscript: View {
         if w.repos.contains(where: \.isWorktree) {
             parts.append(String(localized: "worktree removed", comment: "History: the last divider"))
             let states = Set(w.repos.filter(\.isWorktree).map(\.branchState))
-            if states.contains("deleted") {
+            if states.contains("unknown") {
+                parts.append(String(localized: "branch status unknown", comment: "History: the last divider"))
+            } else if states.contains("deleted") {
                 parts.append(String(localized: "branch deleted", comment: "History: the last divider"))
             } else if states.contains("kept") {
                 parts.append(String(localized: "branch kept", comment: "History: the last divider"))
@@ -359,9 +373,8 @@ struct HistoryChanges: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(Palette.dim).frame(width: 14)
-                    Text(verbatim: b.name).font(.style(.code)).foregroundStyle(b.kept ? Palette.ink : Palette.dim).lineLimit(1).truncationMode(.middle)
-                    Text(b.kept ? String(localized: "kept", comment: "History: the archived workspace's branch still exists")
-                                : String(localized: "deleted", comment: "History: the archived workspace's branch was deleted"))
+                    Text(verbatim: b.name).font(.style(.code)).foregroundStyle(b.state == .kept ? Palette.ink : Palette.dim).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: b.state.label)
                         .font(.style(.meta)).foregroundStyle(Palette.dim)
                 }
                 Text(verbatim: branchDetail(b))
@@ -375,11 +388,11 @@ struct HistoryChanges: View {
         }
     }
 
-    /// “web, api · ↑4 · no working tree”, or “deleted when it was archived
-    /// · the turns stay”.
+    /// A kept branch shows its repos and commits. Otherwise explain why the log is unavailable.
     private func branchDetail(_ b: HistoryBranch) -> String {
-        guard b.kept else {
-            return String(localized: "deleted when it was archived · the turns stay", comment: "History files sidebar: a deleted branch")
+        if b.state == .unknown { return ArchivedBranchState.unavailable }
+        if b.state == .deleted {
+            return String(localized: "The branch was deleted. The turns are still available.", comment: "History: the deleted branch's tooltip")
         }
         var parts: [String] = []
         if b.repos.count > 1 { parts.append(b.repos.joined(separator: ", ")) }
@@ -449,8 +462,7 @@ struct HistoryChanges: View {
 
     @ViewBuilder private var commitsSection: some View {
         let all = (history.commits ?? []).flatMap(\.commits)
-        let note = (history.commits ?? []).map(\.note).first { !$0.isEmpty }
-        let kept = HistoryBranch(history.workspace, commits: history.commits)?.kept ?? true
+        let states = history.workspace.map { PruneChoices.branches($0).map(\.state) } ?? []
         if !all.isEmpty {
             LensSectionHead(title: String(localized: "Committed on the branch", comment: "Changes lens: the branch's own commits"),
                             trailing: String(localized: "\(all.count) commits", comment: "Changes lens: how many commits the branch has"))
@@ -465,9 +477,10 @@ struct HistoryChanges: View {
                 .help(Text(verbatim: String(c.sha.prefix(12)) + " " + c.subject))
                 .accessibilityElement(children: .combine)
             }
-        } else if !kept || note != nil {
+        } else if states.contains(.unknown) || states.contains(.deleted) {
             LensSectionHead(title: String(localized: "Committed on the branch", comment: "Changes lens: the branch's own commits"))
-            Text("The branch is gone, so are its commits. Each turn still shows what it changed.", comment: "History files sidebar: the branch was deleted")
+            Text(verbatim: states.contains(.unknown) ? ArchivedBranchState.unavailable
+                 : String(localized: "The branch was deleted. The turns are still available.", comment: "History: the deleted branch's tooltip"))
                 .font(.style(.meta)).foregroundStyle(Palette.dim)
                 .padding(.horizontal, inset).padding(.top, 2)
                 .fixedSize(horizontal: false, vertical: true)

@@ -87,13 +87,8 @@ func (d *Daemon) workspaceHistory(ctx context.Context, c *api.Conn, p json.RawMe
 			return res, err
 		}
 		if archived {
-			switch workspace.BranchStateOf(r) {
-			case workspace.BranchKept:
-			case workspace.BranchDeleted:
-				res = append(res, noHistory(r, "branch "+r.Branch+" was deleted: its commits are no longer listed"))
-				continue
-			default:
-				res = append(res, noHistory(r, "the workspace worked in the project folder: it had no branch of its own"))
+			if note := workspace.ArchivedBranchNote(r); note != "" {
+				res = append(res, noHistory(r, note))
 				continue
 			}
 		} else if !r.IsWorktree {
