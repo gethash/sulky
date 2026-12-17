@@ -658,7 +658,7 @@ struct TranscriptBlockView: View {
             } content: {
                 VStack(alignment: .leading, spacing: Space.s2) {
                     if !blocks.isEmpty {
-                        MessageBody(blocks: blocks, marks: marks)
+                        MessageBody(blocks: blocks, marks: marks, message: e.text, entry: e.seq)
                             .frame(maxWidth: 660, alignment: .leading)
                     }
                     if !sources.isEmpty { SourceChips(sources: sources).frame(maxWidth: 660, alignment: .leading) }
@@ -672,7 +672,7 @@ struct TranscriptBlockView: View {
             // row contains its children, so each source is a link.
             .accessibilityElement(children: sources.isEmpty ? .ignore : .contain)
             .accessibilityLabel(Text("Agent: \(e.text)"))
-            .modifier(CodeCopyActions(blocks: blocks))
+            .modifier(CodeCopyActions(blocks: blocks, message: e.text))
         case .thought(let e, let trail):
             // A thought: a hollow `faint` ring, the words in italic `dim`,
             // their inline Markdown (a Codex heading's bold) rendered.

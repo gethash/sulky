@@ -7770,6 +7770,18 @@
         }
       }
     },
+    "Copy Message": {
+      "comment": "Transcript: copies the agent's whole message (context menu, VoiceOver action)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachricht kopieren"
+          }
+        }
+      }
+    },
     "Copy Output": {
       "comment": "Transcript: a tool row's menu, copies the call's whole kept output",
       "extractionState": "manual",
