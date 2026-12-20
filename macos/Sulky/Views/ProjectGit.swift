@@ -238,7 +238,7 @@ struct ProjectGit: View {
                 SwiftUI.Section {
                     ForEach(s.lines) { TableRow($0) }
                 } header: {
-                    GitSectionHead(section: s, narrowable: false, width: width)
+                    GitSectionHead(model: model, section: s, narrowable: false, width: width)
                 }
             }
         }

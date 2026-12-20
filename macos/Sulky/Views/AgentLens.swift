@@ -93,7 +93,7 @@ struct AgentLens: View {
     private func fileRow(_ r: AgentRow, group: AgentGroup) -> some View {
         let item = LensItem.file(r.repo, r.path, patch: false, section: group.id)
         let stat = stat(r)
-        return LensRow(item: item, voice: voice(r)) {
+        return LensRow(model: model, item: item, voice: voice(r)) {
             Group {
                 switch r.mark {
                 case .editing: Dot(color: Palette.green)

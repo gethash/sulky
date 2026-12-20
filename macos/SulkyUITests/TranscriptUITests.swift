@@ -316,4 +316,63 @@ final class TranscriptUITests: XCTestCase {
         let byID = t.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", " · m1"))
         XCTAssertEqual(byID.count, 0, "no label names the model by its id")
     }
+
+    /// A long history at the top while the agent's output arrives: the
+    /// transcript's scroll handling fed back into its lazy stack when
+    /// earlier runs loaded at the top while output came in, and crashed
+    /// the app. Seven runs of LONG:30; a PERMIT waits at the end, ⌘↑ goes
+    /// to the top and loads earlier runs, the approval (over the API, not
+    /// a prompt of yours, which would follow again) lets output arrive up
+    /// there: the app stays up, New output shows, ⌘↓ follows again.
+    @MainActor
+    func testLongHistoryAtTheTopWhileStreaming() async throws {
+        let t = try await UITestApp()
+        t.stopAfter(self)
+
+        // Six runs of one long turn each, every one ended and replaced by
+        // a new run; then the seventh, the one the window shows.
+        for round in 1...6 {
+            try await t.idle("web/a", prompt: "LONG:30", title: round == 1 ? "Alpha" : nil, create: round == 1)
+            _ = try await t.api.call(SulkyMethods.sessionStop, Target(workspace: "web/a"))
+            try await t.eventually("web/a stopped after run \(round)", timeout: 20) {
+                try await t.row("web/a")?.session?.isActive != true
+            }
+        }
+        try await t.idle("web/a", prompt: "LONG:30", create: false)
+
+        await t.launchSelecting("web/a")
+        let scroll = t.element("transcript.scroll")
+        XCTAssertTrue(scroll.waitForExistence(timeout: 10), "the transcript")
+        let dividers = t.app.descendants(matching: .any).matching(identifier: "transcript.runDivider")
+        let pill = t.element("transcript.newOutput")
+
+        // A call waits for its approval at the end.
+        _ = try await t.api.call(SulkyMethods.sessionPrompt, SessionPromptParams(workspace: "web/a", text: "PERMIT"))
+        try await t.eventually("web/a waits for an approval", timeout: 20) { try await self.openApproval(t, "web/a") != nil }
+
+        // To the top: the earlier runs load as it comes into view. The
+        // transcript takes the keys first, as a person's click would.
+        scroll.click()
+        t.app.typeKey(.upArrow, modifierFlags: .command)
+        let loaded = await t.holds(within: 20) { dividers.count >= 2 }
+        XCTAssertTrue(loaded, "earlier runs loaded at the top: \(dividers.count) run dividers")
+        XCTAssertEqual(t.app.state, .runningForeground, "the app runs after the earlier runs loaded")
+
+        // The agent's output arrives while the view stands at the top.
+        try await allowOnce(t, "web/a")
+        try await t.eventually("web/a ended its turn", timeout: 20) {
+            let s = try await t.row("web/a")?.session
+            return s?.state == SessionState.awaitingInput && s?.lastSummary.contains("permission:") == true
+        }
+        XCTAssertEqual(t.app.state, .runningForeground, "the app runs after output arrived at the top")
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "New output shows while the view stands at the top")
+
+        // ⌘↓ follows again.
+        t.app.typeKey(.downArrow, modifierFlags: .command)
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "⌘↓ follows again: the pill goes")
+        let last = inTranscript(t, "label CONTAINS %@ OR value CONTAINS %@", "permission:", "permission:")
+        let shownLast = await t.holds(within: 10) { last.exists && last.isHittable }
+        XCTAssertTrue(shownLast, "the last answer is shown at the end; the transcript shows: \(shown(t))")
+        XCTAssertEqual(t.app.state, .runningForeground, "the app still runs at the end")
+    }
 }

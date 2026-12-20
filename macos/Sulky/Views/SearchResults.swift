@@ -6,14 +6,16 @@ import SwiftUI
 /// the matched words underlined. A click or ↩ in the search field opens
 /// the hit; hits of archived workspaces and earlier sessions say so.
 struct SearchResults: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
 
     var body: some View {
         let search = model.transcriptSearch
         VStack(alignment: .leading, spacing: 1) {
             head(search)
             ForEach(Array(search.hits.enumerated()), id: \.offset) { i, hit in
-                SearchHitRow(hit: hit, note: note(hit), selected: search.selected == i)
+                SearchHitRow(model: model, hit: hit, note: note(hit), selected: search.selected == i)
                     .onTapGesture { model.openHit(hit) }
             }
         }
@@ -56,7 +58,9 @@ struct SearchResults: View {
 /// One hit: line 1 the workspace, project and age; line 2 who spoke and
 /// the snippet in `dim` with the matches underlined in `ink`.
 struct SearchHitRow: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let hit: SearchHit
     var note: String?
     var selected = false

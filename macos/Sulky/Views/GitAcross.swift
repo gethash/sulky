@@ -140,7 +140,7 @@ struct GitAcross: View {
                 SwiftUI.Section {
                     ForEach(s.lines) { TableRow($0) }
                 } header: {
-                    GitSectionHead(section: s, width: width)
+                    GitSectionHead(model: model, section: s, width: width)
                 }
             }
         }
@@ -281,7 +281,9 @@ struct GitAcross: View {
 /// is there while the project has an origin. A project whose workspaces
 /// could not be read says why.
 struct GitSectionHead: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let section: GitAcross.Section
     /// A click on the name narrows the view to the project.
     var narrowable = true

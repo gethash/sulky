@@ -40,7 +40,7 @@ struct Sidebar: View {
                     if model.showsSplits {
                         // 8 above, 8 below (7 here and the
                         // list's 1), the first head 0 above.
-                        TriageSplitsBar().padding(.top, Space.s2).padding(.bottom, Space.s2 - 1)
+                        TriageSplitsBar(model: model).padding(.top, Space.s2).padding(.bottom, Space.s2 - 1)
                     }
                     needsYou(searching: searching)
                     if let note = model.acknowledgedNote {
@@ -85,7 +85,7 @@ struct Sidebar: View {
                         ForEach(model.projects.filter { !model.treeRows(of: $0.id).isEmpty }, id: \.id) { project in
                             tree(project, searching: true, level: 0)
                         }
-                        SearchResults()
+                        SearchResults(model: model)
                     } else {
                         SectionHead(title: LocalizedStringResource("Projects", comment: "Sidebar section"),
                                     add: (AppCommand.command(.newProject).tooltip, { AppCommand.command(.newProject).run(model) }))
@@ -822,7 +822,7 @@ struct Sidebar: View {
             // While the peek is open, its row is the marked one:
             // ↑↓ in the peek shows where you are; the session behind stays.
             let selected = model.peek.isOpen ? model.peek.current == PeekModel.key(entry) : model.isCurrent(entry) && model.treeRef != entry.workspace
-            SidebarInboxRow(entry: entry, selected: selected)
+            SidebarInboxRow(model: model, entry: entry, selected: selected)
                 .modifier(RowFocus(on: focused && selected))
                 .accessibilityIdentifier("inbox.row." + entry.workspace)
                 .id(RowKey.entry(PeekModel.key(entry)))
@@ -953,7 +953,9 @@ struct Sidebar: View {
 /// All without one – it is the sum of the others; ⌃1–⌃4. When the sidebar
 /// is too narrow for the four, a pop-up button that shows the split in use.
 struct TriageSplitsBar: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
 
     var body: some View {
         let segments = InboxSplit.allCases.map { s in
@@ -1017,7 +1019,9 @@ extension InboxEntry {
 /// session's context, its quick actions and context menu. No swipe: the
 /// list is a custom one (decision 13), where `.swipeActions` does nothing.
 struct SidebarInboxRow: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     @Environment(\.sidebarRowSize) private var rowSize
     let entry: InboxEntry
     var selected = false

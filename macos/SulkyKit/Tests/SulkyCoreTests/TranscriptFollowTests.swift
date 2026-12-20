@@ -144,6 +144,71 @@ struct TranscriptFollowTests {
         #expect(f.update(Self.g(500, 0)) == .toEnd(animated: false))
     }
 
+    // MARK: Geometry cycles
+
+    /// A lazy list's heights swing between two values as rows realize: each
+    /// height is asked for once, then the loop is cut.
+    @Test func aSwingBetweenTwoHeightsIsAskedOnce() {
+        var f = Self.atEnd()
+        #expect(f.update(Self.g(1200, 600)) == .toEnd(animated: false))
+        #expect(f.update(Self.g(1150, 600)) == .toEnd(animated: false))
+        #expect(f.update(Self.g(1200, 600)) == nil)
+        #expect(f.update(Self.g(1150, 600)) == nil)
+        #expect(f.update(Self.g(1200, 600)) == nil)
+        #expect(f.following)
+    }
+
+    @Test func outputArrivedAsksAgain() {
+        var f = Self.atEnd()
+        #expect(f.update(Self.g(1200, 600)) == .toEnd(animated: false))
+        #expect(f.update(Self.g(1150, 600)) == .toEnd(animated: false))
+        #expect(f.update(Self.g(1200, 600)) == nil)
+        f.outputArrived()
+        #expect(f.update(Self.g(1150, 600)) == .toEnd(animated: false))
+    }
+
+    @Test func aNewViewportHeightAsksAgain() {
+        var f = Self.atEnd()
+        #expect(f.update(Self.g(1200, 600)) == .toEnd(animated: false))
+        #expect(f.update(Self.g(1200, 600)) == nil, "no change")
+        #expect(f.update(Self.g(1200, 600, viewport: 300)) == .toEnd(animated: false))
+    }
+
+    @Test func aStreamingGrowthIsAskedOnEveryStep() {
+        var f = Self.atEnd()
+        for h in stride(from: 1100.0, through: 2000, by: 100) {
+            #expect(f.update(Self.g(h, 600)) == .toEnd(animated: false), "content \(h)")
+        }
+    }
+
+    @Test func aPhaseChangeOfThePersonAsksAgain() {
+        var f = Self.atEnd()
+        #expect(f.update(Self.g(1200, 600)) == .toEnd(animated: false))
+        _ = f.scrollPhase(person: true)
+        _ = f.scrollPhase(person: false)
+        #expect(f.update(Self.g(1250, 600)) == .toEnd(animated: false))
+        #expect(f.update(Self.g(1200, 600)) == .toEnd(animated: false), "1200 was forgotten")
+    }
+
+    @Test func nearTopIsWithinHalfAView() {
+        #expect(Self.g(2000, 0).nearTop)
+        #expect(Self.g(2000, 199).nearTop)
+        #expect(!Self.g(2000, 200).nearTop)
+        #expect(!Self.g(2000, 900).nearTop)
+    }
+
+    @Test func requestsMergeWithinOneFrame() {
+        typealias S = TranscriptFollow.Scroll
+        #expect(S.toEnd(animated: false).merged(with: .toEnd(animated: true)) == .toEnd(animated: true))
+        #expect(S.toEnd(animated: true).merged(with: .toEnd(animated: false)) == .toEnd(animated: true))
+        #expect(S.toEnd(animated: false).merged(with: .toEnd(animated: false)) == .toEnd(animated: false))
+        #expect(S.by(10).merged(with: .by(5)) == .by(15))
+        #expect(S.toEnd(animated: true).merged(with: .by(5)) == .toEnd(animated: true))
+        #expect(S.by(5).merged(with: .toEnd(animated: false)) == .toEnd(animated: false))
+        #expect(S.by(5).merged(with: nil) == .by(5))
+        #expect(S.toEnd(animated: true).merged(with: nil) == .toEnd(animated: true))
+    }
+
     // MARK: The pinned prompt
 
     typealias P = PromptBand.Place

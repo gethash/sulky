@@ -55,8 +55,8 @@ struct ActivityLine: View {
                 }
             }
         }
-        .onAppear { shown = true }
-        .onDisappear { shown = false }
+        .onAppear { if !shown { shown = true } }
+        .onDisappear { if shown { shown = false } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(activity.workspace) is working, \(Self.duration(Int((AppClock.fixed ?? Date()).timeIntervalSince(activity.turnStarted)))), \(activity.what.replacingOccurrences(of: "%@", with: activity.argument))",
                                  comment: "Activity line for VoiceOver: workspace, time of the turn, what it does"))

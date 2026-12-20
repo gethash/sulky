@@ -366,7 +366,7 @@ struct GitHistorySection: View {
                     // No spacing: the lanes run on from row to row.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(rows) { r in
-                            GitHistoryRowView(row: r, repo: repo, lanes: lanes, workspace: row)
+                            GitHistoryRowView(model: model, row: r, repo: repo, lanes: lanes, workspace: row)
                         }
                     }
                     .padding(.bottom, Space.s2)
@@ -481,7 +481,9 @@ struct GitHistorySection: View {
 
 /// One row of History: its graph in the leading slot, then the row's words.
 struct GitHistoryRowView: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let row: GitHistoryRow
     let repo: WorkspaceRepo
     let lanes: Int
@@ -496,7 +498,7 @@ struct GitHistoryRowView: View {
         let item = LensItem.history(row, repo: repo)
         Group {
             if row.selectable {
-                LensRow(item: item, voice: voice, leading: lead, height: height, underlay: AnyView(graph), menu: menu) { content }
+                LensRow(model: model, item: item, voice: voice, leading: lead, height: height, underlay: AnyView(graph), menu: menu) { content }
                     .accessibilityActions { actions }
                     .accessibilityHint(Text(verbatim: hint))
                     .commitCard(card, hover: model.files.commitHover)
@@ -626,7 +628,7 @@ struct GitHistoryRowView: View {
     private var menu: AnyView? {
         switch row.kind {
         case .commit(let c), .mergeBase(let c?, _):
-            return AnyView(CommitMenu(commit: c))
+            return AnyView(CommitMenu(model: model, commit: c))
         case .file(let sha, let f):
             return AnyView(Group {
                 Button { model.files.openCommitFile(repo, sha: sha, path: f.path, keep: true) } label: {
@@ -694,7 +696,9 @@ struct GitHistoryRowView: View {
 
 /// A commit's menu (phase 1: nothing in it rewrites history).
 struct CommitMenu: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let commit: HistoryCommit
 
     var body: some View {

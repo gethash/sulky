@@ -95,7 +95,9 @@ extension EnvironmentValues {
 /// One selectable row of a lens: 24 pt, `fill-2` when selected, a click
 /// opens a preview tab and a double click keeps it.
 struct LensRow<Content: View>: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     @Environment(\.lensActivate) private var activate
     @Environment(\.lensFocused) private var focused
     let item: LensItem

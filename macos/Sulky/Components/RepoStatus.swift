@@ -37,7 +37,9 @@ struct InspectorHead: View {
 /// once the branch landed). A repo without changes is one line: its
 /// branch, “even with main”.
 struct RepoStatus: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let row: BoardRow
     let repo: ChangesRepo
     /// The workspace's buttons sit under this repo.
