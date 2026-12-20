@@ -32,8 +32,13 @@ struct ArchiveSheet: View {
         @Bindable var a = archive
         let row = model.row(for: ref)
         let name = row?.workspace.displayTitle ?? shortName(ref)
+        let folder = row?.workspace.isMain == true
         VStack(alignment: .leading, spacing: Space.s4) {
-            Text("Archive \(name)?", comment: "Archive sheet: title").font(.style(.title))
+            if folder {
+                Text("Clear the folder conversation?", comment: "Archive sheet: title for main, the project folder").font(.style(.title))
+            } else {
+                Text("Archive \(name)?", comment: "Archive sheet: title").font(.style(.title))
+            }
             (stagedModel == nil ? a.consequenceRuns : ArchiveModel.consequence(row: row, teardown: false, ports: a.ports)).text
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 10) {
@@ -62,7 +67,13 @@ struct ArchiveSheet: View {
             HStack {
                 Spacer()
                 Button { dismiss() } label: { Text("Cancel", comment: "Button") }.keyboardShortcut(.cancelAction)
-                Button { if a.force { confirmForce = true } else { run() } } label: { Text("Archive", comment: "Archive sheet: the button") }
+                Button { if a.force { confirmForce = true } else { run() } } label: {
+                    if folder {
+                        Text("Clear Conversation", comment: "Archive sheet: the button for main, the project folder")
+                    } else {
+                        Text("Archive", comment: "Archive sheet: the button")
+                    }
+                }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!a.canArchive)
             }

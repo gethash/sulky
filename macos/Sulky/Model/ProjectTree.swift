@@ -25,10 +25,13 @@ struct ProjectRollup: Equatable {
     let devServers: [Int]
     /// The project's workspaces have no git.
     let noGit: Bool
+    /// What the project folder (main) is doing: its branch and changed
+    /// files. Nil without a main workspace or without git there.
+    let folder: FolderRow.Facts?
 
     static func == (a: ProjectRollup, b: ProjectRollup) -> Bool {
         a.state == b.state && a.counts.map(\.group) == b.counts.map(\.group) && a.counts.map(\.count) == b.counts.map(\.count)
-            && a.pullRequests == b.pullRequests && a.devServers == b.devServers && a.noGit == b.noGit
+            && a.pullRequests == b.pullRequests && a.devServers == b.devServers && a.noGit == b.noGit && a.folder == b.folder
     }
 
     init(rows: [BoardRow]) {
@@ -47,6 +50,8 @@ struct ProjectRollup: Equatable {
             r.terminals.contains { $0.name == "run" && $0.running } && r.workspace.portBase > 0 ? r.workspace.portBase : nil
         }
         noGit = !rows.isEmpty && repos.allSatisfy { !$0.isGit }
+        let own = rows.first { $0.workspace.isMain }?.workspace.repos.filter(\.isGit) ?? []
+        folder = own.isEmpty ? nil : FolderRow.Facts(branches: own.map(\.branch), changed: own.map(\.changed).reduce(0, +))
     }
 
     /// A workspace's state: its session's, a failed setup, or nil (idle).
@@ -81,16 +86,32 @@ struct ProjectRollup: Equatable {
         }
     }
 
-    /// The facts line under an open project: “PR 2 · run :10040”, “no
-    /// git”; empty when there is nothing to say.
+    /// The facts line under an open project, what the folder is doing then
+    /// the rest: “on main · 3 changed · PR 2 · run :10040”, “on feature/vpc
+    /// · clean”, “on 2 branches · 4 changed”, “no git”; empty when there is
+    /// nothing to say.
     var facts: String {
         var parts: [String] = []
         if noGit { parts.append(String(localized: "no git", comment: "Sidebar tree: a project without git")) }
+        if let folder, let branch = Self.branchWords(folder.branch) {
+            parts.append(branch)
+            parts.append(folder.changed == 0 ? String(localized: "clean", comment: "Sidebar tree: the project folder has no uncommitted changes")
+                                             : String(localized: "\(folder.changed) changed", comment: "Sidebar tree: the project folder's changed files"))
+        }
         if pullRequests > 0 { parts.append(String(localized: "PR \(pullRequests)", comment: "Sidebar tree: the project's open pull requests")) }
         if !devServers.isEmpty {
             parts.append("run " + devServers.map { ":" + String($0) }.joined(separator: " "))
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// “on main”, “on 2 branches”; nil when there is no branch to name.
+    static func branchWords(_ b: FolderRow.Facts.Branch) -> String? {
+        switch b {
+        case .none: nil
+        case .one(let name): String(localized: "on \(name)", comment: "Sidebar tree: the project folder's branch")
+        case .several(let n): String(localized: "on \(n) branches", comment: "Sidebar tree: the project folder's repos are on different branches")
+        }
     }
 
     /// The accessory of a workspace row in the tree: the state word while

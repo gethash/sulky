@@ -72,7 +72,7 @@ import SwiftUI
         if let w = row?.workspace, w.keepsFolders {
             let paths = (w.repos.isEmpty ? [w.path] : w.repos.map(\.path)).filter { !$0.isEmpty }
                 .map { ($0 as NSString).abbreviatingWithTildeInPath }
-            runs.add(w.isMain ? String(localized: "main is your project folder: sulky leaves", comment: "Archive sheet: main, before the folders")
+            runs.add(w.isMain ? String(localized: "Your folder is the project folder: sulky leaves", comment: "Archive sheet: main, before the folders")
                               : String(localized: "This workspace works in the project folder: sulky leaves", comment: "Archive sheet: a direct workspace, before the folders"), Palette.dim)
             // The list in the language's words, each folder in code.
             runs.add(" ", Palette.dim)
@@ -85,7 +85,7 @@ import SwiftUI
             }
             runs.add(String(rest), Palette.dim)
             runs.add(" " + (w.isMain
-                ? String(localized: "as they are, with their branches and your uncommitted work, and runs no teardown. It stops main's agent and terminals and moves its runs to Archived; a fresh, empty main takes its place.", comment: "Archive sheet: main, after the folders")
+                ? String(localized: "as they are, with their branches and your uncommitted work, and runs no teardown. It stops the folder's agent and terminals and moves the conversation to Archived; the next prompt in the folder starts a new one.", comment: "Archive sheet: main, after the folders")
                 : String(localized: "as they are, with their branches and your uncommitted work, and runs no teardown. It stops its agent and terminals and moves its runs to Archived.", comment: "Archive sheet: a direct workspace, after the folders")), Palette.dim)
             return runs
         }
@@ -269,7 +269,7 @@ import SwiftUI
         do {
             let r = try await model.client.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: ref, force: force, deleteBranch: deleteBranch, stop: true))
             if !r.main.isEmpty {
-                model.show(ok: true, String(localized: "archived main – a fresh main starts empty; its runs are under Archived", comment: "Result line: main archived"))
+                model.show(ok: true, String(localized: "cleared the folder conversation in \(model.projectName(project)) – see Archived", comment: "Result line: main archived, the project folder's conversation cleared"))
             } else if r.teardown.isEmpty || r.teardown == "ok" {
                 model.show(ok: true, String(localized: "archived \(ref)", comment: "Result line"))
             } else {

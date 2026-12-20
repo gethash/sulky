@@ -234,8 +234,13 @@ extension OneLineRow {
 
 extension Workspace {
     /// What the interface calls a workspace: the agent's or your title,
-    /// else its short name, which stays in folders, branches and refs.
-    var displayTitle: String { title.isEmpty ? name : title }
+    /// else its short name, which stays in folders, branches and refs. The
+    /// project folder is “Your folder” wherever it is named (the word main
+    /// competes with the branch called main).
+    var displayTitle: String {
+        if isMain { return String(localized: "Your folder", comment: "The project folder's own workspace (main), as every list names it") }
+        return title.isEmpty ? name : title
+    }
     /// The project folder's own workspace (archives like a direct one, and
     /// a fresh main follows).
     var isMain: Bool { kind == "main" }

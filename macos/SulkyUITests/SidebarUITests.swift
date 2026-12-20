@@ -146,6 +146,57 @@ final class SidebarUITests: XCTestCase {
         XCTAssertTrue(t.treeRow("web/mid").waitForExistence(timeout: 5), "Space unfolds web")
     }
 
+    // MARK: The folder
+
+    /// The project row is the folder (board 10d): a click opens main's view
+    /// and the selection stays on the project row; a fresh main has no row
+    /// of its own until an agent has talked there, and Clear Folder
+    /// Conversation… (its menu item, the same sheet as archive) takes it away
+    /// again. Project Detail is the project menu's, and ⌘↓.
+    @MainActor
+    func testProjectRowIsTheFolder() async throws {
+        let t = try await staged()
+        await t.launchSelecting("web/mid")
+        XCTAssertFalse(t.treeRow("web/main").exists, "a fresh folder has no row of its own")
+        let web = t.projectRow("web")
+        web.click()
+        await t.until("the project row carries the selection") { web.isSelected }
+        await t.until("main's view shows, called Your folder") { t.header("Your folder").exists }
+        XCTAssertFalse(t.treeRow("web/main").exists, "opening the folder adds no row")
+        XCTAssertNil(shownItem(t, "Clear Folder Conversation…"))
+
+        web.rightClick()
+        let clearBefore = await t.holds(within: 2) { self.shownItem(t, "Clear Folder Conversation…") != nil }
+        XCTAssertFalse(clearBefore, "nothing to clear while the folder is fresh")
+        let openFolder = await contextItem(t, "Open Folder")
+        let prompt = await contextItem(t, "Prompt in Folder…")
+        XCTAssertNotNil(openFolder, "the project's menu opens the folder")
+        XCTAssertNotNil(prompt, "and prompts in it")
+        t.escape()
+
+        // ⌘↓ narrows to the project: the Board, where the header is gone.
+        t.app.typeKey(.downArrow, modifierFlags: .command)
+        await t.until("Project Detail replaces the folder's view") { !t.header("Your folder").exists }
+
+        // An agent talks in the folder: its row stands first under the project.
+        try await t.idle("web/main", create: false)
+        XCTAssertTrue(t.treeRow("web/main").waitForExistence(timeout: 10), "Your folder has a row once main has a session")
+        let order = treeOrder(t).filter { $0.hasPrefix("web/") }
+        XCTAssertEqual(order.first, "web/main", "\(order)")
+        t.treeRow("web/main").rightClick()
+        let clear = await contextItem(t, "Clear Folder Conversation…")
+        XCTAssertNotNil(clear, "the folder's menu clears the conversation")
+        clear?.click()
+        let sheet = t.app.sheets.firstMatch
+        XCTAssertTrue(sheet.staticTexts["Clear the folder conversation?"].waitForExistence(timeout: 10), "the folder's sheet")
+        let button = sheet.buttons["Clear Conversation"].firstMatch
+        await t.until("Clear Conversation enabled after the dry run") { button.isEnabled }
+        button.click()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 15), "the sheet closes")
+        XCTAssertTrue(t.treeRow("web/main").waitForNonExistence(timeout: 10), "a cleared folder has no row again")
+        await t.until("the project row carries the selection") { web.isSelected }
+    }
+
     // MARK: Archived workspaces
 
     /// web: `a` (Alpha), whose run wrote a.txt, committed and stopped, and

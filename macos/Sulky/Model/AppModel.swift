@@ -918,10 +918,10 @@ struct ResultAction {
             }
             select(ref: ref)
         case .project(let id):
-            // Whoever picks a project row narrows to it (`narrow(to:)`):
-            // the view and the scope change in one step back.
-            if let row = status?.rows.first(where: { $0.project.id == id && !justArchived.contains($0.ref) }) {
-                select(ref: row.ref)
+            // A project row is the folder (`openFolder`): the detail follows
+            // main, else the first workspace.
+            if let ref = selectedRefOfProject(id) {
+                select(ref: ref)
             } else {
                 closeHistory()
             }

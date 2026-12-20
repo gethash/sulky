@@ -8,9 +8,11 @@ Its text never says “session”: it speaks of workspaces, their agent and the 
 
 ### Project
 
-The sidebar lists what needs you, then your projects as a tree in your own order: the projects in no group first, then your groups. Each project shows the dot of its most urgent state, its counts (“2 wait · 1 working”), its open pull requests and dev server, and its workspaces below it: `main` first, then the newest first, whatever their state (the Board's cards follow the same order; urgency orders only Needs you, the inbox and notifications). A workspace an agent started stands one level in under the workspace whose agent started it, newest first, on a guide line (its tooltip says “started by `<title>`”); one whose starter is not listed stays at the top level.
+The sidebar lists what needs you, then your projects as a tree in your own order: the projects in no group first, then your groups. Each project shows the dot of its most urgent state, its counts (“2 wait · 1 working”), and under it a facts line about your own checkout, the folder (“on main · 3 changed · PR 1 · run :10040”: its branch and how many files are not committed, then the open pull requests and the dev server). It reads “clean” when nothing changed and “on 2 branches” when the repos of a project sit on different branches; a project without git says “no git”. Its workspaces stand below it, the newest first, whatever their state (the Board's cards follow the same order, with the folder first; urgency orders only Needs you, the inbox and notifications). A workspace an agent started stands one level in under the workspace whose agent started it, newest first, on a guide line (its tooltip says “started by `<title>`”); one whose starter is not listed stays at the top level.
 
-A click on a project narrows Board, Git and Activity to it (see [the window](#the-window)).
+The project row is the folder. A click or ↩ on it opens what the folder's own workspace (main) opened: its transcript, composer and Git, in the Inbox; the selection stays on the project row. The folder is called “Your folder” wherever it is named (the tree, Needs you, the Board's cards, the header). A row of that name stands first under the project only while an agent has talked there; a fresh folder has none, and the Board and Needs you show it as a dashed card. The project's Board is Project Detail: ⌘↓ (Go › Narrow to Project) or the project's menu (see [the window](#the-window)).
+
+The project's menu (Control-click) has Open Folder, Prompt in Folder… (opens the folder and focuses its composer), New Workspace…, Project Detail, Clear Folder Conversation… (only while the folder has a conversation), Expand or Collapse, Move to Group and New Group from Project.
 
 #### Project order and groups
 
@@ -53,7 +55,7 @@ At launch the middle shows the sulky wordmark with its cursor blinking until the
 
 ### Sidebar
 
-Needs you, then the project tree. A click on a row selects it and gives the list the keys: → unfolds a project, ← folds it (Space does both while single-key shortcuts are on), ← on a workspace selects its project. Folding is remembered per project and moves the selection off a workspace it hides. Searching lists the workspaces whose title or short name matches, also in folded projects.
+Needs you, then the project tree. A click on a row selects it and gives the list the keys: → unfolds a project, ← folds it (Space does both while single-key shortcuts are on), ← on a workspace selects its project; a click or ↩ on a project opens its folder, and ↑↓ skip a folder that has no row. Folding is remembered per project and moves the selection off a workspace it hides. Searching lists the workspaces whose title or short name matches, also in folded projects.
 
 At the sidebar's foot, the plan limits per account in a fixed order (Claude Code, Codex, Antigravity, then the rest): with one or two accounts a block each with its name, the age of its last report and only the windows it has (the 5-hour window as a small pace chart with its share and when it runs out at this pace, else when it resets; the week with its pace tick and reset day; another limit such as “7d · Opus” only while it binds), from three accounts one row each with the meter of its binding window, its share, the window and when it runs out or resets (no meter in a sidebar narrower than 240 pt), and one line for the harnesses that report none (OpenCode); today's turns, agent time and tokens over every project, and the daemon with how many agents work and wait.
 
@@ -160,7 +162,7 @@ While a turn runs, the agent's checklist; then what needs you (approvals, propos
 
 ### Views and the project
 
-The toolbar keeps one capsule, Inbox | Board | Git | Activity (⌘1–⌘4, View menu; ⇧⌘[ and ⇧⌘] step through them), and beside it the project pop-up: All Projects, or one project, each listed with its counts. A project narrows Board, Git and Activity, never the Inbox: a click or ↩ on a project row in the sidebar (⌘↓, Go › Narrow to Project), a click on a Board column's head, the pop-up or Go › Project pick it.
+The toolbar keeps one capsule, Inbox | Board | Git | Activity (⌘1–⌘4, View menu; ⇧⌘[ and ⇧⌘] step through them), and beside it the project pop-up: All Projects, or one project, each listed with its counts. A project narrows Board, Git and Activity, never the Inbox: ⌘↓ on a project row in the sidebar (Go › Narrow to Project, or Project Detail in the row's menu), a click on a Board column's head, the pop-up or Go › Project pick it. A click or ↩ on the project row itself opens its folder instead (see [Project](#project)).
 
 From the Inbox that opens the project's Board; in Board, Git or Activity the view stays and only the project changes. All Projects or Esc widens again, and ⌘[ goes back through what you looked at. Opening a workspace shows it in the Inbox and keeps the project, so ⌘2 comes back to it with that card selected. Narrowed, the window's title and the search say the project (“Board – shop”, “Search in shop”), and New Workspace (⌘N, the toolbar's +) creates there.
 
@@ -426,7 +428,7 @@ An open approval or an agent handed off to your terminal turns Archive off until
 
 ### Main and direct workspaces
 
-Main archives too, and so does a direct workspace: the sheet names the folders, which stay as they are (nothing in them is discarded), with no Force and no Delete branch. After main is archived a fresh, empty main takes its place and the selection; the archived main restores as a direct workspace under another name.
+Main archives too, and so does a direct workspace: the sheet names the folders, which stay as they are (nothing in them is discarded), with no Force and no Delete branch. For main the item reads Clear Folder Conversation… (the project's menu, only while main has a conversation, and the row of Your folder), and the sheet asks “Clear the folder conversation?” with the button Clear Conversation: it stops the folder's agent and terminals and moves the conversation to Archived. A fresh, empty main takes its place and the selection, and its row leaves the tree until the next prompt in the folder; the archived main restores as a direct workspace under another name.
 
 ### Several at once
 

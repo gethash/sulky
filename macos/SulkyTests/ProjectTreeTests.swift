@@ -50,6 +50,37 @@ struct ProjectTreeTests {
         #expect(plain.noGit && plain.facts == String(localized: "no git"))
     }
 
+    /// Board 10d: what the folder (main) is doing leads the line.
+    @Test func testFactsLineLeadsWithTheFolder() {
+        func folder(_ changed: Int, branches: [String] = ["main"]) -> BoardRow {
+            row("main", kind: "main", repos: branches.enumerated().map {
+                WorkspaceRepo(repoId: "r\($0.offset)", path: "/w/\($0.offset)", branch: $0.element, isGit: true, changed: changed)
+            })
+        }
+        var pr = WorkspaceRepo(repoId: "web", path: "/w/web", branch: "sulky/a", isGit: true)
+        pr.prNumber = 57
+        pr.prState = "open"
+        let a = row("a", repos: [pr], terminals: [TerminalInfo(id: "t", name: "run", running: true)], port: 10040)
+        let on = { (b: String) in String(localized: "on \(b)") }
+        #expect(ProjectRollup(rows: [folder(3), a]).facts
+                == on("main") + " · " + String(localized: "\(3) changed") + " · " + String(localized: "PR \(1)") + " · run :10040")
+        #expect(ProjectRollup(rows: [folder(0)]).facts == on("main") + " · " + String(localized: "clean"))
+        #expect(ProjectRollup(rows: [folder(0, branches: ["feature/vpc"])]).facts == on("feature/vpc") + " · " + String(localized: "clean"))
+        // Two repos on different branches are counted; their changed files add up.
+        #expect(ProjectRollup(rows: [folder(2, branches: ["main", "dev"])]).facts
+                == String(localized: "on \(2) branches") + " · " + String(localized: "\(4) changed"))
+        // Without a main workspace, or without git there, the line has nothing on the folder.
+        #expect(ProjectRollup(rows: [a]).facts == String(localized: "PR \(1)") + " · run :10040")
+        let plain = ProjectRollup(rows: [row("main", kind: "main", repos: [WorkspaceRepo(repoId: "notes", path: "/w/notes")])])
+        #expect(plain.facts == String(localized: "no git"))
+    }
+
+    @Test func testTheFolderIsYourFolder() {
+        #expect(row("main", kind: "main").workspace.displayTitle == String(localized: "Your folder"))
+        // Whatever title main carries, one name everywhere.
+        #expect(row("main", kind: "main", title: "Old title").workspace.displayTitle == String(localized: "Your folder"))
+    }
+
     @Test func testAccessory() {
         #expect(ProjectRollup.accessory(row("a", state: SessionState.needsApproval)) == String(localized: StateStyle(SessionState.needsApproval).word))
         #expect(ProjectRollup.accessory(row("a", state: SessionState.running)).hasPrefix(String(localized: StateStyle(SessionState.running).word)))

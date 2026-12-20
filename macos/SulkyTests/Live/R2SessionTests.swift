@@ -8,8 +8,24 @@ import Testing
 /// the offline state – as the models see it.
 @Suite(.serialized)
 struct R2SessionTests {
-    /// A project picked in the sidebar narrows: from the Inbox its Board
-    /// shows; ⌘[ goes back to the Inbox.
+    /// A click or ↩ on a project row opens the folder: main's view in the
+    /// Inbox, the selection staying on the project row; the project's Board
+    /// is Project Detail, ⌘↓ (Go › Narrow to Project).
+    @Test func projectRowOpensTheFolder() async throws {
+        try await withApp { d, model, api in
+            model.view = .board
+            model.openFolder(of: "web")
+            #expect(model.view == .inbox && model.selection == .project("web") && model.selectedRef == "web/main")
+            #expect(model.projectRowSelected("web") && !model.folderHasConversation("web"), "a fresh folder has no row of its own")
+            let detail = try #require(AppCommand.all.first { $0.id == .projectDetail })
+            #expect(detail.isEnabled(model), "⌘↓ narrows while the project row is selected")
+            detail.run(model)
+            #expect(model.view == .board && model.scope == "web")
+        }
+    }
+
+    /// A project picked in the sidebar narrows (Project Detail): from the
+    /// Inbox its Board shows; ⌘[ goes back to the Inbox.
     @Test func projectSelectionAndBack() async throws {
         try await withApp { d, model, api in
             model.view = .inbox

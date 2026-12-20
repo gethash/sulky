@@ -208,11 +208,11 @@ struct R4bWorkspacesTests {
             await a.load()
             await a.check()
             #expect(a.keepsFolders && a.forceable.isEmpty && !a.hasBranches)
-            #expect(a.consequence.hasPrefix("main is your project folder: sulky leaves"))
+            #expect(a.consequence.hasPrefix("Your folder is the project folder: sulky leaves"))
             #expect(a.lines.map(\.text) == ["agent idle", "the folders stay – nothing in them is discarded"])
             #expect(a.canArchive)
             #expect(await a.archive())
-            #expect(model.result?.text == "archived main – a fresh main starts empty; its runs are under Archived")
+            #expect(model.result?.text == "cleared the folder conversation in web – see Archived")
             try await waitUntil("a fresh main") { model.row("web/main").map { $0.workspace.id != old } == true }
             #expect(model.selection == .entry("web/main"))
             try await waitUntil("the old main under Archived") {
