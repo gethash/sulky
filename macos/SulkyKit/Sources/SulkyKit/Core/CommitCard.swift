@@ -6,16 +6,16 @@ import Foundation
 /// Pure: the app loads the files and lays the card out from these values.
 public enum CommitCard {
     /// How long the pointer rests on a commit row before the card opens.
-    public static let delay: Duration = .milliseconds(500)
+    public static let delay = HoverCardLayout.delay
     /// How long the card stays while the pointer crosses from the row to
     /// the card or back.
-    public static let grace: Duration = .milliseconds(250)
+    public static let grace = HoverCardLayout.grace
     /// The card's width; its text sits 16 pt in from both edges.
     public static let width: CGFloat = 340
     /// How far the arrow reaches out of the card's trailing edge.
-    public static let tip: CGFloat = 6
+    public static let tip = HoverCardLayout.tip
     /// The node's distance below the card's top when nothing pushes it.
-    public static let nodeFromTop: CGFloat = 28
+    public static let nodeFromTop = HoverCardLayout.nodeFromTop
     /// Lines of body before it ends in “…”.
     public static let bodyLines = 12
     /// Files listed before “and N more files”.
@@ -77,19 +77,9 @@ public enum CommitCard {
                      added: all.reduce(0) { $0 + $1.added }, deleted: all.reduce(0) { $0 + $1.deleted })
     }
 
-    /// Where the card goes, in AppKit's screen coordinates (y grows up):
-    /// its trailing edge `tip` before the row's leading edge, its arrow on
-    /// the node, 28 pt below the card's top, pushed up or down to stay 8 pt
-    /// inside `bounds` (the window). `arrow` is the arrow's distance from the
-    /// card's top, kept off the rounded corners.
+    /// Where the card goes beside a commit row (`HoverCardLayout.place` on
+    /// the row's leading side).
     public static func place(card size: CGSize, rowLeading x: CGFloat, nodeY: CGFloat, in bounds: CGRect) -> (frame: CGRect, arrow: CGFloat) {
-        let inset: CGFloat = 8
-        var top = nodeY + nodeFromTop
-        top = min(top, bounds.maxY - inset)
-        top = max(top, bounds.minY + inset + size.height)
-        let frame = CGRect(x: x - tip - size.width, y: top - size.height, width: size.width, height: size.height)
-        let corner: CGFloat = 16
-        let arrow = min(max(top - nodeY, corner), max(corner, size.height - corner))
-        return (frame, arrow)
+        HoverCardLayout.place(card: size, edge: x, side: .leading, nodeY: nodeY, in: bounds)
     }
 }

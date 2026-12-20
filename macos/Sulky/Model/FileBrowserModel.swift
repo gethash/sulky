@@ -853,7 +853,7 @@ extension HunkChip {
     @ObservationIgnored private(set) lazy var timeline = FileTimelineModel(app: app)
 
     /// The commit card over History's and the Timeline's commits.
-    @ObservationIgnored private(set) lazy var commitHover = CommitHover(app: app)
+    @ObservationIgnored private(set) lazy var commitHover = HoverCard(app: app)
 
     /// What one turn did to one file (`FileTab.turn`), by repo path,
     /// session, seq and path, once loaded.

@@ -201,6 +201,10 @@ struct ResultAction {
     var filesSidebarBoard = false
     /// The files browser: tree, preview, ⌘P and ⇧⌘F of the selected workspace.
     @ObservationIgnored private(set) lazy var files = FileBrowserModel(app: self)
+    /// The workspace card beside the sidebar's tree rows, and the turns and
+    /// agent time it adds to what `status` carries.
+    @ObservationIgnored private(set) lazy var workspaceHover = HoverCard(app: self)
+    let workspaceUsage = WorkspaceCardUsage()
     /// Lines picked in Files (⌥↩) for the composer to take as a reference
     /// token; the composer rework consumes and clears it.
     var pendingReference: FileReference?

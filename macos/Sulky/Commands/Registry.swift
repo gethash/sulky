@@ -529,6 +529,11 @@ extension AppCommand {
         AppCommand(id: .footDetails, title: SidebarFoot.detailsTitle(open: false), shortcut: Shortcut("u", [.control, .command]), menu: .view,
                    isEnabled: { $0.footFits }, perform: { $0.footExpanded.toggle() },
                    stateTitle: { SidebarFoot.detailsTitle(open: $0.footOpen) }),
+        // The tree's rows get a second line, the ask or the agent's last
+        // summary (WorkspaceRow README). No key: a setting, with a checkmark.
+        AppCommand(id: .showSummaries, title: LocalizedStringResource("Show Summaries", comment: "Menu: the sidebar tree's rows carry a second line"), menu: .view,
+                   perform: { $0.settings.sidebarSummaries.toggle() },
+                   isOn: { $0.settings.sidebarSummaries }),
     ]
 
     // MARK: Peek

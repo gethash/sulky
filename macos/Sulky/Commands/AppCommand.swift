@@ -266,6 +266,8 @@ enum CommandID: String, CaseIterable, Sendable {
     case renameTerminal, closeTerminal
     // The sidebar's foot: View › Show Usage Details.
     case footDetails
+    // The tree's second line: View › Show Summaries.
+    case showSummaries
     // Window
     case usage
     // Help
