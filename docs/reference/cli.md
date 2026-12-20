@@ -1300,9 +1300,9 @@ Change a project's settings in config.toml
 sulky project set <project> <key>=<value>… [flags]
 ```
 
-Keys: name, harness, model, mode, stop, effort, approvals, copy\_files, setup, run, teardown, notify, commit\_trailer, sulky\_tools, agent\_prs, agent\_workspaces, max\_agent\_workspaces, branching. &lt;key&gt;= with nothing after it removes the key.
+Keys: name, harness, model, mode, stop, effort, approvals, copy\_files, setup, run, teardown, notify, commit\_trailer, sulky\_tools, agent\_prs, agent\_workspaces, max\_agent\_workspaces, branching, archive\_landed. &lt;key&gt;= with nothing after it removes the key.
 
-copy\_files takes a comma-separated list; notify, commit\_trailer and sulky\_tools true or false; agent\_prs propose or open; agent\_workspaces propose, start or off (whether agents start workspaces on other harnesses: propose waits in the inbox, start does it at once, off hides the tools); max\_agent\_workspaces a number (default 3, 0 for no limit: how many workspaces an agent starts at once under start before the next one waits in the inbox); branching new, pick or direct (where new workspaces work).
+copy\_files takes a comma-separated list; notify, commit\_trailer and sulky\_tools true or false; agent\_prs propose or open; agent\_workspaces propose, start or off (whether agents start workspaces on other harnesses: propose waits in the inbox, start does it at once, off hides the tools); max\_agent\_workspaces a number (default 3, 0 for no limit: how many workspaces an agent starts at once under start before the next one waits in the inbox); branching new, pick or direct (where new workspaces work); archive\_landed never (the default), now or an age such as 1d or 36h (the daemon archives a workspace whose work has landed once it has rested that long; it never stops an agent).
 
 Running sessions keep their settings until they are started again or reclaimed. Ending approvals = "ask" needs --yes; a project that asks cannot default to a mode that does not.
 

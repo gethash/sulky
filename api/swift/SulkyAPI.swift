@@ -3658,6 +3658,7 @@ public struct ProjectConfig: Codable, Sendable, Equatable {
     public var agentWorkspaces: String
     public var maxAgentWorkspaces: Int
     public var branching: String
+    public var archiveLanded: String
     public var noGit: Bool
     public var repos: [ProjectRepo]
     public var mcp: [MCPInfo]
@@ -3665,7 +3666,7 @@ public struct ProjectConfig: Codable, Sendable, Equatable {
     public var guarded: Bool
     public var note: String
 
-    public init(id: String = "", name: String = "", harness: String = "", model: String = "", mode: String = "", effort: String = "", defaultStop: String = "", approvals: String = "", copyFiles: [String] = [], setup: String = "", run: String = "", teardown: String = "", notify: Bool = false, commitTrailer: Bool = false, sulkyTools: Bool = false, agentPrs: String = "", agentWorkspaces: String = "", maxAgentWorkspaces: Int = 0, branching: String = "", noGit: Bool = false, repos: [ProjectRepo] = [], mcp: [MCPInfo] = [], policies: [PolicyRule] = [], guarded: Bool = false, note: String = "") {
+    public init(id: String = "", name: String = "", harness: String = "", model: String = "", mode: String = "", effort: String = "", defaultStop: String = "", approvals: String = "", copyFiles: [String] = [], setup: String = "", run: String = "", teardown: String = "", notify: Bool = false, commitTrailer: Bool = false, sulkyTools: Bool = false, agentPrs: String = "", agentWorkspaces: String = "", maxAgentWorkspaces: Int = 0, branching: String = "", archiveLanded: String = "", noGit: Bool = false, repos: [ProjectRepo] = [], mcp: [MCPInfo] = [], policies: [PolicyRule] = [], guarded: Bool = false, note: String = "") {
         self.id = id
         self.name = name
         self.harness = harness
@@ -3685,6 +3686,7 @@ public struct ProjectConfig: Codable, Sendable, Equatable {
         self.agentWorkspaces = agentWorkspaces
         self.maxAgentWorkspaces = maxAgentWorkspaces
         self.branching = branching
+        self.archiveLanded = archiveLanded
         self.noGit = noGit
         self.repos = repos
         self.mcp = mcp
@@ -3713,6 +3715,7 @@ public struct ProjectConfig: Codable, Sendable, Equatable {
         case agentWorkspaces = "agent_workspaces"
         case maxAgentWorkspaces = "max_agent_workspaces"
         case branching
+        case archiveLanded = "archive_landed"
         case noGit = "no_git"
         case repos
         case mcp
@@ -3742,6 +3745,7 @@ public struct ProjectConfig: Codable, Sendable, Equatable {
         agentWorkspaces = try c.decodeIfPresent(String.self, forKey: .agentWorkspaces) ?? ""
         maxAgentWorkspaces = try c.decodeIfPresent(Int.self, forKey: .maxAgentWorkspaces) ?? 0
         branching = try c.decodeIfPresent(String.self, forKey: .branching) ?? ""
+        archiveLanded = try c.decodeIfPresent(String.self, forKey: .archiveLanded) ?? ""
         noGit = try c.decodeIfPresent(Bool.self, forKey: .noGit) ?? false
         repos = try c.decodeIfPresent([ProjectRepo].self, forKey: .repos) ?? []
         mcp = try c.decodeIfPresent([MCPInfo].self, forKey: .mcp) ?? []
@@ -4005,9 +4009,10 @@ public struct ProjectUpdateParams: Codable, Sendable, Equatable {
     public var agentWorkspaces: String?
     public var maxAgentWorkspaces: Int?
     public var branching: String?
+    public var archiveLanded: String?
     public var confirm: Bool
 
-    public init(project: String = "", name: String? = nil, harness: String? = nil, model: String? = nil, mode: String? = nil, effort: String? = nil, defaultStop: String? = nil, approvals: String? = nil, copyFiles: [String]? = nil, setup: String? = nil, run: String? = nil, teardown: String? = nil, notify: Bool? = nil, commitTrailer: Bool? = nil, sulkyTools: Bool? = nil, agentPrs: String? = nil, agentWorkspaces: String? = nil, maxAgentWorkspaces: Int? = nil, branching: String? = nil, confirm: Bool = false) {
+    public init(project: String = "", name: String? = nil, harness: String? = nil, model: String? = nil, mode: String? = nil, effort: String? = nil, defaultStop: String? = nil, approvals: String? = nil, copyFiles: [String]? = nil, setup: String? = nil, run: String? = nil, teardown: String? = nil, notify: Bool? = nil, commitTrailer: Bool? = nil, sulkyTools: Bool? = nil, agentPrs: String? = nil, agentWorkspaces: String? = nil, maxAgentWorkspaces: Int? = nil, branching: String? = nil, archiveLanded: String? = nil, confirm: Bool = false) {
         self.project = project
         self.name = name
         self.harness = harness
@@ -4027,6 +4032,7 @@ public struct ProjectUpdateParams: Codable, Sendable, Equatable {
         self.agentWorkspaces = agentWorkspaces
         self.maxAgentWorkspaces = maxAgentWorkspaces
         self.branching = branching
+        self.archiveLanded = archiveLanded
         self.confirm = confirm
     }
 
@@ -4050,6 +4056,7 @@ public struct ProjectUpdateParams: Codable, Sendable, Equatable {
         case agentWorkspaces = "agent_workspaces"
         case maxAgentWorkspaces = "max_agent_workspaces"
         case branching
+        case archiveLanded = "archive_landed"
         case confirm
     }
 
@@ -4074,6 +4081,7 @@ public struct ProjectUpdateParams: Codable, Sendable, Equatable {
         agentWorkspaces = try c.decodeIfPresent(String.self, forKey: .agentWorkspaces)
         maxAgentWorkspaces = try c.decodeIfPresent(Int.self, forKey: .maxAgentWorkspaces)
         branching = try c.decodeIfPresent(String.self, forKey: .branching)
+        archiveLanded = try c.decodeIfPresent(String.self, forKey: .archiveLanded)
         confirm = try c.decodeIfPresent(Bool.self, forKey: .confirm) ?? false
     }
 }
@@ -7204,8 +7212,9 @@ public struct Workspace: Codable, Sendable, Equatable {
     public var spawnedBy: String
     public var spawnedByWorkspace: String
     public var restoredFrom: String
+    public var archivedBy: String
 
-    public init(id: String = "", projectId: String = "", name: String = "", kind: String = "", path: String = "", portBase: Int = 0, state: String = "", stateDetail: String = "", stateMessage: Message? = nil, stateSince: Int = 0, createdAt: Int = 0, archivedAt: Int = 0, repos: [WorkspaceRepo] = [], startPending: Bool = false, title: String = "", titleByPerson: Bool = false, start: WorkspaceStart? = nil, spawnedBy: String = "", spawnedByWorkspace: String = "", restoredFrom: String = "") {
+    public init(id: String = "", projectId: String = "", name: String = "", kind: String = "", path: String = "", portBase: Int = 0, state: String = "", stateDetail: String = "", stateMessage: Message? = nil, stateSince: Int = 0, createdAt: Int = 0, archivedAt: Int = 0, repos: [WorkspaceRepo] = [], startPending: Bool = false, title: String = "", titleByPerson: Bool = false, start: WorkspaceStart? = nil, spawnedBy: String = "", spawnedByWorkspace: String = "", restoredFrom: String = "", archivedBy: String = "") {
         self.id = id
         self.projectId = projectId
         self.name = name
@@ -7226,6 +7235,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         self.spawnedBy = spawnedBy
         self.spawnedByWorkspace = spawnedByWorkspace
         self.restoredFrom = restoredFrom
+        self.archivedBy = archivedBy
     }
 
     enum CodingKeys: String, CodingKey {
@@ -7249,6 +7259,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         case spawnedBy = "spawned_by"
         case spawnedByWorkspace = "spawned_by_workspace"
         case restoredFrom = "restored_from"
+        case archivedBy = "archived_by"
     }
 
     public init(from decoder: Decoder) throws {
@@ -7273,6 +7284,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         spawnedBy = try c.decodeIfPresent(String.self, forKey: .spawnedBy) ?? ""
         spawnedByWorkspace = try c.decodeIfPresent(String.self, forKey: .spawnedByWorkspace) ?? ""
         restoredFrom = try c.decodeIfPresent(String.self, forKey: .restoredFrom) ?? ""
+        archivedBy = try c.decodeIfPresent(String.self, forKey: .archivedBy) ?? ""
     }
 }
 

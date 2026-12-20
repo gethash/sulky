@@ -142,7 +142,7 @@ func (d *Daemon) projectConfig(id string) (api.ProjectConfig, error) {
 		Notify: p.NotifyEnabled(), CommitTrailer: p.TrailerEnabled(),
 		SulkyTools: p.SulkyToolsEnabled(), AgentPRs: cmp.Or(p.AgentPRs, config.AgentPRsPropose),
 		AgentWorkspaces: p.AgentWorkspacesOrDefault(), MaxAgentWorkspaces: p.MaxAgentWorkspacesOrDefault(),
-		Branching: p.BranchingOrDefault(), NoGit: !d.projectHasGit(id),
+		Branching: p.BranchingOrDefault(), ArchiveLanded: p.ArchiveLandedOrDefault(), NoGit: !d.projectHasGit(id),
 		Guarded: config.ModeGuarded(p, cfg.Harness[p.Harness]),
 	}
 	for _, r := range p.Repo {
@@ -216,7 +216,7 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 			v   *string
 		}{{"name", q.Name}, {"harness", q.Harness}, {"model", q.Model}, {"mode", q.Mode}, {"effort", q.Effort},
 			{"stop", q.DefaultStop}, {"approvals", q.Approvals}, {"setup", q.Setup}, {"run", q.Run}, {"teardown", q.Teardown}, {"agent_prs", q.AgentPRs},
-			{"agent_workspaces", q.AgentWorkspaces}, {"branching", q.Branching}} {
+			{"agent_workspaces", q.AgentWorkspaces}, {"branching", q.Branching}, {"archive_landed", q.ArchiveLanded}} {
 			if f.v != nil {
 				set(f.key, *f.v, *f.v == "")
 			}

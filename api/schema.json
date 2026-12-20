@@ -3266,6 +3266,9 @@
         "approvals": {
           "type": "string"
         },
+        "archive_landed": {
+          "type": "string"
+        },
         "branching": {
           "type": "string"
         },
@@ -3608,6 +3611,16 @@
           ]
         },
         "approvals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "archive_landed": {
           "anyOf": [
             {
               "type": "string"
@@ -6567,6 +6580,9 @@
       "properties": {
         "archived_at": {
           "type": "integer"
+        },
+        "archived_by": {
+          "type": "string"
         },
         "created_at": {
           "type": "integer"

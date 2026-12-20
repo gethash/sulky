@@ -689,6 +689,40 @@ type Project struct {
 	// project folder itself, no worktree). A project without git repos
 	// works directly whatever it says.
 	Branching string `toml:"branching"`
+	// ArchiveLanded lets the daemon archive a workspace whose work has
+	// landed: "never" (the default), "now" or an age ("1d", "36h") the
+	// workspace has to rest for first. It stops an agent that only waits
+	// for its next prompt, never one mid-turn, asking or handed off.
+	ArchiveLanded string `toml:"archive_landed"`
+}
+
+// ArchiveLanded values besides an age.
+const (
+	ArchiveLandedNever = "never"
+	ArchiveLandedNow   = "now"
+)
+
+// ArchiveLandedOrDefault is ArchiveLanded with its default.
+func (p Project) ArchiveLandedOrDefault() string {
+	if p.ArchiveLanded == "" {
+		return ArchiveLandedNever
+	}
+	return p.ArchiveLanded
+}
+
+// ArchiveLandedAfter says how long a landed workspace rests before the
+// daemon archives it; ok is false for "never" (and for a value Validate
+// refuses).
+func (p Project) ArchiveLandedAfter() (after time.Duration, ok bool) {
+	switch v := p.ArchiveLandedOrDefault(); v {
+	case ArchiveLandedNever:
+		return 0, false
+	case ArchiveLandedNow:
+		return 0, true
+	default:
+		age, err := ParseAge(v)
+		return age, err == nil
+	}
 }
 
 // AgentPRs values.
@@ -1163,6 +1197,11 @@ func (c *Config) Validate() error {
 		case "", BranchingNew, BranchingPick, BranchingDirect:
 		default:
 			errs = append(errs, fmt.Sprintf("project.%s: branching must be %q, %q or %q, not %q", id, BranchingNew, BranchingPick, BranchingDirect, p.Branching))
+		}
+		if v := p.ArchiveLandedOrDefault(); v != ArchiveLandedNever && v != ArchiveLandedNow {
+			if _, err := ParseAge(v); err != nil {
+				errs = append(errs, fmt.Sprintf("project.%s: archive_landed must be %q, %q or an age like 7d or 36h, not %q", id, ArchiveLandedNever, ArchiveLandedNow, v))
+			}
 		}
 		seen := map[string]bool{}
 		for _, r := range p.Repo {

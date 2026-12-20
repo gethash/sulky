@@ -161,6 +161,9 @@ type Daemon struct {
 	// compareKick: a comparison was wanted that no pass has answered yet;
 	// prLoop then runs checkCompares alone, without the pull request pass.
 	compareKick chan struct{}
+	// sweepKick: workspaces may have landed or rested long enough: the
+	// auto-archive sweep (autoarchive.go) looks again.
+	sweepKick chan struct{}
 
 	limits *limiter // when harnesses were asked for their plan windows (limits.go)
 
@@ -202,7 +205,7 @@ func Run(ctx context.Context, opts Options) error {
 	defer st.Close()
 
 	d := &Daemon{opts: opts, log: opts.Log, store: st, bus: bus.New(), basePath: os.Getenv("PATH"), gitKick: make(chan struct{}, 1), queueKick: make(chan struct{}, 1),
-		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch()}
+		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), sweepKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch()}
 	d.ws = &workspace.Manager{Layout: l, Store: st}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -296,6 +299,7 @@ func Run(ctx context.Context, opts Options) error {
 	go d.queueLoop(nctx)
 	go d.holdLoop(nctx)
 	go d.prLoop(nctx)
+	go d.archiveLoop(nctx)
 	go d.limitsLoop(nctx)
 
 	d.log.Info("sulky daemon ready", "home", l.Home, "socket", l.APISocket(), "version", Version)

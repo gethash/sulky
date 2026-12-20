@@ -68,6 +68,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -83,6 +84,7 @@ copy_files  .env, config/local.yml
 notify  false
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -97,6 +99,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -108,7 +111,7 @@ sulky: project.web: approvals must be ask or harness
 [exit 1]
 
 $ sulky project set web colour=red
-sulky: unknown key "colour" (keys: name, harness, model, mode, stop, effort, approvals, copy_files, setup, run, teardown, notify, commit_trailer, sulky_tools, agent_prs, agent_workspaces, max_agent_workspaces, branching)
+sulky: unknown key "colour" (keys: name, harness, model, mode, stop, effort, approvals, copy_files, setup, run, teardown, notify, commit_trailer, sulky_tools, agent_prs, agent_workspaces, max_agent_workspaces, branching, archive_landed)
 [exit 1]
 
 $ sulky project repo rm web site
@@ -589,6 +592,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  pick
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -607,6 +611,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -734,6 +739,7 @@ setup  echo ready
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -784,6 +790,7 @@ setup  echo broken; exit 3
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -806,6 +813,7 @@ setup  sleep 0.5; echo ready
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -832,6 +840,7 @@ approvals  harness
 notify  true
 commit_trailer  false
 branching  direct
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose
@@ -872,6 +881,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  start
@@ -891,6 +901,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  start
@@ -906,6 +917,7 @@ approvals  harness
 notify  true
 commit_trailer  true
 branching  new
+archive_landed  never
 sulky_tools  true
 agent_prs  propose
 agent_workspaces  propose

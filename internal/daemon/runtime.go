@@ -1086,6 +1086,10 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 		if c.Kind != "stop" {
 			continue
 		}
+		if c.MidTurn && opt.By == store.ArchivedByAuto {
+			// The sweep stops only an agent that waits for its next prompt.
+			return res, fmt.Errorf("agent working: %s", c.Reason)
+		}
 		s, err := d.store.LatestSession(w.ID)
 		if err != nil {
 			return res, err

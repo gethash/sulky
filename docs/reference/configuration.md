@@ -61,6 +61,7 @@ sulky_tools    = true           # sessions get sulky's MCP tools: read_terminal;
 agent_prs      = "propose"      # the pull_request tool proposes in the inbox; "open" opens at once
 agent_workspaces = "propose"    # start_workspace proposes in the inbox; "start" starts at once, "off" hides the tools
 max_agent_workspaces = 3        # under "start": at most this many started workspaces per planner, then it proposes; 0: no limit
+archive_landed = "never"        # "now" or an age ("1d", "36h"): the daemon archives a workspace whose work landed once it rested that long
 
 [[project.shop.repo]]
 name = "site"
@@ -203,6 +204,7 @@ The id must match `[a-z0-9][a-z0-9_-]*`, at most 63 characters, without dots: it
 | `approvals` | `"harness"` | `"ask"` makes every harness ask before edits and commands |
 | `copy_files` | `[]` | globs relative to each repo, copied from the main checkout into new worktrees; never committed |
 | `branching` | `"new"` | where a new workspace works: `new` a worktree on a new branch `sulky/<name>`, `pick` a worktree on an existing branch named at creation, `direct` the project folder itself (see [where a workspace works](../guide/workspaces.md#where-a-workspace-works)); a project without git repos always works directly |
+| `archive_landed` | `"never"` | `"now"` or an age (`1d`, `36h`): the daemon archives a [worktree workspace whose work has landed](../guide/workspaces.md#archiving) (every branch merged or its pull request merged) once nothing happened in it for that long, if it has no uncommitted changes, and deletes the branches sulky created. An agent that only waits for its next prompt is stopped; one mid-turn, waiting for an approval or handed off keeps the workspace. It never purges; the archive is marked `archived_by` `auto` |
 | `setup` | – | script run in every new workspace (not in a direct one) |
 | `run` | – | script for `ws run` and `r` (usually a dev server on `$PORT`) |
 | `teardown` | – | script run by `ws archive` of a worktree workspace (never in the project folder) |

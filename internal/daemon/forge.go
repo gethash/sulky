@@ -858,11 +858,26 @@ func (d *Daemon) checkGit(only map[string]bool) {
 	if changed {
 		d.bus.Publish(bus.Event{Type: bus.ConflictsChanged, Data: out})
 	}
+	landed := false
 	for _, w := range wss {
 		if f, ok := facts[w.ID]; ok && !reflect.DeepEqual(f, old[w.ID]) {
+			landed = landed || newlyLanded(f, old[w.ID])
 			d.bus.Publish(bus.Event{Type: bus.WorkspaceChanged, ProjectID: w.ProjectID, WorkspaceID: w.ID, Data: map[string]any{"git": w.Ref()}})
 		}
 	}
+	if landed {
+		d.kickSweep()
+	}
+}
+
+// newlyLanded reports whether a repo's branch landed since old.
+func newlyLanded(facts, old map[string]store.WorkspaceRepo) bool {
+	for id, f := range facts {
+		if f.Landed && !old[id].Landed {
+			return true
+		}
+	}
+	return false
 }
 
 // originTip is what the forge says a workspace's base branch points to,
@@ -1357,6 +1372,13 @@ func (d *Daemon) withLanded(ctx context.Context, wss []store.Workspace) {
 	wg.Wait()
 }
 
+// The reasons pruneReason gives for work that landed; the others (never
+// committed) are no landing.
+const (
+	pruneMergedPR     = "pull request merged"
+	pruneMergedBranch = "branch merged into base"
+)
+
 // pruneReason says why w could go ("" if it stays) and returns, per repo,
 // the head commit of its merged pull request.
 func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan time.Duration) (string, map[string]string) {
@@ -1371,7 +1393,7 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 	}
 	heads := d.mergedHeads(ctx, w)
 	if len(heads) == len(worktrees) {
-		return "pull request merged", heads
+		return pruneMergedPR, heads
 	}
 	merged, own := 0, 0
 	for _, r := range worktrees {
@@ -1383,7 +1405,7 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 		}
 	}
 	if own > 0 && merged == own {
-		return "branch merged into base", heads
+		return pruneMergedBranch, heads
 	}
 	if own == 0 {
 		last := w.CreatedAt
