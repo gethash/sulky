@@ -11,7 +11,7 @@ import (
 
 // notCode lists what docs/MAP.md leaves out: it maps "every file of
 // sulky's code", so the files that are not code, or are made from it, need
-// no row. Everything else git tracks (or would track) must be named.
+// no line. Everything else git tracks (or would track) must be named.
 func notCode(f string) bool {
 	switch {
 	case !strings.Contains(f, "/"):
@@ -32,8 +32,8 @@ func notCode(f string) bool {
 	return false
 }
 
-// TestCodeMap checks docs/MAP.md both ways: every path a row names exists,
-// and every file of the code is named by a row.
+// TestCodeMap checks docs/MAP.md both ways: every path a section names
+// exists, and every file of the code is named by a section.
 func TestCodeMap(t *testing.T) {
 	root, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
@@ -61,20 +61,24 @@ func TestCodeMap(t *testing.T) {
 }
 
 func TestCheckMap(t *testing.T) {
-	text := "| Component | Where | Files | Tests |\n|---|---|---|---|\n" +
-		"| A | `pkg/a/` | `a.go` – `session.fork`; `sub/b.go`; `gone.go`; `App.xcodeproj`; `AppModel+Board.go` | `pkg/x_test.go`; `migrations/*.sql`; `Live/` |\n" +
-		"| B | `pkg/b/` | `e.go` – like `a.go`, see `refs/x/`; `none/` | – |\n"
+	text := "# Code map\n\nIntro with `stray.go`.\n\n" +
+		"## A\n\nWhere: `pkg/a/`\n\n" +
+		"- `a.go` – `session.fork`\n- `sub/b.go`\n- `gone.go`\n- `App.xcodeproj`\n- `AppModel+Board.go`\n\n" +
+		"Tests:\n\n- `pkg/x_test.go`\n- `migrations/*.sql`\n- `Live/`\n\n" +
+		"## B\n\nWhere: `pkg/b/`\n\n- `e.go` – like `a.go`, see `refs/x/`\n- `none/`\n\nTests: none.\n" +
+		"## C\n\n- `pkg/c/c.go`\n"
 	files := []string{
 		"pkg/a/a.go", "pkg/a/sub/b.go", "pkg/a/deep/c.go", "pkg/a/App.xcodeproj/project.pbxproj",
 		"pkg/x_test.go", "pkg/a/migrations/001_init.sql", "pkg/a/Live/d.go", "pkg/a/AppModel+Board.go",
-		"pkg/b/e.go", "README.md",
+		"pkg/b/e.go", "pkg/c/c.go", "README.md",
 	}
 	got := CheckMap(text, files, func(f string) bool { return f != "README.md" })
 	want := []string{
-		`MAP.md, row "A": gone.go does not exist`,
-		`MAP.md, row "B": none/ does not exist`,
-		"MAP.md: no row names pkg/a/Live/d.go",
-		"MAP.md: no row names pkg/a/deep/c.go",
+		`MAP.md:31: section "C" needs a Where line first`,
+		`MAP.md, section "A": gone.go does not exist`,
+		`MAP.md, section "B": none/ does not exist`,
+		"MAP.md: no section names pkg/a/Live/d.go",
+		"MAP.md: no section names pkg/a/deep/c.go",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("CheckMap =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

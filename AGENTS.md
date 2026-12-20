@@ -15,7 +15,7 @@ These rules apply to people and agents alike; `CLAUDE.md` only includes this fil
 
 ## Change workflow
 
-1. Find the component's row in [docs/MAP.md](docs/MAP.md) and read the rules that apply. If the change depends on how a harness behaves, read its spike notes; if they do not answer the question, probe the real adapter with `spike/m0` first.
+1. Find the component's section in [docs/MAP.md](docs/MAP.md) and read the rules that apply. If the change depends on how a harness behaves, read its spike notes; if they do not answer the question, probe the real adapter with `spike/m0` first.
 2. Change the code. New agent behavior goes first into `fakeagent` as a prompt keyword, then into an integration test in `internal/daemon/`. Anything a UI needs goes through `internal/api/types.go`. The app's pure logic (no SwiftUI, no localized text) goes into `macos/SulkyKit/Sources/SulkyKit/Core/`, tested with `make app-unit`.
 3. Check in tiers, each costlier than the one before:
    - While working: only the tests you touch (`go test ./internal/<pkg> -run '<Test>'`, `go vet ./internal/<pkg>`).
