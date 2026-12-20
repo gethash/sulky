@@ -153,8 +153,14 @@ final class UITestApp {
     func treeRow(_ ref: String) -> XCUIElement { element("tree.row." + ref) }
 
     /// The session header's title while it shows a workspace (“Beta · web”).
+    /// The label can carry format characters or other spaces around the
+    /// words (a localized title), so it is compared as it reads.
     func header(_ title: String, in project: String = "web") -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label == %@", "\(title) · \(project)")).firstMatch
+        let want = "\(title) · \(project)"
+        let exact = app.staticTexts.matching(NSPredicate(format: "label == %@", want)).firstMatch
+        if exact.exists { return exact }
+        let candidates = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", project)).allElementsBoundByIndex
+        return candidates.first { NavigationUITests.visible($0.label) == want } ?? exact
     }
 
     /// The sidebar's row of a project, found by its spoken label
