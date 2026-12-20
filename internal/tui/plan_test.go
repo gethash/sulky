@@ -243,7 +243,7 @@ func TestPlanNone(t *testing.T) {
 	if m.view != viewOverview || !strings.Contains(m.flash, "no plan to read") {
 		t.Fatalf("view %v, flash %q", m.view, m.flash)
 	}
-	pick(m, "board", "shop/main")
+	openBoard(m, "shop", "shop/main")
 	key(t, m, "i")
 	if !strings.Contains(m.flash, "no agent here") {
 		t.Fatalf("flash %q", m.flash)

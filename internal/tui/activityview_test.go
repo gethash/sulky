@@ -204,7 +204,7 @@ func TestActivityNarrowed(t *testing.T) {
 	lines := m.activityLines(a, 160, 32)
 	checkBox(t, lines, 160, 32)
 	v := ansi.Strip(strings.Join(lines, "\n"))
-	for _, want := range []string{"12:30", "13:30", "now", "> main", "approval 2m", "Add the header", "running 0s",
+	for _, want := range []string{"12:30", "13:30", "now", "> your folder", "approval 2m", "Add the header", "running 0s",
 		"turn 1 of 1", "· at 14:00", "┌ Edit src/cart/tax.ts", "├ Run npm run lint", "└ ⏸ Run npm test", "←/→ events"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("narrowed at 160 misses %q\n%s", want, v)
@@ -269,7 +269,7 @@ func TestActivityEveryProject(t *testing.T) {
 		if w == 160 && !strings.Contains(v, "archived") {
 			t.Errorf("the archived lane does not say so:\n%s", v)
 		}
-		if !strings.Contains(v, "main · shop · at 14:00") {
+		if !strings.Contains(v, "your folder · shop · at 14:00") {
 			t.Errorf("the band does not name the project at %d:\n%s", w, v)
 		}
 	}

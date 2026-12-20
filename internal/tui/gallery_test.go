@@ -340,6 +340,8 @@ type wsSpec struct {
 	turns                     []store.Turn                           // the session's finished turns (session.context_history)
 	beforeFirst               bool                                   // a snapshot from before its first turn (context_history's before_first)
 	diff                      []workspace.RepoDiff                   // workspace.diff, when not stagedDiff's
+	age                       time.Duration                          // how long ago the workspace was made (0: by its place in the list)
+	overlapsWith              string                                 // the ref of a workspace whose files this one changes too
 }
 
 type projSpec struct {
@@ -805,6 +807,12 @@ func (g *galleryConn) load(ps []projSpec) {
 				PortBase: w.port, State: store.WSReady, StateDetail: w.detail, Repos: w.repos, CreatedAt: before(time.Duration(i+1) * 24 * time.Hour), Title: w.title}
 			if w.kind == "main" {
 				ws.Path = "~/git/" + p.id
+			}
+			if w.age > 0 {
+				ws.CreatedAt = before(w.age)
+			}
+			if w.overlapsWith != "" {
+				g.status.Conflicts[ws.Ref()] = []workspace.Conflict{{With: w.overlapsWith, Repo: p.id + "/site", Files: []string{"src/cart.ts"}}}
 			}
 			if w.state != "" {
 				ws.State = w.state

@@ -18,8 +18,9 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
-// Archived workspaces. w archives any workspace but
-// main after a dry run (workspace.archive_check). Each open project in
+// Archived workspaces. w archives any workspace after a dry run
+// (workspace.archive_check); on your folder (main) it clears the folder
+// conversation. Each open project in
 // Projects ends with a dim "archived · n" line; unfolded, one dim row per
 // archived workspace, newest first. Its pane is read only: every run from
 // the first, paged as you scroll up, d its turns' diffs, R restores it as a
@@ -316,7 +317,21 @@ func (m *Model) archivedRows(it item, w int) []string {
 	if m.marks[it.markID()] { // M: D purges the marked archives
 		mark = sAccent.Render("*") + " "
 	}
-	return []string{"  " + mark + sDim.Render(cell(wsTitle(it.ws), tc)+fmt.Sprintf("%9s", archDay(it.ws.ArchivedAt, m.now())))}
+	row := cell(wsTitle(it.ws), tc) + fmt.Sprintf("%9s", archDay(it.ws.ArchivedAt, m.now()))
+	if it.ws.ArchivedBy == store.ArchivedByAuto {
+		row += " · archived automatically"
+	}
+	return []string{"  " + mark + sDim.Render(row)}
+}
+
+// archivedWord is what an archived workspace's head says it is: archived,
+// or archived automatically when the daemon did it (the project's
+// archive_landed), not the person.
+func archivedWord(w store.Workspace) string {
+	if w.ArchivedBy == store.ArchivedByAuto {
+		return "archived automatically"
+	}
+	return "archived"
 }
 
 // archDay: "today", "Dec 3", "Dec 3 2025".
@@ -710,7 +725,7 @@ func archChips(it item, p *archPane) []chip {
 // body, the runs from the first loaded to the archive's divider.
 func (m *Model) archPaneParts(it item, w int) (head, body []string) {
 	p := m.archPanes[it.wsID]
-	title := sBold.Render(truncate(wsTitle(it.ws), max(8, w-20))) + "  " + sDim.Bold(true).Render("archived") + sDim.Render(" "+archDay(it.ws.ArchivedAt, m.now()))
+	title := sBold.Render(truncate(wsTitle(it.ws), max(8, w-20))) + "  " + sDim.Bold(true).Render(archivedWord(it.ws)) + sDim.Render(" "+archDay(it.ws.ArchivedAt, m.now()))
 	head = append([]string{truncate(title, w)}, chipLines(archChips(it, p), w)...)
 	head = append(head, truncate(sBold.Render(hints(scopeArchived, "d", "R", "D"))+sDim.Render("   read only"), w))
 	switch {
@@ -948,7 +963,7 @@ func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string,
 	direct := it.ws.Kind != store.KindWorktree
 	switch {
 	case it.ws.Kind == store.KindMain:
-		lines = []string{sAccent.Render("archive "+title+"?") + sDim.Render("  it is your project folder:"),
+		lines = []string{sAccent.Render("clear the folder conversation in "+it.projectID+"?") + sDim.Render("  nothing in the folder is touched:"),
 			"  " + v.agentPass(false) + "   " + ok(folders(it.ws)+" stay as they are")}
 	case direct:
 		lines = []string{sAccent.Render("archive "+title+"?") + sDim.Render("  it works direct in "+it.ws.Path+":"), "  " + v.agentPass(false)}
@@ -967,7 +982,7 @@ func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string,
 	}
 	switch {
 	case it.ws.Kind == store.KindMain:
-		lines = append(lines, sDim.Render("  its runs move to archived; a fresh, empty main takes its place"))
+		lines = append(lines, sDim.Render("  its runs move to archived; your next prompt starts a fresh conversation"))
 	case direct:
 		lines = append(lines, sDim.Render("  the folder and its branch stay as they are; only the workspace goes, its history stays"))
 	default:
@@ -976,8 +991,11 @@ func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string,
 		}
 	}
 	verb := "archive"
+	if it.ws.Kind == store.KindMain {
+		verb = "clear"
+	}
 	if v.midTurn {
-		verb = "stop and archive"
+		verb = "stop and " + verb
 	}
 	if len(v.lost) > 0 {
 		return lines, verb + " anyway (--force)?", true
@@ -1053,11 +1071,14 @@ func (m *Model) archive(it item, force, del bool) tea.Cmd {
 			return flashMsg{"not archived: " + err.Error(), true}
 		}
 		text := "archived " + title + " – its history stays under archived"
+		if it.ws.Kind == store.KindMain {
+			text = "cleared the folder conversation in " + it.projectID + " – see archived"
+		}
 		if res.Stopped != "" {
 			text += " · agent stopped"
 		}
 		if res.Main != "" {
-			text += " · a fresh main takes its place"
+			text += " · a fresh one starts with your next prompt"
 		}
 		return flashMsg{text + teardownText(res), teardownFailed(res)}
 	}

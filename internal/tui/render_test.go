@@ -40,7 +40,7 @@ func boardRows(view string) []string {
 		case strings.HasPrefix(left, "Projects"):
 			board = true
 		case board && (strings.HasPrefix(left, "▼") || strings.HasPrefix(left, "►")), strings.TrimSpace(left) == "":
-		case board && (strings.HasPrefix(left, "  PR ") || strings.HasPrefix(left, "  run :") || strings.HasPrefix(left, "    ")): // facts, direct notes
+		case board && (strings.HasPrefix(left, "  on ") || strings.HasPrefix(left, "  no git") || strings.HasPrefix(left, "  PR ") || strings.HasPrefix(left, "  run :") || strings.HasPrefix(left, "    ")): // facts, direct notes
 		case board:
 			out = append(out, left)
 		}

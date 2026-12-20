@@ -196,7 +196,16 @@ func rowSince(it item) int64 {
 }
 
 // wsTitle is what a workspace is shown as: its title, else its short name.
-func wsTitle(w store.Workspace) string { return cmp.Or(oneLine(w.Title), w.Name) }
+// Main reads as the person's folder unless the person named it.
+func wsTitle(w store.Workspace) string {
+	if t := oneLine(w.Title); t != "" {
+		return t
+	}
+	if w.Kind == store.KindMain {
+		return folderTitle
+	}
+	return w.Name
+}
 
 // View is the screen, always in the alternate screen buffer.
 func (m *Model) View() tea.View {
@@ -890,7 +899,14 @@ func summaryWords(it item) string {
 func (m *Model) projectRows(it item, w int) []string {
 	counts := map[string]int{}
 	prs, runs := 0, []string{}
-	for _, x := range m.projectItems(it.projectID) {
+	var main *item
+	all := m.projectItems(it.projectID)
+	for i := range all {
+		if all[i].ws.Kind == store.KindMain {
+			main = &all[i]
+		}
+	}
+	for _, x := range m.treeItems(it.projectID) {
 		counts[rowState(x)]++
 		for _, r := range x.ws.Repos {
 			if r.PRNumber > 0 && (r.PRState == "open" || r.PRState == "draft") {
@@ -924,6 +940,9 @@ func (m *Model) projectRows(it item, w int) []string {
 	rows := []string{line}
 	if !m.folded[it.projectID] {
 		var facts []string
+		if f := folderFacts(main); f != "" {
+			facts = append(facts, f)
+		}
 		if prs > 0 {
 			facts = append(facts, fmt.Sprintf("PR %d", prs))
 		}
@@ -933,6 +952,12 @@ func (m *Model) projectRows(it item, w int) []string {
 		}
 	}
 	return rows
+}
+
+// treeItems are a project's board rows that Projects lists: all but a
+// main nothing ever ran in.
+func (m *Model) treeItems(projectID string) []item {
+	return slices.DeleteFunc(m.projectItems(projectID), freshMain)
 }
 
 // projectItems are the board rows of a project, folded or not.
@@ -946,8 +971,9 @@ func (m *Model) projectItems(projectID string) []item {
 	return out
 }
 
-// boardRows is a workspace in Projects: its title, state word and age,
-// then what it last did; a direct one that shares the folder says so.
+// boardRows is a workspace in Projects: its title, then its state word or,
+// resting, the first fact that applies (see accessory) and an age, then
+// what it last did; a direct one that shares the folder says so.
 func (m *Model) boardRows(it item, w int) []string {
 	tc := 24
 	if w >= 70 {
@@ -963,12 +989,16 @@ func (m *Model) boardRows(it item, w int) []string {
 	st := rowState(it)
 	title := cell(wsTitle(it.ws), tc-1)
 	if it.nested { // one level under its planner
-		title = sDim.Render("↳ ") + cell(wsTitle(it.ws), tc-3)
+		title = cell(wsTitle(it.ws), tc-3)
 	}
-	row := mark + title + " " + stateStyle(st).Render(cell(rowWord(it, st), 12)) + fmt.Sprintf("%4s", ago(rowSince(it), m.now()))
-	if wsLanded(it.ws) && !agentLive(it) {
-		row += sDim.Render("  landed") // board 95: w cleans it up
-	} else if s := it.session; s != nil && st != attention.SetupFailed {
+	if stale(it, m.now()) { // nothing for a week: the whole title dims
+		title = sDim.Render(title)
+	}
+	if it.nested {
+		title = sDim.Render("↳ ") + title
+	}
+	row := mark + title + " " + accessory(it, st, m.now())
+	if s := it.session; s != nil && st != attention.SetupFailed {
 		if sum := stopMark(*s) + sDim.Render(oneLine(summaryWords(it))); ansi.Strip(sum) != "" {
 			row += "  " + sum
 		}
@@ -988,7 +1018,7 @@ func (m *Model) boardRows(it item, w int) []string {
 
 // projectPane is what the pane shows for a project line.
 func (m *Model) projectPane(it item, w int) string {
-	its := m.projectItems(it.projectID)
+	its := m.treeItems(it.projectID)
 	lines := []string{sBold.Render(it.projectID) + sDim.Render(" · "+plural(len(its), "workspace")), ""}
 	for _, x := range its {
 		st := rowState(x)
