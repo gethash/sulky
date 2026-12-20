@@ -411,7 +411,11 @@ extension AppCommand {
                    perform: { m in if let ref = m.selectedRow?.ref { Task { await m.rename(ref: ref, title: "") } } }),
         AppCommand(id: .archive, title: LocalizedStringResource("Archive…", comment: "Menu"), shortcut: Shortcut(.delete), menu: .workspace,
                    scope: .workspace, owner: .deny, isEnabled: { $0.archivable != nil || $0.archivesMany },
-                   perform: { m in if m.archivesMany { m.askArchiveMany() } else { m.archiveRef = m.archivable?.ref } }),
+                   // One worktree that passes every check goes at once (an
+                   // Undo note follows); anything else opens the sheet.
+                   perform: { m in
+                       if m.archivesMany { m.askArchiveMany() } else if let ref = m.archivable?.ref { Task { await m.archiveQuick(ref: ref) } }
+                   }),
         // No shortcut (⇧⌘R stays Reclaim); the history's header
         // and an archived row's menu have it too. Without a key it stays
         // out of the help overlay.

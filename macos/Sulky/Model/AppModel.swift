@@ -434,6 +434,13 @@ struct ResultAction {
     /// What was acknowledged last, at the end of the list until you leave
     /// the inbox (SnoozeMenu README).
     var acknowledgedNote: String?
+    /// The note above the sidebar's foot after a quick archive, with Undo
+    /// (ArchiveUndoNote); `archiveUndoTask` clears it after 10 s.
+    var archiveUndo: QuickArchive.Undo?
+    @ObservationIgnored var archiveUndoTask: Task<Void, Never>?
+    /// The refs a quick archive is under way for, and the projects whose
+    /// landed tail runs: a second press waits for the first.
+    var quickArchiving: Set<String> = []
     /// The answered entry whose row is about to leave (`advanceIfLeft`).
     var leaving: LeavingEntry?
     /// The workspace you work in: you opened its review item or sent it a
@@ -972,6 +979,7 @@ struct ResultAction {
     /// Main's ref is the fresh main's too (`fresh`): it is selected instead,
     /// and no row stays hidden.
     func archivedFromHere(ref: String, project: String, fresh: String = "") {
+        clearArchiveUndo()
         if !fresh.isEmpty {
             endCreating()
             selectedEntryID = nil

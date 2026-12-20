@@ -5604,6 +5604,30 @@
         }
       }
     },
+    "After 1 day": {
+      "comment": "Settings › Projects, Clean up: archive_landed = 1d",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach 1 Tag"
+          }
+        }
+      }
+    },
+    "After 7 days": {
+      "comment": "Settings › Projects, Clean up: archive_landed = 7d",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach 7 Tagen"
+          }
+        }
+      }
+    },
     "After each turn": {
       "comment": "Context popover",
       "localizations": {
@@ -6286,6 +6310,18 @@
         }
       }
     },
+    "Archive %lld": {
+      "comment": "Sidebar tree: archives every landed workspace of the project",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld archivieren"
+          }
+        }
+      }
+    },
     "Archive %lld Workspaces": {
       "comment": "Archive N sheet: the button",
       "extractionState": "manual",
@@ -6394,6 +6430,18 @@
         }
       }
     },
+    "Archived %@": {
+      "comment": "Archive undo note: what was archived, the workspace's title or “2 workspaces”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ archiviert"
+          }
+        }
+      }
+    },
     "Archived workspaces, %@": {
       "comment": "Sidebar tree for VoiceOver: the archived group",
       "extractionState": "manual",
@@ -6414,6 +6462,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archiviert · %@"
+          }
+        }
+      }
+    },
+    "Archives it without the sheet; Undo follows": {
+      "comment": "Sidebar tree: tooltip of the hover Archive button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviert es sofort; danach gibt es Rückgängig"
+          }
+        }
+      }
+    },
+    "Archives the landed workspaces without the sheet when each is safe; else the sheet opens": {
+      "comment": "Sidebar tree: tooltip of the landed tail's Archive N",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviert die gelandeten Workspaces sofort, wenn jeder unbedenklich ist; sonst öffnet sich die Abfrage"
           }
         }
       }
@@ -7118,6 +7190,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle im Workspace: Der Agent bietet hier eigene Optionen an"
+          }
+        }
+      }
+    },
+    "Clean up": {
+      "comment": "Settings › Projects: archives landed workspaces by itself",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufräumen"
           }
         }
       }
@@ -10757,6 +10841,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Braucht dich"
+          }
+        }
+      }
+    },
+    "Never": {
+      "comment": "Settings › Projects, Clean up: archive_landed = never",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie"
           }
         }
       }
@@ -14495,6 +14591,18 @@
         }
       }
     },
+    "Restores it with its branch": {
+      "comment": "Sidebar: tooltip of Undo after an archive",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stellt ihn mit seinem Branch wieder her"
+          }
+        }
+      }
+    },
     "Restore…": {
       "comment": "Menu: an archived workspace back as a new one",
       "extractionState": "manual",
@@ -14608,6 +14716,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurückspulen…"
+          }
+        }
+      }
+    },
+    "Right away": {
+      "comment": "Settings › Projects, Clean up: archive_landed = now",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofort"
           }
         }
       }
@@ -18032,6 +18152,30 @@
         }
       }
     },
+    "Undo": {
+      "comment": "Sidebar: undoes the last quick archive",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rückgängig"
+          }
+        }
+      }
+    },
+    "Undo archive of %@": {
+      "comment": "Sidebar, for VoiceOver: the Undo button of the archive note, the title archived",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivierung von %@ rückgängig machen"
+          }
+        }
+      }
+    },
     "Ungroup": {
       "comment": "Sidebar: a group's menu, its projects join the end of the ungrouped ones",
       "extractionState": "manual",
@@ -20127,6 +20271,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Workspace archiviert"
+          }
+        }
+      }
+    },
+    "archived automatically": {
+      "comment": "Sidebar tree and history: a workspace Clean up archived",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "automatisch archiviert"
+          }
+        }
+      }
+    },
+    "archived automatically %@": {
+      "comment": "History header: the day Clean up archived the workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "automatisch archiviert %@"
           }
         }
       }
@@ -28901,6 +29069,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "– eine Assisted-by-Zeile pro Agent, sichtbar in der Commit-Nachricht"
+          }
+        }
+      }
+    },
+    "– archives landed workspaces with no changes; stops waiting agents": {
+      "comment": "Settings › Projects: what Clean up does",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "– archiviert gelandete Workspaces ohne Änderungen; hält wartende Agenten an"
           }
         }
       }

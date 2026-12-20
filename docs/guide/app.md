@@ -426,6 +426,18 @@ Archive (⌘⌫ while a workspace has focus, also on its row in the sidebar's tr
 
 An open approval or an agent handed off to your terminal turns Archive off until you answer or reclaim it. A branch sulky did not create is never deleted. Once archived, the project's row takes the selection.
 
+### Quick archive and Undo
+
+A worktree workspace that passes every check goes without the sheet: ⌘⌫ on its row archives it at once, and so does the Archive button that takes the place of “landed” while the pointer is over a landed row. The app runs the same dry run as the sheet (an agent that only waits is stopped, no uncommitted changes, nothing refused) and acts only when every line is green. The selection moves to the next row, so ⌘⌫ ⌘⌫ clears a run of landed work. Anything else (an agent in the middle of a turn, uncommitted changes, commits that have not landed (the branch would stay, a yellow check), an open approval, a hand-off, repos on different branch names, the folder or a direct workspace) opens the sheet as before. The menu's Archive… always opens the sheet.
+
+A note above the sidebar's foot says “Archived Coupon endpoint” and offers Undo, which restores the workspace with its branch at the head it was archived with (Restore, not a resume: the old run stays in the history and the next prompt starts a fresh one; the button's tooltip says “Restores it with its branch”). The note goes after 10 seconds, when the next archive replaces it, or when Undo ran; VoiceOver announces it. If the name is taken since, Undo shows the daemon's words with a red dot and the note stays until the next archive; the row remains under Archived, where Restore… can rename it. Undo has no shortcut.
+
+With landed workspaces in a project, a line “2 landed · Archive 2” stands above its Archived group. It archives them all with one Undo when each passes the checks, else it opens Archive 2 Workspaces… with them selected.
+
+### Clean up
+
+Settings › Projects › Clean up (`archive_landed`) lets the daemon archive landed work by itself: Never (the default), Right away, After 1 day or After 7 days; a custom age set in config.toml (`36h`) shows as it is. It takes only a worktree workspace whose branches all landed, with no uncommitted changes and nothing happening for that long. An agent that only waits for its next prompt is stopped; one in the middle of a turn, waiting for an approval or handed off keeps the workspace. Its branch is deleted under the same rule as the sheet's Delete branch, Restore brings it back and nothing is purged. The archived row's tooltip and the history's head say “archived automatically”.
+
 ### Main and direct workspaces
 
 Main archives too, and so does a direct workspace: the sheet names the folders, which stay as they are (nothing in them is discarded), with no Force and no Delete branch. For main the item reads Clear Folder Conversation… (the project's menu, only while main has a conversation, and the row of Your folder), and the sheet asks “Clear the folder conversation?” with the button Clear Conversation: it stops the folder's agent and terminals and moves the conversation to Archived. A fresh, empty main takes its place and the selection, and its row leaves the tree until the next prompt in the folder; the archived main restores as a direct workspace under another name.

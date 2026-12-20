@@ -29,7 +29,7 @@ struct HistoryHeaderView: View {
     var body: some View {
         let w = history.workspace
         HistoryHeader(title: w?.displayTitle ?? history.id, project: model.projectName(history.project),
-                      archivedAt: w?.archivedAt ?? 0, branch: HistoryBranch(w, commits: history.commits),
+                      archivedAt: w?.archivedAt ?? 0, automatic: w?.archivedBy == "auto", branch: HistoryBranch(w, commits: history.commits),
                       pr: w.flatMap(HistoryHeader.pr), runs: history.runs,
                       restore: w.map { w in { model.askRestore(w) } },
                       purge: w.flatMap { w in ArchivePurge.canPurge(w, online: model.isOnline) ? { model.askPurge(w) } : nil },
@@ -83,6 +83,8 @@ struct HistoryHeader: View {
     let title: String
     let project: String
     let archivedAt: Int
+    /// Clean up archived it (`archived_by` auto): “archived automatically 20 Dec”.
+    var automatic = false
     let branch: HistoryBranch?
     var pr: (number: Int, state: String)? = nil
     let runs: [Session]
@@ -115,8 +117,14 @@ struct HistoryHeader: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Dot(color: Palette.gray, size: Layout.dot, hollow: true)
-                    Text("archived \(ArchivedDay.text(archivedAt))", comment: "History header: the day the workspace was archived")
-                        .foregroundStyle(Palette.ink)
+                    Group {
+                        if automatic {
+                            Text("archived automatically \(ArchivedDay.text(archivedAt))", comment: "History header: the day Clean up archived the workspace")
+                        } else {
+                            Text("archived \(ArchivedDay.text(archivedAt))", comment: "History header: the day the workspace was archived")
+                        }
+                    }
+                    .foregroundStyle(Palette.ink)
                 }
                 .font(.style(.meta))
                 .fixedSize()
@@ -187,7 +195,8 @@ struct HistoryHeader: View {
     /// December, branch sulky/tax-export kept”.
     private var spoken: String {
         var parts = [String(localized: "\(title), archived workspace in \(project)", comment: "History header for VoiceOver"),
-                     String(localized: "archived \(ArchivedDay.spoken(archivedAt))", comment: "History header for VoiceOver: the day it was archived")]
+                     automatic ? String(localized: "archived automatically \(ArchivedDay.spoken(archivedAt))", comment: "History header for VoiceOver: the day Clean up archived it")
+                               : String(localized: "archived \(ArchivedDay.spoken(archivedAt))", comment: "History header for VoiceOver: the day it was archived")]
         if let branch {
             switch branch.state {
             case .kept: parts.append(String(localized: "branch \(branch.name) kept", comment: "History header for VoiceOver"))

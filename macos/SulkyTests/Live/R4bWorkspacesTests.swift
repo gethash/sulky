@@ -225,6 +225,35 @@ struct R4bWorkspacesTests {
         }
     }
 
+    /// A worktree that passes every check goes without the sheet and Undo
+    /// brings it back with its branch; one with uncommitted changes opens the
+    /// sheet instead.
+    @Test func quickArchiveAndUndo() async throws {
+        try await withApp { d, model, api in
+            for n in ["q", "dirty"] { _ = try await api.call(SulkyMethods.workspaceCreate, WorkspaceCreateParams(project: "web", name: n)) }
+            try await waitUntil("both ready") { ["q", "dirty"].allSatisfy { model.row("web/\($0)")?.workspace.state == WorkspaceState.ready } }
+            let title = try #require(model.row("web/q")?.workspace.displayTitle)
+            let branch = try #require(model.row("web/q")?.workspace.repos.first?.branch)
+
+            await model.archiveQuick(ref: "web/q")
+            #expect(model.archiveRef == nil)
+            #expect(model.archiveUndo?.entries.map(\.title) == [title])
+            try await waitUntil("gone from the board") { model.row("web/q") == nil }
+
+            await model.undoArchive()
+            #expect(model.archiveUndo == nil)
+            try await waitUntil("back") { model.row("web/q")?.workspace.state == WorkspaceState.ready }
+            #expect(model.row("web/q")?.workspace.repos.first?.branch == branch, "back on the archived branch")
+
+            // Uncommitted work: today's sheet.
+            let path = try #require(model.row("web/dirty")?.workspace.repos.first?.path)
+            try "x".write(toFile: path + "/new.txt", atomically: true, encoding: .utf8)
+            await model.archiveQuick(ref: "web/dirty")
+            #expect(model.archiveRef == "web/dirty")
+            #expect(model.row("web/dirty") != nil)
+        }
+    }
+
     /// ⌘-click and ⇧-click select several rows, ⌘⌫ asks for
     /// Archive N…, and a click or esc leaves it.
     @Test func severalWorkspacesSelect() async throws {
@@ -445,13 +474,16 @@ struct R4bWorkspacesTests {
             _ = try await api.call(SulkyMethods.workspaceCommit, WorkspaceCommitParams(workspace: "web/a", message: "Write a"))
             let id = try #require(model.row("web/a")?.workspace.id)
 
-            // ⌘⌫ on the focused tree row opens Archive for it.
+            // ⌘⌫ on the focused tree row: a commit that has not landed keeps
+            // its branch (a yellow check), so the sheet opens, not the quick
+            // archive.
             model.view = .inbox
             model.selection = .entry("web/a")
             model.sidebarFocused = true
             #expect(model.activeScopes.contains(.workspace))
             AppCommand.command(.archive).run(model)
-            #expect(model.archiveRef == "web/a")
+            try await waitUntil("the sheet") { model.archiveRef == "web/a" }
+            #expect(model.archiveUndo == nil)
             let a = model.archiveModel(for: "web/a")
             await a.load()
             await a.check()

@@ -93,6 +93,7 @@ extension AppModel {
     /// has main's ref, is no archived row); what stayed stays selected, one
     /// left opens as usual, nothing left moves the selection to the project.
     func archivedMany(archived refs: [String], fresh: Set<String>, stayed: [String], project: String) {
+        clearArchiveUndo()
         justArchived.formUnion(refs.filter { !fresh.contains($0) })
         multi.clear()
         if let last = stayed.last, stayed.count > 1 {

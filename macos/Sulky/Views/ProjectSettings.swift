@@ -253,6 +253,10 @@ struct ProjectSettings: View {
                     Text("Notify for this project", comment: "Settings › Projects")
                 }
             }
+            GridRow {
+                FormLabel(LocalizedStringResource("Clean up", comment: "Settings › Projects: archives landed workspaces by itself"))
+                CleanUpPicker(value: c.archiveLanded) { editor.setArchiveLanded($0, c.id) }
+            }
             if !c.mcp.isEmpty {
                 GridRow {
                     FormLabel(LocalizedStringResource("MCP servers", comment: "Settings › Projects"))
@@ -613,6 +617,28 @@ struct BranchingPicker: View {
                 // narrow width and keeps the tall row (a gap above it).
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Clean up: `archive_landed` as a pop-up. A custom age set in
+/// config.toml (`36h`) shows verbatim as one more choice rather than
+/// being rewritten.
+struct CleanUpPicker: View {
+    let value: String
+    let set: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Picker(selection: Binding(get: { CleanUp.current(value) }, set: { set($0) })) {
+                ForEach(CleanUp.values, id: \.self) { v in Text(ProjectEditor.cleanUpTitle(v)).tag(v) }
+                if let custom = CleanUp.custom(value) { Text(verbatim: custom).tag(custom) }
+            } label: { Text("Clean up", comment: "Settings › Projects: archives landed workspaces by itself") }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("project.cleanUp")
+            Text("– archives landed workspaces with no changes; stops waiting agents", comment: "Settings › Projects: what Clean up does")
+                .modifier(FormHint())
         }
     }
 }

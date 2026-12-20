@@ -300,6 +300,31 @@ final class SidebarUITests: XCTestCase {
         XCTAssertTrue(t.treeRow("web/b").exists, "web/b stays")
     }
 
+    /// The quick archive: ⌘⌫ on a worktree that passes every check (Beta has
+    /// no commit that is yet to land; Alpha's yellow check opens the sheet)
+    /// archives it without the sheet and moves the selection to the next row; the
+    /// note above the foot offers Undo, which restores it with its branch.
+    /// The hover Archive on a landed row needs a merged branch the fixture
+    /// cannot wait for: it stays on the hand test (the pointer's onHover does
+    /// not reach SwiftUI in the VM either).
+    @MainActor
+    func testQuickArchiveAndUndo() async throws {
+        let (t, _) = try await archivedStaged()
+        await t.launchSelecting("web/b")
+        t.app.typeKey(.delete, modifierFlags: .command)
+        let note = t.element("sidebar.archiveNote")
+        XCTAssertTrue(note.waitForExistence(timeout: 15), "the Undo note above the foot")
+        XCTAssertFalse(t.app.sheets.firstMatch.exists, "no sheet: every check was green")
+        XCTAssertTrue(t.treeRow("web/b").waitForNonExistence(timeout: 10), "web/b leaves the tree")
+        await t.until("the selection moves to the next row") { t.treeRow("web/a").isSelected }
+
+        let undo = t.element("sidebar.archiveUndo")
+        XCTAssertTrue(undo.exists, "Undo")
+        undo.click()
+        XCTAssertTrue(t.treeRow("web/b").waitForExistence(timeout: 15), "Undo restores web/b")
+        XCTAssertTrue(note.waitForNonExistence(timeout: 10), "the note goes once Undo ran")
+    }
+
     /// The group unfolds and folds by a click, by → and ←; ↑↓
     /// reach it from the workspace above and go on to its rows.
     @MainActor
