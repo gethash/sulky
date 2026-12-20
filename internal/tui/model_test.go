@@ -248,7 +248,7 @@ func setup(t *testing.T) (*Model, *fakeConn) {
 func TestOverviewAndApprove(t *testing.T) {
 	m, f := setup(t)
 	v := m.render()
-	for _, want := range []string{"needs you 1", "Needs you (1)", "APPROVAL", "main · shop", "Projects", "▼ shop", "1 approval · 1 running", "Add the header", "run the tests", "I'll run them now.", "a allow · A always · x deny"} {
+	for _, want := range []string{"needs you 1", "Needs you (1)", "APPROVAL", "your folder · shop", "Projects", "▼ shop", "1 approval · 1 running", "Add the header", "run the tests", "I'll run them now.", "a allow · A always · x deny"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("overview misses %q\n%s", want, v)
 		}
@@ -311,7 +311,7 @@ func TestDetailAndDiff(t *testing.T) {
 		t.Fatal("enter should narrow to the project and open its Board")
 	}
 	v := m.render()
-	for _, want := range []string{"│ shop", "▶ main", "Add the header  running", "direct main", "sulky/feat ↑2 +12 −3"} {
+	for _, want := range []string{"│ shop", "▶ your folder", "Add the header  running", "direct main", "sulky/feat ↑2 +12 −3"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("detail misses %q\n%s", want, v)
 		}
@@ -344,7 +344,7 @@ func TestDetailAndDiff(t *testing.T) {
 func TestConfirmStopAndNarrow(t *testing.T) {
 	m, f := setup(t)
 	key(t, m, "s")
-	if m.mode != inputConfirm || !strings.Contains(m.render(), "stop the agent in main?") {
+	if m.mode != inputConfirm || !strings.Contains(m.render(), "stop the agent in your folder?") {
 		t.Fatal("stop must ask for confirmation")
 	}
 	key(t, m, "n")
@@ -840,7 +840,7 @@ func TestComposerSendsLines(t *testing.T) {
 func TestMessagesFade(t *testing.T) {
 	m, _ := setup(t)
 	key(t, m, "a")
-	if m.flash != "allowed once: Run npm test (main)" || m.flashErr {
+	if m.flash != "allowed once: Run npm test (your folder)" || m.flashErr {
 		t.Fatalf("flash %q", m.flash)
 	}
 	if !strings.Contains(m.footer(), "✓ allowed once") {
@@ -1560,7 +1560,7 @@ func TestTabReachesFoldedProjects(t *testing.T) {
 func TestLandedCleanUp(t *testing.T) {
 	m, r := conceptModel(t, nil)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 45})
-	if !regexp.MustCompile(`Coupon endpoint +idle +3h  landed`).MatchString(plain(m)) {
+	if !regexp.MustCompile(`Coupon endpoint +landed +3h  `).MatchString(plain(m)) {
 		t.Fatalf("row does not read landed:\n%s", plain(m))
 	}
 	openBoard(m, "shop", "shop/coupon-api")

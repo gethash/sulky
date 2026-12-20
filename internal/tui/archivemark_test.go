@@ -66,7 +66,7 @@ func TestPurgeMarkedConfirm(t *testing.T) {
 	for _, id := range []string{archTaxID, archSpikeID, archLimitsID} {
 		markArch(t, m, id)
 	}
-	pick(m, "board", "shop/main") // D acts on the marks wherever the selection is
+	pick(m, "board", "shop/round-tax") // D acts on the marks wherever the selection is
 	key(t, m, "D")
 	foot := ansi.Strip(m.footer())
 	for _, want := range []string{

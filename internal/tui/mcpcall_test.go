@@ -313,7 +313,7 @@ func TestMCPArgsPager(t *testing.T) {
 	if m.view == viewPlan || !strings.Contains(m.flash, "no MCP call") {
 		t.Fatalf("I on a command's approval: view %v flash %q", m.view, m.flash)
 	}
-	pick(m, "board", "shop/main")
+	openBoard(m, "shop", "shop/main")
 	key(t, m, "I")
 	if m.view == viewPlan || !strings.Contains(m.flash, "no pending approval") {
 		t.Fatalf("I without an approval: view %v flash %q", m.view, m.flash)

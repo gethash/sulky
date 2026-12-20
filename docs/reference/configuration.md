@@ -187,7 +187,7 @@ How it is read:
 - sulky writes the whole table, in one place: where it stood, else right before the first `[project.…]` table. It writes the order it reads (every project named once, no empty group, no unknown id), and removes the table when that is the default order.
 - `sulky project rm` takes the project's id out of it.
 
-A project's workspaces are listed `main` first, then the newest first.
+A project's workspaces are listed `main` first, then the newest first. The app's and the TUI's project tree lists `main` as "your folder", first, only once it has a session.
 
 ## `[project.<id>]`
 

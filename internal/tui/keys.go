@@ -106,7 +106,7 @@ var keyTable = []keyRow{
 	{show: "P", keys: []string{"P"}, scopes: inList, section: "Workspace", what: "push and open pull requests; on a proposal, the agent's title, text and draft flag", foot: "P push"},
 	{show: "y", keys: []string{"y"}, scopes: inList, section: "Workspace", what: "on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent, model or mode first)", foot: "y start"},
 	{show: "x", keys: []string{"x"}, scopes: inList, section: "Workspace", what: "on a proposal (pull request or workspace; on a planner's row, its oldest workspace proposal): decline it, with an optional reason for the agent", foot: "x decline"},
-	{show: "w", keys: []string{"w"}, scopes: inList, section: "Workspace", what: "archive the workspace, main too, after a dry run (a landed one with its branch); an agent that waits stops, one mid-turn after a warning; marked ones (M) together", foot: "w archive"},
+	{show: "w", keys: []string{"w"}, scopes: inList, section: "Workspace", what: "archive after a dry run (a landed one with its branch; your folder: clear it); a waiting agent stops, one mid-turn after a warning; marked (M) together", foot: "w archive"},
 	{show: "M", keys: []string{"M"}, scopes: []keyScope{scopeOverview}, section: "Workspace", what: "mark a workspace or archive (again unmarks)", foot: "M mark"},
 	{show: "D", keys: []string{"D"}, scopes: []keyScope{scopeOverview}, section: "Workspace", what: "purge the marked archives after a confirm", foot: "D purge them"},
 	{show: "esc", keys: []string{"esc"}, scopes: []keyScope{scopeOverview}, section: "Workspace", what: "clear every mark", foot: "esc clear marks"},

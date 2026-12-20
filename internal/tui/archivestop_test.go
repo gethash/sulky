@@ -47,13 +47,13 @@ func TestArchiveStopsTheAgent(t *testing.T) {
 }
 
 // main archives like a direct workspace: its folders stay, a fresh main
-// takes its place.
+// takes its place; the person is asked to clear the folder conversation.
 func TestArchiveMain(t *testing.T) {
 	m, r := archiveModel(t, nil, 140, 40)
-	pick(m, "board", "shop/main")
+	openBoard(m, "shop", "shop/main")
 	key(t, m, "w")
 	foot := ansi.Strip(m.footer())
-	for _, want := range []string{"archive main?  it is your project folder:", "stay as they are", "its runs move to archived; a fresh, empty main takes its place", "archive?  [y/N]"} {
+	for _, want := range []string{"clear the folder conversation in shop?  nothing in the folder is touched:", "stay as they are", "its runs move to archived; your next prompt starts a fresh conversation", "clear?  [y/N]"} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("main confirm misses %q:\n%s", want, foot)
 		}
@@ -123,7 +123,7 @@ func TestMarkAndArchiveMany(t *testing.T) {
 	}
 
 	// esc clears every mark.
-	pick(m, "board", "shop/main")
+	pick(m, "board", "shop/round-tax")
 	key(t, m, "M", "esc")
 	if len(m.marks) != 0 {
 		t.Fatalf("esc left marks %v", m.marks)

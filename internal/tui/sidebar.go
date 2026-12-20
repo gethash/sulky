@@ -499,7 +499,7 @@ func (m *Model) groupPane(it item, w int) string {
 	}
 	lines := []string{sBold.Render(truncate(it.group, w-16)) + sDim.Render(" · group of "+plural(len(ps), "project")), ""}
 	for _, p := range ps {
-		lines = append(lines, truncate("  "+cell(p.ID, 24)+sDim.Render(plural(len(m.projectItems(p.ID)), "workspace")), w))
+		lines = append(lines, truncate("  "+cell(p.ID, 24)+sDim.Render(plural(len(m.treeItems(p.ID)), "workspace")), w))
 	}
 	lines = append(lines, "", sDim.Render(wrap("e renames the group · J/K move it among the groups · G ungroups it, its projects follow the other ones · space folds it", w)))
 	return strings.Join(lines, "\n")

@@ -1322,6 +1322,9 @@ func (m *Model) rebuild() {
 	tree, nested := treeRows(m.status.Rows)
 	byProject := map[string][]api.BoardRow{}
 	for _, r := range tree {
+		if r.Workspace.Kind == store.KindMain && r.Session == nil {
+			continue // a main nothing ran in is no row: the project line is the folder
+		}
 		byProject[r.Project.ID] = append(byProject[r.Project.ID], r)
 	}
 	project := func(p api.ProjectSummary, group string) {

@@ -28,11 +28,24 @@ Below 100 columns the views shrink to their keys (`1 2 3 4`), and where even tha
 
 #### Needs you and Projects
 
-On the left are **Needs you** (the inbox: one entry per thing that waits for you, with the state in capitals, the workspace's title, its project and age, and on the second line what it wants) and **Projects**: each project as a line with `▼` and its counts in the colour of its most urgent state, a facts line (open pull requests, a running dev server), then one row per workspace with its title, state and age.
+On the left are **Needs you** (the inbox: one entry per thing that waits for you, with the state in capitals, the workspace's title, its project and age, and on the second line what it wants) and **Projects**: each project as a line with `▼` and its counts in the colour of its most urgent state, a facts line, then one row per workspace with its title and what it says first.
+
+The facts line is what your own checkout is doing: `on main · 3 changed · PR 1 · run :10040`. It reads `clean` when nothing changed, `on 2 branches · 4 changed` when the project's repos stand on different branches, and `no git` for a project without a git repo; the count is the changed files in the project folder.
+
+A workspace row says, in this order, the first of these that applies, with the age of its last activity (the latest of its agent's state or end, the workspace's own state and the pull request's last change) in the next column:
+
+- the state word of a workspace whose agent waits, runs or failed, with how long it has held it;
+- `overlaps N`, with a yellow `⚠` before the title (the workspace changes files that another one changes too);
+- the open pull request as `#44` with its checks as a word: `#44 ok`, `#45 failing`, `#46 pending`;
+- `landed`;
+- the size of the change, `+212 −40`;
+- the age alone.
+
+A resting workspace no longer reads `idle`. A row nothing happened in for seven days has its whole title dim. The summary of what the agent last did stays after the row where there is room.
 
 A worktree whose work landed reads `landed` in its row: every git repo has nothing left against its base (the branch's commits are in it, nothing uncommitted) and at least one landed work of its own (commits, or a merged pull request), from the daemon's git check.
 
-A project's workspaces stand `main` first, then newest first; the ones an agent started follow their starter, newest first too.
+**Your folder.** A project's main is its folder, not an agent's workspace, and it stays out of Projects while nothing ever ran in it. Once an agent has talked there it is a row, first under the project, named `your folder` (Needs you and the Board call it that too, and the Board shows a fresh one as well). `enter` on the project line keeps narrowing to the project's Board, where the folder is a pane like the others. A project's other workspaces follow newest first; the ones an agent started follow their starter, newest first too.
 
 `space` on a project line folds it to that line (`►`) and back; `tab` jumps between Needs you and Projects.
 
@@ -221,7 +234,7 @@ Modes marked `*` still ask before edits and commands; choosing another one in a 
 
 ### Project options
 
-`m` on a project's line in Projects opens the project's options: Agent workspaces, `propose`, `start` or `off` (`agent_workspaces`, see [agents that start workspaces](workspaces.md#agents-that-start-workspaces)), with a line under it on what the chosen value does, and Workspace limit (`max_agent_workspaces`: 1 to 5, 10 or no limit, plus a number set by hand), which counts under `start` only.
+`m` on a project's line in Projects opens the project's options: Agent workspaces, `propose`, `start` or `off` (`agent_workspaces`, see [agents that start workspaces](workspaces.md#agents-that-start-workspaces)), with a line under it on what the chosen value does, and Workspace limit (`max_agent_workspaces`: 1 to 5, 10 or no limit, plus a number set by hand), which counts under `start` only. A project that sets `archive_landed` (anything but `never`) shows it in the head line, `archive_landed = "7d"`; `sulky project show` lists it always and `sulky project set <project> archive_landed=7d` changes it.
 
 In a project with `approvals = "ask"`, `start` says that an agent whose tools run without asking (a harness with `ask_skips_mcp`) still proposes; you can pick it all the same.
 
@@ -398,14 +411,14 @@ In a folder another workspace works in, and in a folder without git, only the co
 
 ### Archive with w
 
-`w` archives any workspace, main too, in the Inbox and the Board, after a confirm that shows the daemon's dry run (`workspace.archive_check`) above the footer: a line with `✓` in green for each check that passes (`✓ agent waits – w stops it   ✓ web clean`), `!` for what archiving would discard (`! web: uncommitted changes – archiving discards them`), and which branches go and which stay (`web: sulky/coupon-api landed in PR #41, sulky deletes it · api: fix/coupon-limits stays`).
+`w` archives any workspace in the Inbox and the Board, your folder included, after a confirm that shows the daemon's dry run (`workspace.archive_check`) above the footer: a line with `✓` in green for each check that passes (`✓ agent waits – w stops it   ✓ web clean`), `!` for what archiving would discard (`! web: uncommitted changes – archiving discards them`), and which branches go and which stay (`web: sulky/coupon-api landed in PR #41, sulky deletes it · api: fix/coupon-limits stays`).
 
 - All clear: `archive? [y/N]`. Something would be lost: `archive anyway (--force)? [y/N]`, and `y` archives with force.
 - An agent that waits for you is stopped first, without another question. One in the middle of a turn shows a yellow `! agent working – w stops it mid-turn` and asks `stop and archive? [y/N]`; the turn breaks off where it is. Afterwards the status line adds `· agent stopped`.
 - A refusal names the reason and what clears it: `✕ an approval waits – answer it first, then w again`, or `✕ handed off to your terminal – reclaim it first`; any key closes it, nothing happens.
 - A worktree whose work landed says `landed in main – clean up with w` under its transcript (`landed in PR #9` when a merged pull request is what landed it); its `w` also deletes the branches sulky made for it, as `sulky ws archive --delete-branch` does. The daemon checks again (its landed rule, live from the forge); a branch it does not count as landed stays, and force never deletes one.
 - A direct workspace says that the folder and its branch stay as they are: only the workspace goes, and no teardown runs.
-- Main asks `archive main?  it is your project folder:`: the folders stay as they are, its runs move to archived, and a fresh, empty main takes its place (`· a fresh main takes its place`). The archived main restores as a direct workspace in the project folder, under another name.
+- Your folder (main) asks `clear the folder conversation in shop?  nothing in the folder is touched:`, then `clear? [y/N]` (`stop and clear?` while the agent works): the folders stay as they are, its runs move to archived, and your next prompt starts a fresh conversation; the status line reads `cleared the folder conversation in shop – see archived · a fresh one starts with your next prompt`. The archived conversation restores as a direct workspace in the project folder, under another name.
 - Afterwards the workspace leaves the project's rows for its archived line: `archived Coupon endpoint – its history stays under archived`. The Git view keeps its own `w`, which only cleans up landed workspaces (and stops their agent as archive does).
 
 #### Several at once
@@ -418,6 +431,7 @@ In a folder another workspace works in, and in a folder without git, only the co
 
 Each open project in Projects ends with a dim `► archived · 7` line (`50+` while more may follow). `space` or `enter` unfolds it (`workspace.list {archived}`): one dim row per archived workspace with the day it was archived, newest first; more load as the selection reaches the last row. `space` on a row folds them again. `enter` on an archived lane in Activity opens its row here.
 
+- A workspace the daemon archived itself (the project's `archive_landed`) says `archived automatically` in its row and in its pane's head.
 - An archived workspace's pane is read only: its title with `archived Dec 3`, a chip line (each branch `kept`, `deleted` or `unknown` if Git could not check it, the pull request, the runs and their agents), `d diff · R restore`, then every run from the first, each behind its divider, ending with `archived Dec 3 18:40 · branch kept`. `pgup` and `pgdown` scroll the runs; at the first run loaded, the runs before it load.
 - `d` shows its last run's turns on the turn rail (all turns, each turn), from the snapshots the archive kept; there is no row for the branch, since the worktree is gone.
 

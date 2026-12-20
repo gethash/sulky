@@ -180,6 +180,11 @@ func (m *Model) projectFormView() string {
 	if cfg.Approvals == "ask" {
 		meta = append(meta, "approvals = \"ask\"")
 	}
+	// The daemon archives landed workspaces by itself only when asked to;
+	// the key is edited like the project's others (sulky project set).
+	if a := cfg.ArchiveLanded; a != "" && a != "never" {
+		meta = append(meta, "archive_landed = \""+a+"\"")
+	}
 	b.WriteString(sDim.Render(truncate(strings.Join(meta, " · "), m.width)) + "\n\n")
 	labelW := 0
 	for _, r := range p.rows {

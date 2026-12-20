@@ -58,7 +58,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `P` | push and open pull requests; on a proposal, the agent's title, text and draft flag | Inbox, Board |
 | `y` | on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent, model or mode first) | Inbox, Board |
 | `x` | on a proposal (pull request or workspace; on a planner's row, its oldest workspace proposal): decline it, with an optional reason for the agent | Inbox, Board |
-| `w` | archive the workspace, main too, after a dry run (a landed one with its branch); an agent that waits stops, one mid-turn after a warning; marked ones (M) together | Inbox, Board |
+| `w` | archive after a dry run (a landed one with its branch; your folder: clear it); a waiting agent stops, one mid-turn after a warning; marked (M) together | Inbox, Board |
 | `M` | mark a workspace or archive (again unmarks) | Inbox |
 | `D` | purge the marked archives after a confirm | Inbox |
 | `esc` | clear every mark | Inbox |
