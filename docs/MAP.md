@@ -2,49 +2,854 @@
 
 Every file of sulky's code, with its tests. The rules for changing sulky are in [AGENTS.md](../AGENTS.md); how the parts work together is in [ARCHITECTURE.md](../ARCHITECTURE.md); what a feature does is in the guide ([docs/README.md](README.md)).
 
-There is one row per component. A name is relative to the row's directories, at any depth below them. A file gets a clause only when its name does not say what it holds. `*_test.go` stands for the Go tests beside their files. Update the row when a file is added, moved or removed, or when its job changes. `TestCodeMap` checks that every name here exists and that every source file is named.
+There is one section per component. Its Where line names the component's directories; below it every file has a list line of its own, so changes to different files touch different lines. A name is relative to the section's directories, at any depth below them; a name that ends in `/` groups the names nested below it. A file gets a clause only when its name does not say what it holds. `*_test.go` stands for the Go tests beside their files. When a file is added, moved or removed, or its job changes, update its line; a new file gets a line of its own. `TestCodeMap` checks that every name here exists and that every source file is named.
 
-| Component | Where | Files | Tests |
-|---|---|---|---|
-| CLI | `cmd/sulky/` | `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`; `commands.go` – status, project, `ws ls`, `s`, approve; `wsnew.go`; `workspace.go` – the other `ws` commands; `forge.go` – commit, push, pr, prune; `titles.go`; `subagents.go`; `options.go`; `inbox.go`; `harness.go` – also doctor; `policy.go`; `projectorder.go` – `project move`, `project group`; `search.go`; `term.go` – terminal attach; `ui.go` – the TUI; `install.go` – launchd agent or systemd user unit | `*_test.go`; `cli_test.go` – pinned in `testdata/cli.golden`; `reference_test.go` – writes `docs/reference/cli.md`; `tree_test.go` – flag spellings, `-y` |
-| Daemon wiring | `internal/daemon/` | `daemon.go` – `Run`, lock, reload, core handlers; `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`; `places.go` – a new workspace's place, name, branch; `titles.go`; `fork.go`; `queue.go` – held prompts; `inbox.go` – inbox, reviews, proposals, PR poll with the forge's base tips and pull request heads, digest; `forge.go` – forge accounts, commit, push, `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`); `ghtoken.go` – the token from `gh`; `editor.go` – the installed editors (cached 30 s), `config.editor`, `config.set_editor`, what `workspace.open` runs; `harness.go` – harnesses, `account.usage`; `limits.go` – plan windows asked from harnesses; `system.go`; `settings.go`; `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order; `policy.go`; `preferences.go`; `search.go` – the index pass; `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`); `activity.go`; `snapshots.go`; `files.go`; `shellwrites.go` – the files a shell call wrote, and those a turn counts; `termsize.go`; `readterminal.go`; `orchestrate.go` – agents that start workspaces; `probe.go` – a harness's options before its first session; `history.go` – archived workspaces, restore, purge; `githistory.go` – `workspace.history` with session attribution, `workspace.watch`; `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time; `refwatch.go` – the ref watcher behind the leases; `autoarchive.go` – the sweep behind `archive_landed` | the next row |
-| Daemon tests | `internal/daemon/` | `*_test.go`, by area; `daemon_test.go` – `newEnv`, the leak check; `api_test.go` – every method, the spec's acceptance tests; `attention_test.go` – policies, stalled, inbox, notifications; `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail; `shared_test.go` – a folder shared by workspaces; `recovery_test.go` – crash, reclaim; `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed; `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool); `githistory_test.go` – `workspace.history` with attribution, the ref watch and its leases, `against`; `githistory_internal_test.go` – `commit_url`, a timeline page's merge; `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived; `options_test.go` – also the approvals guard; `facts_test.go` – subagents, status facts, attachments, tool output and titles; `preview_test.go` – also cost; `turns_test.go` – reviews, digest; `search_internal_test.go` – index passes cut anywhere record the same turns; `service_test.go` – logs, binary update; `agentws_test.go` – agent workspaces; `archivestop_test.go` – archive and prune stopping the agent, archiving main; `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule; `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so | – |
-| API contract | `internal/api/` | `types.go` – methods, params, results; `types_*.go` – the same by topic; `types_history.go` – git history, a file's timeline, ref watch, `cancel`; `server.go` – refuses other users, per-request contexts for `cancel`; `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow); `peercred_*.go`; `client.go`; `contract/contract.go` – types per method, events; `contract/gen.go` – writes `api/` | `*_test.go`; `contract/contract_test.go` – generated files current, Go → Swift → Go |
-| Shim | `internal/shim/` | `shim.go` – the harness's stdio, `events.jsonl`, the socket protocol; `turns.go` – `SULKY_TURN_FILE`, the running turn's number for the git hooks | `*_test.go` |
-| Supervisor | `internal/supervisor/` | `supervisor.go` – start, handshake, `Recover`, sulky's MCP server; `lifecycle.go` – policies, stops, stalled, handoff; `options.go` – also the approvals guard; `stops.go`; `fork.go`; `attach.go`; `probe.go` – `initialize` and `session/new` without a session, for its options; `systemend.go` – sessions ended by a shutdown or logout; `githooks.go` – sulky's git hooks (`Assisted-by`, `Sulky-Session`, `Sulky-Turn`, the repository's own hooks), the harness's `GIT_CONFIG_*` entry for them and the assisted file | `*_test.go`; the daemon tests |
-| State | `internal/attention/` | `fold.go` – `Fold`; `lastplan.go` – the last markdown plan, plan files, a plan's heading and length (`PlanHeading`, `PlanLines`; also an Approve Plan request's detail); `options.go`; `attach.go`; `stops.go`; `policy.go`; `rollup.go` – rollup, inbox order; `subagents.go`; `transcript.go` – the transcript entries, one plan entry per turn, a tool call's output (fences and trailers off, `CallOutput`), an MCP call's `mcp` on its permission and decision entries; `sulky.go` – sulky's own tool calls, a planner's waits | `*_test.go` |
-| ACP client | `internal/acp/` | `jsonrpc.go`; `conn.go`; `types.go`; `subagents.go`; `limits.go` – every harness's limit errors (`Error.IsLimit`, `Detail`, `ResetsAt`); `redact.go` – tokens out of logged frames | `*_test.go` |
-| Event log | `internal/eventlog/` | `eventlog.go` – append, read, repair | `*_test.go` |
-| Store | `internal/store/` | `store.go` – open, migrate, the main tables; `turns.go` – finished turns, holds; `search.go` – FTS5; `snapshots.go`; `plan.go` – plan windows; `fork.go`; `proposals.go`; `filesread.go` – files read and edited, a workspace's edit rows; `places.go` – shared folders; `titles.go`; `migrations/*.sql` – append-only | `*_test.go`; `passstate_test.go` – the index pass; `notice_test.go` – `HoldNotice` |
-| Config | `internal/config/` | `config.go` – TOML, defaults, built-in harnesses; `age.go` – `ParseAge`, the age rule `archive_landed` and the API share; `edit.go` – text edits that keep comments; `sidebar.go` – `[sidebar]`, the layout reading rules, `SetSidebarText` | `*_test.go` |
-| Editors | `internal/editor/` | `editor.go` – the editors sulky opens a workspace in (VS Code family, Zed, Sublime, JetBrains, Nova, BBEdit, Xcode), detection along PATH and in the app folders, the argv per editor | `editor_test.go` |
-| Service | `internal/service/` | `service.go` – launchd labels, systemd unit, owner, linger; `sysends*.go` – shutdowns and logouts the system recorded; `wtmp.go` – Linux shutdowns from wtmp; `wtmpdb.go` – from wtmpdb's database | `*_test.go` |
-| Harness | `internal/harness/` | `harness.go` – environment whitelist, pins; `inspect.go` – version, keychain, warnings; `limits.go` – plan windows from Codex and `agy` | `*_test.go` |
-| Workspaces | `internal/workspace/` | `workspace.go` – projects, worktrees, places; `branches.go`; `runtime.go` – ports, `copy_files`, archive checks; `diff.go`; `gitcache.go` – filter and ref caches, `IsAncestor`; `files.go`; `filesearch.go` – index, grep; `vcs.go` – commit, push, fetch, conflicts, landed; `snapshot.go` – turn snapshots and archived file reads; `treestate.go` – a folder's picture around a shell call; `provenance.go` – the turns behind each hunk; `rewind.go`; `history.go` – archived workspaces, branch status and history notes; `gitlog.go` – the commit log with its lane graph, a file's log; `gitwatch.go` – the ref files a watcher stats, the commits a base gained | `*_test.go`; `nocommits_test.go` – a repo without commits: `NoCommitsError`, `HasCommits`, the diff of a direct workspace there |
-| Forge | `internal/forge/` | `forge.go` – the interface (pull requests, checks, `BranchHead`, `Compare`), remote URLs; `rest.go`; `github.go`; `gitlab.go`; `forgejo.go` – also Gitea | `*_test.go` – against the fake; `live_test.go` – build tag `forgelive`: public repos on GitHub, GitLab.com and Codeberg without a token, run by hand |
-| Agent tools | `internal/agentmcp/` | `agentmcp.go` – `commit`, `pull_request`, `pr_status` (left out with `--no-git`); `terminal.go` – `read_terminal`; `orchestrate.go` – `--orchestrate` | `*_test.go`; `internal/daemon/agentws_test.go`, `places_test.go` (without git) |
-| Terminals | `internal/terminal/` | `terminal.go` – the daemon's `Manager`; `tshim.go` – one terminal's PTY | `*_test.go` |
-| Notifications | `internal/notify/` | `notify.go` – macOS (through the app's poster or osascript) and ntfy, debounce | `*_test.go` |
-| Event bus | `internal/bus/` | `bus.go` – revisions, topics, resync | `*_test.go` |
-| TUI | `internal/tui/` | `model.go` – state, keys, commands; `view.go` – Inbox, Board; `frame.go` – the views' frame; `gitview.go` – the Git view, `f` fetch and the "origin moved" hints; `activityview.go`; `trail.go` – the step trail, start warnings as yellow "!" lines under their run's divider, a plan entry as one `▤ plan · heading` node (`plannode_test.go`, also the live plan events); `sulkycall.go`; `mcpcall.go` – an MCP approval in words with its arguments as key: value lines (the Inbox row, the pane's approval block, the trail's permission node, the Projects row), `I` and the pager's arguments mode; `form.go` – `N`; `terminals.go` – `t`; `subagents.go` – `v`; `sublanes.go` – subagent lanes; `rewind.go` – `z`; `plan.go` – `i`, the plan pager; `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y` (`toolout_test.go`; `gallery_toolout_test.go`: board 114); `markdown.go` – the one Markdown renderer (goldmark's parse, board 107), used by the pager and the transcript's agent messages; `diffrail.go` – `d`'s turn rail; `history.go` – `h` in the diff: History (commit graph, cards, patches); `timeline.go` – `l` in the diff: the current file's Timeline in History's place; `editlines.go` – `+n −m` per edit in the trail; `rowfacts.go` – the row facts of Projects: your folder's name and facts line, the accessory priority (overlaps, pull request with checks, landed, `+a −d`, age), last activity and the seven-day dim; `options.go`; `keys.go` – source of `docs/reference/tui-keys.md`, `o` shown only while `config.editor` says an editor is found; `wsproposal.go`; `projectform.go`; `archive.go` – `w`, marks (`M`), archived workspaces, restore; `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both; `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange` | `*_test.go`; `model_test.go` – `drive` on staged data; `integration_test.go` – a real daemon; `pty_test.go` – `sulky ui` in a pseudo-terminal through a VT emulator; `render_test.go` – layout, NO_COLOR; `gallery*_test.go` – `make gallery` (`gallery_plan_test.go`: the plan pager, board 108; `gallery_markdown_test.go`: an agent message as Markdown, board 107; `gallery_fetch_test.go`: the forge's "origin moved" hints and `f` fetch, with their tests; `gallery_groups_test.go`: board 112, the groups of Projects; `gallery_folder_test.go`: your folder, hidden while fresh, and the rows' facts, with `rowfacts_test.go`; `gallery_bottom_test.go`: board 113, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`; `gallery_prune_test.go`: board 116, the Prune screen's staged report and archives, with their scenes; `prune_test.go`: the screen's keys, reports and confirm); `sidebar_test.go` – the layout edits, the keys and the list of groups; `editor_test.go` – `o` and the editor the daemon found; `history_test.go` – History's graph cells, keys and data flow; `timeline_test.go` – the Timeline's keys, lease and reloads; `plan_test.go` – the pager's keys, decisions and read-only states; `markdown_test.go` – the renderer (board 107's message, every construct, widths) |
-| Paths, ids | `internal/paths/`, `internal/ids/` | `paths.go` – the layout under `SULKY_HOME`; `ids.go` | `*_test.go` |
-| Messages | `internal/msg/` | `msg.go` – ids and args of sulky's texts | `internal/notify/notify_test.go`; `macos/SulkyTests/MessageTests.swift` |
-| Test doubles | `internal/acp/acptest/`, `internal/forge/forgetest/` | `fakeagent/main.go` – driven by prompt keywords ([testing.md](testing.md#the-fake-agent)); `fakeagent/replay.go` and `fakeagent/replay/*.json` – the `REPLAY:<name>` scripts (embedded); `fakeagent/serve.go` – `fakeagent serve`, a dev server for run scripts; `mcpecho/main.go` – a one-tool MCP server; `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating a pull request); `fakegh/main.go` – the same as a process | `*_test.go` |
-| Test environment | `internal/testenv/` | `build.go` – builds sulky and fakeagent once; `testenv.go` – minimal environment, `Eventually` | used by the daemon and TUI tests |
-| Live tests | `internal/live/` | `doc.go`; `env_test.go` – a daemon against the real harnesses with the person's logins, the cost cap; `claude_test.go`, `codex_test.go`, `opencode_test.go`, `antigravity_test.go` (`-tags live`); `long_test.go` – the helpers of the tests that wait many minutes (`LIVE_LONG`; `TestClaudeLongWait`, `TestCodexLongWait`); `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`; `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open | `make live`, `make live-long` |
-| Doc check | `internal/doccheck/` | `doccheck.go` – links and anchors; `codemap.go` – this map | `*_test.go` |
-| Generated API | `api/` | `schema.json`; `swift/SulkyAPI.swift` – both from `make api` | `internal/api/contract/contract_test.go` |
-| macOS app | `macos/` | `Sulky.xcodeproj` – hand-written; `Design/tokens.json`; `Design/sulky-app-icon.svg` – the mark on its dot display; `Design/sulky-wordmark-plain-*.svg` – the About window's wordmark | – |
-| App client | `macos/SulkyKit/` (Swift package) | `Package.swift`; `SulkyClient.swift`; `LineSocket.swift` – NDJSON; `SulkyFeed.swift` – snapshot, events, reconnect; `Models.swift`; `SulkyError.swift`; `SulkyAPI.swift` – symlink; `Core/` – the app's pure logic: `InFlight.swift` – a request that must not start twice (a pull request being opened, per workspace) and `ProposalActions`, the proposal buttons' state while it opens; `SidebarLayout.swift` – the projects as ungrouped and groups; `ProjectArrangement.swift` – the layout and its moves (reorder, group, rename, ungroup, VoiceOver steps), the `project.arrange` payload; `SidebarDrop.swift` – what a drop does; `WorkspaceOrder.swift` – main first, then newest first; `FolderRow.swift` – whether the tree lists a workspace (a fresh main is hidden) and the folder's facts (branch, changed); `EditorAction.swift` – Open in Editor: on or off, its title, the argv for a lone file, the Settings pop-up's choices; `Diff.swift` – the patch parser, `WordDiff`, `DiffPrefs`, `ContextSteps`; `PatchRows.swift` – a patch's rows, gap rows, the widest line; `EditHunks.swift` – the hunks an edit wrote; `TurnChanges.swift` – what a turn changed, the fetch queue; `RewindTurns.swift` – the turns a rewind offers; `Composer.swift`; `Files.swift` – references, grep, code shading; `PaletteLayout.swift`; `GrepCursor.swift`; `SearchNames.swift`; `FileLenses.swift`; `FileTree.swift`; `WorkspaceTooltip.swift`; `SulkyWords.swift`; `TurnSummary.swift`; `Subagents.swift`; `ActivityTape.swift`; `SpinnerWords.swift`; `ToolMotion.swift`; `TranscriptFollow.swift` – following the output, the pinned prompt, a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged; `TerminalAutoScroll.swift` – how fast the terminal drawer scrolls while a selection is dragged past its edge; `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`; `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown; `DotMark.swift` – `DotGrid`, `MeterDots`; `ActivityDisplayMotion.swift` – the activity display's scan, blink and fade; `ConnectionGrace.swift` – how long a failed dial still counts as connecting, the launch mark's blink; `Sources.swift` – an answer's sources; `AboutInfo.swift`; `PlanAccounts.swift`; `UsageAccounts.swift`; `UsageScope.swift` – `UsageRange` from local midnight, the 30 local day keys and the range's marks, the account selection (All accounts first, ↑↓, an account gone falls back to All) and its filter; `UsageMeasured.swift` – the measured row of an account without plan windows, models merged by name, output speed; `PlanFoot.swift`; `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands; `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask; `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries; `PlanGroups.swift` – model groups; `RowSelection.swift` – ⌘/⇧-click, its kind, what a purge leaves selected; `GitHistory.swift` – History's rows, pages, badges, ref chips; `CommitCard.swift` – the commit card's paragraphs, file block and place; `GraphLayout.swift` – the commit graph's cells and strokes; `FileTimeline.swift` – a file's Timeline: pages, rows, rename, actions; `ArchiveBatch.swift` – archiving several; `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`); `RowFact.swift` – the one fact of a sidebar tree row, by priority; `LastActivity.swift` – when a workspace last moved, stale after seven days; `WorkspaceFacts.swift` – the workspace hover card's lines; `HoverCardLayout.swift` – a hover card's delay, grace and place beside its anchor; `PurgeBatch.swift` – purging several archives: which, the outcome; `PruneChoices.swift` – Prune…: the ages, the purge cutoff, which button and whether it is the default, the archive line's branches; `DoneToday.swift` – the sidebar's Done today: entries of a digest, the day's hidden set, the archive an entry opens; `PaceLabels.swift` – where a pace chart's words go clear of its lines and each other; `MenuBarFit.swift` – the menu bar menu's scroll height on a short screen; `ProjectID.swift` – the project id New Project derives from a name; `Fetch.swift` – `FetchHints`: which repos have an origin, the bases that moved with their counts (`NewCommits`: 99+ from 100), History's hint per repo, the names a fetch's result line lists; `ToolOutputSlice.swift` – a tool output block's last lines, hidden and cut counts, `ThoughtText`; `BareURLs.swift` – http(s) URLs in plain text, without a sentence's trailing punctuation; `PlaceDefault.swift` – the place a new workspace starts at: the project's branching, direct without git or before a repo's first commit; `ProposalStart.swift` – `ProposalChoice` and what Start Workspace sends for a proposal (`accept_proposal` with only the changes, the stop kept on a harness change), which stops the Mode pop-up offers, whether a proposal is held back by the project's own stop | `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`); `Tests/SulkyKitTests/`: `ClientTests.swift` – against `FakeServer.swift`; `DaemonTests.swift`; `DaemonFixture.swift` |
-| App: commands | `macos/Sulky/` | `SulkyApp.swift` – `AppRuntime`, `AppDelegate`; `Design/`: `Tokens.swift` (generated), `Palette.swift`, `StateStyle.swift`, `Words.swift`, `MCPCallText.swift` – an MCP approval in the app's words, `ApprovalSubject`; `Commands/`: `AppCommand.swift`, `Registry.swift`, `MenuCommands.swift`, `TypingGuard.swift`; `Resources/SpinnerWords.json`; `Resources/Acknowledgements.json` – from `acknowledgements.py` | the app test rows |
-| App: components | `macos/Sulky/Components/` | `StateBadge.swift`; `InboxRow.swift`; `WorkspaceRow.swift`; `ProjectTreeRow.swift`; `GroupHeaderRow.swift` – the group header, its name field, the drop line and target look; `SidebarFoot.swift` – plan windows, today, the daemon line; `ArchiveUndoNote.swift` – the Undo note above the foot, the hover Archive button, the “N landed · Archive N” tail line; `SessionHeader.swift`; `HeaderChips.swift`; `SubagentStrip.swift`; `SubagentQuickLook.swift`; `SubagentTimeline.swift`; `StartedList.swift`; `OptionsSwitcher.swift`; `ModeRing.swift`; `Transcript.swift`; `EditPatch.swift` – an edit folded open; `ToolOutputBlock.swift` – a tool call's output block, the tool row's copying (menu, ⌘C, focus); `TurnChangesCard.swift` – a turn's changes under its end; `MarkdownBlocksView.swift` – headings, lists, quotes, rules, images, tables, code; `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message; `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks; `SulkyCallLine.swift`; `ActivityLine.swift` – the activity block and its dot display; `ToolGlyph.swift`; `SourceChips.swift`; `PlanList.swift`; `ApprovalBar.swift` – approval and ask cards; `SuggestedRule.swift`; `CardReply.swift`; `Composer.swift`; `ComposerTextView.swift`; `ReferencePopover.swift`; `QueueList.swift`; `Context*.swift`; `UsagePace.swift`; `ResultLine.swift`; `EmptyStates.swift`; `LaunchMark.swift` – the wordmark while the app connects; `CaughtUp.swift`; `HelpOverlay.swift`; `RepoStatus.swift`; `SegmentBar.swift`; `TextRuns.swift`; `PatchLines.swift` – the shared line rows of a patch (Diff window, Files › Changes, the transcript) | the app test rows |
-| App: model | `macos/Sulky/Model/` | `AppModel*.swift` – snapshot, selection, feed, parts by topic (`AppModel+Groups.swift` – group folds, project.arrange; `AppModel+DoneToday.swift` – the sidebar's Done today: refresh, Hide, Clear, where an entry opens; `AppModel+Folder.swift` – the project row as the folder: open it, Prompt in Folder, Clear Folder Conversation); `SessionModel.swift`; `ToolOutputs.swift` – the opened tool calls and their fetched output (`session.tool_output`), per session; `Said.swift` – daemon messages localized; `Approvals.swift`; `Triage.swift`; `PeekModel.swift`; `RuleSuggestion.swift`; `Proposals.swift`; `WorkspaceProposals.swift`; `TranscriptSearch.swift` – ⌘F; `ComposerModel.swift`; `PromptHistory.swift`; `NewWorkspaceDraft.swift`; `ProjectEditor.swift`; `ArchiveModel.swift`; `ArchiveManyModel.swift`; `WorkspaceCardData.swift` – what the workspace card shows, usage loaded when it opens; `AppModel+QuickArchive.swift` – the quick archive (⌘⌫, the hover button, the landed tail), the Undo note's state and Undo; `PurgeManyModel.swift`; `PruneModel.swift` – Prune…: the report, the purge section's list, the run (prune, then the listed archives); `HistoryModel.swift`; `CommitModel.swift`; `DiffModel.swift`; `PlanReaderModel.swift` – the Plan window's state; `AppModel+Plan.swift` – Read Plan; `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor; `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts; `FileBrowserModel.swift`; `GitLogModel.swift` – History: `workspace.history`, pages, refresh, a commit's files; `RefsLease`, the watch lease History and the Timeline share; `FileTimelineModel.swift` – the Timeline: `workspace.file_history`, which file, Diff with Previous; `FileTabs.swift`; `FileLenses.swift`; `FileTreeModel.swift`; `TerminalDrawerModel.swift`; `PlanPace*.swift`; `ProjectTree.swift`; `AgentUpdate.swift` – the launch agent around an update; `FaviconStore.swift` | the app test rows |
-| App: views | `macos/Sulky/Views/` | `MainWindow.swift` – toolbar, columns, restoration; `Sidebar.swift`; `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview; `SessionView.swift` – the transcript and its selection across the messages in the current run; scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance; `SubagentFocus.swift`; `SubagentLane.swift`; `NewWorkspaceView.swift`; `StartOptions.swift`; `FilesSidebar.swift`; `FileSearchLens.swift`; `FileTabsHost.swift` – the tabs beside Chat, a commit's and a turn's patch; `FileBrowser.swift`; `PaletteFiles.swift` – ⌘P; `FileTree.swift`; `ChangesLens.swift`; `GitHistorySection.swift` – History under the Changes lens: `LensSplit`, head, scope, rows, `CommitGraph`, `AttributionBadge`, commit menu; `FileTimelineSection.swift` – the Timeline under the All lens: head, rows, menu; `CommitCard.swift` – the commit card's body over History's and the Timeline's commits; `HoverCard.swift` – the hover-card host both cards use: its panel, the row anchor; `WorkspaceCard.swift` – the workspace card beside a sidebar tree row; `AgentLens.swift`; `LensList.swift`; `DiffWindow.swift`; `PlanReaderWindow.swift` – the Plan window; `TerminalDrawer.swift` – the drawer; its terminal view's selection follows a scroll during a held press and auto-scrolls past the edges (SwiftTerm does neither); `BoardView.swift`; `Project*.swift` – a project's views, Settings › Projects; `GitAcross.swift`; `CaughtUpView.swift`; `PeekPanel.swift`; `CommandPalette.swift` – ⌘K; `SearchResults.swift`; `HistoryView.swift`; `RestoreSheet.swift` – Restore and Purge History confirmation sheets; `ArchiveManySheet.swift` – Archive N and the multi-selection placeholder; `PurgeManySheet.swift` – Purge N Histories…; `MenuBarContent.swift`; `UsageWindow.swift` – ⌘5: the account list, the range in the toolbar, the 30 local days; `AboutWindow.swift`; `*Sheet.swift`; `FirstRunView.swift`; `Settings*.swift`, `HarnessSettings.swift`, `PolicySettings.swift` | the app test rows |
-| App: system | `macos/Sulky/System/`, `macos/Support/` | `DaemonService.swift` – SMAppService, takeover, CLI link; `AppUpdater.swift` – Sparkle; `AppSettings.swift`; `GlobalHotKey.swift`; `Notifier.swift`; `HeadlessPoster.swift` – the entry point and `--post-notification`, the daemon's posts while the app is closed; `AmbientPanel.swift`; `Dictation.swift`; `SSHTunnel.swift` – a remote daemon's socket; `Perf.swift` – signposts; `Support/`: `Info.plist`; `*.entitlements`; `io.sulky*.plist` – launch agents; `build-helper.sh` – the Go helper for Xcode; `copy-launch-agent.sh`; `strip-sparkle-xpc.sh`; `release.sh`; `xcb.sh` – quiet xcodebuild; `xcresult.py`; `vm.sh`, `vm-provision.sh` – the macOS VM; `gen-design.py` – tokens to colorsets, the mark's dots to `DotMark`; `app-icon.py` – the app icon's PNGs from the mark; `gallery.py`; `l10n.py`; `acknowledgements.py` | – |
-| App tests | `macos/SulkyTests/`, `macos/SulkyUITests/` | `SulkyTests/` (`make app-test`): `*Tests.swift`, one suite per part; `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize); `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go; `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`; `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy; `DiffColorsTests.swift` – the word marks stand out from their line in both looks; `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame; `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label; `SulkyUITests/` (`make app-uitest`): `UITestApp.swift` – against a throwaway daemon; `*UITests.swift`; `UITestInput.swift` – the VM's input: `withUSLayout`, `clickFold`, `wheel`, `hoverChange`, `escEsc`, `settled`; `KeyboardLayout.swift` – the input source through HIToolbox; `HandItemsUITests.swift`, `NavigationUITests.swift`, `TranscriptUITests.swift`, `SelectionUITests.swift` (dragging across paragraphs and answers, Copy Message and ⌘-click), `SessionCardsUITests.swift`, `FilesUITests.swift`, `SubagentUITests.swift`, `SettingsUITests.swift`, `InputItemsUITests.swift`, `InputItems2UITests.swift`, `HandItems2UITests.swift`, `HandSystemUITests.swift`, `HandLaunchdUITests.swift` – hand test items (the system ones use the app's `SULKY_TEST_*` hooks, [testing.md](testing.md#the-test-environment)); `HandLookUITests.swift` – a second camera beside the tour, for the items that only look right (`make vm-uitest SUITE=HandLookUITests`); `ComposerStartUITests.swift` – mode, model and effort keep their line when a prompt starts the agent; `ProposalUITests.swift` – Open Pull Request reads “Opening…” and both buttons are off while a slow fake forge answers; `PlanWindowUITests.swift` – the Plan window: what opens it, keys, Send Back, ⌘C, the confirmation in a guarded project, Antigravity's foot; `WindowTourUITests.swift` – every window photographed (`make vm-tour`); `Live/DaemonFixture.swift` – symlink | `SulkyTests/Gallery/` (`make app-gallery`): `GalleryTests.swift`; `Scenes.swift`; `Renderer.swift`; `Fixtures.swift` – the boards' data; `*Scenes.swift` – by topic (`PlanReaderScenes.swift` – the Plan window; `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision; `EditorScenes.swift` – board 22d and the Editor row) |
-| App live tests | `macos/SulkyTests/Live/` | against a throwaway daemon: `AppHarness.swift` – `withApp`, `waitUntil`; `DaemonFixture.swift` – symlink; `RecordingCenter.swift`; `R*Tests.swift` – by milestone round; `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line; `PerfSelectTests.swift` | – |
-| Workflows | `.github/workflows/` | `ci.yml` – checks, tests, the Linux archives, macOS; `site.yml` – sends `repository_dispatch` to gethash/sulky.io when a release is published or the documents change (secret `SITE_DISPATCH_TOKEN`) | – |
-| Packaging | `packaging/homebrew/` | `Casks/sulky-app.rb`; `Formula/sulky.rb`; `bump.sh` – version and sha256 | `brew style` |
-| Linux check | `packaging/linux/` | `systemd.Dockerfile` – Debian with systemd as PID 1 and a lingering user; `check.sh` – install, restarts, uninstall against the user manager | `make linux-systemd` |
-| Spike | `spike/m0/` | `main.go` – ACP probe for the [harness findings](spikes/README.md) | – |
-| Spike | `spike/ratelimits/` | `main.go` – reads the sessions' `events.jsonl` and lists the rate limits the fold classified and the limit-like errors it did not; `main_test.go` – a fixture home, offline | `make check` |
+## CLI
+
+Where: `cmd/sulky/`
+
+- `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`
+- `commands.go` – status, project, `ws ls`, `s`, approve
+- `wsnew.go`
+- `workspace.go` – the other `ws` commands
+- `forge.go` – commit, push, pr, prune
+- `titles.go`
+- `subagents.go`
+- `options.go`
+- `inbox.go`
+- `harness.go` – also doctor
+- `policy.go`
+- `projectorder.go` – `project move`, `project group`
+- `search.go`
+- `term.go` – terminal attach
+- `ui.go` – the TUI
+- `install.go` – launchd agent or systemd user unit
+
+Tests:
+
+- `*_test.go`
+- `cli_test.go` – pinned in `testdata/cli.golden`
+- `reference_test.go` – writes `docs/reference/cli.md`
+- `tree_test.go` – flag spellings, `-y`
+
+## Daemon wiring
+
+Where: `internal/daemon/`
+
+- `daemon.go` – `Run`, lock, reload, core handlers
+- `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
+- `places.go` – a new workspace's place, name, branch
+- `titles.go`
+- `fork.go`
+- `queue.go` – held prompts
+- `inbox.go` – inbox, reviews, proposals, PR poll with the forge's base tips and pull request heads, digest
+- `forge.go` – forge accounts, commit, push, `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
+- `ghtoken.go` – the token from `gh`
+- `editor.go` – the installed editors (cached 30 s), `config.editor`, `config.set_editor`, what `workspace.open` runs
+- `harness.go` – harnesses, `account.usage`
+- `limits.go` – plan windows asked from harnesses
+- `system.go`
+- `settings.go`
+- `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order
+- `policy.go`
+- `preferences.go`
+- `search.go` – the index pass
+- `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`)
+- `activity.go`
+- `snapshots.go`
+- `files.go`
+- `shellwrites.go` – the files a shell call wrote, and those a turn counts
+- `termsize.go`
+- `readterminal.go`
+- `orchestrate.go` – agents that start workspaces
+- `probe.go` – a harness's options before its first session
+- `history.go` – archived workspaces, restore, purge
+- `githistory.go` – `workspace.history` with session attribution, `workspace.watch`
+- `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time
+- `refwatch.go` – the ref watcher behind the leases
+- `autoarchive.go` – the sweep behind `archive_landed`
+
+Tests: in the next section.
+
+## Daemon tests
+
+Where: `internal/daemon/`
+
+- `*_test.go`, by area
+- `daemon_test.go` – `newEnv`, the leak check
+- `api_test.go` – every method, the spec's acceptance tests
+- `attention_test.go` – policies, stalled, inbox, notifications
+- `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
+- `shared_test.go` – a folder shared by workspaces
+- `recovery_test.go` – crash, reclaim
+- `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
+- `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
+- `githistory_test.go` – `workspace.history` with attribution, the ref watch and its leases, `against`
+- `githistory_internal_test.go` – `commit_url`, a timeline page's merge
+- `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
+- `options_test.go` – also the approvals guard
+- `facts_test.go` – subagents, status facts, attachments, tool output and titles
+- `preview_test.go` – also cost
+- `turns_test.go` – reviews, digest
+- `search_internal_test.go` – index passes cut anywhere record the same turns
+- `service_test.go` – logs, binary update
+- `agentws_test.go` – agent workspaces
+- `archivestop_test.go` – archive and prune stopping the agent, archiving main
+- `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
+- `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so
+
+Tests: none.
+
+## API contract
+
+Where: `internal/api/`
+
+- `types.go` – methods, params, results
+- `types_*.go` – the same by topic
+- `types_history.go` – git history, a file's timeline, ref watch, `cancel`
+- `server.go` – refuses other users, per-request contexts for `cancel`
+- `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
+- `peercred_*.go`
+- `client.go`
+- `contract/contract.go` – types per method, events
+- `contract/gen.go` – writes `api/`
+
+Tests:
+
+- `*_test.go`
+- `contract/contract_test.go` – generated files current, Go → Swift → Go
+
+## Shim
+
+Where: `internal/shim/`
+
+- `shim.go` – the harness's stdio, `events.jsonl`, the socket protocol
+- `turns.go` – `SULKY_TURN_FILE`, the running turn's number for the git hooks
+
+Tests: `*_test.go`
+
+## Supervisor
+
+Where: `internal/supervisor/`
+
+- `supervisor.go` – start, handshake, `Recover`, sulky's MCP server
+- `lifecycle.go` – policies, stops, stalled, handoff
+- `options.go` – also the approvals guard
+- `stops.go`
+- `fork.go`
+- `attach.go`
+- `probe.go` – `initialize` and `session/new` without a session, for its options
+- `systemend.go` – sessions ended by a shutdown or logout
+- `githooks.go` – sulky's git hooks (`Assisted-by`, `Sulky-Session`, `Sulky-Turn`, the repository's own hooks), the harness's `GIT_CONFIG_*` entry for them and the assisted file
+
+Tests:
+
+- `*_test.go`
+- the daemon tests
+
+## State
+
+Where: `internal/attention/`
+
+- `fold.go` – `Fold`
+- `lastplan.go` – the last markdown plan, plan files, a plan's heading and length:
+  - `PlanHeading`, `PlanLines`
+  - also an Approve Plan request's detail
+- `options.go`
+- `attach.go`
+- `stops.go`
+- `policy.go`
+- `rollup.go` – rollup, inbox order
+- `subagents.go`
+- `transcript.go` – the transcript entries, one plan entry per turn, a tool call's output (fences and trailers off, `CallOutput`), an MCP call's `mcp` on its permission and decision entries
+- `sulky.go` – sulky's own tool calls, a planner's waits
+
+Tests: `*_test.go`
+
+## ACP client
+
+Where: `internal/acp/`
+
+- `jsonrpc.go`
+- `conn.go`
+- `types.go`
+- `subagents.go`
+- `limits.go` – every harness's limit errors (`Error.IsLimit`, `Detail`, `ResetsAt`)
+- `redact.go` – tokens out of logged frames
+
+Tests: `*_test.go`
+
+## Event log
+
+Where: `internal/eventlog/`
+
+- `eventlog.go` – append, read, repair
+
+Tests: `*_test.go`
+
+## Store
+
+Where: `internal/store/`
+
+- `store.go` – open, migrate, the main tables
+- `turns.go` – finished turns, holds
+- `search.go` – FTS5
+- `snapshots.go`
+- `plan.go` – plan windows
+- `fork.go`
+- `proposals.go`
+- `filesread.go` – files read and edited, a workspace's edit rows
+- `places.go` – shared folders
+- `titles.go`
+- `migrations/*.sql` – append-only
+
+Tests:
+
+- `*_test.go`
+- `passstate_test.go` – the index pass
+- `notice_test.go` – `HoldNotice`
+
+## Config
+
+Where: `internal/config/`
+
+- `config.go` – TOML, defaults, built-in harnesses
+- `age.go` – `ParseAge`, the age rule `archive_landed` and the API share
+- `edit.go` – text edits that keep comments
+- `sidebar.go` – `[sidebar]`, the layout reading rules, `SetSidebarText`
+
+Tests: `*_test.go`
+
+## Editors
+
+Where: `internal/editor/`
+
+- `editor.go` – the editors sulky opens a workspace in (VS Code family, Zed, Sublime, JetBrains, Nova, BBEdit, Xcode), detection along PATH and in the app folders, the argv per editor
+
+Tests: `editor_test.go`
+
+## Service
+
+Where: `internal/service/`
+
+- `service.go` – launchd labels, systemd unit, owner, linger
+- `sysends*.go` – shutdowns and logouts the system recorded
+- `wtmp.go` – Linux shutdowns from wtmp
+- `wtmpdb.go` – from wtmpdb's database
+
+Tests: `*_test.go`
+
+## Harness
+
+Where: `internal/harness/`
+
+- `harness.go` – environment whitelist, pins
+- `inspect.go` – version, keychain, warnings
+- `limits.go` – plan windows from Codex and `agy`
+
+Tests: `*_test.go`
+
+## Workspaces
+
+Where: `internal/workspace/`
+
+- `workspace.go` – projects, worktrees, places
+- `branches.go`
+- `runtime.go` – ports, `copy_files`, archive checks
+- `diff.go`
+- `gitcache.go` – filter and ref caches, `IsAncestor`
+- `files.go`
+- `filesearch.go` – index, grep
+- `vcs.go` – commit, push, fetch, conflicts, landed
+- `snapshot.go` – turn snapshots and archived file reads
+- `treestate.go` – a folder's picture around a shell call
+- `provenance.go` – the turns behind each hunk
+- `rewind.go`
+- `history.go` – archived workspaces, branch status and history notes
+- `gitlog.go` – the commit log with its lane graph, a file's log
+- `gitwatch.go` – the ref files a watcher stats, the commits a base gained
+
+Tests:
+
+- `*_test.go`
+- `nocommits_test.go` – a repo without commits: `NoCommitsError`, `HasCommits`, the diff of a direct workspace there
+
+## Forge
+
+Where: `internal/forge/`
+
+- `forge.go` – the interface (pull requests, checks, `BranchHead`, `Compare`), remote URLs
+- `rest.go`
+- `github.go`
+- `gitlab.go`
+- `forgejo.go` – also Gitea
+
+Tests:
+
+- `*_test.go` – against the fake
+- `live_test.go` – build tag `forgelive`: public repos on GitHub, GitLab.com and Codeberg without a token, run by hand
+
+## Agent tools
+
+Where: `internal/agentmcp/`
+
+- `agentmcp.go` – `commit`, `pull_request`, `pr_status` (left out with `--no-git`)
+- `terminal.go` – `read_terminal`
+- `orchestrate.go` – `--orchestrate`
+
+Tests:
+
+- `*_test.go`
+- `internal/daemon/agentws_test.go`, `places_test.go` (without git)
+
+## Terminals
+
+Where: `internal/terminal/`
+
+- `terminal.go` – the daemon's `Manager`
+- `tshim.go` – one terminal's PTY
+
+Tests: `*_test.go`
+
+## Notifications
+
+Where: `internal/notify/`
+
+- `notify.go` – macOS (through the app's poster or osascript) and ntfy, debounce
+
+Tests: `*_test.go`
+
+## Event bus
+
+Where: `internal/bus/`
+
+- `bus.go` – revisions, topics, resync
+
+Tests: `*_test.go`
+
+## TUI
+
+Where: `internal/tui/`
+
+- `model.go` – state, keys, commands
+- `view.go` – Inbox, Board
+- `frame.go` – the views' frame
+- `gitview.go` – the Git view, `f` fetch and the "origin moved" hints
+- `activityview.go`
+- `trail.go` – the step trail, start warnings as yellow "!" lines under their run's divider, a plan entry as one `▤ plan · heading` node (`plannode_test.go`, also the live plan events)
+- `sulkycall.go`
+- `mcpcall.go` – an MCP approval in words with its arguments as key: value lines (the Inbox row, the pane's approval block, the trail's permission node, the Projects row), `I` and the pager's arguments mode
+- `form.go` – `N`
+- `terminals.go` – `t`
+- `subagents.go` – `v`
+- `sublanes.go` – subagent lanes
+- `rewind.go` – `z`
+- `plan.go` – `i`, the plan pager
+- `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
+  - `toolout_test.go`
+  - `gallery_toolout_test.go`: board 114
+- `markdown.go` – the one Markdown renderer (goldmark's parse, board 107), used by the pager and the transcript's agent messages
+- `diffrail.go` – `d`'s turn rail
+- `history.go` – `h` in the diff: History (commit graph, cards, patches)
+- `timeline.go` – `l` in the diff: the current file's Timeline in History's place
+- `editlines.go` – `+n −m` per edit in the trail
+- `rowfacts.go` – the row facts of Projects: your folder's name and facts line, the accessory priority (overlaps, pull request with checks, landed, `+a −d`, age), last activity and the seven-day dim
+- `options.go`
+- `keys.go` – source of `docs/reference/tui-keys.md`, `o` shown only while `config.editor` says an editor is found
+- `wsproposal.go`
+- `projectform.go`
+- `archive.go` – `w`, marks (`M`), archived workspaces, restore
+- `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
+- `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
+
+Tests:
+
+- `*_test.go`
+- `model_test.go` – `drive` on staged data
+- `integration_test.go` – a real daemon
+- `pty_test.go` – `sulky ui` in a pseudo-terminal through a VT emulator
+- `render_test.go` – layout, NO_COLOR
+- `gallery*_test.go` – `make gallery`:
+  - `gallery_plan_test.go`: the plan pager, board 108
+  - `gallery_markdown_test.go`: an agent message as Markdown, board 107
+  - `gallery_fetch_test.go`: the forge's "origin moved" hints and `f` fetch, with their tests
+  - `gallery_groups_test.go`: board 112, the groups of Projects
+  - `gallery_folder_test.go`: your folder, hidden while fresh, and the rows' facts, with `rowfacts_test.go`
+  - `gallery_bottom_test.go`: board 113, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
+  - `gallery_prune_test.go`: board 116, the Prune screen's staged report and archives, with their scenes
+  - `prune_test.go`: the screen's keys, reports and confirm
+- `sidebar_test.go` – the layout edits, the keys and the list of groups
+- `editor_test.go` – `o` and the editor the daemon found
+- `history_test.go` – History's graph cells, keys and data flow
+- `timeline_test.go` – the Timeline's keys, lease and reloads
+- `plan_test.go` – the pager's keys, decisions and read-only states
+- `markdown_test.go` – the renderer (board 107's message, every construct, widths)
+
+## Paths, ids
+
+Where: `internal/paths/`, `internal/ids/`
+
+- `paths.go` – the layout under `SULKY_HOME`
+- `ids.go`
+
+Tests: `*_test.go`
+
+## Messages
+
+Where: `internal/msg/`
+
+- `msg.go` – ids and args of sulky's texts
+
+Tests:
+
+- `internal/notify/notify_test.go`
+- `macos/SulkyTests/MessageTests.swift`
+
+## Test doubles
+
+Where: `internal/acp/acptest/`, `internal/forge/forgetest/`
+
+- `fakeagent/main.go` – driven by prompt keywords ([testing.md](testing.md#the-fake-agent))
+- `fakeagent/replay.go` and `fakeagent/replay/*.json` – the `REPLAY:<name>` scripts (embedded)
+- `fakeagent/serve.go` – `fakeagent serve`, a dev server for run scripts
+- `mcpecho/main.go` – a one-tool MCP server
+- `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating a pull request)
+- `fakegh/main.go` – the same as a process
+
+Tests: `*_test.go`
+
+## Test environment
+
+Where: `internal/testenv/`
+
+- `build.go` – builds sulky and fakeagent once
+- `testenv.go` – minimal environment, `Eventually`
+
+Tests: used by the daemon and TUI tests
+
+## Live tests
+
+Where: `internal/live/`
+
+- `doc.go`
+- `env_test.go` – a daemon against the real harnesses with the person's logins, the cost cap
+- `claude_test.go`, `codex_test.go`, `opencode_test.go`, `antigravity_test.go` (`-tags live`)
+- `long_test.go` – the helpers of the tests that wait many minutes:
+  - `LIVE_LONG`
+  - `TestClaudeLongWait`, `TestCodexLongWait`
+- `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`
+- `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open
+
+Tests: `make live`, `make live-long`
+
+## Doc check
+
+Where: `internal/doccheck/`
+
+- `doccheck.go` – links and anchors
+- `codemap.go` – this map
+
+Tests: `*_test.go`
+
+## Generated API
+
+Where: `api/`
+
+- `schema.json`
+- `swift/SulkyAPI.swift` – both from `make api`
+
+Tests: `internal/api/contract/contract_test.go`
+
+## macOS app
+
+Where: `macos/`
+
+- `Sulky.xcodeproj` – hand-written
+- `Design/tokens.json`
+- `Design/sulky-app-icon.svg` – the mark on its dot display
+- `Design/sulky-wordmark-plain-*.svg` – the About window's wordmark
+
+Tests: none.
+
+## App client
+
+Where: `macos/SulkyKit/` (Swift package)
+
+- `Package.swift`
+- `SulkyClient.swift`
+- `LineSocket.swift` – NDJSON
+- `SulkyFeed.swift` – snapshot, events, reconnect
+- `Models.swift`
+- `SulkyError.swift`
+- `SulkyAPI.swift` – symlink
+- `Core/` – the app's pure logic:
+  - `InFlight.swift` – a request that must not start twice (a pull request being opened, per workspace) and `ProposalActions`, the proposal buttons' state while it opens
+  - `SidebarLayout.swift` – the projects as ungrouped and groups
+  - `ProjectArrangement.swift` – the layout and its moves (reorder, group, rename, ungroup, VoiceOver steps), the `project.arrange` payload
+  - `SidebarDrop.swift` – what a drop does
+  - `WorkspaceOrder.swift` – main first, then newest first
+  - `FolderRow.swift` – whether the tree lists a workspace (a fresh main is hidden) and the folder's facts (branch, changed)
+  - `EditorAction.swift` – Open in Editor: on or off, its title, the argv for a lone file, the Settings pop-up's choices
+  - `Diff.swift` – the patch parser, `WordDiff`, `DiffPrefs`, `ContextSteps`
+  - `PatchRows.swift` – a patch's rows, gap rows, the widest line
+  - `EditHunks.swift` – the hunks an edit wrote
+  - `TurnChanges.swift` – what a turn changed, the fetch queue
+  - `RewindTurns.swift` – the turns a rewind offers
+  - `Composer.swift`
+  - `Files.swift` – references, grep, code shading
+  - `PaletteLayout.swift`
+  - `GrepCursor.swift`
+  - `SearchNames.swift`
+  - `FileLenses.swift`
+  - `FileTree.swift`
+  - `WorkspaceTooltip.swift`
+  - `SulkyWords.swift`
+  - `TurnSummary.swift`
+  - `Subagents.swift`
+  - `ActivityTape.swift`
+  - `SpinnerWords.swift`
+  - `ToolMotion.swift`
+  - `TranscriptFollow.swift` – following the output, the pinned prompt, a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
+  - `TerminalAutoScroll.swift` – how fast the terminal drawer scrolls while a selection is dragged past its edge
+  - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
+  - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
+  - `DotMark.swift` – `DotGrid`, `MeterDots`
+  - `ActivityDisplayMotion.swift` – the activity display's scan, blink and fade
+  - `ConnectionGrace.swift` – how long a failed dial still counts as connecting, the launch mark's blink
+  - `Sources.swift` – an answer's sources
+  - `AboutInfo.swift`
+  - `PlanAccounts.swift`
+  - `UsageAccounts.swift`
+  - `UsageScope.swift` – `UsageRange` from local midnight, the 30 local day keys and the range's marks, the account selection (All accounts first, ↑↓, an account gone falls back to All) and its filter
+  - `UsageMeasured.swift` – the measured row of an account without plan windows, models merged by name, output speed
+  - `PlanFoot.swift`
+  - `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands
+  - `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask
+  - `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries
+  - `PlanGroups.swift` – model groups
+  - `RowSelection.swift` – ⌘/⇧-click, its kind, what a purge leaves selected
+  - `GitHistory.swift` – History's rows, pages, badges, ref chips
+  - `CommitCard.swift` – the commit card's paragraphs, file block and place
+  - `GraphLayout.swift` – the commit graph's cells and strokes
+  - `FileTimeline.swift` – a file's Timeline: pages, rows, rename, actions
+  - `ArchiveBatch.swift` – archiving several
+  - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
+  - `RowFact.swift` – the one fact of a sidebar tree row, by priority
+  - `LastActivity.swift` – when a workspace last moved, stale after seven days
+  - `WorkspaceFacts.swift` – the workspace hover card's lines
+  - `HoverCardLayout.swift` – a hover card's delay, grace and place beside its anchor
+  - `PurgeBatch.swift` – purging several archives: which, the outcome
+  - `PruneChoices.swift` – Prune…: the ages, the purge cutoff, which button and whether it is the default, the archive line's branches
+  - `DoneToday.swift` – the sidebar's Done today: entries of a digest, the day's hidden set, the archive an entry opens
+  - `PaceLabels.swift` – where a pace chart's words go clear of its lines and each other
+  - `MenuBarFit.swift` – the menu bar menu's scroll height on a short screen
+  - `ProjectID.swift` – the project id New Project derives from a name
+  - `Fetch.swift` – `FetchHints`: which repos have an origin, the bases that moved with their counts (`NewCommits`: 99+ from 100), History's hint per repo, the names a fetch's result line lists
+  - `ToolOutputSlice.swift` – a tool output block's last lines, hidden and cut counts, `ThoughtText`
+  - `BareURLs.swift` – http(s) URLs in plain text, without a sentence's trailing punctuation
+  - `PlaceDefault.swift` – the place a new workspace starts at: the project's branching, direct without git or before a repo's first commit
+  - `ProposalStart.swift` – `ProposalChoice` and what Start Workspace sends for a proposal (`accept_proposal` with only the changes, the stop kept on a harness change), which stops the Mode pop-up offers, whether a proposal is held back by the project's own stop
+
+Tests:
+
+- `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
+- `Tests/SulkyKitTests/`:
+  - `ClientTests.swift` – against `FakeServer.swift`
+  - `DaemonTests.swift`
+  - `DaemonFixture.swift`
+
+## App: commands
+
+Where: `macos/Sulky/`
+
+- `SulkyApp.swift` – `AppRuntime`, `AppDelegate`
+- `Design/`:
+  - `Tokens.swift` (generated), `Palette.swift`, `StateStyle.swift`, `Words.swift`, `MCPCallText.swift` – an MCP approval in the app's words, `ApprovalSubject`
+- `Commands/`:
+  - `AppCommand.swift`, `Registry.swift`, `MenuCommands.swift`, `TypingGuard.swift`
+  - `Resources/SpinnerWords.json`
+  - `Resources/Acknowledgements.json` – from `acknowledgements.py`
+
+Tests: in the app's test sections.
+
+## App: components
+
+Where: `macos/Sulky/Components/`
+
+- `StateBadge.swift`
+- `InboxRow.swift`
+- `WorkspaceRow.swift`
+- `ProjectTreeRow.swift`
+- `GroupHeaderRow.swift` – the group header, its name field, the drop line and target look
+- `SidebarFoot.swift` – plan windows, today, the daemon line
+- `ArchiveUndoNote.swift` – the Undo note above the foot, the hover Archive button, the “N landed · Archive N” tail line
+- `SessionHeader.swift`
+- `HeaderChips.swift`
+- `SubagentStrip.swift`
+- `SubagentQuickLook.swift`
+- `SubagentTimeline.swift`
+- `StartedList.swift`
+- `OptionsSwitcher.swift`
+- `ModeRing.swift`
+- `Transcript.swift`
+- `EditPatch.swift` – an edit folded open
+- `ToolOutputBlock.swift` – a tool call's output block, the tool row's copying (menu, ⌘C, focus)
+- `TurnChangesCard.swift` – a turn's changes under its end
+- `MarkdownBlocksView.swift` – headings, lists, quotes, rules, images, tables, code
+- `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
+- `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks
+- `SulkyCallLine.swift`
+- `ActivityLine.swift` – the activity block and its dot display
+- `ToolGlyph.swift`
+- `SourceChips.swift`
+- `PlanList.swift`
+- `ApprovalBar.swift` – approval and ask cards
+- `SuggestedRule.swift`
+- `CardReply.swift`
+- `Composer.swift`
+- `ComposerTextView.swift`
+- `ReferencePopover.swift`
+- `QueueList.swift`
+- `Context*.swift`
+- `UsagePace.swift`
+- `ResultLine.swift`
+- `EmptyStates.swift`
+- `LaunchMark.swift` – the wordmark while the app connects
+- `CaughtUp.swift`
+- `HelpOverlay.swift`
+- `RepoStatus.swift`
+- `SegmentBar.swift`
+- `TextRuns.swift`
+- `PatchLines.swift` – the shared line rows of a patch (Diff window, Files › Changes, the transcript)
+
+Tests: in the app's test sections.
+
+## App: model
+
+Where: `macos/Sulky/Model/`
+
+- `AppModel*.swift` – snapshot, selection, feed, parts by topic:
+  - `AppModel+Groups.swift` – group folds, project.arrange
+  - `AppModel+DoneToday.swift` – the sidebar's Done today: refresh, Hide, Clear, where an entry opens
+  - `AppModel+Folder.swift` – the project row as the folder: open it, Prompt in Folder, Clear Folder Conversation
+- `SessionModel.swift`
+- `ToolOutputs.swift` – the opened tool calls and their fetched output (`session.tool_output`), per session
+- `Said.swift` – daemon messages localized
+- `Approvals.swift`
+- `Triage.swift`
+- `PeekModel.swift`
+- `RuleSuggestion.swift`
+- `Proposals.swift`
+- `WorkspaceProposals.swift`
+- `TranscriptSearch.swift` – ⌘F
+- `ComposerModel.swift`
+- `PromptHistory.swift`
+- `NewWorkspaceDraft.swift`
+- `ProjectEditor.swift`
+- `ArchiveModel.swift`
+- `ArchiveManyModel.swift`
+- `WorkspaceCardData.swift` – what the workspace card shows, usage loaded when it opens
+- `AppModel+QuickArchive.swift` – the quick archive (⌘⌫, the hover button, the landed tail), the Undo note's state and Undo
+- `PurgeManyModel.swift`
+- `PruneModel.swift` – Prune…: the report, the purge section's list, the run (prune, then the listed archives)
+- `HistoryModel.swift`
+- `CommitModel.swift`
+- `DiffModel.swift`
+- `PlanReaderModel.swift` – the Plan window's state
+- `AppModel+Plan.swift` – Read Plan
+- `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor
+- `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
+- `FileBrowserModel.swift`
+- `GitLogModel.swift` – History: `workspace.history`, pages, refresh, a commit's files
+- `RefsLease`, the watch lease History and the Timeline share
+- `FileTimelineModel.swift` – the Timeline: `workspace.file_history`, which file, Diff with Previous
+- `FileTabs.swift`
+- `FileLenses.swift`
+- `FileTreeModel.swift`
+- `TerminalDrawerModel.swift`
+- `PlanPace*.swift`
+- `ProjectTree.swift`
+- `AgentUpdate.swift` – the launch agent around an update
+- `FaviconStore.swift`
+
+Tests: in the app's test sections.
+
+## App: views
+
+Where: `macos/Sulky/Views/`
+
+- `MainWindow.swift` – toolbar, columns, restoration
+- `Sidebar.swift`
+- `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
+- `SessionView.swift` – the transcript and its selection across the messages in the current run
+- scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance
+- `SubagentFocus.swift`
+- `SubagentLane.swift`
+- `NewWorkspaceView.swift`
+- `StartOptions.swift`
+- `FilesSidebar.swift`
+- `FileSearchLens.swift`
+- `FileTabsHost.swift` – the tabs beside Chat, a commit's and a turn's patch
+- `FileBrowser.swift`
+- `PaletteFiles.swift` – ⌘P
+- `FileTree.swift`
+- `ChangesLens.swift`
+- `GitHistorySection.swift` – History under the Changes lens: `LensSplit`, head, scope, rows, `CommitGraph`, `AttributionBadge`, commit menu
+- `FileTimelineSection.swift` – the Timeline under the All lens: head, rows, menu
+- `CommitCard.swift` – the commit card's body over History's and the Timeline's commits
+- `HoverCard.swift` – the hover-card host both cards use: its panel, the row anchor
+- `WorkspaceCard.swift` – the workspace card beside a sidebar tree row
+- `AgentLens.swift`
+- `LensList.swift`
+- `DiffWindow.swift`
+- `PlanReaderWindow.swift` – the Plan window
+- `TerminalDrawer.swift` – the drawer
+- its terminal view's selection follows a scroll during a held press and auto-scrolls past the edges (SwiftTerm does neither)
+- `BoardView.swift`
+- `Project*.swift` – a project's views, Settings › Projects
+- `GitAcross.swift`
+- `CaughtUpView.swift`
+- `PeekPanel.swift`
+- `CommandPalette.swift` – ⌘K
+- `SearchResults.swift`
+- `HistoryView.swift`
+- `RestoreSheet.swift` – Restore and Purge History confirmation sheets
+- `ArchiveManySheet.swift` – Archive N and the multi-selection placeholder
+- `PurgeManySheet.swift` – Purge N Histories…
+- `MenuBarContent.swift`
+- `UsageWindow.swift` – ⌘5: the account list, the range in the toolbar, the 30 local days
+- `AboutWindow.swift`
+- `*Sheet.swift`
+- `FirstRunView.swift`
+- `Settings*.swift`, `HarnessSettings.swift`, `PolicySettings.swift`
+
+Tests: in the app's test sections.
+
+## App: system
+
+Where: `macos/Sulky/System/`, `macos/Support/`
+
+- `DaemonService.swift` – SMAppService, takeover, CLI link
+- `AppUpdater.swift` – Sparkle
+- `AppSettings.swift`
+- `GlobalHotKey.swift`
+- `Notifier.swift`
+- `HeadlessPoster.swift` – the entry point and `--post-notification`, the daemon's posts while the app is closed
+- `AmbientPanel.swift`
+- `Dictation.swift`
+- `SSHTunnel.swift` – a remote daemon's socket
+- `Perf.swift` – signposts
+- `Support/`:
+  - `Info.plist`
+  - `*.entitlements`
+  - `io.sulky*.plist` – launch agents
+  - `build-helper.sh` – the Go helper for Xcode
+  - `copy-launch-agent.sh`
+  - `strip-sparkle-xpc.sh`
+  - `release.sh`
+  - `xcb.sh` – quiet xcodebuild
+  - `xcresult.py`
+  - `vm.sh`, `vm-provision.sh` – the macOS VM
+  - `gen-design.py` – tokens to colorsets, the mark's dots to `DotMark`
+  - `app-icon.py` – the app icon's PNGs from the mark
+  - `gallery.py`
+  - `l10n.py`
+  - `acknowledgements.py`
+
+Tests: none.
+
+## App tests
+
+Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
+
+- `SulkyTests/` (`make app-test`):
+  - `*Tests.swift`, one suite per part
+  - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
+  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go
+  - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
+  - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
+  - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
+  - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
+  - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label
+- `SulkyUITests/` (`make app-uitest`):
+  - `UITestApp.swift` – against a throwaway daemon
+  - `*UITests.swift`
+  - `UITestInput.swift` – the VM's input: `withUSLayout`, `clickFold`, `wheel`, `hoverChange`, `escEsc`, `settled`
+  - `KeyboardLayout.swift` – the input source through HIToolbox
+  - `HandItemsUITests.swift`, `NavigationUITests.swift`, `TranscriptUITests.swift`, `SelectionUITests.swift` (dragging across paragraphs and answers, Copy Message and ⌘-click), `SessionCardsUITests.swift`, `FilesUITests.swift`, `SubagentUITests.swift`, `SettingsUITests.swift`, `InputItemsUITests.swift`, `InputItems2UITests.swift`, `HandItems2UITests.swift`, `HandSystemUITests.swift`, `HandLaunchdUITests.swift` – hand test items (the system ones use the app's `SULKY_TEST_*` hooks, [testing.md](testing.md#the-test-environment))
+  - `HandLookUITests.swift` – a second camera beside the tour, for the items that only look right (`make vm-uitest SUITE=HandLookUITests`)
+  - `ComposerStartUITests.swift` – mode, model and effort keep their line when a prompt starts the agent
+  - `ProposalUITests.swift` – Open Pull Request reads “Opening…” and both buttons are off while a slow fake forge answers
+  - `PlanWindowUITests.swift` – the Plan window: what opens it, keys, Send Back, ⌘C, the confirmation in a guarded project, Antigravity's foot
+  - `WindowTourUITests.swift` – every window photographed (`make vm-tour`)
+  - `Live/DaemonFixture.swift` – symlink
+
+Tests:
+
+- `SulkyTests/Gallery/` (`make app-gallery`):
+  - `GalleryTests.swift`
+  - `Scenes.swift`
+  - `Renderer.swift`
+  - `Fixtures.swift` – the boards' data
+  - `*Scenes.swift` – by topic:
+    - `PlanReaderScenes.swift` – the Plan window
+    - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
+    - `EditorScenes.swift` – board 22d and the Editor row
+
+## App live tests
+
+Where: `macos/SulkyTests/Live/`
+
+- against a throwaway daemon: `AppHarness.swift` – `withApp`, `waitUntil`
+- `DaemonFixture.swift` – symlink
+- `RecordingCenter.swift`
+- `R*Tests.swift` – by milestone round
+- `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
+- `PerfSelectTests.swift`
+
+Tests: none.
+
+## Workflows
+
+Where: `.github/workflows/`
+
+- `ci.yml` – checks, tests, the Linux archives, macOS
+- `site.yml` – sends `repository_dispatch` to gethash/sulky.io when a release is published or the documents change (secret `SITE_DISPATCH_TOKEN`)
+
+Tests: none.
+
+## Packaging
+
+Where: `packaging/homebrew/`
+
+- `Casks/sulky-app.rb`
+- `Formula/sulky.rb`
+- `bump.sh` – version and sha256
+
+Tests: `brew style`
+
+## Linux check
+
+Where: `packaging/linux/`
+
+- `systemd.Dockerfile` – Debian with systemd as PID 1 and a lingering user
+- `check.sh` – install, restarts, uninstall against the user manager
+
+Tests: `make linux-systemd`
+
+## Spike: m0
+
+Where: `spike/m0/`
+
+- `main.go` – ACP probe for the [harness findings](spikes/README.md)
+
+Tests: none.
+
+## Spike: ratelimits
+
+Where: `spike/ratelimits/`
+
+- `main.go` – reads the sessions' `events.jsonl` and lists the rate limits the fold classified and the limit-like errors it did not
+- `main_test.go` – a fixture home, offline
+
+Tests: `make check`

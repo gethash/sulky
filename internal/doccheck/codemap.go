@@ -8,33 +8,34 @@ import (
 	"strings"
 )
 
-// The code map (docs/MAP.md) is a table with one row per component: the
-// Where column names the component's directories, the Files and Tests
-// columns name its files in code spans. A name there is usually short: a
-// file's base name or its path below one of the row's directories
+// The code map (docs/MAP.md) has one section per component: a "## "
+// heading, a "Where:" line that names the component's directories, then its
+// files and tests in code spans, one list line per file so that changes to
+// different files touch different lines. A name is usually short: a file's
+// base name or its path below one of the section's directories
 // (`contract/gen.go`), wherever below it the file lies, so the map needs no
 // edit when a package moves its sources one folder down. A full path from
-// the repository's root works in every row. A name may hold '*'
+// the repository's root works in every section. A name may hold '*'
 // (`migrations/*.sql`); a name with an extension that is a directory
 // (`Sulky.xcodeproj`) stands for everything in it; a name that ends in '/'
-// only groups the names after it and must exist, but names no file. A row
-// may mention another row's file (`Core/Diff.swift` in the app's model):
-// such a name must exist somewhere in the repository, but only the row
-// whose directories hold a file names it.
+// only groups the names nested below it and must exist, but names no file.
+// A section may mention another section's file (`Core/Diff.swift` in the
+// app's model): such a name must exist somewhere in the repository, but only
+// the section whose directories hold a file names it.
 
 var codeSpanText = regexp.MustCompile("`([^`]+)`")
 
-// A mapName is one path named in a row of the map.
+// A mapName is one path named in a section of the map.
 type mapName struct {
-	row  string   // the row's component, for messages
-	dirs []string // the row's Where directories, with a trailing '/'
-	name string
+	section string   // the section's component, for messages
+	dirs    []string // the section's Where directories, with a trailing '/'
+	name    string
 }
 
 // CheckMap checks the code map's text against the repository's files
 // (paths relative to the root, with '/'). It returns one problem per name
 // in the map that matches no file and per file for which mustName is true
-// that no row names.
+// that no section names.
 func CheckMap(text string, files []string, mustName func(string) bool) []string {
 	exts := map[string]bool{}
 	for _, f := range files {
@@ -46,38 +47,43 @@ func CheckMap(text string, files []string, mustName func(string) bool) []string 
 	}
 	var problems []string
 	var names []mapName
-	rows := 0
+	sections := 0
+	section := ""
+	var dirs []string
+	wantWhere := false
 	for i, line := range strings.Split(text, "\n") {
-		if !strings.HasPrefix(line, "|") || strings.HasPrefix(line, "|---") {
+		if heading, ok := strings.CutPrefix(line, "## "); ok {
+			sections++
+			section = strings.TrimSpace(heading)
+			dirs = nil
+			wantWhere = true
 			continue
 		}
-		cells := strings.Split(line, "|")
-		if len(cells) != 6 {
-			problems = append(problems, fmt.Sprintf("MAP.md:%d: a row needs four cells, has %d", i+1, len(cells)-2))
-			continue
+		if section == "" || strings.TrimSpace(line) == "" {
+			continue // the introduction, blank lines
 		}
-		rows++
-		if rows == 1 {
-			continue // the header
-		}
-		row := strings.TrimSpace(cells[1])
-		var dirs []string
-		for _, m := range codeSpanText.FindAllStringSubmatch(cells[2], -1) {
-			if d := m[1]; strings.HasSuffix(d, "/") {
-				dirs = append(dirs, d)
-				names = append(names, mapName{row: row, name: d})
-			}
-		}
-		for _, cell := range cells[3:5] {
-			for _, m := range codeSpanText.FindAllStringSubmatch(cell, -1) {
-				if isPathName(m[1], exts) {
-					names = append(names, mapName{row: row, dirs: dirs, name: m[1]})
+		if where, ok := strings.CutPrefix(line, "Where:"); ok && wantWhere {
+			wantWhere = false
+			for _, m := range codeSpanText.FindAllStringSubmatch(where, -1) {
+				if d := m[1]; strings.HasSuffix(d, "/") {
+					dirs = append(dirs, d)
+					names = append(names, mapName{section: section, name: d})
 				}
+			}
+			continue
+		}
+		if wantWhere {
+			problems = append(problems, fmt.Sprintf("MAP.md:%d: section %q needs a Where line first", i+1, section))
+			wantWhere = false
+		}
+		for _, m := range codeSpanText.FindAllStringSubmatch(line, -1) {
+			if isPathName(m[1], exts) {
+				names = append(names, mapName{section: section, dirs: dirs, name: m[1]})
 			}
 		}
 	}
-	if rows < 2 {
-		return append(problems, "MAP.md: no table rows found")
+	if sections == 0 {
+		return append(problems, "MAP.md: no sections found")
 	}
 
 	named := map[string]bool{}
@@ -102,7 +108,7 @@ func CheckMap(text string, files []string, mustName func(string) bool) []string 
 			}
 		}
 		if !found {
-			problems = append(problems, fmt.Sprintf("MAP.md, row %q: %s does not exist", n.row, n.name))
+			problems = append(problems, fmt.Sprintf("MAP.md, section %q: %s does not exist", n.section, n.name))
 		}
 	}
 	var missing []string
@@ -113,7 +119,7 @@ func CheckMap(text string, files []string, mustName func(string) bool) []string 
 	}
 	sort.Strings(missing)
 	for _, f := range missing {
-		problems = append(problems, fmt.Sprintf("MAP.md: no row names %s", f))
+		problems = append(problems, fmt.Sprintf("MAP.md: no section names %s", f))
 	}
 	return problems
 }
@@ -140,7 +146,7 @@ func isPathName(s string, exts map[string]bool) bool {
 }
 
 // matches reports whether the name names file f itself (whole) or a
-// directory f lies in (inside): from the root, or below one of the row's
+// directory f lies in (inside): from the root, or below one of the section's
 // directories, its components matching the last ones of the path.
 func (n mapName) matches(f string) (whole, inside bool) {
 	pat := strings.Split(strings.TrimSuffix(n.name, "/"), "/")
