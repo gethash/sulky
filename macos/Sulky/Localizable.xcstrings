@@ -29177,6 +29177,18 @@
         }
       }
     },
+    "your folder's agent": {
+      "comment": "Shares the folder with …: the agent working in the project folder itself (main)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dem Agenten deines Ordners"
+          }
+        }
+      }
+    },
     "your selection in Files": {
       "comment": "Reference list: lines selected in Files",
       "extractionState": "manual",

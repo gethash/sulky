@@ -1005,10 +1005,7 @@ func (m *Model) boardRows(it item, w int) []string {
 	}
 	rows := []string{row}
 	if s := it.session; s != nil && s.EndedAt == 0 && len(s.SharedWith) > 0 {
-		var names []string
-		for _, ref := range s.SharedWith {
-			names = append(names, m.titleOfRef(ref))
-		}
+		names := m.sharerNames(s.SharedWith)
 		for _, l := range strings.Split(wrap("direct · shares folder with "+strings.Join(names, ", "), max(10, w-4)), "\n") {
 			rows = append(rows, sDim.Render("    "+strings.TrimRight(l, " ")))
 		}
@@ -1100,11 +1097,7 @@ func (m *Model) chips(it item) []chip {
 		out = append(out, chip{text: b})
 	}
 	if s != nil && live && len(s.SharedWith) > 0 {
-		var names []string
-		for _, ref := range s.SharedWith {
-			names = append(names, m.titleOfRef(ref))
-		}
-		out = append(out, chip{text: "shares folder with " + strings.Join(names, ", ")})
+		out = append(out, chip{text: "shares folder with " + strings.Join(m.sharerNames(s.SharedWith), ", ")})
 	}
 	if p := prChip(it.ws); p != "" {
 		out = append(out, chip{text: p})

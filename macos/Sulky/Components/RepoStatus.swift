@@ -126,7 +126,7 @@ struct RepoStatus: View {
             out.append(String(localized: "from \(Self.base(r))", comment: "Changes lens: the base the branch started from"))
         }
         if first {
-            let shared = (row.session?.sharedWith ?? []).map { model.title(of: $0) }
+            let shared = (row.session?.sharedWith ?? []).map { model.sharerName($0) }
             if !shared.isEmpty {
                 out.append(String(localized: "shares the folder with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"))
             }

@@ -645,3 +645,20 @@ func (m *Model) titleOfRef(ref string) string {
 	}
 	return ref
 }
+
+// sharerNames names the workspaces that work in the same folder. The
+// folder's own workspace is named by its agent: "shares folder with your
+// folder" would say the folder shares itself.
+func (m *Model) sharerNames(refs []string) []string {
+	names := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		name := m.titleOfRef(ref)
+		for _, r := range m.status.Rows {
+			if r.Workspace.Ref() == ref && r.Workspace.Kind == store.KindMain && oneLine(r.Workspace.Title) == "" {
+				name = folderTitle + "'s agent"
+			}
+		}
+		names = append(names, name)
+	}
+	return names
+}
