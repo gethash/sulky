@@ -48,7 +48,7 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] ⌘⌫ ⌘⌫ through two landed rows archives both without a sheet; a dirty row still opens the sheet (`SidebarUITests.testQuickArchiveAndUndo`, unrun in the VM)
 - [ ] "N landed · Archive N": the all-clean path with one Undo, and the fallback to the Archive N sheet when one warns; a refused Undo (name taken) shows the daemon's words until the next archive
 - [ ] Project settings › Clean up writes `archive_landed`; a custom `36h` shows as is; with "Right away" a merged branch's workspace whose agent only waits disappears within about two minutes, its agent stopped, and its archived row says "archived automatically"
-- [ ] TUI in a real terminal: a stale row is dim; "direct · shares folder with your folder" reads well
+- [ ] TUI in a real terminal: a stale row is dim; a direct workspace beside a live folder agent reads "direct · shares folder with your folder's agent"
 
 ## App: chat, composer, transcript
 

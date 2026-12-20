@@ -256,3 +256,24 @@ func TestProjectOptionsShowArchiveLanded(t *testing.T) {
 		t.Errorf("never is the default and stays out:\n%s", v)
 	}
 }
+
+// A direct workspace that shares the folder with main names main's agent,
+// not "your folder", which would say the folder shares itself; a titled
+// main keeps its title.
+func TestSharerNames(t *testing.T) {
+	row := func(name, kind, title string) api.BoardRow {
+		return api.BoardRow{BoardRow: store.BoardRow{Workspace: store.Workspace{ProjectID: "shop", Name: name, Kind: kind, Title: title}}}
+	}
+	m := &Model{status: api.StatusResult{Rows: []api.BoardRow{
+		row("main", store.KindMain, ""),
+		row("fix", store.KindDirect, "Fix the cart"),
+	}}}
+	got := strings.Join(m.sharerNames([]string{"shop/main", "shop/fix", "shop/gone"}), ", ")
+	if want := "your folder's agent, Fix the cart, shop/gone"; got != want {
+		t.Errorf("names %q, want %q", got, want)
+	}
+	m.status.Rows[0].Workspace.Title = "Ops"
+	if got := m.sharerNames([]string{"shop/main"}); got[0] != "Ops" {
+		t.Errorf("titled main %q", got[0])
+	}
+}

@@ -374,7 +374,7 @@ struct HeaderChips: View {
         if gitRepos.count > 1 {
             runs.add(" · " + String(localized: "\(gitRepos.count) repos", comment: "Header chip: a workspace over several repos"), Palette.dim)
         }
-        let shared = (row.session?.sharedWith ?? []).map { model.title(of: $0) }
+        let shared = (row.session?.sharedWith ?? []).map { model.sharerName($0) }
         if !shared.isEmpty {
             runs.add(" · " + String(localized: "shares the folder with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"), Palette.dim)
         }
@@ -384,7 +384,7 @@ struct HeaderChips: View {
     /// “direct · shares the folder with …” for a direct workspace without
     /// git that shares the project folder.
     private var folderRuns: TextRuns? {
-        let shared = (row.session?.sharedWith ?? []).map { model.title(of: $0) }
+        let shared = (row.session?.sharedWith ?? []).map { model.sharerName($0) }
         guard row.workspace.kind != "worktree", !shared.isEmpty else { return nil }
         return TextRuns().adding(String(localized: "direct", comment: "Header chip: a workspace in the project folder, without a branch of its own"), Palette.ink)
             .adding(" · " + String(localized: "shares the folder with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"), Palette.dim)

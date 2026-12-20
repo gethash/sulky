@@ -51,6 +51,17 @@ extension AppModel {
         return treeRef == ref || entry(for: ref) == nil
     }
 
+    /// A workspace that works in the same folder, as “shares the folder
+    /// with …” names it: the folder's own workspace by its agent, as
+    /// “shares the folder with Your folder” would say the folder shares
+    /// itself.
+    func sharerName(_ ref: String) -> String {
+        if row(for: ref)?.workspace.isMain == true {
+            return String(localized: "your folder's agent", comment: "Shares the folder with …: the agent working in the project folder itself (main)")
+        }
+        return title(of: ref)
+    }
+
     /// Clear Folder Conversation…: today's archive of main, in the same
     /// sheet, worded for the folder. Only while main has a conversation.
     func askClearFolder(_ project: String) {
