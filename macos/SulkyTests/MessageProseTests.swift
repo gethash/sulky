@@ -118,6 +118,24 @@ import Testing
         #expect(AppRuntime.pasteboard.string(forType: .string) == "First paragraph.\n•\titem")
     }
 
+    /// Copy Link selects the link and asks the view for URL types only
+    /// (#24). The menu writes to the general pasteboard; the test asks for
+    /// the same types on the test pasteboard.
+    @Test func copyLinkWritesTheURL() throws {
+        let view = ProseTextView(usingTextLayoutManager: true)
+        view.show(ProseStyle.attributed(MessageProse.leaves(messageBlocks("see [example](https://example.com/x) here")), marks: []))
+        let storage = try #require(view.textStorage)
+        var link = NSRange(location: NSNotFound, length: 0)
+        storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            if value != nil { link = range }
+        }
+        #expect(link.location != NSNotFound)
+        view.setSelectedRange(link)
+        let pb = AppRuntime.pasteboard
+        #expect(view.writeSelection(to: pb, types: [.URL, NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")]))
+        #expect(pb.string(forType: .URL) == "https://example.com/x")
+    }
+
     @Test func layoutMatchesTheTextItReplaces() {
         let words = "First paragraph with enough words that it wraps over more than one line in the column we give it here."
         let width: CGFloat = 300

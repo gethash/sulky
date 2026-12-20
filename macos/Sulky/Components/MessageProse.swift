@@ -597,8 +597,10 @@ final class ProseTextView: NSTextView {
 
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
+    /// Plain text for the string type. The URL types that the context
+    /// menu's Copy Link asks for go to AppKit, which writes the link's URL.
     override func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .string else { return false }
+        guard type == .string else { return super.writeSelection(to: pboard, type: type) }
         return pboard.setString(selectedPlain(), forType: .string)
     }
 
