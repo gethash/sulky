@@ -77,8 +77,14 @@ func TestArchivedWorkspaces(t *testing.T) {
 	if err := s.SetPendingStart("w6", []byte(`{"prompt":"start"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ArchiveWorkspace("w6"); err != nil {
+	if err := s.ArchiveWorkspace("w6", ArchivedByAuto); err != nil {
 		t.Fatal(err)
+	}
+	if w, err := s.Workspace("w6"); err != nil || w.ArchivedBy != ArchivedByAuto {
+		t.Fatalf("archived by the sweep: %+v %v", w, err)
+	}
+	if w, err := s.Workspace("w1"); err != nil || w.ArchivedBy != "" {
+		t.Fatalf("archived by the person: %+v %v", w, err)
 	}
 	if err := s.SetPendingStart("w6", []byte(`{"prompt":"late start"}`)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("archived workspace accepted a pending start: %v", err)

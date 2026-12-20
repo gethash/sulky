@@ -510,6 +510,7 @@ func (d *Daemon) prLoop(ctx context.Context) {
 	}
 	for {
 		d.checkPRs(ctx)
+		d.kickSweep() // the pass may have seen a merge; an age may have run out
 		timer := time.NewTimer(interval)
 		for due := false; !due; {
 			select {

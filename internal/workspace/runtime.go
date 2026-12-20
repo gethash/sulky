@@ -202,6 +202,9 @@ type ArchiveOptions struct {
 	// Stop: the daemon stops the workspace's agent first (see
 	// api.WorkspaceArchiveParams.Stop); Archive itself never sees one.
 	Stop bool
+	// By says who archives: "" the person, store.ArchivedByAuto the
+	// daemon's sweep.
+	By string
 }
 
 // Dirty lists repos of the workspace with uncommitted or untracked changes.
@@ -418,7 +421,7 @@ func (m *Manager) Archive(w store.Workspace, opt ArchiveOptions) error {
 	if w.Kind == store.KindWorktree {
 		_ = os.RemoveAll(m.Layout.WorkspaceDir(w.ProjectID, w.Name))
 	}
-	return m.Store.ArchiveWorkspace(w.ID)
+	return m.Store.ArchiveWorkspace(w.ID, opt.By)
 }
 
 // removeWorktree removes one worktree; force also takes untracked files

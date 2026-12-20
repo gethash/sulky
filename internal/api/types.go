@@ -1030,11 +1030,15 @@ type ProjectConfig struct {
 	// Branching is where new workspaces work by default: new (the
 	// default), pick or direct. NoGit: the project has no git repo, so
 	// every workspace works directly whatever Branching says.
-	Branching string        `json:"branching"`
-	NoGit     bool          `json:"no_git,omitempty"`
-	Repos     []ProjectRepo `json:"repos"`
-	MCP       []MCPInfo     `json:"mcp,omitempty"`
-	Policies  []PolicyRule  `json:"policies,omitempty"`
+	Branching string `json:"branching"`
+	// ArchiveLanded says when the daemon archives a workspace whose work
+	// has landed: never (the default; "" from a daemon before the key),
+	// now or an age such as 1d or 36h. It never stops an agent.
+	ArchiveLanded string        `json:"archive_landed,omitempty"`
+	NoGit         bool          `json:"no_git,omitempty"`
+	Repos         []ProjectRepo `json:"repos"`
+	MCP           []MCPInfo     `json:"mcp,omitempty"`
+	Policies      []PolicyRule  `json:"policies,omitempty"`
 	// Guarded: approvals = "ask" through the harness's mode, so leaving the
 	// asking modes needs confirm (config.ModeGuarded).
 	Guarded bool `json:"guarded,omitempty"`
@@ -1113,6 +1117,8 @@ type ProjectUpdateParams struct {
 	// the key (back to the default, 3).
 	MaxAgentWorkspaces *int    `json:"max_agent_workspaces,omitempty"`
 	Branching          *string `json:"branching,omitempty"` // new | pick | direct; "" removes the key
+	// ArchiveLanded: never | now | an age (1d, 36h); "" removes the key.
+	ArchiveLanded *string `json:"archive_landed,omitempty"`
 	// Confirm allows a change that ends the approvals guard of the project
 	// (removing approvals = "ask", or a harness that cannot ask); without
 	// it such a change fails with CodeConfirm.

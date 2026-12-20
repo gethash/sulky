@@ -102,6 +102,50 @@ func TestMaxAgentWorkspaces(t *testing.T) {
 	}
 }
 
+// archive_landed: never when unset, "now" waits for nothing, an age waits
+// that long; the age rule is the one of workspace.prune.
+func TestArchiveLanded(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	const day = 24 * time.Hour
+	for _, c := range []struct {
+		line   string
+		want   string
+		after  time.Duration
+		active bool
+	}{
+		{"", "never", 0, false},
+		{"archive_landed = \"never\"\n", "never", 0, false},
+		{"archive_landed = \"now\"\n", "now", 0, true},
+		{"archive_landed = \"7d\"\n", "7d", 7 * day, true},
+		{"archive_landed = \"36h\"\n", "36h", 36 * time.Hour, true},
+	} {
+		os.WriteFile(p, []byte("[project.p]\nharness = \"claude\"\n"+c.line+"[[project.p.repo]]\nname = \"r\"\npath = \"/tmp\"\n"), 0o600)
+		cfg, err := Load(p)
+		if err != nil {
+			t.Fatalf("%q: %v", c.line, err)
+		}
+		pr := cfg.Project["p"]
+		after, ok := pr.ArchiveLandedAfter()
+		if pr.ArchiveLandedOrDefault() != c.want || after != c.after || ok != c.active {
+			t.Errorf("%q: %q %v %v, want %q %v %v", c.line, pr.ArchiveLandedOrDefault(), after, ok, c.want, c.after, c.active)
+		}
+	}
+}
+
+func TestParseAge(t *testing.T) {
+	const day = 24 * time.Hour
+	for in, want := range map[string]time.Duration{"0d": 0, "14d": 14 * day, "36h": 36 * time.Hour, "90m": 90 * time.Minute} {
+		if got, err := ParseAge(in); err != nil || got != want {
+			t.Errorf("ParseAge(%q) = %v, %v, want %v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "d", "-1d", "-12h", "1.5d", "106752d", "soon"} {
+		if got, err := ParseAge(in); err == nil {
+			t.Errorf("accepted %q as %v", in, got)
+		}
+	}
+}
+
 func TestValidateRejectsOptionLikeBranch(t *testing.T) {
 	for _, b := range []string{"--output=/tmp/x", "a..b", "main branch"} {
 		c := &Config{Harness: map[string]Harness{"h": {Command: []string{"x"}}}, Project: map[string]Project{
@@ -150,6 +194,8 @@ func TestValidateErrors(t *testing.T) {
 		{"editor name", func(c *Config) { c.Editor.Name = "nope" }, `editor.name: unknown editor "nope" (auto, vscode,`},
 		{"editor name from before Grok Build", func(c *Config) { c.Editor.Name = "cursor" }, `editor.name: unknown editor "cursor" (auto, vscode, grokbuild,`},
 		{"editor command without a name", func(c *Config) { c.Editor.Command = "code-insiders" }, "editor.command needs an editor.name"},
+		{"archive landed", func(c *Config) { p := c.Project["p"]; p.ArchiveLanded = "soon"; c.Project["p"] = p }, `archive_landed must be "never", "now" or an age like 7d or 36h, not "soon"`},
+		{"archive landed negative", func(c *Config) { p := c.Project["p"]; p.ArchiveLanded = "-1d"; c.Project["p"] = p }, "archive_landed must be"},
 		{"max agent workspaces", func(c *Config) { p := c.Project["p"]; n := -1; p.MaxAgentWorkspaces = &n; c.Project["p"] = p }, "max_agent_workspaces must be 0 (no limit) or more, not -1"},
 	} {
 		cfg := base()

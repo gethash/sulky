@@ -334,6 +334,9 @@ func printProjectConfig(pc api.ProjectConfig) {
 	row("notify", strconv.FormatBool(pc.Notify))
 	row("commit_trailer", strconv.FormatBool(pc.CommitTrailer))
 	row("branching", pc.Branching)
+	if pc.ArchiveLanded != "" { // "" from a daemon before the key
+		row("archive_landed", pc.ArchiveLanded)
+	}
 	if pc.NoGit {
 		row("git", "none: every workspace works in the project folder")
 	}
@@ -395,7 +398,7 @@ func policyText(r api.PolicyRule) string {
 
 // projectKeys are the keys `project set` changes; the rest of a project
 // (repos, policies, MCP) has commands or stays in config.toml.
-var projectKeys = []string{"name", "harness", "model", "mode", "stop", "effort", "approvals", "copy_files", "setup", "run", "teardown", "notify", "commit_trailer", "sulky_tools", "agent_prs", "agent_workspaces", "max_agent_workspaces", "branching"}
+var projectKeys = []string{"name", "harness", "model", "mode", "stop", "effort", "approvals", "copy_files", "setup", "run", "teardown", "notify", "commit_trailer", "sulky_tools", "agent_prs", "agent_workspaces", "max_agent_workspaces", "branching", "archive_landed"}
 
 func projectSetCmd() *cobra.Command {
 	var yes bool
@@ -407,7 +410,9 @@ func projectSetCmd() *cobra.Command {
 				"agent_prs propose or open; agent_workspaces propose, start or off (whether agents start workspaces on other "+
 				"harnesses: propose waits in the inbox, start does it at once, off hides the tools); "+
 				"max_agent_workspaces a number (default 3, 0 for no limit: how many workspaces an agent starts at once "+
-				"under start before the next one waits in the inbox); branching new, pick or direct (where new workspaces work).",
+				"under start before the next one waits in the inbox); branching new, pick or direct (where new workspaces work); "+
+				"archive_landed never (the default), now or an age such as 1d or 36h (the daemon archives a workspace "+
+				"whose work has landed once it has rested that long; it never stops an agent).",
 			"Running sessions keep their settings until they are started again or reclaimed. Ending "+
 				"approvals = \"ask\" needs --yes; a project that asks cannot default to a mode that does not."),
 		Example: examples(
@@ -468,6 +473,8 @@ func projectSetCmd() *cobra.Command {
 					q.MaxAgentWorkspaces = &n
 				case "branching":
 					q.Branching = str()
+				case "archive_landed":
+					q.ArchiveLanded = str()
 				case "notify", "commit_trailer", "sulky_tools":
 					b, err := strconv.ParseBool(v)
 					if err != nil {

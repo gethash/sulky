@@ -282,7 +282,14 @@ type Workspace struct {
 	// (workspace.restore; "": none): its sessions are the earlier runs
 	// workspace.sessions pages into.
 	RestoredFrom string `json:"restored_from,omitempty"`
+	// ArchivedBy says who archived the workspace: "" the person,
+	// ArchivedByAuto the daemon's sweep (project archive_landed).
+	ArchivedBy string `json:"archived_by,omitempty"`
 }
+
+// ArchivedByAuto is Workspace.ArchivedBy of a workspace the daemon archived
+// because its work had landed.
+const ArchivedByAuto = "auto"
 
 // WorkspaceStart echoes the start settings of workspace.create's dry run
 // as given: "" takes the project's (model and effort only with the
@@ -503,13 +510,13 @@ func (s *Store) CreateWorkspace(w Workspace) error {
 
 const wsCols = `id,project_id,name,kind,path,COALESCE(port_base,0),state,COALESCE(state_detail,''),COALESCE(state_since,0),COALESCE(notified_since,0),created_at,COALESCE(archived_at,0),COALESCE(state_message,''),
 	EXISTS(SELECT 1 FROM pending_start p WHERE p.workspace_id=workspace.id),COALESCE(title,''),title_by_person,COALESCE(spawned_by,''),
-	COALESCE((SELECT pw.project_id||'/'||pw.name FROM session ps JOIN workspace pw ON pw.id=ps.workspace_id WHERE ps.id=workspace.spawned_by),''),COALESCE(restored_from,'')`
+	COALESCE((SELECT pw.project_id||'/'||pw.name FROM session ps JOIN workspace pw ON pw.id=ps.workspace_id WHERE ps.id=workspace.spawned_by),''),COALESCE(restored_from,''),COALESCE(archived_by,'')`
 
 func scanWS(sc interface{ Scan(...any) error }) (Workspace, error) {
 	var w Workspace
 	var stateMsg string
 	err := sc.Scan(&w.ID, &w.ProjectID, &w.Name, &w.Kind, &w.Path, &w.PortBase, &w.State, &w.StateDetail, &w.StateSince, &w.NotifiedSince, &w.CreatedAt, &w.ArchivedAt, &stateMsg, &w.StartPending,
-		&w.Title, &w.TitleByPerson, &w.SpawnedBy, &w.SpawnedByWorkspace, &w.RestoredFrom)
+		&w.Title, &w.TitleByPerson, &w.SpawnedBy, &w.SpawnedByWorkspace, &w.RestoredFrom, &w.ArchivedBy)
 	w.StateMessage = decodeMessage(stateMsg)
 	return w, err
 }
@@ -609,8 +616,9 @@ func (s *Store) UsedPorts() (map[int]bool, error) {
 }
 
 // ArchiveWorkspace marks a workspace archived and frees its port block; a
-// session start held for it goes too.
-func (s *Store) ArchiveWorkspace(id string) error {
+// session start held for it goes too. by records who archived it ("": the
+// person, ArchivedByAuto).
+func (s *Store) ArchiveWorkspace(id, by string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -622,7 +630,7 @@ func (s *Store) ArchiveWorkspace(id string) error {
 	if _, err := tx.Exec(`DELETE FROM terminal_title WHERE workspace_id=?`, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE workspace SET archived_at=?, state='archived', port_base=NULL WHERE id=?`, now(), id); err != nil {
+	if _, err := tx.Exec(`UPDATE workspace SET archived_at=?, state='archived', port_base=NULL, archived_by=NULLIF(?,'') WHERE id=?`, now(), by, id); err != nil {
 		return err
 	}
 	return tx.Commit()
