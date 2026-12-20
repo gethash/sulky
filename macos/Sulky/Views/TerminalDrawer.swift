@@ -621,6 +621,16 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     private var sized = false
     /// Set at the end of `init`: a frame change before it has no terminal yet.
     private var ready = false
+    /// Whether the left button went down in this view and is still held.
+    private var pressed = false
+    /// The pointer's last position while `pressed`, in window coordinates.
+    private var pointer: NSPoint = .zero
+    private var autoScrollTimer: Timer?
+    var autoScrolling: Bool { autoScrollTimer != nil }
+    /// Guards against a lost mouse-up, so a stale press never turns a plain
+    /// scroll into a selection. Tests replace it: synthetic events press no
+    /// button.
+    var isButtonHeld: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
 
     init(drawer: TerminalDrawerModel, id: String) {
         self.drawer = drawer
@@ -642,6 +652,11 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     /// again showed “s▯” for the prompt “sh-3.2$ ”). So the first real size
     /// starts the emulator over with the same bytes.
     override func setFrameSize(_ newSize: NSSize) {
+        // An unchanged size must not reach SwiftTerm: its resize
+        // (`resizeSubviews`) and any feed, the empty one below included,
+        // clear the selection, and SwiftUI sets the same size again on
+        // layout passes.
+        guard newSize != frame.size else { return }
         super.setFrameSize(newSize)
         guard ready else { return }
         // SwiftTerm places the caret before it resizes the terminal: when
@@ -657,6 +672,8 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     func leave() {
         drawer?.unregister(self, for: terminalID)
         removeMonitor()
+        pressed = false
+        stopAutoScroll()
     }
 
     // MARK: TerminalSink
@@ -698,15 +715,50 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         removeMonitor()
+        pressed = false
+        stopAutoScroll()
         guard window != nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel]) { [weak self] event in
             // AppKit calls local monitors on the main thread.
-            let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, event.window === self.window, self.window?.firstResponder === self else { return false }
-                return self.drawerKey(event)
+            let swallowed = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return false }
+                return self.route(event) == nil
             }
-            return handled ? nil : event
+            return swallowed ? nil : event
         }
+    }
+
+    /// The monitor's whole logic: nil swallows the event. Tests drive it
+    /// with synthetic events and then hand the event to the window as
+    /// AppKit would.
+    func route(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .keyDown:
+            guard event.window === window, window?.firstResponder === self else { return event }
+            return drawerKey(event) ? nil : event
+        case .leftMouseDown:
+            pressed = pressesInThisView(event)
+            if pressed { pointer = event.locationInWindow }
+        case .leftMouseDragged:
+            if pressed {
+                pointer = event.locationInWindow
+                updateAutoScroll()
+            }
+        case .leftMouseUp:
+            pressed = false
+            stopAutoScroll()
+        case .scrollWheel:
+            guard extending else { return event }
+            // The scroll moves the text under a held pointer: the selection
+            // end follows it. Swallowed, or the view under the pointer
+            // would scroll a second time.
+            scrollWheel(with: event)
+            extendToPointer()
+            return nil
+        default:
+            break
+        }
+        return event
     }
 
     private func removeMonitor() {
@@ -734,6 +786,76 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
             return false
         }
         return true
+    }
+
+    // MARK: Selection while scrolling
+
+    // SwiftTerm's mouse methods are public, not open, so they cannot be
+    // overridden here. Its `scrollWheel` never moves the selection end
+    // (only `mouseDragged` does) and its auto-scroll timer at the edges is
+    // never started, so a selection held with the button and scrolled with
+    // two fingers, or dragged past the edge, stayed put (issue #20). The
+    // monitor follows the press and calls `mouseDragged` itself.
+
+    /// Whether the button went down on this view or its text, not on its scroller.
+    private func pressesInThisView(_ event: NSEvent) -> Bool {
+        guard event.window === window, !isHiddenOrHasHiddenAncestor,
+              let hit = window?.contentView?.hitTest(event.locationInWindow) else { return false }
+        return hit === self || (hit.isDescendant(of: self) && !(hit is NSScroller))
+    }
+
+    /// While a program has mouse reporting on, SwiftTerm does not select,
+    /// so there is nothing to extend.
+    private var extending: Bool {
+        pressed && isButtonHeld() && selectionActive && !(allowMouseReporting && terminal.mouseMode != .off)
+    }
+
+    /// Moves the selection end to the pointer's last position. Not clamped:
+    /// SwiftTerm maps a point outside the view the same way for its own drag
+    /// events. Without a selection `mouseDragged` would start a new one.
+    private func extendToPointer() {
+        guard selectionActive, let window,
+              let drag = NSEvent.mouseEvent(
+                  with: .leftMouseDragged, location: pointer, modifierFlags: [],
+                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                  context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        mouseDragged(with: drag)
+    }
+
+    /// How far the pointer is above (positive) or below (negative) the view,
+    /// in points; 0 inside. The view is not flipped: y grows upward.
+    private func distanceOutside() -> CGFloat {
+        let y = convert(pointer, from: nil).y
+        if y > bounds.height { return y - bounds.height }
+        return y < 0 ? y : 0
+    }
+
+    private func updateAutoScroll() {
+        guard extending, distanceOutside() != 0 else { return stopAutoScroll() }
+        guard autoScrollTimer == nil else { return }
+        let timer = Timer(timeInterval: TerminalAutoScroll.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.autoScrollTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        autoScrollTimer = timer
+    }
+
+    /// One step of the scroll while the pointer rests outside the view with
+    /// the button held, then the selection end follows.
+    func autoScrollTick() {
+        guard extending else { return stopAutoScroll() }
+        let outside = distanceOutside()
+        guard outside != 0 else { return stopAutoScroll() }
+        let rowHeight = Double(bounds.height) / Double(max(1, terminal.rows))
+        let lines = TerminalAutoScroll.lines(distance: Double(abs(outside)), rowHeight: rowHeight)
+        if outside > 0 { scrollUp(lines: lines) } else { scrollDown(lines: lines) }
+        extendToPointer()
+    }
+
+    private func stopAutoScroll() {
+        autoScrollTimer?.invalidate()
+        autoScrollTimer = nil
     }
 
     // MARK: Theme
