@@ -344,7 +344,8 @@ type UsageWorkspace struct {
 	TurnSeconds int64 `json:"turn_seconds"`
 }
 
-// UsageDay sums the turns that ended on one UTC day (YYYY-MM-DD).
+// UsageDay sums the turns that ended on one day (YYYY-MM-DD), a UTC day
+// or a local one (see UsageByDay).
 type UsageDay struct {
 	Day string `json:"day"`
 	TurnTokens
@@ -364,17 +365,30 @@ const generated = `t.tools = 0 AND t.started_at > 0 AND t.ts > t.started_at AND 
 // empty ?1 limits nothing (every project, archived workspaces included).
 const inProject = `(?1 = '' OR w.project_id = ?1)`
 
-// projectTurns are the turns of project ?1 ("": of every project) that
-// ended since ?2.
-const projectTurns = `FROM session_turn t JOIN session s ON s.id = t.session_id JOIN workspace w ON w.id = s.workspace_id
-		WHERE ` + inProject + ` AND t.ts>=?2`
+// UsageAccount limits the usage sums to one account, so a person who
+// looks at one subscription or API key sees only what it spent. Harness
+// and AuthMode each match the session's; an empty field matches every
+// value, so the zero value limits nothing.
+type UsageAccount struct {
+	Harness  string
+	AuthMode string
+}
 
-// UsageByModel sums a project's turns ("": every project's) that ended
-// since since (unix ms) per model and account (harness and billing mode),
-// the most tokens first.
-func (s *Store) UsageByModel(projectID string, since int64) ([]UsageModel, error) {
+// ofAccount limits a query joined with session s to the account ?3/?4
+// (see UsageAccount).
+const ofAccount = `(?3 = '' OR s.harness = ?3) AND (?4 = '' OR s.auth_mode = ?4)`
+
+// projectTurns are the turns of project ?1 ("": of every project) and
+// account ?3/?4 that ended since ?2.
+const projectTurns = `FROM session_turn t JOIN session s ON s.id = t.session_id JOIN workspace w ON w.id = s.workspace_id
+		WHERE ` + inProject + ` AND ` + ofAccount + ` AND t.ts>=?2`
+
+// UsageByModel sums a project's turns ("": every project's) of acct that
+// ended since since (unix ms) per model and account (harness and billing
+// mode), the most tokens first.
+func (s *Store) UsageByModel(projectID string, since int64, acct UsageAccount) ([]UsageModel, error) {
 	rows, err := s.db.Query(`SELECT COALESCE(s.model_name,''), s.harness, s.auth_mode, `+turnTokenSums+`, `+turnSpeedSums+` `+projectTurns+`
-		GROUP BY 1,2,3 ORDER BY SUM(t.input_tokens+t.output_tokens+t.cache_read_tokens+t.cache_write_tokens) DESC, 1,2,3`, projectID, since)
+		GROUP BY 1,2,3 ORDER BY SUM(t.input_tokens+t.output_tokens+t.cache_read_tokens+t.cache_write_tokens) DESC, 1,2,3`, projectID, since, acct.Harness, acct.AuthMode)
 	if err != nil {
 		return nil, err
 	}
@@ -394,12 +408,12 @@ func (s *Store) UsageByModel(projectID string, since int64) ([]UsageModel, error
 	return out, rows.Err()
 }
 
-// UsageByWorkspace sums a project's turns ("": every project's) that
-// ended since since (unix ms) per workspace, the most tokens first.
-func (s *Store) UsageByWorkspace(projectID string, since int64) ([]UsageWorkspace, error) {
+// UsageByWorkspace sums a project's turns ("": every project's) of acct
+// that ended since since (unix ms) per workspace, the most tokens first.
+func (s *Store) UsageByWorkspace(projectID string, since int64, acct UsageAccount) ([]UsageWorkspace, error) {
 	rows, err := s.db.Query(`SELECT w.id, w.project_id || '/' || w.name, `+turnTokenSums+`,
 		COALESCE(SUM(CASE WHEN t.started_at > 0 AND t.ts > t.started_at THEN t.ts - t.started_at ELSE 0 END),0)/1000 `+projectTurns+`
-		GROUP BY w.id ORDER BY SUM(t.input_tokens+t.output_tokens+t.cache_read_tokens+t.cache_write_tokens) DESC, 2`, projectID, since)
+		GROUP BY w.id ORDER BY SUM(t.input_tokens+t.output_tokens+t.cache_read_tokens+t.cache_write_tokens) DESC, 2`, projectID, since, acct.Harness, acct.AuthMode)
 	if err != nil {
 		return nil, err
 	}
@@ -415,35 +429,57 @@ func (s *Store) UsageByWorkspace(projectID string, since int64) ([]UsageWorkspac
 	return out, rows.Err()
 }
 
-// UsageByDay sums a project's turns ("": every project's) per UTC day,
-// one entry for each day from the day of from to the day of to, the
-// oldest first, days without turns included.
-func (s *Store) UsageByDay(projectID string, from, to time.Time) ([]UsageDay, error) {
-	from, to = from.UTC().Truncate(24*time.Hour), to.UTC().Truncate(24*time.Hour)
-	rows, err := s.db.Query(`SELECT strftime('%Y-%m-%d', t.ts/1000, 'unixepoch'), `+turnTokenSums+` `+projectTurns+` AND t.ts<?3
-		GROUP BY 1`, projectID, from.UnixMilli(), to.Add(24*time.Hour).UnixMilli())
+// UsageByDay sums a project's turns ("": every project's) of acct per
+// day of loc (nil: UTC), one entry for each day from the day of from to
+// the day of to, the oldest first, days without turns included. A local
+// day runs from one midnight to the next, so a day on which the clocks
+// change has 23 or 25 hours.
+//
+// SQLite knows no time zones, so the query sums per quarter hour and Go
+// adds the quarters up per day: every zone's offset is a whole number of
+// quarter hours, so no quarter straddles two local days.
+func (s *Store) UsageByDay(projectID string, from, to time.Time, loc *time.Location, acct UsageAccount) ([]UsageDay, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
+	midnight := func(t time.Time) time.Time {
+		y, m, d := t.In(loc).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, loc)
+	}
+	from, to = midnight(from), midnight(to)
+	end := time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, loc)
+	const quarter = int64(15 * time.Minute / time.Millisecond)
+	rows, err := s.db.Query(`SELECT t.ts/?6, `+turnTokenSums+` `+projectTurns+` AND t.ts<?5
+		GROUP BY 1`, projectID, from.UnixMilli(), acct.Harness, acct.AuthMode, end.UnixMilli(), quarter)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	byDay := map[string]UsageDay{}
 	for rows.Next() {
+		var q int64
 		var u UsageDay
-		if err := rows.Scan(&u.Day, &u.Turns, &u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ThoughtTokens); err != nil {
+		if err := rows.Scan(&q, &u.Turns, &u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ThoughtTokens); err != nil {
 			return nil, err
 		}
-		byDay[u.Day] = u
+		day := time.UnixMilli(q * quarter).In(loc).Format(time.DateOnly)
+		sum := byDay[day]
+		sum.Turns += u.Turns
+		sum.InputTokens += u.InputTokens
+		sum.OutputTokens += u.OutputTokens
+		sum.CacheReadTokens += u.CacheReadTokens
+		sum.CacheWriteTokens += u.CacheWriteTokens
+		sum.ThoughtTokens += u.ThoughtTokens
+		byDay[day] = sum
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	out := []UsageDay{}
-	for d := from; !d.After(to); d = d.Add(24 * time.Hour) {
+	for d := from; !d.After(to); d = time.Date(d.Year(), d.Month(), d.Day()+1, 0, 0, 0, 0, loc) {
 		day := d.Format(time.DateOnly)
-		u, ok := byDay[day]
-		if !ok {
-			u.Day = day
-		}
+		u := byDay[day]
+		u.Day = day
 		out = append(out, u)
 	}
 	return out, nil

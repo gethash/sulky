@@ -1514,6 +1514,21 @@ type PurgeBranch struct {
 type ProjectUsageParams struct {
 	Project string `json:"project,omitempty"`
 	Since   int64  `json:"since,omitempty"`
+	// Harness and AuthMode limit every part of the result (rows, by
+	// model, by workspace, by day) to one account, so a client that shows
+	// one subscription or API key gets numbers of that account alone:
+	// UsageWorkspace and UsageDay name no account, so only the daemon can
+	// split them. Empty: no limit; either one alone limits only itself.
+	Harness  string `json:"harness,omitempty"`
+	AuthMode string `json:"auth_mode,omitempty"`
+	// TZ is an IANA zone name (Europe/Berlin): ByDay's days are the local
+	// days of that zone, midnight to midnight, so the bar for "today" is
+	// the person's today. Empty: UTC days. An unknown zone is invalid
+	// params.
+	TZ string `json:"tz,omitempty"`
+	// Days is how many days ByDay covers, today included; 0: UsageDays.
+	// More than MaxUsageDays are cut to it; negative is invalid params.
+	Days int `json:"days,omitempty"`
 }
 
 // ProjectUsageResult sums what the agents reported, per harness and
@@ -1522,9 +1537,10 @@ type ProjectUsageParams struct {
 //
 // ByModel and ByWorkspace group the tokens of the turns that ended since
 // Since (a turn counts for its session's model). ByDay has one entry per
-// UTC day for the last UsageDays days, today included, oldest first,
-// whatever Since is. For every project (Project empty) each part sums
-// them all; ByWorkspace's refs name the project.
+// day (UTC, or of the params' TZ) for the last Days days (UsageDays by
+// default), today included, oldest first, whatever Since is. For every
+// project (Project empty) each part sums them all; ByWorkspace's refs
+// name the project.
 type ProjectUsageResult struct {
 	Project     string                 `json:"project"` // empty: every project
 	Since       int64                  `json:"since,omitempty"`
@@ -1534,8 +1550,13 @@ type ProjectUsageResult struct {
 	ByDay       []store.UsageDay       `json:"by_day"`
 }
 
-// UsageDays is how many days ProjectUsageResult.ByDay covers.
+// UsageDays is how many days ProjectUsageResult.ByDay covers when the
+// params ask for no number.
 const UsageDays = 28
+
+// MaxUsageDays caps ProjectUsageParams.Days: every day is an entry in
+// every answer, and a daily chart gains nothing from more than a quarter.
+const MaxUsageDays = 90
 
 type WorkspaceListParams struct {
 	Project string `json:"project,omitempty"`

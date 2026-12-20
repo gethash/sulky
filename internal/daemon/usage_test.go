@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -164,6 +166,97 @@ path = %q
 	e.startDaemon()
 	check("after a restart")
 	breakdowns("after a restart")
+}
+
+// project.usage for one account and in the person's zone: harness and
+// auth_mode limit every part of the answer, tz makes the days local, days
+// sets how many there are (capped at api.MaxUsageDays), and an unknown
+// zone or a negative number of days is invalid params.
+func TestProjectUsageAccountAndZone(t *testing.T) {
+	e := newEnv(t)
+	repo, other := filepath.Join(t.TempDir(), "r"), filepath.Join(t.TempDir(), "o")
+	gitRepo(t, repo)
+	gitRepo(t, other)
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos = false
+
+[harness.fake]
+command = [%[1]q]
+auth    = "subscription"
+
+[harness.fakeprov]
+command = [%[1]q]
+auth    = "provider"
+
+[project.r]
+harness = "fake"
+[[project.r.repo]]
+name = "r"
+path = %[2]q
+
+[project.o]
+harness = "fakeprov"
+[[project.o.repo]]
+name = "o"
+path = %[3]q
+`, fakeBin, repo, other))
+	e.startDaemon()
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "r", Prompt: "hello"}, nil)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "o", Prompt: "hello"}, nil)
+	var pu api.ProjectUsageResult
+	e.eventually(10*time.Second, "both turns in the usage", func() bool {
+		e.must(api.MProjectUsage, api.ProjectUsageParams{}, &pu)
+		return len(pu.Rows) == 2 && pu.Rows[0].Turns == 1 && pu.Rows[1].Turns == 1
+	})
+	for _, c := range []struct {
+		q    api.ProjectUsageParams
+		want string // harness/auth_mode of every row, model and workspace
+	}{
+		{api.ProjectUsageParams{Harness: "fake"}, "fake/subscription fake/subscription r/main"},
+		{api.ProjectUsageParams{AuthMode: "provider"}, "fakeprov/provider fakeprov/provider o/main"},
+		{api.ProjectUsageParams{Harness: "fake", AuthMode: "provider"}, ""},
+	} {
+		e.must(api.MProjectUsage, c.q, &pu)
+		var parts []string
+		for _, r := range pu.Rows {
+			parts = append(parts, r.Harness+"/"+r.AuthMode)
+		}
+		for _, m := range pu.ByModel {
+			parts = append(parts, m.Harness+"/"+m.AuthMode)
+		}
+		for _, w := range pu.ByWorkspace {
+			parts = append(parts, w.Workspace)
+		}
+		turns := 0
+		for _, d := range pu.ByDay {
+			turns += d.Turns
+		}
+		if got := strings.Join(parts, " "); got != c.want || turns != len(pu.ByWorkspace) {
+			t.Errorf("project.usage %+v: %q with %d turns by day, want %q", c.q, got, turns, c.want)
+		}
+	}
+	// Kiritimati is 14 hours ahead of UTC: its today is UTC's tomorrow
+	// for most of the day.
+	loc, err := time.LoadLocation("Pacific/Kiritimati")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.must(api.MProjectUsage, api.ProjectUsageParams{TZ: "Pacific/Kiritimati", Days: 30}, &pu)
+	now := time.Now().In(loc)
+	if d := pu.ByDay; len(d) != 30 || d[29].Day != now.Format(time.DateOnly) || d[29].Turns != 2 || d[0].Day != now.AddDate(0, 0, -29).Format(time.DateOnly) {
+		t.Fatalf("30 local days: first %+v, last %+v (%d days)", d[0], d[len(d)-1], len(d))
+	}
+	e.must(api.MProjectUsage, api.ProjectUsageParams{Days: 1000}, &pu)
+	if d := pu.ByDay; len(d) != api.MaxUsageDays || d[len(d)-1].Day != time.Now().UTC().Format(time.DateOnly) {
+		t.Fatalf("days capped: %d days, last %+v", len(d), d[len(d)-1])
+	}
+	for _, bad := range []api.ProjectUsageParams{{TZ: "Mars/Olympus_Mons"}, {TZ: "Local"}, {Days: -1}} {
+		var ae *api.Error
+		if err := e.call(api.MProjectUsage, bad, nil); !errors.As(err, &ae) || ae.Code != acp.CodeInvalidParams {
+			t.Errorf("project.usage %+v: %v, want invalid params", bad, err)
+		}
+	}
 }
 
 // Codex names its plan windows only to its app-server: the daemon asks

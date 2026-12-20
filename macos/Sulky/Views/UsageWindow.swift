@@ -1,10 +1,8 @@
 import SulkyKit
 import SwiftUI
 
-/// The Usage window's ranges.
-enum UsageRange: String, CaseIterable, Hashable {
-    case today, week, month
-
+/// The range's name in the toolbar's control and the section heads.
+extension UsageRange {
     var title: LocalizedStringResource {
         switch self {
         case .today: LocalizedStringResource("Today", comment: "Usage range")
@@ -12,19 +10,11 @@ enum UsageRange: String, CaseIterable, Hashable {
         case .month: LocalizedStringResource("30 days", comment: "Usage range")
         }
     }
-
-    /// The range's start in unix ms.
-    func since(now: Date) -> Int {
-        switch self {
-        case .today: Int(Calendar.current.startOfDay(for: now).timeIntervalSince1970) * 1000
-        case .week: Int(now.timeIntervalSince1970 - 7 * 86400) * 1000
-        case .month: Int(now.timeIntervalSince1970 - 30 * 86400) * 1000
-        }
-    }
 }
 
 /// What the Usage window shows: `project.usage` per project for each range,
-/// with its groups by model and workspace and its 28 days.
+/// with its groups by model and workspace and its 30 local days, and for
+/// the selected account what only the daemon can split by account.
 struct UsageData {
     struct Usage {
         var today: [UsageRow] = []
@@ -33,7 +23,7 @@ struct UsageData {
         /// `by_model` and `by_workspace` per range.
         var models: [UsageRange: [UsageModel]] = [:]
         var workspaces: [UsageRange: [UsageWorkspace]] = [:]
-        /// `by_day`: the 28 UTC days up to today, oldest first, whatever the
+        /// `by_day`: the local days up to today, oldest first, whatever the
         /// range.
         var days: [UsageDay] = []
 
@@ -46,9 +36,59 @@ struct UsageData {
         }
     }
 
+    /// One account's workspaces per range and its days, over every project
+    /// (`project.usage` with `harness` and `auth_mode`): `UsageWorkspace`
+    /// and `UsageDay` name no account, so the app cannot split them itself.
+    struct Account {
+        var workspaces: [UsageRange: [UsageWorkspace]] = [:]
+        var days: [UsageDay] = []
+    }
+
     /// By project id, in the sidebar's order.
     var projects: [(id: String, usage: Usage)] = []
+    /// The selected account's, once loaded; a staged fixture may hold
+    /// several, so the gallery can show any selection.
+    var accounts: [UsageAccountKey: Account] = [:]
     var updated: Date?
+
+    /// The projects with only the selected account's rows and models.
+    func scoped(_ selection: UsageSelection) -> [(id: String, usage: Usage)] {
+        guard selection != .all else { return projects }
+        return projects.map { p in
+            var u = p.usage
+            u.today = UsageScope.filter(u.today, selection)
+            u.week = UsageScope.filter(u.week, selection)
+            u.month = UsageScope.filter(u.month, selection)
+            u.models = u.models.mapValues { UsageScope.filter($0, selection) }
+            return (p.id, u)
+        }
+    }
+
+    /// The range's workspaces with their project: per project for every
+    /// account, the account's own across projects (their refs name the
+    /// project); nil while the account loads.
+    func workspaces(_ selection: UsageSelection, _ range: UsageRange) -> [(project: String, w: UsageWorkspace)]? {
+        guard let k = selection.account else {
+            return projects.flatMap { p in (p.usage.workspaces[range] ?? []).map { (project: p.id, w: $0) } }
+        }
+        guard let a = accounts[k] else { return nil }
+        return (a.workspaces[range] ?? []).map { w in (project: String(w.workspace.prefix { $0 != "/" }), w: w) }
+    }
+
+    /// Tokens per local day (“2026-12-20”) summed over the projects, or
+    /// the selected account's; nil while the account loads.
+    func dayTokens(_ selection: UsageSelection) -> [String: Int]? {
+        let days: [UsageDay]
+        if let k = selection.account {
+            guard let a = accounts[k] else { return nil }
+            days = a.days
+        } else {
+            days = projects.flatMap { $0.usage.days }
+        }
+        var sums: [String: Int] = [:]
+        for d in days { sums[d.day, default: 0] += d.inputTokens + d.outputTokens + d.cacheReadTokens + d.cacheWriteTokens }
+        return sums
+    }
 }
 
 /// Billed per use: an API key, or a cloud provider's account.
@@ -76,30 +116,43 @@ func cost(_ rows: [UsageRow]) -> (text: String, partial: String?, positive: Bool
 var notReported: String { String(localized: "not reported", comment: "Usage window: no session reported a cost") }
 
 /// An account in the Usage window's sidebar: its name, what it cost or
-/// its binding share (“87% · 7d”), the tooltip.
+/// its binding share (“87% · 7d”), the tooltip, and the account a click
+/// selects.
 struct UsageAccountRow: Equatable {
     let name: String
     let trailing: String
     var money = false
     var note: String?
+    var key = UsageAccountKey(harness: "", authMode: "")
 }
 
-/// The Usage window (⌘5): accounts and ranges in the sidebar; a
-/// pace chart per plan window (`account.usage`), where the tokens went by
-/// project and model, the busiest workspaces by their share of tokens, 28
-/// days of tokens, and what API keys billed.
+/// The Usage window (⌘5): the accounts in the sidebar, “All accounts”
+/// first, and the range in the toolbar. A pace chart per plan window
+/// (`account.usage`, “now” whatever the range), where the tokens went by
+/// project and model, the busiest workspaces by their share of tokens, 30
+/// local days of tokens with the range framed, and the cost tables. An
+/// account selected filters every section to it.
 struct UsageWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.galleryFlat) private var flat
     /// The range the content shows. Plain view state: as `@SceneStorage`
-    /// in this single `Window` scene (the app's only one), a click on the
-    /// range list switched nothing.
-    @State private var range = UsageRange.week
+    /// in this single `Window` scene (the app's only one), a pick of the
+    /// range switched nothing.
+    @State private var range: UsageRange
+    /// The sidebar's selection, kept to a listed account after each load.
+    @State private var selection: UsageSelection
     @State private var data = UsageData()
     @State private var generation = 0
+    @State private var accountGeneration = 0
     @State private var columns = NavigationSplitViewVisibility.all
     /// The content's width: three pace charts a row where they fit.
     @State private var width: CGFloat = 0
+
+    /// The gallery starts on a range and a selection of its own.
+    init(range: UsageRange = .week, selection: UsageSelection = .all) {
+        _range = State(initialValue: range)
+        _selection = State(initialValue: selection)
+    }
 
     var body: some View {
         split
@@ -118,6 +171,19 @@ struct UsageWindow: View {
                     .padding(.leading, columns == .detailOnly ? Space.s2 : Space.s5)
                 }
                 .sharedBackgroundVisibility(.hidden)
+                // The range trailing, as the Diff window's Commit…
+                ToolbarSpacer(.flexible)
+                ToolbarItem {
+                    Picker(selection: $range) {
+                        ForEach(UsageRange.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: {
+                        Text("Range", comment: "Usage window: the time range in the toolbar")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("usage.range")
+                }
             }
             .frame(minWidth: 820, minHeight: 520)
             // Every range is loaded at once: a new range needs no reload.
@@ -130,6 +196,9 @@ struct UsageWindow: View {
                     await load()
                 }
             }
+            // A new account needs its workspaces and days, which only the
+            // daemon can split by account.
+            .task(id: selection) { await loadAccount() }
     }
 
     @ViewBuilder private var split: some View {
@@ -151,12 +220,18 @@ struct UsageWindow: View {
     /// Three charts a row (each about 320 pt), two in a narrow window.
     private var chartColumns: Int { width == 0 || width >= 3 * 220 + 2 * AccountPlans.gap ? 3 : 2 }
 
+    /// The accounts with plan windows the selection lets through.
+    private var planRows: [PlanAccount] {
+        model.planAccounts.filter { selection.matches(harness: $0.harness, authMode: "subscription") }
+    }
+
     /// The harnesses that report no plan windows (`account.usage`'s
     /// `silent`): “No plan limits from OpenCode”, and why when it bills an
-    /// API key the table below lists.
+    /// API key the table below lists. With an account selected, only its
+    /// harness's.
     private var silentLines: [String] {
         let measured = Set(measuredAccounts.map(\.harness))
-        return model.silentHarnesses.filter { !measured.contains($0) }.map { h in
+        return model.silentHarnesses.filter { h in !measured.contains(h) && selection.account.map { $0.harness == h } ?? true }.map { h in
             let billedHere = data.projects.contains { $0.usage.month.contains { $0.harness == h && billed($0) && $0.cost > 0 } }
             return billedHere
                 ? String(localized: "No plan limits from \(harnessName(h)) – it bills its API key per token (below).",
@@ -165,10 +240,10 @@ struct UsageWindow: View {
         }
     }
 
-    /// The silent harnesses' accounts with turns in the range: a row each
-    /// with what was measured.
+    /// The silent harnesses' accounts with turns in the range, as far as
+    /// the selection lets them through: a row each with what was measured.
     private var measuredAccounts: [(harness: String, auth: String)] {
-        UsageMeasured.accounts(silent: model.silentHarnesses, rows: data.projects.flatMap { $0.usage.rows(range) })
+        UsageMeasured.accounts(silent: model.silentHarnesses, rows: data.scoped(selection).flatMap { $0.usage.rows(range) })
     }
 
     /// Without plan windows: “updated 1m ago · costs as the harnesses
@@ -182,9 +257,10 @@ struct UsageWindow: View {
     /// After the accounts with plan windows: a row per silent account that
     /// ran turns in the range.
     @ViewBuilder private var measuredRows: some View {
-        let models = data.projects.flatMap { $0.usage.models[range] ?? [] }
+        let projects = data.scoped(selection)
+        let models = projects.flatMap { $0.usage.models[range] ?? [] }
         ForEach(Array(measuredAccounts.enumerated()), id: \.offset) { _, k in
-            let rows = data.projects.flatMap { $0.usage.rows(range) }.filter { $0.harness == k.harness && $0.authMode == k.auth }
+            let rows = projects.flatMap { $0.usage.rows(range) }.filter { $0.harness == k.harness && $0.authMode == k.auth }
             MeasuredAccount(harness: k.harness, auth: k.auth, rows: rows, range: range, columns: chartColumns == 3 ? 4 : 2,
                             model: UsageMeasured.onlyModel(models, harness: k.harness, auth: k.auth))
         }
@@ -192,17 +268,28 @@ struct UsageWindow: View {
 
     // MARK: Data
 
+    /// `project.usage` for a range in local days: the range from local
+    /// midnight, `by_day` as 30 days of this Mac's zone.
+    static func params(project: String, range: UsageRange, now: Date, account: UsageAccountKey? = nil) -> ProjectUsageParams {
+        ProjectUsageParams(project: project, since: range.since(now: now, calendar: .current), harness: account?.harness ?? "",
+                           authMode: account?.authMode ?? "", tz: TimeZone.current.identifier, days: TokensPerDay.count)
+    }
+
     private func load() async {
-        if let staged = model.stagedUsage { data = staged; return }
+        if let staged = model.stagedUsage {
+            data = staged
+            selection = UsageScope.valid(selection, in: accountKeys)
+            return
+        }
         guard model.isOnline else { return }
         generation += 1
         let gen = generation
-        let now = Date()
+        let now = AppClock.now
         var next = UsageData()
         for p in model.projects {
             var u = UsageData.Usage()
             for r in UsageRange.allCases {
-                let result = try? await model.client.call(SulkyMethods.projectUsage, ProjectUsageParams(project: p.id, since: r.since(now: now)))
+                let result = try? await model.client.call(SulkyMethods.projectUsage, Self.params(project: p.id, range: r, now: now))
                 let rows = result?.rows ?? []
                 switch r {
                 case .today: u.today = rows
@@ -216,9 +303,34 @@ struct UsageWindow: View {
             next.projects.append((p.id, u))
             guard gen == generation else { return }
         }
+        if let k = selection.account, let a = await account(k, now: now) { next.accounts[k] = a }
         next.updated = now
         guard gen == generation else { return }
+        // The selection changed while this ran: keep what its own load
+        // brought.
+        if let k = selection.account, next.accounts[k] == nil { next.accounts[k] = data.accounts[k] }
         data = next
+        selection = UsageScope.valid(selection, in: accountKeys)
+    }
+
+    /// The selected account's workspaces and days across projects.
+    private func loadAccount() async {
+        guard model.stagedUsage == nil, model.isOnline, let k = selection.account else { return }
+        accountGeneration += 1
+        let gen = accountGeneration
+        guard let a = await account(k, now: AppClock.now), gen == accountGeneration, selection.account == k else { return }
+        data.accounts[k] = a
+    }
+
+    private func account(_ k: UsageAccountKey, now: Date) async -> UsageData.Account? {
+        var a = UsageData.Account()
+        for r in UsageRange.allCases {
+            guard let result = try? await model.client.call(SulkyMethods.projectUsage, Self.params(project: "", range: r, now: now, account: k))
+            else { return nil }
+            a.workspaces[r] = result.byWorkspace
+            if !result.byDay.isEmpty { a.days = result.byDay }
+        }
+        return a
     }
 
     // MARK: Sidebar
@@ -231,24 +343,9 @@ struct UsageWindow: View {
                     Text("No usage yet", comment: "Usage window: no accounts")
                         .font(.style(.body)).foregroundStyle(Palette.dim)
                         .padding(.horizontal, Space.s2).padding(.vertical, 6)
+                } else {
+                    AccountList(rows: accounts, selection: $selection)
                 }
-                ForEach(accounts, id: \.name) { (a: UsageAccountRow) in
-                    HStack(spacing: Space.s2) {
-                        Text(verbatim: a.name).font(.style(.body)).foregroundStyle(Palette.ink).lineLimit(1).layoutPriority(1)
-                        Spacer(minLength: Space.s2)
-                        Text(verbatim: a.trailing).font(.style(.meta)).monospacedDigit()
-                            .foregroundStyle(a.money ? Palette.money : Palette.dim)
-                            .lineLimit(1).fixedSize()
-                    }
-                    .padding(.horizontal, Space.s2)
-                    .frame(minHeight: Layout.row1Regular)
-                    .help(Text(verbatim: a.note ?? ""))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: [a.name, a.trailing, a.note].compactMap { $0 }.joined(separator: ", ")))
-                    .accessibilityIdentifier("usage.account")
-                }
-                SectionHead(title: LocalizedStringResource("Range", comment: "Usage window: sidebar section"))
-                RangeList(range: $range)
             }
             .padding(.horizontal, 10)
             .padding(.bottom, Space.s3)
@@ -258,10 +355,12 @@ struct UsageWindow: View {
 
     private var accounts: [UsageAccountRow] { Self.accounts(data.projects, range: range, plans: model.planAccounts) }
 
+    private var accountKeys: [UsageAccountKey] { accounts.map(\.key) }
+
     /// Every harness and billing mode of the last 30 days, in the fixed
     /// order (`UsageAccounts.sorted`); what a billed one cost in the range
     /// (as far as reported), a subscription with plan windows its binding
-    /// share, else its sessions.
+    /// share, else its sessions. The values never follow the selection.
     static func accounts(_ projects: [(id: String, usage: UsageData.Usage)], range: UsageRange, plans: [PlanAccount]) -> [UsageAccountRow] {
         var seen: [String: (harness: String, auth: String)] = [:]
         for p in projects { for r in p.usage.month { seen[r.harness + "\u{0}" + r.authMode] = (r.harness, r.authMode) } }
@@ -269,24 +368,31 @@ struct UsageWindow: View {
         // (Codex, polled by the daemon).
         for a in plans { seen[a.harness + "\u{0}subscription"] = (a.harness, "subscription") }
         return UsageAccounts.sorted(Array(seen.values)).map { k in
-            let rows = projects.flatMap { $0.usage.rows(range) }.filter { $0.harness == k.harness && $0.authMode == k.auth }
-            let name = account(k.harness, k.auth)
-            guard k.auth != "subscription" else {
-                if let plan = plans.first(where: { $0.harness == k.harness }) { return planRow(plan) }
-                return UsageAccountRow(name: name, trailing: String(localized: "\(rows.reduce(0) { $0 + $1.sessions }) runs", comment: "Usage window: runs started"))
-            }
-            guard rows.contains(where: { $0.sessions > 0 }) else { return UsageAccountRow(name: name, trailing: "–") }
-            let c = cost(rows)
-            if let c, c.positive { return UsageAccountRow(name: name, trailing: c.text, money: true, note: c.partial) }
-            // Nothing reported or $0.00 (OpenCode with its own provider):
-            // the tokens say more.
-            let tokens = UsageMeasured.Figures(rows: rows).tokens
-            if tokens > 0 {
-                return UsageAccountRow(name: name, trailing: String(localized: "\(UsageMeasured.compact(tokens, locale: PlanPace.appLocale)) tokens",
-                                                                    comment: "Usage window: a billed account's tokens in the sidebar, where no cost above zero was reported"))
-            }
-            return UsageAccountRow(name: name, trailing: c?.text ?? notReported)
+            var row = accountRow(projects, k.harness, k.auth, range: range, plans: plans)
+            row.key = UsageAccountKey(harness: k.harness, authMode: k.auth)
+            return row
         }
+    }
+
+    private static func accountRow(_ projects: [(id: String, usage: UsageData.Usage)], _ harness: String, _ auth: String, range: UsageRange,
+                                   plans: [PlanAccount]) -> UsageAccountRow {
+        let rows = projects.flatMap { $0.usage.rows(range) }.filter { $0.harness == harness && $0.authMode == auth }
+        let name = Sulky.account(harness, auth)
+        guard auth != "subscription" else {
+            if let plan = plans.first(where: { $0.harness == harness }) { return planRow(plan) }
+            return UsageAccountRow(name: name, trailing: String(localized: "\(rows.reduce(0) { $0 + $1.sessions }) runs", comment: "Usage window: runs started"))
+        }
+        guard rows.contains(where: { $0.sessions > 0 }) else { return UsageAccountRow(name: name, trailing: "–") }
+        let c = cost(rows)
+        if let c, c.positive { return UsageAccountRow(name: name, trailing: c.text, money: true, note: c.partial) }
+        // Nothing reported or $0.00 (OpenCode with its own provider):
+        // the tokens say more.
+        let tokens = UsageMeasured.Figures(rows: rows).tokens
+        if tokens > 0 {
+            return UsageAccountRow(name: name, trailing: String(localized: "\(UsageMeasured.compact(tokens, locale: PlanPace.appLocale)) tokens",
+                                                                comment: "Usage window: a billed account's tokens in the sidebar, where no cost above zero was reported"))
+        }
+        return UsageAccountRow(name: name, trailing: c?.text ?? notReported)
     }
 
     /// A subscription by its harness and its binding share with the
@@ -303,46 +409,77 @@ struct UsageWindow: View {
 
     // MARK: Content
 
+    /// The billed table without lines: a subscription selected says it
+    /// runs on one, and where its list price stands when that table shows.
+    static func nothingBilled(_ selection: UsageSelection, listPriceBeside: Bool) -> String {
+        guard let k = selection.account, k.authMode == "subscription" else {
+            return String(localized: "Nothing billed per API key in the last 30 days", comment: "Usage window")
+        }
+        return listPriceBeside
+            ? String(localized: "Nothing billed – \(harnessName(k.harness)) runs on a subscription (list price beside).",
+                     comment: "Usage window: the billed table, a subscription selected, its list price in the table beside")
+            : String(localized: "Nothing billed – \(harnessName(k.harness)) runs on a subscription.",
+                     comment: "Usage window: the billed table, a subscription selected")
+    }
+
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s8) {
+                let projects = data.scoped(selection)
                 // Where the numbers come from, above them (the toolbar is
                 // too narrow for it in German): per account in its row's
                 // head, else when the costs were read.
-                let plans = model.planAccounts
+                let plans = planRows
                 let silent = silentLines
                 let measured = measuredAccounts
                 if plans.isEmpty {
                     updated.font(.style(.meta)).foregroundStyle(Palette.dim)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.bottom, -Space.s5)
-                    if !silent.isEmpty { SilentLines(lines: silent) }
-                } else {
-                    // One row per account in the daemon's order; the silent harnesses'
-                    // line in the last row's free cell.
-                    VStack(alignment: .leading, spacing: Space.s3) {
-                        ForEach(Array(plans.enumerated()), id: \.element.id) { i, a in
-                            AccountPlans(account: a, columns: chartColumns, silent: i == plans.count - 1 ? silent : [])
-                        }
-                        measuredRows
-                    }
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
                 }
-                if plans.isEmpty, !measured.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.s3) { measuredRows }
+                if !plans.isEmpty || !silent.isEmpty || !measured.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        // The harnesses' own windows: the range never moves them.
+                        UsageHead(title: String(localized: "Plan limits · now", comment: "Usage window: section, the plan windows as they stand now"),
+                                  note: String(localized: "each harness’s own windows – the range does not change them",
+                                               comment: "Usage window: the plan section's note"))
+                        // One row per account in the daemon's order; the silent
+                        // harnesses' line in the last row's free cell.
+                        VStack(alignment: .leading, spacing: Space.s3) {
+                            ForEach(Array(plans.enumerated()), id: \.element.id) { i, a in
+                                AccountPlans(account: a, columns: chartColumns, silent: i == plans.count - 1 ? silent : [])
+                            }
+                            if plans.isEmpty, !silent.isEmpty { SilentLines(lines: silent) }
+                            measuredRows
+                        }
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+                    }
                 }
                 HStack(alignment: .top, spacing: Space.s8) {
-                    WhereItWent(range: range, projects: data.projects).frame(maxWidth: .infinity, alignment: .topLeading)
+                    WhereItWent(range: range, projects: projects).frame(maxWidth: .infinity, alignment: .topLeading)
                     VStack(alignment: .leading, spacing: Space.s4) {
-                        Busiest(range: range, projects: data.projects)
-                        TokensPerDay(projects: data.projects)
+                        Busiest(range: range, items: data.workspaces(selection, range))
+                        TokensPerDay(sums: data.dayTokens(selection), range: range)
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                CostTable(projects: data.projects, billed: true)
-                if data.projects.contains(where: { $0.usage.month.contains { !billed($0) && $0.costed > 0 } }) {
-                    CostTable(projects: data.projects, billed: false)
+                let listPrice = projects.contains { $0.usage.month.contains { !billed($0) && $0.costed > 0 } }
+                let billedTable = CostTable(projects: projects, billed: true, range: range,
+                                            empty: Self.nothingBilled(selection, listPriceBeside: listPrice))
+                // Side by side as Where it went and Busiest; one above the
+                // other where the columns do not fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: Space.s8) {
+                        billedTable.frame(maxWidth: .infinity, alignment: .topLeading)
+                        Group {
+                            if listPrice { CostTable(projects: projects, billed: false, range: range) } else { Color.clear.frame(height: 0) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    VStack(alignment: .leading, spacing: Space.s8) {
+                        billedTable
+                        if listPrice { CostTable(projects: projects, billed: false, range: range) }
+                    }
                 }
             }
             .padding(Space.s6)
@@ -362,6 +499,7 @@ struct UsageWindow: View {
         }
     }
 }
+
 
 /// One account's plan windows in the Usage window: a hairline, the account
 /// and its source line (“plan windows from agy usage · polled 2m ago”) as
@@ -586,6 +724,7 @@ private struct UsageHead: View {
         .padding(.bottom, Space.s2)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("usage.head")
     }
 }
 
@@ -716,7 +855,9 @@ private struct WhereItWent: View {
 private struct Busiest: View {
     @Environment(AppModel.self) private var model
     let range: UsageRange
-    let projects: [(id: String, usage: UsageData.Usage)]
+    /// The range's workspaces with their project; nil while the selected
+    /// account loads.
+    let items: [(project: String, w: UsageWorkspace)]?
 
     /// Maximum number of rows in the workspace summary.
     static let shown = 3
@@ -724,13 +865,13 @@ private struct Busiest: View {
     static func tokens(_ w: UsageWorkspace) -> Int { w.inputTokens + w.outputTokens + w.cacheReadTokens + w.cacheWriteTokens }
 
     var body: some View {
-        let items = projects.flatMap { p in (p.usage.workspaces[range] ?? []).map { (project: p.id, w: $0) } }
-            .filter { $0.w.turns > 0 }
+        let items = (self.items ?? []).filter { $0.w.turns > 0 }
             .sorted { (Self.tokens($0.w), $1.w.workspace) > (Self.tokens($1.w), $0.w.workspace) }
         let total = max(1, items.reduce(0) { $0 + Self.tokens($1.w) })
         return VStack(alignment: .leading, spacing: 0) {
-            UsageHead(title: String(localized: "Busiest workspaces", comment: "Usage window: section"), note: String(localized: range.title))
-            if items.isEmpty {
+            UsageHead(title: String(localized: "Busiest workspaces · \(String(localized: range.title))", comment: "Usage window: section"),
+                      note: String(localized: "share of tokens · turns", comment: "Usage window: what the busiest workspaces' numbers count"))
+            if self.items != nil, items.isEmpty {
                 Text("No turns in this range", comment: "Usage window").font(.style(.body)).foregroundStyle(Palette.dim)
             }
             ForEach(Array(items.prefix(Self.shown).enumerated()), id: \.offset) { _, i in
@@ -752,19 +893,34 @@ private struct Busiest: View {
     }
 }
 
-/// “28 days · tokens per day”: the last 28 UTC days of all
-/// projects as two rows of 14 squares, oldest first, in five steps of
-/// tone from none (`fill-1`) to the busiest day's quarter (`ink`).
+/// “30 days · tokens per day”: the last 30 local days as two rows of 15
+/// squares, oldest first, in five steps of tone from none (`fill-1`) to the
+/// busiest day's quarter (`ink`); one ink edge frames the range's days.
 struct TokensPerDay: View {
-    let projects: [(id: String, usage: UsageData.Usage)]
+    /// Tokens per local day; nil while the selected account loads.
+    let sums: [String: Int]?
+    let range: UsageRange
 
-    /// The days summed over the projects, oldest first.
-    static func days(_ projects: [(id: String, usage: UsageData.Usage)]) -> [(day: String, tokens: Int)] {
-        var sums: [String: Int] = [:]
-        for p in projects {
-            for d in p.usage.days { sums[d.day, default: 0] += d.inputTokens + d.outputTokens + d.cacheReadTokens + d.cacheWriteTokens }
-        }
-        return sums.map { (day: $0.key, tokens: $0.value) }.sorted { $0.day < $1.day }
+    /// The days the grid shows, today included: what the app asks
+    /// `project.usage` for.
+    static let count = 30
+    static let perRow = 15
+    private static let gap: CGFloat = 5
+    /// The frame's edge sits in the gap around the squares.
+    private static let inset: CGFloat = 2.5
+
+    struct Cell: Equatable {
+        let day: String
+        let tokens: Int
+        /// Inside the range: framed.
+        let framed: Bool
+    }
+
+    /// The 30 local days up to today, oldest first, days without turns
+    /// included, the range's marked.
+    static func cells(_ sums: [String: Int], range: UsageRange, now: Date, calendar: Calendar) -> [Cell] {
+        let framed = UsageScope.days(in: range, now: now, calendar: calendar)
+        return UsageScope.days(now: now, calendar: calendar, count: count).map { Cell(day: $0, tokens: sums[$0] ?? 0, framed: framed.contains($0)) }
     }
 
     /// 0 for a day without tokens, else 1…4 by its share of the busiest.
@@ -776,46 +932,108 @@ struct TokensPerDay: View {
     private static let tones = [Palette.fill1, Palette.fill2, Palette.faint, Palette.dim, Palette.ink]
 
     var body: some View {
-        let days = Self.days(projects)
-        let top = days.map(\.tokens).max() ?? 0
-        if !days.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                UsageHead(title: String(localized: "28 days", comment: "Usage window: section, tokens per day"),
-                          note: String(localized: "tokens per day", comment: "Usage window: what the day squares count"))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 14), spacing: 3) {
-                    ForEach(days, id: \.day) { d in
-                        let words = Self.label(d.day, d.tokens)
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Self.tones[Self.step(d.tokens, max: top)])
-                            .aspectRatio(1, contentMode: .fit)
-                            .help(Text(verbatim: words))
-                            .accessibilityElement()
-                            .accessibilityLabel(Text(verbatim: words))
+        let cells = Self.cells(sums ?? [:], range: range, now: AppClock.now, calendar: .current)
+        let top = cells.map(\.tokens).max() ?? 0
+        let rows = stride(from: 0, to: cells.count, by: Self.perRow).map { Array(cells[$0..<min($0 + Self.perRow, cells.count)]) }
+        let whole = cells.allSatisfy(\.framed)
+        VStack(alignment: .leading, spacing: 0) {
+            UsageHead(title: String(localized: "30 days", comment: "Usage window: section, tokens per day"),
+                      note: range == .today
+                          ? String(localized: "tokens per day · today framed", comment: "Usage window: what the day squares count, today's square framed")
+                          : String(localized: "tokens per day · the \(range.dayCount) days framed",
+                                   comment: "Usage window: what the day squares count, the range's squares framed"))
+            VStack(spacing: Self.gap) {
+                ForEach(rows.indices, id: \.self) { r in
+                    HStack(spacing: Self.gap) {
+                        ForEach(rows[r], id: \.day) { c in square(c, top: top) }
                     }
+                    .overlay { if !whole { Self.run(rows[r]) } }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text("Tokens per day, last 28 days", comment: "Usage window: VoiceOver"))
+            }
+            // Overlays: the edge sits in the gap and leaves the squares
+            // where the head's text starts.
+            .overlay { if whole { edge.padding(-Self.inset) } }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("Tokens per day, last \(Self.count) days", comment: "Usage window: VoiceOver"))
+            HStack {
+                Text(verbatim: cells.first.map { Self.short($0.day) } ?? "")
+                Spacer(minLength: Space.s2)
+                Text(verbatim: String(localized: "\(cells.last.map { Self.short($0.day) } ?? "") · today",
+                                      comment: "Usage window: the day grid's last day, today"))
+            }
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
+            .padding(.top, Space.s2)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func square(_ c: Cell, top: Int) -> some View {
+        let words = Self.label(c.day, c.tokens)
+        return RoundedRectangle(cornerRadius: 3)
+            .fill(Self.tones[Self.step(c.tokens, max: top)])
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .help(Text(verbatim: words))
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: words))
+            .accessibilityAddTraits(c.framed ? .isSelected : [])
+    }
+
+    private var edge: some View {
+        RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.ink, lineWidth: 1)
+    }
+
+    /// The frame around a row's run of framed squares.
+    private static func run(_ row: [Cell]) -> some View {
+        GeometryReader { g in
+            if let first = row.firstIndex(where: \.framed), let last = row.lastIndex(where: \.framed) {
+                let n = CGFloat(row.count)
+                let side = (g.size.width - gap * (n - 1)) / n
+                let x = CGFloat(first) * (side + gap)
+                RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.ink, lineWidth: 1)
+                    .frame(width: CGFloat(last - first + 1) * (side + gap) - gap + 2 * inset, height: g.size.height + 2 * inset)
+                    .offset(x: x - inset, y: -inset)
             }
         }
     }
 
-    /// “Thu 3 Dec · 1.2M tokens”, the day as the daemon names it (UTC).
-    static func label(_ day: String, _ tokens: Int) -> String {
-        let parse = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().dateSeparator(.dash)
+    /// The day as the daemon names it (“2026-12-20”, a local day) at its
+    /// noon in this Mac's zone.
+    static func date(_ day: String, timeZone: TimeZone = .current) -> Date? {
+        let parse = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash)
+        return (try? parse.parse(day))?.addingTimeInterval(12 * 3600)
+    }
+
+    /// “Nov 21”.
+    static func short(_ day: String, timeZone: TimeZone = .current) -> String {
+        guard let date = date(day, timeZone: timeZone) else { return day }
+        return date.formatted(Date.FormatStyle(timeZone: timeZone).month(.abbreviated).day())
+    }
+
+    /// “Thu 3 Dec · 1.2M tokens”, the local day.
+    static func label(_ day: String, _ tokens: Int, timeZone: TimeZone = .current) -> String {
         let amount = String(localized: "\(ContextFill.tokens(tokens)) tokens", comment: "Usage window: a share's tokens")
-        guard let date = try? parse.parse(day) else { return day + " · " + amount }
-        return date.formatted(Date.FormatStyle(timeZone: .gmt).weekday(.abbreviated).day().month(.abbreviated)) + " · " + amount
+        guard let date = date(day, timeZone: timeZone) else { return day + " · " + amount }
+        return date.formatted(Date.FormatStyle(timeZone: timeZone).weekday(.abbreviated).day().month(.abbreviated)) + " · " + amount
     }
 }
 
 /// “API keys · what was billed” (or, for subscriptions, what the use
 /// would cost at list price, not billed): per project and account, today,
-/// 7 and 30 days, as the harnesses reported after each turn.
-private struct CostTable: View {
+/// 7 and 30 days, as the harnesses reported after each turn. The range
+/// picked in the toolbar is a `fill-1` band, its head in ink; the rows
+/// are the selected account's (the caller scopes the projects).
+struct CostTable: View {
     let projects: [(id: String, usage: UsageData.Usage)]
     let billed: Bool
+    let range: UsageRange
+    /// The billed table without lines.
+    var empty = ""
 
-    struct Line {
+    /// A value column, its band included.
+    static let valueWidth: CGFloat = 84
+
+    struct Line: Equatable {
         let project: String
         let account: String
         let values: [Cell]
@@ -823,7 +1041,7 @@ private struct CostTable: View {
 
     /// A range's cost: the amount, or “–” without sessions, or “not
     /// reported”; a note when only some sessions reported one.
-    struct Cell {
+    struct Cell: Equatable {
         let text: String
         var note: String?
         var amount = false
@@ -831,8 +1049,12 @@ private struct CostTable: View {
         var zero = false
     }
 
+    /// Per column (Today, 7 days, 30 days): on the band.
+    static func band(_ range: UsageRange) -> [Bool] { UsageRange.allCases.map { $0 == range } }
+
     var body: some View {
-        let lines = self.lines
+        let lines = Self.lines(projects, billed: billed)
+        let band = Self.band(range)
         VStack(alignment: .leading, spacing: 0) {
             if billed {
                 UsageHead(title: String(localized: "API keys · what was billed", comment: "Usage window: section"),
@@ -842,22 +1064,31 @@ private struct CostTable: View {
                           note: String(localized: "not billed – what the use would cost", comment: "Usage window"))
             }
             if lines.isEmpty {
-                Text("Nothing billed per API key in the last 30 days", comment: "Usage window").font(.style(.body)).foregroundStyle(Palette.dim)
+                Text(verbatim: empty).font(.style(.body)).foregroundStyle(Palette.dim)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 0.5) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 0.5) }
             } else {
-                Grid(alignment: .leading, horizontalSpacing: Space.s4, verticalSpacing: 0) {
+                Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                     GridRow {
-                        Text("Project", comment: "Usage window: column").frame(width: 120, alignment: .leading)
+                        Text("Project", comment: "Usage window: column").padding(.trailing, Space.s4)
                         Text("Account", comment: "Usage window: column").frame(maxWidth: .infinity, alignment: .leading)
-                        ForEach(UsageRange.allCases, id: \.self) { Text($0.title).frame(width: 110, alignment: .trailing) }
+                        ForEach(Array(UsageRange.allCases.enumerated()), id: \.offset) { i, r in
+                            Text(r.title).foregroundStyle(band[i] ? Palette.ink : Palette.dim).lineLimit(1)
+                                .modifier(Band(on: band[i]))
+                        }
                     }
                     .font(.style(.meta)).foregroundStyle(Palette.dim)
                     .frame(minHeight: 28)
                     Rectangle().fill(Palette.line).frame(height: 0.5).gridCellUnsizedAxes(.horizontal)
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                         GridRow {
-                            Text(verbatim: l.project).font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
+                            Text(verbatim: l.project).font(.style(.bodyMedium)).foregroundStyle(Palette.ink).lineLimit(1).padding(.trailing, Space.s4)
+                            // Never wrapped or cut: a table too narrow for its accounts makes
+                            // the two tables stack instead (ViewThatFits in the content).
                             Text(verbatim: l.account).foregroundStyle(billed ? Palette.ink : Palette.dim)
-                            ForEach(Array(l.values.enumerated()), id: \.offset) { _, v in
+                                .fixedSize().padding(.trailing, Space.s2)
+                            ForEach(Array(l.values.enumerated()), id: \.offset) { i, v in
                                 VStack(alignment: .trailing, spacing: 0) {
                                     Text(verbatim: v.text).monospacedDigit()
                                         .foregroundStyle(v.zero && billed ? Palette.ink : v.amount && billed ? Palette.money : Palette.dim)
@@ -866,7 +1097,7 @@ private struct CostTable: View {
                                     }
                                 }
                                 .lineLimit(1)
-                                .frame(width: 110, alignment: .trailing)
+                                .modifier(Band(on: band[i]))
                             }
                         }
                         .font(.style(.body))
@@ -879,9 +1110,23 @@ private struct CostTable: View {
         }
     }
 
+    /// A value cell: right-aligned inside its column, on the band when
+    /// its range is picked.
+    private struct Band: ViewModifier {
+        let on: Bool
+
+        func body(content: Content) -> some View {
+            content
+                .padding(.horizontal, Space.s2)
+                .frame(width: CostTable.valueWidth, alignment: .trailing)
+                .frame(maxHeight: .infinity)
+                .background(on ? Palette.fill1 : .clear)
+        }
+    }
+
     /// One line per project and account: every billed one with sessions
     /// in the last 30 days, a subscription only with a reported cost.
-    private var lines: [Line] {
+    static func lines(_ projects: [(id: String, usage: UsageData.Usage)], billed: Bool) -> [Line] {
         projects.flatMap { p in
             p.usage.month.filter { billed ? billedRow($0) && $0.sessions > 0 : !billedRow($0) && $0.costed > 0 }.map { m in
                 let values = UsageRange.allCases.map { r -> Cell in
@@ -895,53 +1140,73 @@ private struct CostTable: View {
         }
     }
 
-    private func billedRow(_ r: UsageRow) -> Bool { r.authMode != "subscription" }
+    private static func billedRow(_ r: UsageRow) -> Bool { r.authMode != "subscription" }
 }
 
-/// The Usage window's ranges as a list in its sidebar:
-/// one focus stop, ↑↓ move the selection, a click selects; VoiceOver hears
-/// a list of selectable rows.
-private struct RangeList: View {
-    @Binding var range: UsageRange
+/// The Usage window's accounts as a list in its sidebar: “All accounts”
+/// first, then each account with its value. One focus stop, ↑↓ move the
+/// selection, a click selects; VoiceOver hears a list of selectable rows.
+private struct AccountList: View {
+    let rows: [UsageAccountRow]
+    @Binding var selection: UsageSelection
     @FocusState private var focused: Bool
 
     var body: some View {
+        let keys = rows.map(\.key)
         VStack(alignment: .leading, spacing: 1) {
-            ForEach(UsageRange.allCases, id: \.self) { r in
-                Text(r.title)
-                    .font(.style(.body)).foregroundStyle(Palette.ink)
-                    .padding(.horizontal, Space.s2)
-                    .frame(maxWidth: .infinity, minHeight: Layout.row1Regular, alignment: .leading)
-                    .background(r == range ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
-                    // The focused list marks its selection like a sidebar
-                    // with the key: a ring around the selected row.
-                    .overlay {
-                        if focused, r == range {
-                            RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Palette.accent.opacity(0.5), lineWidth: 1)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        focused = true
-                        range = r
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(r == range ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityAction { range = r }
-            }
+            item(.all, UsageAccountRow(name: String(localized: "All accounts", comment: "Usage window: the sidebar's first row, every account"), trailing: ""),
+                 id: "usage.account.all")
+            ForEach(rows, id: \.key) { a in item(.account(a.key), a, id: "usage.account") }
         }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(phases: .down) { press in
             guard press.modifiers.isEmpty, press.key == .downArrow || press.key == .upArrow else { return .ignored }
-            let all = UsageRange.allCases
-            let i = all.firstIndex(of: range) ?? 0
-            let j = i + (press.key == .downArrow ? 1 : -1)
-            if all.indices.contains(j) { range = all[j] }
+            selection = UsageScope.move(selection, by: press.key == .downArrow ? 1 : -1, in: keys)
             return .handled
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Range", comment: "Usage window: sidebar section"))
+        .accessibilityLabel(Text("Accounts", comment: "Usage window: sidebar section"))
+    }
+
+    private func item(_ s: UsageSelection, _ a: UsageAccountRow, id: String) -> some View {
+        let selected = s == selection
+        return HStack(spacing: Space.s2) {
+            Text(verbatim: a.name).font(.style(.body)).foregroundStyle(Palette.ink).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: Space.s2)
+            if !a.trailing.isEmpty {
+                Text(verbatim: a.trailing).font(.style(.meta)).monospacedDigit()
+                    .foregroundStyle(a.money ? Palette.money : Palette.dim)
+                    .lineLimit(1).fixedSize()
+            }
+        }
+        .padding(.horizontal, Space.s2)
+        .frame(maxWidth: .infinity, minHeight: Layout.row1Regular, alignment: .leading)
+        .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
+        // The focused list marks its selection like a sidebar with the
+        // key: a ring around the selected row.
+        .overlay {
+            if focused, selected {
+                RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Palette.accent.opacity(0.5), lineWidth: 1)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { pick(s) }
+        .help(Text(verbatim: a.note ?? ""))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [a.name, a.trailing, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        // A press through accessibility gives the list the keys as a click does.
+        .accessibilityAction { pick(s) }
+        .accessibilityIdentifier(id)
+    }
+
+    /// Selects and gives the list the keys for ↑↓, taken once the click's
+    /// own change of view has settled (as the main sidebar does), which
+    /// otherwise moves the focus on.
+    private func pick(_ s: UsageSelection) {
+        selection = s
+        DispatchQueue.main.async { focused = true }
     }
 }

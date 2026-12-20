@@ -4089,21 +4089,37 @@ public struct ProjectUpdateParams: Codable, Sendable, Equatable {
 public struct ProjectUsageParams: Codable, Sendable, Equatable {
     public var project: String
     public var since: Int
+    public var harness: String
+    public var authMode: String
+    public var tz: String
+    public var days: Int
 
-    public init(project: String = "", since: Int = 0) {
+    public init(project: String = "", since: Int = 0, harness: String = "", authMode: String = "", tz: String = "", days: Int = 0) {
         self.project = project
         self.since = since
+        self.harness = harness
+        self.authMode = authMode
+        self.tz = tz
+        self.days = days
     }
 
     enum CodingKeys: String, CodingKey {
         case project
         case since
+        case harness
+        case authMode = "auth_mode"
+        case tz
+        case days
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         since = try c.decodeIfPresent(Int.self, forKey: .since) ?? 0
+        harness = try c.decodeIfPresent(String.self, forKey: .harness) ?? ""
+        authMode = try c.decodeIfPresent(String.self, forKey: .authMode) ?? ""
+        tz = try c.decodeIfPresent(String.self, forKey: .tz) ?? ""
+        days = try c.decodeIfPresent(Int.self, forKey: .days) ?? 0
     }
 }
 

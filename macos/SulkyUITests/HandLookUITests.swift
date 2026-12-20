@@ -381,7 +381,8 @@ final class HandLookUITests: XCTestCase {
 
     /// Usage (⌘5) with three accounts whose limits move: the fake agent
     /// reports 20, 40 and 60 % one turn after another, so the charts hold
-    /// a few samples against the pace line. Dark and light.
+    /// a few samples against the pace line; then one account selected and
+    /// the range on Today. Dark and light.
     @MainActor
     func testUsagePaceCharts() async throws {
         try await begin("usage")
@@ -411,6 +412,25 @@ final class HandLookUITests: XCTestCase {
                 try await pause(1)
                 await shot("\(look)-usage-scrolled\(i)")
             }
+            // One account selected (the first, Codex), then Today: the
+            // window filtered to it, the grid and the tables on the range.
+            let account = usage.descendants(matching: .any).matching(identifier: "usage.account").firstMatch
+            if account.exists {
+                account.click()
+                try await pause(1.5)
+                await shot("\(look)-usage-account")
+            } else { note("no account row in Usage's sidebar") }
+            let today = usage.radioButtons["Today"].firstMatch
+            if today.exists {
+                today.click()
+                try await pause(1)
+                scroll?.scroll(byDeltaX: 0, deltaY: -1000)
+                try await pause(1)
+                await shot("\(look)-usage-today")
+                usage.radioButtons["7 days"].firstMatch.click()
+            } else { note("no range control in Usage's toolbar") }
+            let all = usage.descendants(matching: .any).matching(identifier: "usage.account.all").firstMatch
+            if all.exists { all.click() }
             usage.typeKey("w", modifierFlags: .command)
             try await pause(0.8)
         }
