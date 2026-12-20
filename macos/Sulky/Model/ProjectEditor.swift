@@ -174,6 +174,23 @@ import SulkyKit
         update("branching", project) { $0.branching = value == "new" ? "" : value }
     }
 
+    /// “Clean up”: `archive_landed`, when the daemon archives a workspace
+    /// whose work landed (never, now or an age).
+    func setArchiveLanded(_ value: String, _ project: String) {
+        update("archive_landed", project) { $0.archiveLanded = value }
+    }
+
+    /// `archive_landed`'s values (`CleanUp.values`) with the form's words.
+    static func cleanUpTitle(_ value: String) -> LocalizedStringResource {
+        switch value {
+        case "never": LocalizedStringResource("Never", comment: "Settings › Projects, Clean up: archive_landed = never")
+        case "now": LocalizedStringResource("Right away", comment: "Settings › Projects, Clean up: archive_landed = now")
+        case "1d": LocalizedStringResource("After 1 day", comment: "Settings › Projects, Clean up: archive_landed = 1d")
+        case "7d": LocalizedStringResource("After 7 days", comment: "Settings › Projects, Clean up: archive_landed = 7d")
+        default: LocalizedStringResource(stringLiteral: value)
+        }
+    }
+
     /// `branching`'s values with the form's words.
     static let branchingChoices: [(value: String, title: LocalizedStringResource)] = [
         ("new", LocalizedStringResource("New branch per workspace", comment: "Settings › Projects, New Project: branching = new")),

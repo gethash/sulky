@@ -90,6 +90,11 @@ struct TreeWorkspaceRow: View {
     /// title in `dim`, what VoiceOver hears given whole.
     var dim = false
     var voice: String? = nil
+    /// A landed worktree row's quick archive: “Archive” takes the
+    /// accessory's place while the pointer is over the row.
+    var quickArchive: (() -> Void)? = nil
+
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 9) {
@@ -100,12 +105,16 @@ struct TreeWorkspaceRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: accessory)
-                .font(.style(.meta))
-                .monospacedDigit()
-                .foregroundStyle(Palette.dim)
-                .lineLimit(1)
-                .fixedSize()
+            if hovering, let quickArchive {
+                QuickArchiveButton(action: quickArchive)
+            } else {
+                Text(verbatim: accessory)
+                    .font(.style(.meta))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.dim)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .padding(.leading, nested ? 26 + Self.indent : 26)
         .padding(.trailing, Space.s2)
@@ -122,6 +131,7 @@ struct TreeWorkspaceRow: View {
             }
         }
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .help(Text(verbatim: tooltip))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(voice.map { Text(verbatim: $0) } ?? Text("\(title), \(accessory), in \(project)", comment: "Sidebar tree for VoiceOver: a workspace, its state and its project"))

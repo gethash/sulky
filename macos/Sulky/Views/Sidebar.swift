@@ -178,11 +178,18 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // Redrawn once a minute: the reading's age, a reset passing.
             let _ = model.planTick
-            SidebarFoot(accounts: model.planAccounts, silent: model.silentHarnesses, online: model.isOnline, connecting: model.connection == .connecting, daemon: model.footDaemonLine,
-                        working: model.working.count, waiting: model.needsYou.count, today: model.footUsage,
-                        expanded: model.footExpanded, toggle: model.footFits ? { model.footExpanded.toggle() } : nil,
-                        openUsage: { model.openUsageWindow?() },
-                        openDaemon: { model.settingsTab = .daemon; model.openSettings?() })
+            VStack(spacing: 0) {
+                if let undo = model.archiveUndo {
+                    ArchiveUndoNote(undo: undo) { Task { await model.undoArchive() } }
+                        // A new archive is a new note, announced again.
+                        .id(undo.entries.map(\.params.workspace))
+                }
+                SidebarFoot(accounts: model.planAccounts, silent: model.silentHarnesses, online: model.isOnline, connecting: model.connection == .connecting, daemon: model.footDaemonLine,
+                            working: model.working.count, waiting: model.needsYou.count, today: model.footUsage,
+                            expanded: model.footExpanded, toggle: model.footFits ? { model.footExpanded.toggle() } : nil,
+                            openUsage: { model.openUsageWindow?() },
+                            openDaemon: { model.settingsTab = .daemon; model.openSettings?() })
+            }
         }
         // The foot's details stay closed below 700 pt of window height: the
         // sidebar runs the window's full height.
@@ -256,7 +263,8 @@ struct Sidebar: View {
                 TreeWorkspaceRow(title: row.workspace.displayTitle, state: ProjectRollup.state(of: row), accessory: ProjectRollup.accessory(row),
                                  tooltip: row.workspace.tooltip(startedBy),
                                  project: project.name.isEmpty ? project.id : project.name, selected: on,
-                                 density: Density(rowSize), nested: item.nested)
+                                 density: Density(rowSize), nested: item.nested,
+                                 quickArchive: model.isOnline && model.isLandedRow(row) ? { Task { await model.archiveQuick(ref: row.ref) } } : nil)
                     .accessibilityIdentifier("tree.row." + row.ref)
                     .modifier(RowFocus(on: focused && on))
                     .id(RowKey.workspace(row.ref))
@@ -269,7 +277,10 @@ struct Sidebar: View {
                     .accessibilityActions { workspaceMenu(row) }
                     .treeIndent(level)
             }
-            if !searching { archivedGroup(project, level: level) }
+            if !searching {
+                landedTail(project, level: level)
+                archivedGroup(project, level: level)
+            }
         }
     }
 
@@ -528,6 +539,18 @@ struct Sidebar: View {
         .disabled(!model.isOnline)
     }
 
+    /// “2 landed · Archive 2” before the Archived group, only while landed
+    /// rows exist.
+    @ViewBuilder private func landedTail(_ project: ProjectSummary, level: Int) -> some View {
+        let landed = model.landedRows(of: project.id)
+        if !landed.isEmpty {
+            LandedTailRow(count: landed.count, busy: !model.isOnline || model.quickArchiving.contains(project.id), density: Density(rowSize)) {
+                Task { await model.archiveLanded(project: project.id) }
+            }
+            .treeIndent(level)
+        }
+    }
+
     /// The project's archived workspaces at the end of its tree: “Archived ·
     /// 7”, folded by default; unfolded, a dim row each with the day it was
     /// archived, and “Show 20 more” while more are left.
@@ -608,10 +631,13 @@ struct Sidebar: View {
     /// “tax-export · branch kept”, “spike-x · branch deleted”.
     static func archivedTooltip(_ w: Workspace) -> String {
         let states = Set(w.repos.map(\.branchState))
-        if states.contains("unknown") { return String(localized: "\(w.name) · branch status unknown", comment: "Sidebar tree: an archived workspace's tooltip") }
-        if states.contains("deleted") { return String(localized: "\(w.name) · branch deleted", comment: "Sidebar tree: an archived workspace's tooltip") }
-        if states.contains("kept") { return String(localized: "\(w.name) · branch kept", comment: "Sidebar tree: an archived workspace's tooltip") }
-        return w.name
+        var tip = w.name
+        if states.contains("unknown") { tip = String(localized: "\(w.name) · branch status unknown", comment: "Sidebar tree: an archived workspace's tooltip") }
+        else if states.contains("deleted") { tip = String(localized: "\(w.name) · branch deleted", comment: "Sidebar tree: an archived workspace's tooltip") }
+        else if states.contains("kept") { tip = String(localized: "\(w.name) · branch kept", comment: "Sidebar tree: an archived workspace's tooltip") }
+        // Clean up archived it (`archive_landed`); nothing else marks it.
+        if w.archivedBy == "auto" { tip += " · " + String(localized: "archived automatically", comment: "Sidebar tree and history: a workspace Clean up archived") }
+        return tip
     }
 
     private func toggleArchived(_ project: String) {
