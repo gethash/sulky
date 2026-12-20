@@ -4,9 +4,16 @@ import SwiftUI
 // A message's prose as one selectable text. SwiftUI selects each `Text` on
 // its own, so a message drawn as a stack of paragraphs, headings and list
 // items could only be selected one paragraph at a time. Its prose is laid
-// out instead in one TextKit 2 text view per run between code blocks,
-// tables, images and rules, which stay views of their own. SwiftUI's `Text`
+// out instead in one text view per run between code blocks, tables,
+// images and rules, which stay views of their own. SwiftUI's `Text`
 // ignores paragraph styles, so hanging indents need AppKit.
+//
+// The text views run on TextKit 1. TextKit 2 lays out only what it takes
+// for its viewport and estimates the rest, and its text view then
+// resized itself to that estimate behind SwiftUI's back: a message
+// stood beside its row, blank, until an update measured it again, and a
+// long plan opened with a gap above it. TextKit 1 lays out the whole
+// run and keeps the frame SwiftUI gives it.
 //
 // The layout matches the stack it replaces (board “Markdown in the
 // transcript”): the same gaps, 20 pt per list level, markers in `dim`, task
@@ -378,7 +385,7 @@ struct ProseText: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> ProseTextView {
-        let v = ProseTextView(usingTextLayoutManager: true)
+        let v = ProseTextView.make()
         v.delegate = context.coordinator
         return v
     }
@@ -437,8 +444,11 @@ final class ProseTextView: NSTextView {
         if let group, let key { group.register(self, as: key) }
     }
 
-    // Both designated initializers, so `init(usingTextLayoutManager:)`
-    // (TextKit 2) is inherited.
+    /// A text view on TextKit 1 (see the file's top).
+    static func make() -> ProseTextView { ProseTextView(usingTextLayoutManager: false) }
+
+    // Both designated initializers, so `init(usingTextLayoutManager:)` is
+    // inherited.
     override init(frame: NSRect) {
         super.init(frame: frame)
         setUp()
@@ -456,7 +466,10 @@ final class ProseTextView: NSTextView {
         drawsBackground = false
         textContainerInset = .zero
         textContainer?.lineFragmentPadding = 0
-        textContainer?.widthTracksTextView = true
+        // TextKit 1 holds a tracking container to the view's width, which is
+        // 0 while SwiftUI measures, so every message measured 0 pt tall: the
+        // width is set in `fit` and `setFrameSize` instead.
+        textContainer?.widthTracksTextView = false
         isVerticallyResizable = false
         isHorizontallyResizable = false
         usesFontPanel = false
@@ -492,17 +505,14 @@ final class ProseTextView: NSTextView {
     }
 
     private func drawSelection(in rect: NSRect) {
-        guard let r = drawn, NSMaxRange(r) <= textLength,
-              let lm = textLayoutManager, let content = lm.textContentManager,
-              let start = content.location(content.documentRange.location, offsetBy: r.location),
-              let end = content.location(start, offsetBy: r.length),
-              let range = NSTextRange(location: start, end: end) else { return }
+        guard let r = drawn, r.length > 0, NSMaxRange(r) <= textLength,
+              let lm = layoutManager, let container = textContainer else { return }
+        let glyphs = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
         let origin = textContainerOrigin
         NSColor.selectedTextBackgroundColor.setFill()
-        lm.enumerateTextSegments(in: range, type: .selection, options: .rangeNotRequired) { _, frame, _, _ in
+        lm.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: glyphs, in: container) { frame, _ in
             let box = frame.offsetBy(dx: origin.x, dy: origin.y)
             if box.intersects(rect) { box.fill() }
-            return true
         }
     }
 
@@ -571,10 +581,10 @@ final class ProseTextView: NSTextView {
     func fit(width: CGFloat?) -> CGSize {
         let w = width.map { max(1, $0) } ?? .greatestFiniteMagnitude
         if let m = measured, m.width == w { return m.size }
-        guard let lm = textLayoutManager, let container = textContainer else { return .zero }
+        guard let lm = layoutManager, let container = textContainer else { return .zero }
         container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
-        lm.ensureLayout(for: lm.documentRange)
-        let used = lm.usageBoundsForTextContainer
+        lm.ensureLayout(for: container)
+        let used = lm.usedRect(for: container)
         let size = CGSize(width: width ?? ceil(used.width), height: ceil(used.height))
         measured = (w, size)
         // Back to the width it is shown at.
@@ -582,6 +592,13 @@ final class ProseTextView: NSTextView {
             container.size = NSSize(width: bounds.width, height: .greatestFiniteMagnitude)
         }
         return size
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        if let container = textContainer, size.width > 0, container.size.width != size.width {
+            container.size = NSSize(width: size.width, height: .greatestFiniteMagnitude)
+        }
     }
 
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
@@ -634,30 +651,28 @@ final class ProseTextView: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         drawSelection(in: rect)
-        guard let storage = textStorage, storage.length > 0, let lm = textLayoutManager,
-              let content = lm.textContentManager else { return }
+        guard let storage = textStorage, storage.length > 0, let lm = layoutManager,
+              let container = textContainer else { return }
         // Each bar from the first line of the first paragraph that has it to
         // the last line of the last one in a row.
         var open: [CGFloat: (top: CGFloat, bottom: CGFloat)] = [:]
         var spans: [(x: CGFloat, top: CGFloat, bottom: CGFloat)] = []
-        lm.enumerateTextLayoutFragments(from: lm.documentRange.location, options: [.ensuresLayout]) { f in
-            let offset = content.offset(from: content.documentRange.location, to: f.rangeInElement.location)
+        // A Text's line around the glyphs: from the ascender above the
+        // baseline to the descent below it.
+        let ascent = ceil(ProseStyle.body.ascender)
+        let line = ProseStyle.lineBox
+        lm.enumerateLineFragments(forGlyphRange: lm.glyphRange(for: container)) { frame, _, _, glyphs, _ in
+            let offset = lm.characterIndexForGlyph(at: glyphs.location)
             let bars = offset < storage.length ? (storage.attribute(.proseQuotes, at: offset, effectiveRange: nil) as? [CGFloat] ?? []) : []
-            let lines = f.textLineFragments
-            guard let firstLine = lines.first, let lastLine = lines.last else { return true }
-            // A Text's line around the glyphs: from the ascender above the
-            // first baseline to the descent below the last.
-            let ascent = ceil(ProseStyle.body.ascender)
-            let line = ProseStyle.lineBox
-            let top = f.layoutFragmentFrame.minY + firstLine.typographicBounds.minY + firstLine.glyphOrigin.y - ascent
-            let bottom = f.layoutFragmentFrame.minY + lastLine.typographicBounds.minY + lastLine.glyphOrigin.y + (line - ascent)
+            let baseline = frame.minY + lm.location(forGlyphAt: glyphs.location).y
+            let top = baseline - ascent
+            let bottom = baseline + (line - ascent)
             for x in open.keys where !bars.contains(x) {
                 if let s = open.removeValue(forKey: x) { spans.append((x, s.top, s.bottom)) }
             }
             for x in bars {
                 if let s = open[x] { open[x] = (s.top, bottom) } else { open[x] = (top, bottom) }
             }
-            return true
         }
         spans += open.map { ($0.key, $0.value.top, $0.value.bottom) }
         guard !spans.isEmpty else { return }

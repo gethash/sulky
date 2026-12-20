@@ -111,7 +111,7 @@ import Testing
         #expect(!soft.string.contains("\n"))
         #expect(MessageProse.plain(soft) == "line one\nline two")
 
-        let view = ProseTextView(usingTextLayoutManager: true)
+        let view = ProseTextView.make()
         view.show(ProseStyle.attributed(MessageProse.leaves(messageBlocks("First paragraph.\n\n- item")), marks: []))
         view.selectAll(nil)
         view.copy(nil)
@@ -145,7 +145,7 @@ import Testing
             .fixedSize(horizontal: false, vertical: true))
             .sizeThatFits(in: CGSize(width: width, height: 10_000))
         let leaves = MessageProse.leaves(messageBlocks(words))
-        let view = ProseTextView(usingTextLayoutManager: true)
+        let view = ProseTextView.make()
         view.show(ProseStyle.attributed(leaves, marks: []))
         let new = view.fit(width: width)
         // The run stands `lead` higher; its lines keep the board's 18 pt,
@@ -160,8 +160,15 @@ import Testing
         #expect(view.fit(width: nil).height < new.height)
     }
 
+    @Test func runsOnTextKit1() {
+        // TextKit 2 resized its view to its layout estimate (issue #22).
+        let view = ProseTextView.make()
+        #expect(view.textLayoutManager == nil)
+        #expect(view.layoutManager != nil)
+    }
+
     @Test func streamingKeepsTheSelection() {
-        let view = ProseTextView(usingTextLayoutManager: true)
+        let view = ProseTextView.make()
         view.show(ProseStyle.attributed(MessageProse.leaves(messageBlocks("Hello world")), marks: []))
         view.setSelectedRange(NSRange(location: 0, length: 5))
         view.show(ProseStyle.attributed(MessageProse.leaves(messageBlocks("Hello world, and more")), marks: []))
@@ -215,7 +222,7 @@ import Testing
         let text = "Hello world"
         let leaves = MessageProse.leaves(messageBlocks(text))
         sel.update([.init(entry: 2, text: text), .init(entry: 3, text: "Next one")])
-        let view = ProseTextView(usingTextLayoutManager: true)
+        let view = ProseTextView.make()
         view.show(ProseStyle.attributed(leaves, marks: []))
         view.join((sel, ProseKey(entry: 2, segment: 0)))
         sel.begin(.init(key: ProseKey(entry: 2, segment: 0), offset: 6))
@@ -227,5 +234,147 @@ import Testing
         #expect(sel.text == "world\n\nNext")
         sel.update([.init(entry: 3, text: "Next one")])
         #expect(sel.isEmpty)
+    }
+}
+
+// MARK: - The frame SwiftUI gives
+
+/// The transcript's rows, switched and scrolled as a person would.
+@Observable @MainActor private final class Rows {
+    var session = "A"
+    var count = 6
+    var position = ScrollPosition(edge: .bottom)
+}
+
+/// A prose text keeps the frame SwiftUI gives it. On TextKit 2 the text
+/// view resized itself to its layout estimate behind SwiftUI's back: a
+/// long plan opened with a gap above it, and a message stood beside its
+/// row, blank, until an update measured it again (issue #22).
+extension MessageProseTests {
+    private struct Hosted {
+        let window: NSWindow
+        let host: NSView
+
+        /// Lets SwiftUI and AppKit settle: layout runs, then a turn of
+        /// the run loop for what that layout scheduled.
+        func settle() {
+            for _ in 0..<10 {
+                host.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+        }
+
+        func resize(width: CGFloat) {
+            var f = window.frame
+            f.size.width = width
+            window.setFrame(f, display: true)
+            host.frame = NSRect(origin: .zero, size: window.contentRect(forFrameRect: f).size)
+        }
+
+        var proseViews: [ProseTextView] {
+            func all(_ v: NSView) -> [ProseTextView] {
+                ((v as? ProseTextView).map { [$0] } ?? []) + v.subviews.flatMap(all)
+            }
+            return all(host)
+        }
+    }
+
+    private func host(_ view: some View, width: CGFloat, height: CGFloat) -> Hosted {
+        let host = NSHostingView(rootView: view)
+        let rect = NSRect(x: 0, y: 0, width: width, height: height)
+        let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.contentView = host
+        host.frame = rect
+        window.orderFrontRegardless()
+        let hosted = Hosted(window: window, host: host)
+        hosted.settle()
+        return hosted
+    }
+
+    private func paragraphs(_ name: String, _ n: Int) -> String {
+        (0..<n).map { "\(name) paragraph \($0): " + String(repeating: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ", count: 3) }
+            .joined(separator: "\n\n")
+    }
+
+    /// Where each prose view in the window stands against the slot SwiftUI
+    /// made for it; empty when every one fills its slot.
+    private func offSlot(_ h: Hosted) -> [String] {
+        h.proseViews.compactMap { v in
+            guard v.window != nil, let slot = v.superview else { return nil }
+            if abs(v.frame.height - slot.bounds.height) <= 1, abs(v.frame.minY) <= 1 { return nil }
+            return "frame y \(v.frame.minY) h \(v.frame.height) in a slot \(slot.bounds.height) high"
+        }
+    }
+
+    @Test func aLongRunKeepsTheFrameSwiftUIGivesIt() {
+        // The Plan window's body: one run several thousand points high.
+        let text = paragraphs("plan", 130)
+        let leaves = MessageProse.leaves(messageBlocks(text))
+        let h = host(ScrollView {
+            MessageBody(blocks: messageBlocks(text))
+                .frame(maxWidth: 640, alignment: .leading)
+                .padding(.top, 24)
+                .frame(maxWidth: .infinity)
+        }, width: 955, height: 700)
+        defer { h.window.close() }
+        let views = h.proseViews
+        #expect(views.count == 1)
+        guard let v = views.first, let doc = v.enclosingScrollView?.documentView else {
+            Issue.record("no prose view in a scroll view")
+            return
+        }
+        #expect(offSlot(h).isEmpty, "\(offSlot(h))")
+        let top = doc.convert(v.bounds, from: v).minY
+        #expect(abs(top - (24 - ProseStyle.lead(leaves))) <= 2, "the text starts at \(top)")
+    }
+
+    @Test func messagesKeepTheirSlotAcrossAResize() {
+        let rows = Rows()
+        let sizes = [2, 8, 40, 90]
+        let h = host(ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(0..<rows.count, id: \.self) { i in
+                    Group {
+                        if i % 2 == 0 {
+                            Text(verbatim: "tool row \(rows.session)\(i)")
+                        } else {
+                            // The message row: a dot on the spine, the body at most 660 wide.
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Circle().frame(width: 5, height: 5)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    MessageBody(blocks: messageBlocks(paragraphs("\(rows.session)\(i)", sizes[(i / 2) % 4])))
+                                        .frame(maxWidth: 660, alignment: .leading)
+                                }
+                            }
+                        }
+                    }
+                    .id("\(rows.session)-\(i)")
+                }
+            }
+            .padding()
+            .scrollTargetLayout()
+        }
+        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollPosition(Binding(get: { rows.position }, set: { rows.position = $0 })),
+        width: 800, height: 600)
+        defer { h.window.close() }
+        // Another, longer session, opened at its end, then read upwards.
+        rows.session = "B"
+        rows.count = 40
+        rows.position.scrollTo(edge: .bottom)
+        h.settle()
+        for id in ["B-21", "B-5"] {
+            rows.position.scrollTo(id: id, anchor: .top)
+            h.settle()
+            #expect(offSlot(h).isEmpty, "at \(id): \(offSlot(h))")
+        }
+        h.resize(width: 700)
+        h.settle()
+        #expect(!h.proseViews.filter { $0.window != nil }.isEmpty)
+        #expect(offSlot(h).isEmpty, "after a resize: \(offSlot(h))")
     }
 }
