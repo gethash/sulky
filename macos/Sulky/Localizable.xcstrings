@@ -7133,6 +7133,18 @@
         }
       }
     },
+    "Clear Conversation": {
+      "comment": "Archive sheet: the button for main, the project folder",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespräch leeren"
+          }
+        }
+      }
+    },
     "Clear Done today": {
       "comment": "Menu: every Done today entry leaves the list for the day",
       "extractionState": "manual",
@@ -7145,6 +7157,18 @@
         }
       }
     },
+    "Clear Folder Conversation…": {
+      "comment": "Menu: archives main, the project folder's conversation",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner-Gespräch leeren…"
+          }
+        }
+      }
+    },
     "Clear Recent Searches": {
       "comment": "⇧⌘F: Clear on the recent searches for VoiceOver",
       "extractionState": "manual",
@@ -7153,6 +7177,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte Suchen leeren"
+          }
+        }
+      }
+    },
+    "Clear the folder conversation?": {
+      "comment": "Archive sheet: title for main, the project folder",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner-Gespräch leeren?"
           }
         }
       }
@@ -11860,6 +11896,18 @@
         }
       }
     },
+    "Open Folder": {
+      "comment": "Sidebar tree: a project's menu, opens the project folder (main)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner öffnen"
+          }
+        }
+      }
+    },
     "Open History": {
       "comment": "Menu: an archived workspace's runs, read only",
       "extractionState": "manual",
@@ -12742,6 +12790,18 @@
         }
       }
     },
+    "Project Detail": {
+      "comment": "Sidebar tree: a project's menu, the project's Board",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projektdetail"
+          }
+        }
+      }
+    },
     "Project's stop": {
       "comment": "New workspace: the stop of the project",
       "extractionState": "manual",
@@ -12820,6 +12880,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prompt vom Agenten in %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Prompt in Folder…": {
+      "comment": "Sidebar tree: a project's menu, opens the project folder and focuses its composer",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Ordner anweisen…"
           }
         }
       }
@@ -19072,6 +19144,30 @@
         }
       }
     },
+    "Your folder": {
+      "comment": "The project folder's own workspace (main), as every list names it",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Ordner"
+          }
+        }
+      }
+    },
+    "Your folder is the project folder: sulky leaves": {
+      "comment": "Archive sheet: main, before the folders",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Ordner ist der Projektordner: sulky lässt"
+          }
+        }
+      }
+    },
     "Your next prompt starts %@ again and loads the conversation.": {
       "comment": "Ask card: an error that ended the harness",
       "extractionState": "manual",
@@ -20106,6 +20202,18 @@
         }
       }
     },
+    "as they are, with their branches and your uncommitted work, and runs no teardown. It stops the folder's agent and terminals and moves the conversation to Archived; the next prompt in the folder starts a new one.": {
+      "comment": "Archive sheet: main, after the folders",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unverändert, mit ihren Branches und deiner nicht committeten Arbeit, und führt keinen Teardown aus. Es stoppt den Agenten und die Terminals des Ordners und verschiebt das Gespräch ins Archiv; die nächste Anweisung im Ordner beginnt ein neues."
+          }
+        }
+      }
+    },
     "ask": {
       "comment": "Settings › Approvals: a rule's action",
       "localizations": {
@@ -20635,6 +20743,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checks laufen"
+          }
+        }
+      }
+    },
+    "clean": {
+      "comment": "Sidebar tree: the project folder has no uncommitted changes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sauber"
+          }
+        }
+      }
+    },
+    "cleared the folder conversation in %@ – see Archived": {
+      "comment": "Result line: main archived, the project folder's conversation cleared",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner-Gespräch in %@ geleert – siehe Archiviert"
           }
         }
       }
@@ -24521,6 +24653,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "auf %@, nicht in diesem Branch"
+          }
+        }
+      }
+    },
+    "on %lld branches": {
+      "comment": "Sidebar tree: the project folder's repos are on different branches",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf %lld Branches"
           }
         }
       }

@@ -82,7 +82,7 @@ struct Sidebar: View {
                         // The workspaces whose title or short name matches,
                         // under their projects (folded ones too), then the
                         // transcript hits.
-                        ForEach(model.projects.filter { !model.rows(of: $0.id).isEmpty }, id: \.id) { project in
+                        ForEach(model.projects.filter { !model.treeRows(of: $0.id).isEmpty }, id: \.id) { project in
                             tree(project, searching: true, level: 0)
                         }
                         SearchResults()
@@ -129,8 +129,9 @@ struct Sidebar: View {
                 // ↩ is the person's choice: New workspace makes way (its
                 // draft waits for the next ⌘N).
                 model.endCreating()
-                if case .project = model.selection {
-                    model.openProjectDetail()
+                if case .project(let id) = model.selection {
+                    // The project row is the folder: ↩ opens what main opened.
+                    model.openFolder(of: id)
                 } else if case .group(let name) = model.selection {
                     // ↩ on a group header folds it (no project to open).
                     toggleGroup(name)
@@ -211,16 +212,17 @@ struct Sidebar: View {
         // The project row speaks for all its workspaces, not only the matches.
         let rollup = ProjectRollup(rows: model.rows(of: project.id, matching: false))
         let folded = model.foldedProjects.contains(project.id)
-        let selected = model.selection == .project(project.id)
+        let selected = model.projectRowSelected(project.id)
         let rowRef = DropSlot.Row.project(project.id)
         ProjectTreeRow(name: project.name.isEmpty ? project.id : project.name, rollup: rollup, folded: folded, selected: selected,
                        dropTarget: feedback?.targets(rowRef) == true, density: Density(rowSize)) { toggle(project.id) }
             .opacity(dragging == .project(project.id) ? 0.4 : 1)
             .modifier(RowFocus(on: focused && selected))
             .id(RowKey.project(project.id))
-            // A click on a project narrows to it (ProjectTreeRow README), and
-            // gives the list the keys: ← → Space act on the row just clicked.
-            .onTapGesture { focusList(); model.multi.clear(); model.selection = .project(project.id); model.openProjectDetail() }
+            // A click on a project opens its folder, main's view
+            // (ProjectTreeRow README), and gives the list the keys: ← → Space
+            // act on the row just clicked.
+            .onTapGesture { focusList(); model.openFolder(of: project.id) }
             // The archived group's count: its first page loads
             // once the project's tree shows.
             .task(id: "\(project.id) \(folded) \(model.isOnline)") {
@@ -271,12 +273,21 @@ struct Sidebar: View {
         }
     }
 
-    /// A project's menu: Open · New Workspace… · Expand / Collapse, then
-    /// Move to Group ▸ (every group with a check on the project's own, No
-    /// Group) and New Group from Project.
+    /// A project's menu: Open Folder · Prompt in Folder… · New Workspace… ·
+    /// Project Detail, Clear Folder Conversation… while main has a
+    /// conversation, Expand / Collapse, then Move to Group ▸ (every group
+    /// with a check on the project's own, No Group) and New Group from
+    /// Project.
     @ViewBuilder private func projectMenu(_ project: ProjectSummary, folded: Bool) -> some View {
-        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Open", comment: "Sidebar tree: a project's menu") }
+        Button { model.openFolder(of: project.id) } label: { Text("Open Folder", comment: "Sidebar tree: a project's menu, opens the project folder (main)") }
+        Button { model.openFolder(of: project.id, focusComposer: true) } label: { Text("Prompt in Folder…", comment: "Sidebar tree: a project's menu, opens the project folder and focuses its composer") }
         Button { model.startCreating(project: project.id) } label: { Text("New Workspace…", comment: "Menu") }
+        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Project Detail", comment: "Sidebar tree: a project's menu, the project's Board") }
+        if model.folderHasConversation(project.id) {
+            Divider()
+            Button { model.askClearFolder(project.id) } label: { Text("Clear Folder Conversation…", comment: "Menu: archives main, the project folder's conversation") }
+        }
+        Divider()
         Button { toggle(project.id) } label: {
             folded ? Text("Expand", comment: "Sidebar tree: VoiceOver action") : Text("Collapse", comment: "Sidebar tree: VoiceOver action")
         }
@@ -297,9 +308,15 @@ struct Sidebar: View {
     }
 
     /// VoiceOver's actions of a project row beside Expand / Collapse: the
-    /// moves, so a drag is never the only way.
+    /// folder's, then the moves, so a drag is never the only way.
     @ViewBuilder private func projectActions(_ project: ProjectSummary) -> some View {
         let layout = model.sidebarLayout
+        Button { model.openFolder(of: project.id) } label: { Text("Open Folder", comment: "Sidebar tree: a project's menu, opens the project folder (main)") }
+        Button { model.openFolder(of: project.id, focusComposer: true) } label: { Text("Prompt in Folder…", comment: "Sidebar tree: a project's menu, opens the project folder and focuses its composer") }
+        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Project Detail", comment: "Sidebar tree: a project's menu, the project's Board") }
+        if model.folderHasConversation(project.id) {
+            Button { model.askClearFolder(project.id) } label: { Text("Clear Folder Conversation…", comment: "Menu: archives main, the project folder's conversation") }
+        }
         let arrangement = layout.arrangement
         if arrangement.moved(project.id, by: -1) != nil {
             Button { model.stepProject(project.id, by: -1) } label: { Text("Move Up", comment: "Sidebar tree: VoiceOver action, one place up") }
@@ -499,9 +516,16 @@ struct Sidebar: View {
         if row.workspace.titleByPerson {
             Button { Task { await model.rename(ref: row.ref, title: "") } } label: { Text("Use the Agent's Title", comment: "Menu: drop the title you gave a workspace") }
         }
-        Button { model.archiveRef = row.ref } label: { Text("Archive…", comment: "Menu") }
-            .keyboardShortcut(.delete)
-            .disabled(!model.isOnline)
+        // Your folder has nothing to archive: its conversation is cleared.
+        Button { model.archiveRef = row.ref } label: {
+            if row.workspace.isMain {
+                Text("Clear Folder Conversation…", comment: "Menu: archives main, the project folder's conversation")
+            } else {
+                Text("Archive…", comment: "Menu")
+            }
+        }
+        .keyboardShortcut(.delete)
+        .disabled(!model.isOnline)
     }
 
     /// The project's archived workspaces at the end of its tree: “Archived ·
@@ -800,9 +824,8 @@ struct Sidebar: View {
     private var keys: [RowKey] {
         let entries = (model.listed + model.listedSnoozed).map { RowKey.entry(PeekModel.key($0)) }
         func projectKeys(_ p: ProjectSummary) -> [RowKey] {
-            let all = model.rows(of: p.id)
-            if model.showsHits && all.isEmpty { return [] }
             let rows = listsWorkspaces(of: p.id) ? model.treeRows(of: p.id).map { RowKey.workspace($0.row.ref) } : []
+            if model.showsHits && model.treeRows(of: p.id).isEmpty { return [] }
             return [.project(p.id)] + rows + archivedKeys(p.id)
         }
         // Searching sets the groups aside: the matches stand flat.
@@ -846,6 +869,8 @@ struct Sidebar: View {
             // A workspace hidden in a folded project: its project's row,
             // so ↑↓ go on from there instead of jumping to an end.
             if let id = model.row(for: ref)?.project.id, !listsWorkspaces(of: id) { return .project(id) }
+            // A fresh folder has no row of its own: its project's row.
+            if let id = model.row(for: ref)?.project.id, model.projectRowSelected(id) { return .project(id) }
             return .workspace(ref)
         case .project(let id): return .project(id)
         case .group(let name): return .group(name)

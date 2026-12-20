@@ -317,7 +317,7 @@ These keys are handled by the view they act in, not by the register, so the test
 | ⌘K | terminal drawer | clear |
 | → / ← | sidebar | unfold / fold a project; on a workspace ← goes to its project |
 | Space | sidebar, on a project | fold or unfold it (elsewhere Space is Peek) |
-| ↩ | sidebar | on a project: narrow Board, Git and Activity to it (from the Inbox: its Board); on a row the session and the composer |
+| ↩ | sidebar | on a project: open its folder (main's view in the Inbox; the selection stays on the project row; ⌘↓ is Project Detail, the Board narrowed to it); on a row the session and the composer |
 | Esc | Board, Git or Activity narrowed to a project | every project again |
 | ↑ / ↓, ↩, → / ←, Esc | Subagents popover (`v`), list or timeline | move; open the subagent in its lane (a click on a timeline tick: at that step; the agent's row: its transcript); fold a level (list only); close |
 | ↑ / ↓, ↩, Esc | Started list (the Started chip's popover) | move; open the workspace (a proposal: its card in this workspace); close |

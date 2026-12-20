@@ -62,9 +62,10 @@ extension AppModel {
     /// it, newest first; the rest in the workspaces' order (main first, then
     /// newest first).
     /// A started workspace whose starter is not listed (archived, or not
-    /// matching a search) stays at the top level.
+    /// matching a search) stays at the top level. Main is listed only while
+    /// it has a session (`FolderRow`): the project row is the folder.
     func treeRows(of project: String) -> [(row: BoardRow, nested: Bool)] {
-        let rows = rows(of: project)
+        let rows = rows(of: project).filter { FolderRow.shows(kind: $0.workspace.kind, hasSession: $0.session != nil) }
         let byRef = Dictionary(rows.map { ($0.ref, $0) }, uniquingKeysWith: { a, _ in a })
         // Only one level: a starter is a row that was not started by a listed one.
         func parent(_ r: BoardRow) -> String? {
