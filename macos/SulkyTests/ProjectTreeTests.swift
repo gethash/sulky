@@ -1,3 +1,4 @@
+import Foundation
 import SulkyKit
 import Testing
 @testable import Sulky
@@ -84,14 +85,108 @@ struct ProjectTreeTests {
     @Test func testAccessory() {
         #expect(ProjectRollup.accessory(row("a", state: SessionState.needsApproval)) == String(localized: StateStyle(SessionState.needsApproval).word))
         #expect(ProjectRollup.accessory(row("a", state: SessionState.running)).hasPrefix(String(localized: StateStyle(SessionState.running).word)))
-        #expect(ProjectRollup.accessory(row("a")) == String(localized: "idle"))
+        // “idle” is gone from workspace rows: a resting row with nothing to
+        // say (and no known time) says nothing.
+        #expect(ProjectRollup.accessory(row("a")) == "")
+        #expect(ProjectRollup.accessory(row("a", state: SessionState.stopped)) == "")
         var landed = WorkspaceRepo(repoId: "web", path: "/w/web", branch: "sulky/a", isGit: true)
         landed.landed = true
         // A fresh branch is its base: nothing of its own landed.
-        #expect(ProjectRollup.accessory(row("a", repos: [landed])) == String(localized: "idle"))
+        #expect(ProjectRollup.accessory(row("a", repos: [landed])) == "")
         landed.ownCommits = true
         #expect(ProjectRollup.accessory(row("a", repos: [landed])) == String(localized: "landed"))
-        #expect(ProjectRollup.accessory(row("main", kind: "main", repos: [landed])) == String(localized: "idle"), "your checkout never lands")
+        #expect(ProjectRollup.accessory(row("main", kind: "main", repos: [landed])) == "", "your checkout never lands")
+    }
+
+    /// One accessory by priority (D10): overlaps, the pull request with its
+    /// dot, the diff with its age, the age alone.
+    @Test func testAccessoryPriority() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let since = (Int(now.timeIntervalSince1970) - 3 * 3600) * 1000
+        var repo = WorkspaceRepo(repoId: "web", path: "/w/web", branch: "sulky/a", isGit: true)
+        repo.added = 212
+        repo.deleted = 40
+        func resting(_ repos: [WorkspaceRepo]) -> BoardRow {
+            var r = row("a", repos: repos)
+            r.workspace.stateSince = since
+            return r
+        }
+        let age3h = age(since: since, now: now)
+        let diff = ProjectRollup.treeAccessory(resting([repo]), now: now)
+        #expect(diff.added == 212 && diff.deleted == 40 && diff.dot == nil)
+        #expect(diff.plain == "+212 −40 · " + age3h)
+
+        repo.prNumber = 44
+        repo.prState = "open"
+        repo.prChecks = "failure"
+        let pr = ProjectRollup.treeAccessory(resting([repo]), now: now)
+        #expect(pr.dot == .failing && pr.text == "#44" && pr.plain == "#44", "the number, a red dot, no coloured text")
+        repo.prChecks = "pending"
+        #expect(ProjectRollup.treeAccessory(resting([repo]), now: now).dot == .pending)
+        repo.prChecks = "success"
+        #expect(ProjectRollup.treeAccessory(resting([repo]), now: now).dot == .passing)
+        #expect(pr.spoken.contains("44") && ProjectRollup.treeAccessory(resting([repo]), now: now).spoken.contains(RowFact.Checks.passing.words ?? "?"))
+
+        let overlap = ProjectRollup.treeAccessory(resting([repo]), overlaps: 2, now: now)
+        #expect(overlap.plain == String(localized: "overlaps \(2)") && overlap.dot == nil, "overlaps come before the pull request")
+
+        var merged = repo
+        merged.prState = "merged"
+        merged.added = 0
+        merged.deleted = 0
+        #expect(ProjectRollup.accessory(resting([merged]), now: now) == age3h, "a merged pull request is no fact; the age alone is left")
+
+        // Waiting and working rows keep their words before any git fact.
+        var waiting = row("w", state: SessionState.needsApproval, repos: [repo])
+        waiting.workspace.stateSince = since
+        #expect(ProjectRollup.accessory(waiting, overlaps: 3, now: now) == String(localized: StateStyle(SessionState.needsApproval).word))
+    }
+
+    @Test func testRestingRowIsSpokenAsResting() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var r = row("a")
+        r.workspace.stateSince = (Int(now.timeIntervalSince1970) - 7200) * 1000
+        let spoken = ProjectRollup.treeAccessory(r, now: now).spoken
+        #expect(spoken.hasPrefix(String(localized: "resting")) && spoken.contains(spokenAge(since: r.workspace.stateSince, now: now)))
+    }
+
+    /// Seven days without activity dim the title; any later fact keeps it lit.
+    @Test func testStale() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func ms(daysAgo: Double) -> Int { Int((now.timeIntervalSince1970 - daysAgo * 86400) * 1000) }
+        var r = row("a", state: SessionState.stopped)
+        r.workspace.createdAt = ms(daysAgo: 30)
+        r.workspace.stateSince = ms(daysAgo: 12)
+        r.session?.stateSince = ms(daysAgo: 9)
+        #expect(ProjectRollup.isStale(r, now: now))
+        r.session?.endedAt = ms(daysAgo: 1)
+        #expect(!ProjectRollup.isStale(r, now: now), "the session's end counts")
+        r.session?.endedAt = 0
+        r.workspace.repos[0].prSince = ms(daysAgo: 2)
+        #expect(!ProjectRollup.isStale(r, now: now), "a pull request's change counts")
+        #expect(ProjectRollup.lastActivity(of: r) == ms(daysAgo: 2))
+        // Nothing known is not old.
+        #expect(!ProjectRollup.isStale(row("b"), now: now))
+    }
+
+    /// View › Show Summaries: the ask while it waits, else the last summary.
+    @Test func testSummary() {
+        var running = row("a", state: SessionState.running)
+        running.session?.lastSummary = "⚙ Editing cart/tax.ts · 6 files so far\nsecond line"
+        #expect(ProjectRollup.summary(of: running, inbox: []) == "Editing cart/tax.ts · 6 files so far")
+        var resting = row("b", state: SessionState.stopped)
+        resting.session?.lastSummary = "Rounded prices per line item"
+        #expect(ProjectRollup.summary(of: resting, inbox: []) == "Rounded prices per line item")
+        #expect(ProjectRollup.summary(of: row("c", state: SessionState.running), inbox: []) == nil, "nothing to say: one line")
+        #expect(ProjectRollup.summary(of: row("d"), inbox: []) == nil)
+        var handed = row("e", state: SessionState.external)
+        handed.session?.lastSummary = "stale words"
+        #expect(ProjectRollup.summary(of: handed, inbox: []) == nil, "a handed-off session shows no summary")
+        var asking = row("f", state: SessionState.awaitingInput)
+        asking.session?.lastSummary = "Which banner copy to keep?"
+        let line = ProjectRollup.summary(of: asking, inbox: []) ?? ""
+        let label = StateStyle(SessionState.awaitingInput).ask.map { String(localized: $0) } ?? "?"
+        #expect(line.hasPrefix(label), "a waiting row shows its ask: \(line)")
     }
 
     @Test func testTitleFallsBackToName() {

@@ -15,6 +15,10 @@ struct ProjectTreeRow: View {
     var density: Density = .regular
     var fold: () -> Void = {}
 
+    /// The row's height. A project row stays one line whatever the summaries
+    /// setting: the drop's hit test reads it here, not off a row's constant.
+    static func height(_ density: Density) -> CGFloat { density.oneLine }
+
     var body: some View {
         HStack(spacing: Space.s2) {
             Button(action: fold) {
@@ -47,7 +51,7 @@ struct ProjectTreeRow: View {
             }
         }
         .padding(.horizontal, Space.s2)
-        .frame(minHeight: density.oneLine)
+        .frame(minHeight: Self.height(density))
         .background(selected || dropTarget ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
         .modifier(DropTargetEdge(on: dropTarget))
         .contentShape(Rectangle())
@@ -69,15 +73,20 @@ struct ProjectTreeRow: View {
 }
 
 /// A workspace under its project in the tree: the state dot, its title,
-/// the state word or age (“running 40s”, “approval”, “idle”). The short
-/// name and folder are the tooltip.
+/// and one accessory, the most useful fact first (“running 40s”,
+/// “approval”, “overlaps 1”, “● #44”, “landed”, “+212 −40 · 3h”, the age;
+/// board 10e). The short name and folder are the tooltip. With summaries on,
+/// a second line says what it asks or did last.
 struct TreeWorkspaceRow: View {
     /// How much further in a started workspace sits.
     static let indent: CGFloat = 16
 
     let title: String
     let state: String?
+    /// The accessory as text: archived rows, VoiceOver where `fact` is nil.
     let accessory: String
+    /// The accessory as a live row draws it: dot for checks, add and del colours.
+    var fact: TreeAccessory? = nil
     var tooltip = ""
     var project = ""
     var selected = false
@@ -89,36 +98,54 @@ struct TreeWorkspaceRow: View {
     /// An archived workspace in its project's group: the
     /// title in `dim`, what VoiceOver hears given whole.
     var dim = false
+    /// No activity for seven days: the title in `dim`.
+    var stale = false
+    /// View › Show Summaries: the second line, in `meta` `dim`. A row with
+    /// nothing to say stays one line.
+    var summary: String? = nil
     var voice: String? = nil
+    /// What the hover card says, for VoiceOver after the label.
+    var hint = ""
     /// A landed worktree row's quick archive: “Archive” takes the
     /// accessory's place while the pointer is over the row.
     var quickArchive: (() -> Void)? = nil
 
     @State private var hovering = false
 
+    /// The row's height: two lines with a summary (44 pt, 38 pt at the
+    /// small sidebar size), else one. The drag and the list use the same.
+    static func height(_ density: Density, summary: Bool) -> CGFloat { summary ? density.twoLine : density.oneLine }
+
     var body: some View {
-        HStack(spacing: 9) {
-            if let state { StateDot(state: state) } else { Dot(color: Palette.gray, size: Layout.dot, hollow: true) }
-            Text(verbatim: title)
-                .font(.style(.body))
-                .foregroundStyle(dim ? Palette.dim : Palette.ink)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if hovering, let quickArchive {
-                QuickArchiveButton(action: quickArchive)
-            } else {
-                Text(verbatim: accessory)
+        let second = summary.flatMap { $0.isEmpty ? nil : $0 }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 9) {
+                if let state { StateDot(state: state) } else { Dot(color: Palette.gray, size: Layout.dot, hollow: true) }
+                Text(verbatim: title)
+                    .font(.style(.body))
+                    .foregroundStyle(dim || stale ? Palette.dim : Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if hovering, let quickArchive {
+                    QuickArchiveButton(action: quickArchive)
+                } else {
+                    accessoryView
+                }
+            }
+            if let second {
+                Text(verbatim: second)
                     .font(.style(.meta))
-                    .monospacedDigit()
                     .foregroundStyle(Palette.dim)
                     .lineLimit(1)
-                    .fixedSize()
+                    .truncationMode(.tail)
+                    .padding(.leading, Layout.dot + 9)
             }
         }
+        .padding(.vertical, second == nil ? 0 : 6)
         .padding(.leading, nested ? 26 + Self.indent : 26)
         .padding(.trailing, Space.s2)
-        .frame(minHeight: density.oneLine)
+        .frame(minHeight: Self.height(density, summary: second != nil))
         .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
         .overlay(alignment: .leading) {
             if nested {
@@ -134,8 +161,53 @@ struct TreeWorkspaceRow: View {
         .onHover { hovering = $0 }
         .help(Text(verbatim: tooltip))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(voice.map { Text(verbatim: $0) } ?? Text("\(title), \(accessory), in \(project)", comment: "Sidebar tree for VoiceOver: a workspace, its state and its project"))
+        .accessibilityLabel(voice.map { Text(verbatim: $0) } ?? Text("\(title), \(fact?.spoken ?? accessory), in \(project)", comment: "Sidebar tree for VoiceOver: a workspace, its state and its project"))
+        .accessibilityHint(Text(verbatim: hint))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The accessory: a 6 pt dot for the pull request's checks (green
+    /// passing, yellow pending, red failing: a dot, never coloured text),
+    /// the lines added and deleted in their colours, the words in `dim`.
+    @ViewBuilder private var accessoryView: some View {
+        if let fact {
+            HStack(spacing: 5) {
+                if let color = Self.dotColor(fact.dot) { Dot(color: color, size: Layout.smallDot) }
+                Self.runs(fact).text
+                    .font(.style(.meta))
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .fixedSize()
+        } else {
+            Text(verbatim: accessory)
+                .font(.style(.meta))
+                .monospacedDigit()
+                .foregroundStyle(Palette.dim)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
+    static func dotColor(_ checks: RowFact.Checks?) -> Color? {
+        switch checks {
+        case .passing: Palette.ok
+        case .pending: Palette.yellow
+        case .failing: Palette.red
+        case .unknown, nil: nil
+        }
+    }
+
+    /// “+212 −40 · 3h”: the numbers in `add` and `del`, the rest `dim`.
+    static func runs(_ fact: TreeAccessory) -> TextRuns {
+        var runs = TextRuns()
+        if fact.added > 0 { runs.add("+\(fact.added)", Palette.add) }
+        if fact.added > 0, fact.deleted > 0 { runs.add(" ", Palette.dim) }
+        if fact.deleted > 0 { runs.add("−\(fact.deleted)", Palette.del) }
+        if !fact.text.isEmpty {
+            runs.add((fact.added > 0 || fact.deleted > 0 ? " · " : "") + fact.text, Palette.dim)
+        }
+        return runs
     }
 }
 

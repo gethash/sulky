@@ -36,6 +36,20 @@ These items moved out of the hand test; the test named after each checks them. L
 
 - [ ] Prune and purge against a throwaway daemon with a few archives of different ages: Workspace › Prune… at 1 day, the purge section on, the alert's two lines, Cancel as default; Prune and Purge leaves the newer archives and the branches; narrowed to a project the title names it. In `sulky ui` the same with `W` (Inbox and Git view), `enter` not confirming with purge on, `y` doing both; `sulky ws purge --archived-before 1m` lists, `--yes` purges (guide/app.md, guide/tui.md, issue #6)
 
+## App: sidebar rows, folder and quick archive
+
+- [ ] A click and ↩ on a project row open the folder and keep the project row highlighted; ⌘↓ still opens the project's Board; Prompt in Folder… focuses the composer
+- [ ] A fresh project shows no "Your folder" row; a prompt in the folder makes it appear; Clear Folder Conversation… makes it disappear and keeps the selection (`SidebarUITests.testProjectRowIsTheFolder`, unrun in the VM)
+- [ ] The facts line: "on main · 3 changed", "clean", "on 2 branches" for a two-repo project on different branches
+- [ ] Row facts in a real project: "overlaps 1", an open pull request's number with its checks dot (green, yellow, red), "landed", "+212 −40 · 3h", the bare age, and a row untouched for seven days with its title dim
+- [ ] The hover card beside a tree row after half a second: its place on the trailing side, never during a drag or with several rows selected, gone when the pointer leaves; VoiceOver reads the row and the card's hint
+- [ ] View › Show Summaries: the checkmark, two-line rows at both sidebar icon sizes, the ask while waiting, else the last summary
+- [ ] Hover a landed row: "Archive" replaces "landed" without changing the row's height; a click archives it and "Archived X · Undo" shows above the foot for 10 s; Undo brings it back with its branch
+- [ ] ⌘⌫ ⌘⌫ through two landed rows archives both without a sheet; a dirty row still opens the sheet (`SidebarUITests.testQuickArchiveAndUndo`, unrun in the VM)
+- [ ] "N landed · Archive N": the all-clean path with one Undo, and the fallback to the Archive N sheet when one warns; a refused Undo (name taken) shows the daemon's words until the next archive
+- [ ] Project settings › Clean up writes `archive_landed`; a custom `36h` shows as is; with "Right away" a merged branch's workspace whose agent only waits disappears within about two minutes, its agent stopped, and its archived row says "archived automatically"
+- [ ] TUI in a real terminal: a stale row is dim; "direct · shares folder with your folder" reads well
+
 ## App: chat, composer, transcript
 
 - [ ] The activity line's crossfade and dots look right while the agent only thinks. The burst of frames exists (`HandLookUITests`, `testActivityLine`), so only the look is left (open-points: chat view)

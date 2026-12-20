@@ -114,22 +114,140 @@ struct ProjectRollup: Equatable {
         }
     }
 
-    /// The accessory of a workspace row in the tree: the state word while
-    /// it waits (“approval”), word and age while it works (“running
-    /// 40s”), “landed” for a merged branch at rest, else “idle”.
-    static func accessory(_ row: BoardRow) -> String {
+
+    // MARK: Workspace rows
+
+    /// What a tree row's session is doing, for the first two places of the
+    /// accessory's priority.
+    static func phase(of row: BoardRow) -> RowFact.Phase {
+        switch group(of: state(of: row)) {
+        case .waits: .waits
+        case .working, .handedOff: .working
+        case .idle: .rest
+        }
+    }
+
+    /// When the row last moved (`LastActivity`, unix ms).
+    static func lastActivity(of row: BoardRow) -> Int {
+        LastActivity.of(sessionSince: row.session?.stateSince ?? 0, sessionEnded: row.session?.endedAt ?? 0, workspaceSince: row.workspace.stateSince,
+                        created: row.workspace.createdAt, prSince: row.workspace.repos.map(\.prSince))
+    }
+
+    /// Untouched for seven days: the title goes `dim`.
+    static func isStale(_ row: BoardRow, now: Date = AppClock.now) -> Bool {
+        LastActivity.isStale(lastActivity(of: row), now: now)
+    }
+
+    /// The one fact of the row's accessory slot. `overlaps` is how many
+    /// other workspaces change the same files (`status.conflicts[ref]`).
+    static func fact(of row: BoardRow, overlaps: Int = 0) -> RowFact {
+        let repos = row.workspace.repos.filter(\.isGit)
+        return RowFact.of(RowFact.Input(
+            phase: phase(of: row), overlaps: overlaps,
+            pullRequests: repos.map { RowFact.PullRequest(number: $0.prNumber, state: $0.prState, checks: $0.prChecks) },
+            landed: WorkspaceRepo.workspaceLanded(kind: row.workspace.kind, row.workspace.repos),
+            added: repos.reduce(0) { $0 + $1.added }, deleted: repos.reduce(0) { $0 + $1.deleted }, activity: lastActivity(of: row)))
+    }
+
+    /// The accessory of a workspace row as text (VoiceOver, tests, the
+    /// gallery): the first fact that applies, `TreeAccessory.plain`.
+    static func accessory(_ row: BoardRow, overlaps: Int = 0, now: Date = AppClock.now) -> String {
+        treeAccessory(row, overlaps: overlaps, now: now).plain
+    }
+
+    /// The accessory of a workspace row in the tree (D10): the state word
+    /// while it waits (“approval”), word and age while it works (“running
+    /// 40s”), “overlaps 1”, the open pull request's number with a dot for
+    /// its checks, “landed”, “+212 −40 · 3h”, or the age alone. “idle” is
+    /// not among them: a resting row says what it holds and when it moved.
+    static func treeAccessory(_ row: BoardRow, overlaps: Int = 0, now: Date = AppClock.now) -> TreeAccessory {
+        var out = factAccessory(row, overlaps: overlaps, now: now)
+        // A resting row says so first, as the state word does for the others.
+        if phase(of: row) == .rest {
+            out.spoken = [String(localized: "resting", comment: "Sidebar tree for VoiceOver: a workspace without a running agent"), out.spoken]
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        return out
+    }
+
+    private static func factAccessory(_ row: BoardRow, overlaps: Int, now: Date) -> TreeAccessory {
         let s = state(of: row)
-        switch group(of: s) {
-        case .waits:
-            return String(localized: StateStyle(s ?? "").word)
-        case .working, .handedOff:
-            guard let session = row.session else { return String(localized: StateStyle(s ?? "").word) }
-            return OneLineRow.accessory(state: session.state, since: session.stateSince, stop: session.state == SessionState.external ? "" : session.stop)
-        case .idle:
-            if WorkspaceRepo.workspaceLanded(kind: row.workspace.kind, row.workspace.repos) {
-                return String(localized: "landed", comment: "Sidebar tree: a workspace whose branch was merged")
-            }
-            return String(localized: "idle", comment: "State word: a workspace without a running agent (API stopped)")
+        let word = s.map { String(localized: StateStyle($0).word) } ?? ""
+        switch fact(of: row, overlaps: overlaps) {
+        case .waiting:
+            return TreeAccessory(text: word, spoken: word)
+        case .working:
+            guard let session = row.session else { return TreeAccessory(text: word, spoken: word) }
+            let text = OneLineRow.accessory(state: session.state, since: session.stateSince, stop: session.state == SessionState.external ? "" : session.stop)
+            return TreeAccessory(text: text, spoken: "\(word), \(spokenAge(since: session.stateSince, now: now))")
+        case .overlaps(let n):
+            return TreeAccessory(text: String(localized: "overlaps \(n)", comment: "Sidebar tree: a workspace row whose files another workspace also changes (how many)"),
+                                 spoken: String(localized: "overlaps \(n) workspaces", comment: "Sidebar tree for VoiceOver: how many other workspaces change the same files"))
+        case .pullRequest(let number, let checks):
+            let repo = row.workspace.repos.first { $0.prNumber == number }
+            let ref = repo.map { ForgeKind.ref($0) } ?? "#\(number)"
+            let spoken = [String(localized: "pull request \(number)", comment: "Sidebar tree for VoiceOver: a workspace's open pull request"), checks.words]
+                .compactMap { $0 }.joined(separator: ", ")
+            return TreeAccessory(dot: checks, text: ref, spoken: spoken)
+        case .landed:
+            let landed = String(localized: "landed", comment: "Sidebar tree: a workspace whose branch was merged")
+            return TreeAccessory(text: landed, spoken: landed)
+        case .diff(let added, let deleted, let since):
+            let when = age(since: since, now: now)
+            return TreeAccessory(added: added, deleted: deleted, text: when,
+                                 spoken: [String(localized: "\(added) added, \(deleted) deleted", comment: "Sidebar tree for VoiceOver: lines a workspace added and deleted"),
+                                          spokenAge(since: since, now: now)].filter { !$0.isEmpty }.joined(separator: ", "))
+        case .age(let since):
+            return TreeAccessory(text: age(since: since, now: now), spoken: spokenAge(since: since, now: now))
+        }
+    }
+
+    /// The row's second line under View › Show Summaries: the ask while it
+    /// waits, else the agent's last summary; nil when there is nothing to
+    /// say, and the row stays one line.
+    static func summary(of row: BoardRow, inbox: [InboxEntry]) -> String? {
+        if let entry = BoardCard.askEntry(row, inbox: inbox), phase(of: row) == .waits {
+            let ask = Ask.of(entry)
+            let line = [ask.label.map { String(localized: $0) } ?? "", ask.detail.plain].filter { !$0.isEmpty }.joined(separator: " · ")
+            return line.isEmpty ? nil : line
+        }
+        guard let s = row.session, s.state != SessionState.external else { return nil }
+        let last = stripGlyph(s.lastSummary).split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return last.isEmpty ? nil : last
+    }
+}
+
+/// A tree row's accessory as the row draws it: a dot for a pull request's
+/// checks, the lines added and deleted in their colours, then the words.
+struct TreeAccessory: Equatable {
+    /// The pull request's checks; only passing, pending and failing draw a dot.
+    var dot: RowFact.Checks? = nil
+    var added = 0
+    var deleted = 0
+    /// The words: the state word and age, “overlaps 1”, “#44”, “landed”,
+    /// the age.
+    var text: String
+    /// What VoiceOver says instead of dots and signs.
+    var spoken: String
+
+    /// The accessory without styling: “+212 −40 · 3h”, “#44”, “landed”.
+    var plain: String {
+        var parts: [String] = []
+        let diff = [added > 0 ? "+\(added)" : "", deleted > 0 ? "−\(deleted)" : ""].filter { !$0.isEmpty }.joined(separator: " ")
+        if !diff.isEmpty { parts.append(diff) }
+        if !text.isEmpty { parts.append(text) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension RowFact.Checks {
+    /// “checks passing” for VoiceOver and the card; nil without checks.
+    var words: String? {
+        switch self {
+        case .passing: String(localized: "checks passing", comment: "Inspector: pull request")
+        case .pending: String(localized: "checks running", comment: "Inspector: pull request")
+        case .failing: String(localized: "checks failing", comment: "Inspector: pull request")
+        case .unknown: nil
         }
     }
 }

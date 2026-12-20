@@ -93,6 +93,7 @@ In the menu bar, in the register's order. The Workspace menu has two parts: the 
 | renameTerminal | – | e | terminalStrip | Rename Terminal… | – |
 | closeTerminal | – | x | terminalStrip | Close Terminal | – |
 | footDetails | ⌃⌘U | – | main | Show Usage Details | – |
+| showSummaries | – | – | main | Show Summaries | – |
 
 ### Go menu
 

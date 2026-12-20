@@ -97,32 +97,35 @@ struct MenuCommands: Commands {
     }
 
     private func routed(_ c: AppCommand) -> some View {
-        Button { c.run(model) } label: {
-            if let symbol = c.symbol {
-                Label { Text(c.title(for: model)) } icon: { Image(systemName: symbol) }
-            } else {
-                Text(c.title(for: model))
-            }
-        }
-        .disabled(!c.isEnabled(model))
+        entry(c, run: { c.run(model) })
+            .disabled(!c.isEnabled(model))
     }
 
     private func item(_ c: AppCommand) -> some View {
-        Button {
-            AppCommand.dispatch(c, model)
-        } label: {
-            // The observed model: “Show Files” turns into “Show Chat” as
-            // Files open.
-            if let symbol = c.symbol {
-                Label { Text(c.title(for: model)) } icon: { Image(systemName: symbol) }
-            } else {
-                Text(c.title(for: model))
+        entry(c, run: { AppCommand.dispatch(c, model) })
+            .keyboardShortcut(c.shortcut?.keyboardShortcut)
+            // Its own state: a shared shortcut reaches the routed command
+            // before the menu (RoutedKeys), so a click here runs only this one.
+            .disabled(!c.isEnabled(model))
+    }
+
+    /// The menu item: a button, or for a command that turns a setting on
+    /// and off (`isOn`) a toggle, which the menu draws with a checkmark
+    /// while it holds.
+    @ViewBuilder private func entry(_ c: AppCommand, run: @escaping () -> Void) -> some View {
+        if let on = c.isOn {
+            Toggle(isOn: Binding(get: { on(model) }, set: { _ in run() })) { Text(c.title(for: model)) }
+        } else {
+            Button(action: run) {
+                // The observed model: “Show Files” turns into “Show Chat” as
+                // Files open.
+                if let symbol = c.symbol {
+                    Label { Text(c.title(for: model)) } icon: { Image(systemName: symbol) }
+                } else {
+                    Text(c.title(for: model))
+                }
             }
         }
-        .keyboardShortcut(c.shortcut?.keyboardShortcut)
-        // Its own state: a shared shortcut reaches the routed command
-        // before the menu (RoutedKeys), so a click here runs only this one.
-        .disabled(!c.isEnabled(model))
     }
 }
 

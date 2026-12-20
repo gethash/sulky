@@ -40,311 +40,41 @@ struct CommitCardContent: Equatable {
     }
 }
 
-/// What the card's panel draws: the commit, and the arrow's distance from
-/// the card's top (on the row's node).
-@Observable final class CommitCardState {
-    var content: CommitCardContent?
-    var arrow: CGFloat = CommitCard.nodeFromTop
-}
-
-// MARK: - Hover
-
-/// The commit card's life (CommitCard README): it opens after the pointer
-/// rests `CommitCard.delay` on a commit row and swaps at once to the next
-/// commit row; the pointer may cross into the card; it closes when the
-/// pointer leaves row and card, on scrolling, a click elsewhere, Esc, or
-/// when the window resigns key. Keyboard selection never opens it. One
-/// per app, owned by `FileBrowserModel`; the panel is a non-activating
-/// child of the window, so the list keeps the keys.
-final class CommitHover {
-    weak var app: AppModel?
-    let state = CommitCardState()
-
-    private var panel: CommitCardPanel?
-    /// The row the card points at.
-    private weak var anchor: NSView?
-    /// The row the pointer rests on before the card opens.
-    private weak var resting: NSView?
-    private var pending: Task<Void, Never>?
-    private var closing: Task<Void, Never>?
-    private var overCard = false
-    private var height: CGFloat = 0
-    private var monitor: Any?
-    private var resign: NSObjectProtocol?
-
-    init(app: AppModel?) {
-        self.app = app
-    }
-
-    var isShown: Bool { state.content != nil }
-
-    /// The pointer entered a commit row.
-    func enter(_ c: CommitCardContent, from view: NSView) {
-        closing?.cancel()
-        pending?.cancel()
-        guard view.window?.isKeyWindow == true else { return }
-        if isShown {
-            show(c, from: view)
-            return
-        }
-        resting = view
-        pending = Task { [weak self, weak view] in
-            try? await Task.sleep(for: CommitCard.delay)
-            guard !Task.isCancelled, let self, let view, view.window?.isKeyWindow == true else { return }
-            show(c, from: view)
-        }
-    }
-
-    /// The pointer left a commit row.
-    func leave(_ view: NSView) {
-        if resting === view {
-            pending?.cancel()
-            resting = nil
-        }
-        if anchor === view { closeSoon() }
-    }
-
-    /// The row left the window (scrolled away, the list reloaded).
-    func detach(_ view: NSView) {
-        if resting === view { pending?.cancel() }
-        if anchor === view { close() }
-    }
-
-    /// The pointer entered or left the card.
-    func cardHover(_ inside: Bool) {
-        overCard = inside
-        if inside { closing?.cancel() } else { closeSoon() }
-    }
-
-    /// The card's height changed (the files arrived).
-    func fit(height h: CGFloat) {
-        guard h > 0, abs(h - height) > 0.5 else { return }
-        height = h
-        place()
-        panel?.invalidateShadow()
-    }
-
-    func close() {
-        pending?.cancel()
-        closing?.cancel()
-        state.content = nil
-        anchor = nil
-        overCard = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        if let resign { NotificationCenter.default.removeObserver(resign) }
-        resign = nil
-        if let panel {
-            panel.parent?.removeChildWindow(panel)
-            panel.orderOut(nil)
-        }
-    }
-
-    private func closeSoon() {
-        closing?.cancel()
-        closing = Task { [weak self] in
-            try? await Task.sleep(for: CommitCard.grace)
-            guard !Task.isCancelled, let self, !overCard else { return }
-            close()
-        }
-    }
-
-    private func show(_ c: CommitCardContent, from view: NSView) {
-        guard let app, let window = view.window else { return }
-        switch c.source {
-        case .history: app.files.gitLog.loadFiles(c.sha)
-        case .timeline: app.files.timeline.loadFiles(c.sha)
-        }
-        anchor = view
-        resting = nil
-        state.content = c
-        let panel = self.panel ?? make(app)
-        self.panel = panel
-        if panel.parent !== window {
-            panel.parent?.removeChildWindow(panel)
-            window.addChildWindow(panel, ordered: .above)
-        }
-        if height == 0 { height = panel.contentView?.fittingSize.height ?? 200 }
-        place()
-        if !panel.isVisible {
-            let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            panel.alphaValue = reduce ? 1 : 0
-            panel.orderFront(nil)
-            if !reduce {
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = Motion.duration
-                    panel.animator().alphaValue = 1
-                }
-            }
-        }
-        watch(window)
-    }
-
-    /// Beside the row, the arrow on its node (13 below a commit row's top),
-    /// inside the window.
-    private func place() {
-        guard let panel, let view = anchor, let window = view.window else { return }
-        let row = window.convertToScreen(view.convert(view.bounds, to: nil))
-        let bounds = window.convertToScreen(window.contentLayoutRect)
-        let size = CGSize(width: CommitCard.width, height: max(height, 60))
-        let (frame, arrow) = CommitCard.place(card: size, rowLeading: row.minX - Layout.lensSurface, nodeY: row.maxY - 13, in: bounds)
-        state.arrow = arrow
-        panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: frame.width + CommitCard.tip, height: frame.height), display: true)
-    }
-
-    private func watch(_ window: NSWindow) {
-        if monitor == nil {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { @MainActor [weak self] e in
-                guard let self, self.isShown else { return e }
-                if e.type == .keyDown {
-                    guard e.keyCode == 53 else { return e }
-                    self.close()
-                    return nil
-                }
-                if e.window !== self.panel { self.close() }
-                return e
-            }
-        }
-        if let resign { NotificationCenter.default.removeObserver(resign) }
-        // AppKit posts on the main thread.
-        resign = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
-        }
-    }
-
-    private func make(_ app: AppModel) -> CommitCardPanel {
-        let panel = CommitCardPanel(contentRect: NSRect(x: 0, y: 0, width: CommitCard.width + CommitCard.tip, height: 200),
-                                    styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = true
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
-        let host = CommitCardHost(rootView: AnyView(CommitCardView(state: state, hover: self).environment(app)))
-        host.sizingOptions = []
-        host.onHover = { [weak self] inside in self?.cardHover(inside) }
-        panel.contentView = host
-        return panel
-    }
-}
-
-/// The card's window: never key, so the list keeps the keys.
-final class CommitCardPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-/// The card's content: its links take the first click of a window that is
-/// not key, and it tells when the pointer is over it.
-final class CommitCardHost: NSHostingView<AnyView> {
-    var onHover: ((Bool) -> Void)?
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        onHover?(true)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        super.mouseExited(with: event)
-        onHover?(false)
-    }
-}
-
-/// Behind a commit row: tells `CommitHover` when the pointer enters and
-/// leaves it. It takes no clicks.
-struct CommitHoverAnchor: NSViewRepresentable {
-    let content: CommitCardContent
-    let hover: CommitHover
-
-    func makeNSView(context: Context) -> AnchorView {
-        let v = AnchorView()
-        v.content = content
-        v.hover = hover
-        return v
-    }
-
-    func updateNSView(_ v: AnchorView, context: Context) {
-        v.content = content
-        v.hover = hover
-    }
-
-    final class AnchorView: NSView {
-        var content: CommitCardContent?
-        weak var hover: CommitHover?
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        }
-
-        override func mouseEntered(with event: NSEvent) {
-            if let content { hover?.enter(content, from: self) }
-        }
-
-        override func mouseExited(with event: NSEvent) {
-            hover?.leave(self)
-        }
-
-        override func viewWillMove(toWindow newWindow: NSWindow?) {
-            if newWindow == nil { hover?.detach(self) }
-            super.viewWillMove(toWindow: newWindow)
-        }
+extension HoverCardContent {
+    /// The commit card of a commit row of History or the Timeline (board
+    /// 48h): before the row, its arrow on the row's node 13 below its top.
+    /// The files load when it opens.
+    static func commit(_ c: CommitCardContent) -> HoverCardContent {
+        HoverCardContent(id: c.sha, side: .leading, width: CommitCard.width, nodeInRow: 13, edgeInset: Layout.lensSurface,
+                         opened: { app in
+                             switch c.source {
+                             case .history: app.files.gitLog.loadFiles(c.sha)
+                             case .timeline: app.files.timeline.loadFiles(c.sha)
+                             }
+                         },
+                         view: { hover in AnyView(CommitCardBody(c: c, hover: hover)) })
     }
 }
 
 extension View {
     /// Opens the commit card while the pointer rests on this row.
-    func commitCard(_ content: CommitCardContent?, hover: CommitHover) -> some View {
-        background { if let content { CommitHoverAnchor(content: content, hover: hover) } }
+    func commitCard(_ content: CommitCardContent?, hover: HoverCard) -> some View {
+        hoverCard(content.map(HoverCardContent.commit), hover: hover)
     }
 }
 
 // MARK: - The card
 
-/// The card (board 48h): head, message, files, foot. 340 wide, `raised`,
-/// radius 12, the window's shadow; its arrow points at the row's node.
-struct CommitCardView: View {
+/// The commit card's lines (board 48h): head, message, files, foot. The
+/// surface is the hover card's.
+struct CommitCardBody: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorSchemeContrast) private var contrast
-    let state: CommitCardState
-    let hover: CommitHover
+    let c: CommitCardContent
+    let hover: HoverCard
 
     var body: some View {
-        Group {
-            if let c = state.content {
-                card(c)
-                    .padding(.horizontal, Space.s4)
-                    .padding(.vertical, Space.s3)
-                    .frame(width: CommitCard.width, alignment: .leading)
-                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.card))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(edge, lineWidth: 0.5))
-                    .overlay(alignment: .topTrailing) {
-                        CardArrow(fill: Palette.raised, edge: edge)
-                            .frame(width: CommitCard.tip + 1, height: 12)
-                            .offset(x: CommitCard.tip, y: state.arrow - 6)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hover.fit(height: $0) }
-                    .accessibilityElement(children: .contain)
-            }
-        }
-        .padding(.trailing, CommitCard.tip)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        card(c)
     }
-
-    private var edge: Color { contrast == .increased ? Palette.lineStrong : Palette.line }
 
     private func card(_ c: CommitCardContent) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
@@ -553,30 +283,5 @@ struct CommitCardView: View {
         case .history: model.files.gitLog.jump(a)
         case .timeline: model.files.timeline.jump(a)
         }
-    }
-}
-
-/// The arrow at the card's trailing edge: filled like the card, its two
-/// outer edges in the card's edge colour.
-private struct CardArrow: View {
-    let fill: Color
-    let edge: Color
-
-    var body: some View {
-        Canvas { ctx, size in
-            let h = size.height
-            var shape = Path()
-            shape.move(to: CGPoint(x: 0, y: 0))
-            shape.addLine(to: CGPoint(x: size.width, y: h / 2))
-            shape.addLine(to: CGPoint(x: 0, y: h))
-            shape.closeSubpath()
-            ctx.fill(shape, with: .color(fill))
-            var outline = Path()
-            outline.move(to: CGPoint(x: 1, y: 0))
-            outline.addLine(to: CGPoint(x: size.width, y: h / 2))
-            outline.addLine(to: CGPoint(x: 1, y: h))
-            ctx.stroke(outline, with: .color(edge), lineWidth: 0.5)
-        }
-        .accessibilityHidden(true)
     }
 }

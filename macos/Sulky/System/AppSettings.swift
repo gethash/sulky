@@ -82,6 +82,10 @@ final class MemoryStore: KeyValueStore {
     var composerHintUses: [String: Int] { didSet { defaults.set(composerHintUses, forKey: "composerHintUses") } }
     /// Minimal Vim keys in the composer (Settings › Keyboard).
     var vimKeys: Bool { didSet { defaults.set(vimKeys, forKey: "vimKeys") } }
+    /// View › Show Summaries: the sidebar tree's rows carry a second line,
+    /// the ask or the agent's last summary. Off by default; the app's
+    /// own say, the daemon never hears of it.
+    var sidebarSummaries: Bool { didSet { defaults.set(sidebarSummaries, forKey: "sidebarSummaries") } }
 
     init(store: KeyValueStore = UserDefaults.standard) {
         self.store = store
@@ -103,6 +107,7 @@ final class MemoryStore: KeyValueStore {
         sendSummary = defaults.object(forKey: "sendSummary") as? Bool ?? true
         composerHintUses = defaults.dictionary(forKey: "composerHintUses") as? [String: Int] ?? [:]
         vimKeys = defaults.bool(forKey: "vimKeys")
+        sidebarSummaries = defaults.bool(forKey: "sidebarSummaries")
     }
 
     /// The socket the app talks to. The bundled daemon always uses

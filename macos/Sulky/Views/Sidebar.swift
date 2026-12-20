@@ -260,11 +260,18 @@ struct Sidebar: View {
                 let many = model.multi.contains(.workspace(row.ref))
                 let on = isTreeSelected(row.ref) && !model.multi.isMultiple || many
                 let startedBy = row.workspace.startedBy.isEmpty ? "" : String(localized: "started by \(model.title(of: row.workspace.startedBy))", comment: "Sidebar tree: tooltip of a workspace an agent started")
-                TreeWorkspaceRow(title: row.workspace.displayTitle, state: ProjectRollup.state(of: row), accessory: ProjectRollup.accessory(row),
+                let overlaps = model.status?.conflicts[row.ref]?.count ?? 0
+                let fact = ProjectRollup.treeAccessory(row, overlaps: overlaps)
+                TreeWorkspaceRow(title: row.workspace.displayTitle, state: ProjectRollup.state(of: row), accessory: fact.plain, fact: fact,
                                  tooltip: row.workspace.tooltip(startedBy),
                                  project: project.name.isEmpty ? project.id : project.name, selected: on,
-                                 density: Density(rowSize), nested: item.nested,
+                                 density: Density(rowSize), nested: item.nested, stale: ProjectRollup.isStale(row),
+                                 summary: model.settings.sidebarSummaries ? ProjectRollup.summary(of: row, inbox: model.inbox) : nil,
+                                 hint: WorkspaceCardWords.hint(model.cardFacts(row), row: row),
                                  quickArchive: model.isOnline && model.isLandedRow(row) ? { Task { await model.archiveQuick(ref: row.ref) } } : nil)
+                    // The card of every fact beside the sidebar; never while
+                    // a drag runs or several rows are selected.
+                    .workspaceCard(ref: row.ref, project: project.id, enabled: dragging == nil && !model.multi.isMultiple, hover: model.workspaceHover)
                     .accessibilityIdentifier("tree.row." + row.ref)
                     .modifier(RowFocus(on: focused && on))
                     .id(RowKey.workspace(row.ref))
@@ -402,7 +409,8 @@ struct Sidebar: View {
     /// projects, never groups. Nil when nothing would move.
     private func resolveProject(_ item: SidebarDragItem, _ project: ProjectSummary, _ point: CGPoint, folded: Bool) -> DropFeedback? {
         guard case .project(let dragged) = item, dragged != project.id else { return nil }
-        let h = Density(rowSize).oneLine
+        // The project row's own height: summaries only make workspace rows taller.
+        let h = ProjectTreeRow.height(Density(rowSize))
         let id = project.id
         let owner = "p:" + id
         let inGroup = !project.group.isEmpty

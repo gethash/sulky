@@ -153,6 +153,18 @@
         }
       }
     },
+    "%@ agent time": {
+      "comment": "Workspace card: how long agents worked on turns in this workspace",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Agentenzeit"
+          }
+        }
+      }
+    },
     "%@ ago": {
       "comment": "Ask card: since when",
       "localizations": {
@@ -1971,6 +1983,18 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld added, %lld deleted": {
+      "comment": "Sidebar tree for VoiceOver: lines a workspace added and deleted",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld hinzugefügt, %2$lld gelöscht"
           }
         }
       }
@@ -12479,6 +12503,18 @@
         }
       }
     },
+    "Overlaps": {
+      "comment": "Workspace card: another workspace changes the same files",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überschneidung"
+          }
+        }
+      }
+    },
     "PATH": {
       "comment": "Settings › Daemon",
       "extractionState": "manual",
@@ -15763,6 +15799,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Subagenten als Zeitleiste zeigen"
+          }
+        }
+      }
+    },
+    "Show Summaries": {
+      "comment": "Menu: the sidebar tree's rows carry a second line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusammenfassungen zeigen"
           }
         }
       }
@@ -20484,6 +20532,18 @@
         }
       }
     },
+    "base moved": {
+      "comment": "Workspace card: origin's base has commits the branch lacks",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basis weitergezogen"
+          }
+        }
+      }
+    },
     "behind": {
       "comment": "Project › Git: state",
       "localizations": {
@@ -21291,6 +21351,18 @@
         }
       }
     },
+    "context %@": {
+      "comment": "Workspace card: how full the agent's context is",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontext %@"
+          }
+        }
+      }
+    },
     "continues": {
       "comment": "Restore sheet: the repo goes on on its old branch",
       "extractionState": "manual",
@@ -21353,6 +21425,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ angelegt"
+          }
+        }
+      }
+    },
+    "created %@ ago": {
+      "comment": "Workspace card: how long ago the workspace began (compact age)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vor %@ erstellt"
           }
         }
       }
@@ -23301,6 +23385,48 @@
         }
       }
     },
+    "in %lld files": {
+      "comment": "Workspace card: the diff's files, after +added −deleted",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "in %lld Datei"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "in %lld Dateien"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "in %lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "in %lld files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "in contents": {
       "comment": "Files filter field: ⇧⌘F searches the files' contents (the Search lens)",
       "extractionState": "manual",
@@ -23518,6 +23644,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "letzte 200 Zeilen"
+          }
+        }
+      }
+    },
+    "last turn %@ ago": {
+      "comment": "Workspace card: how long ago the agent's last turn moved (compact age)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "letzter Turn vor %@"
           }
         }
       }
@@ -23751,6 +23889,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merge-Base %@ · %@"
+          }
+        }
+      }
+    },
+    "mergeable": {
+      "comment": "Workspace card: the pull request merges cleanly",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mergebar"
           }
         }
       }
@@ -24503,6 +24653,18 @@
         }
       }
     },
+    "not mergeable": {
+      "comment": "Workspace card: the pull request has conflicts",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nicht mergebar"
+          }
+        }
+      }
+    },
     "not merged": {
       "comment": "Project › Git: state",
       "localizations": {
@@ -25103,6 +25265,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "überschneidet sich mit %@"
+          }
+        }
+      }
+    },
+    "overlaps %lld": {
+      "comment": "Sidebar tree: a workspace row whose files another workspace also changes (how many)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überschneidung %lld"
+          }
+        }
+      }
+    },
+    "overlaps %lld workspaces": {
+      "comment": "Sidebar tree for VoiceOver: how many other workspaces change the same files",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "überschneidet sich mit %lld Workspace"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "überschneidet sich mit %lld Workspaces"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "overlaps %lld workspace"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "overlaps %lld workspaces"
+                }
+              }
+            }
           }
         }
       }
@@ -26007,6 +26223,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "neu gestartet · %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "resting": {
+      "comment": "Sidebar tree for VoiceOver: a workspace without a running agent",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ruht"
           }
         }
       }
@@ -29150,6 +29378,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "– wo neue Workspaces arbeiten · der Ort-Chip ändert es pro Workspace"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "comment": "Workspace card: the agent's last summary in quotes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“"
           }
         }
       }

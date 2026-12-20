@@ -660,6 +660,22 @@ struct CommandRegistryTests {
         #expect(AppModel(settings: AppSettings(store: store)).archivedOpen == ["shop"])
     }
 
+    /// View › Show Summaries is a setting with a checkmark: off by default,
+    /// remembered by the app, no key, in the View menu.
+    @Test func testShowSummaries() {
+        let c = AppCommand.command(.showSummaries)
+        #expect(c.menu == .view && c.shortcut == nil && c.key == nil && c.isOn != nil)
+        let store = MemoryStore()
+        let model = AppModel(settings: AppSettings(store: store))
+        #expect(c.isOn?(model) == false, "off by default")
+        c.run(model)
+        #expect(c.isOn?(model) == true)
+        #expect(AppModel(settings: AppSettings(store: store)).settings.sidebarSummaries, "remembered")
+        c.run(model)
+        #expect(c.isOn?(model) == false)
+        #expect(!AppModel(settings: AppSettings(store: store)).settings.sidebarSummaries)
+    }
+
     /// ⌘⌫ archives the workspace whose tree row has focus
     /// (scope `.workspace`, routed past Deny's menu item), main too (24d).
     /// An archived row shows its history and selects no
