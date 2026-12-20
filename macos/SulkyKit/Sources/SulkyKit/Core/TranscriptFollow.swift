@@ -29,6 +29,10 @@ public struct TranscriptFollow: Equatable, Sendable {
         /// How far the end lies below the visible part; 0 when the content
         /// is shorter than the view.
         public var toEnd: Double { max(0, contentHeight - offset - viewportHeight) }
+
+        /// The view's top lies within half a view of the content's top; the
+        /// transcript loads earlier entries then.
+        public var nearTop: Bool { offset < viewportHeight / 2 }
     }
 
     /// A scroll the view should make.
@@ -39,6 +43,21 @@ public struct TranscriptFollow: Equatable, Sendable {
         /// The content's offset moved by this much: entries loaded above
         /// keep what the person reads in place.
         case by(Double)
+
+        /// Coalesces this request with one made after it within the same
+        /// frame: the view performs at most one scroll per run-loop turn. A
+        /// scroll to the end wins over a relative one (it lands at the end
+        /// whatever the offset), animated when either asked for it; two
+        /// relative scrolls add up.
+        public func merged(with next: Scroll?) -> Scroll {
+            guard let next else { return self }
+            switch (self, next) {
+            case let (.toEnd(a), .toEnd(b)): return .toEnd(animated: a || b)
+            case let (.by(d), .by(e)): return .by(d + e)
+            case (.toEnd, .by): return self
+            case (.by, .toEnd): return next
+            }
+        }
     }
 
     public private(set) var following = true
@@ -53,6 +72,13 @@ public struct TranscriptFollow: Equatable, Sendable {
     /// Entries are about to arrive above the view (earlier runs, older
     /// entries of the run).
     private var prepending = false
+    /// Content heights, rounded to whole points, that `update` asked to
+    /// scroll to the end for since the last real event. A lazy list's
+    /// estimated heights can swing between two values as rows come into
+    /// view; asking to scroll again for a height already asked for would
+    /// chase them in a loop. The oldest drop out past `endsAskedCap`.
+    private var endsAsked: [Double] = []
+    private static let endsAskedCap = 8
 
     public init() {}
 
@@ -68,6 +94,7 @@ public struct TranscriptFollow: Equatable, Sendable {
     public mutating func scrollPhase(person: Bool) -> Scroll? {
         let was = personScrolling
         personScrolling = person
+        if was != person { endsAsked.removeAll() }
         guard was, !person, following, let g = geometry, g.toEnd > 0.5 else { return nil }
         return .toEnd(animated: false)
     }
@@ -79,6 +106,8 @@ public struct TranscriptFollow: Equatable, Sendable {
         geometry = g
         guard let old else { return nil }
         let grew = g.contentHeight - old.contentHeight
+        // A new viewport is a new situation: the same heights ask again.
+        if abs(g.viewportHeight - old.viewportHeight) > 0.5 { endsAsked.removeAll() }
         // Entries loaded above: what the person reads stays where it was,
         // unless the scroll view already kept it there itself.
         if prepending, grew > 0.5 {
@@ -98,7 +127,13 @@ public struct TranscriptFollow: Equatable, Sendable {
         }
         let changed = abs(grew) > 0.5 || abs(g.viewportHeight - old.viewportHeight) > 0.5
         // Never against the person's hand: the end comes back when it leaves.
-        if following, changed, !personScrolling, g.toEnd > 0.5 { return .toEnd(animated: false) }
+        if following, changed, !personScrolling, g.toEnd > 0.5 {
+            let height = g.contentHeight.rounded()
+            if endsAsked.contains(height) { return nil }
+            endsAsked.append(height)
+            if endsAsked.count > Self.endsAskedCap { endsAsked.removeFirst() }
+            return .toEnd(animated: false)
+        }
         return nil
     }
 
@@ -115,6 +150,7 @@ public struct TranscriptFollow: Equatable, Sendable {
     /// The agent's output grew (an entry arrived, a message grew). While
     /// let go and away from the end it is unread.
     public mutating func outputArrived() {
+        endsAsked.removeAll()
         if !following, !atEnd { unread = true }
     }
 
@@ -133,6 +169,7 @@ public struct TranscriptFollow: Equatable, Sendable {
     /// A jump elsewhere on purpose (a search hit, the pinned prompt): let
     /// go, even when it lands near the end.
     public mutating func letGo() {
+        endsAsked.removeAll()
         following = false
         held = true
         prepending = false
@@ -144,6 +181,7 @@ public struct TranscriptFollow: Equatable, Sendable {
     }
 
     private mutating func follow() {
+        endsAsked.removeAll()
         following = true
         unread = false
         held = false

@@ -217,15 +217,12 @@ struct TranscriptView: View {
         }
         let list = ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                // The top in view loads what came before – the
-                // run's older entries, then the workspace's earlier runs.
+                // What came before loads by the scroll's geometry
+                // (`EarlierLoader`).
                 if model.session.canLoadEarlier, !blocks.isEmpty {
                     Text("earlier runs load as you scroll up", comment: "Transcript: the top, where earlier runs load")
                         .font(.style(.meta)).foregroundStyle(Palette.faint)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        // Again after each load while the row stays in view:
-                        // a short run above does not push it out.
-                        .task(id: model.session.earlierLoads) { await model.session.loadEarlier() }
                         .accessibilityIdentifier("transcript.loadEarlier")
                 }
                 if let top = model.session.forkAtTop {
@@ -234,7 +231,8 @@ struct TranscriptView: View {
                 // Earlier runs pin no prompt: their blocks are no targets of
                 // the scroll, and the band stands for the shown run.
                 ForEach(model.session.earlierRuns.reversed()) { run in
-                    EarlierRunView(run: run)
+                    EarlierRunView(run: run, session: model.session,
+                                   divider: run.id != model.session.earlierRuns.first?.id ? model.session.divider(run) : nil)
                 }
                 if let first = model.session.earlierRuns.first {
                     RunDividerView(text: model.session.divider(first))
@@ -296,6 +294,7 @@ struct TranscriptView: View {
             .opacity(stale ? 0.6 : 1)
         }
         .accessibilityIdentifier("transcript.scroll")
+        .background { EarlierLoader(follow: follow, session: model.session) }
         .onChange(of: model.session.shownID) { proseSelection.clear() }
         .onChange(of: messages, initial: true) { proseSelection.update(messages) }
         .coordinateSpace(.named(TranscriptFollowing.space))
@@ -315,11 +314,11 @@ struct TranscriptView: View {
             .onScrollGeometryChange(for: TranscriptFollowing.Measure.self) { g in
                 TranscriptFollowing.Measure(g)
             } action: { _, m in
-                scroll(follow.update(m))
+                follow.request(follow.update(m)) { scroll($0) }
             }
             // Only the person's own hand lets go (interacting, then its momentum).
             .onScrollPhaseChange { _, phase in
-                scroll(follow.phase(person: phase == .interacting || phase == .decelerating))
+                follow.request(follow.phase(person: phase == .interacting || phase == .decelerating)) { scroll($0) }
             }
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { follow.visible($0) }
             .onChange(of: ids, initial: true) {
@@ -447,12 +446,16 @@ struct TranscriptView: View {
 
     /// “New output” shows.
     private(set) var pill = false
+    /// The transcript's top lies near the view: earlier entries load.
+    private(set) var nearTop = false
     /// The pinned prompt and how far the next one pushed it up.
     private(set) var band: PromptBand.Pin?
 
     @ObservationIgnored private var state = TranscriptFollow()
     /// The scroll view's own `contentOffset.y`, for `scrollTo(y:)`.
     @ObservationIgnored private(set) var contentOffset: CGFloat = 0
+    /// The scroll asked for from a layout callback, not yet performed.
+    @ObservationIgnored private var pending: TranscriptFollow.Scroll?
     @ObservationIgnored private var order: [Int: Int] = [:]
     @ObservationIgnored private var prompts: [PromptBand.Place] = []
     @ObservationIgnored private var frames: [Int: ClosedRange<Double>] = [:]
@@ -461,17 +464,21 @@ struct TranscriptView: View {
     /// fetched above are its own, not a load to keep the view for.
     @ObservationIgnored private var revealSeen: Int?
 
-    /// What the follow state needs of the scroll geometry.
+    /// What the follow state needs of the scroll geometry, in whole points
+    /// so sub-point jitter does not run the geometry action.
     struct Measure: Equatable {
         let geometry: TranscriptFollow.Geometry
         let contentOffset: CGFloat
 
         init(_ g: ScrollGeometry) {
             let insets = g.contentInsets.top + g.contentInsets.bottom
-            geometry = .init(contentHeight: g.contentSize.height + insets, viewportHeight: g.containerSize.height,
-                             offset: g.contentOffset.y + g.contentInsets.top)
+            geometry = .init(contentHeight: (g.contentSize.height + insets).rounded(), viewportHeight: g.containerSize.height.rounded(),
+                             offset: (g.contentOffset.y + g.contentInsets.top).rounded())
             contentOffset = g.contentOffset.y
         }
+
+        /// Only the rounded geometry counts: the exact offset rides along.
+        static func == (a: Measure, b: Measure) -> Bool { a.geometry == b.geometry }
     }
 
     /// The entries' count and the last one's length: it changes as output
@@ -499,7 +506,29 @@ struct TranscriptView: View {
     func update(_ m: Measure) -> TranscriptFollow.Scroll? {
         contentOffset = m.contentOffset
         defer { publish() }
+        let near = m.geometry.nearTop
+        if nearTop != near { nearTop = near }
         return state.update(m.geometry)
+    }
+
+    /// Asks for a scroll from a layout callback: performed once, on the next
+    /// turn of the main run loop, after the layout pass that asked. A scroll
+    /// made inside the geometry action moves the lazy stack, which changes
+    /// the geometry again within the same frame.
+    func request(_ s: TranscriptFollow.Scroll?, perform: @escaping @MainActor (TranscriptFollow.Scroll) -> Void) {
+        guard let s else { return }
+        if let p = pending {
+            pending = p.merged(with: s)
+            return
+        }
+        pending = s
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let p = self.pending else { return }
+                self.pending = nil
+                perform(p)
+            }
+        }
     }
 
     func phase(person: Bool) -> TranscriptFollow.Scroll? {
@@ -541,6 +570,7 @@ struct TranscriptView: View {
     /// Another session: following, nothing unread, nothing pinned.
     func reset(letGo: Bool) {
         state = TranscriptFollow()
+        pending = nil
         if letGo { state.letGo() }
         frames = [:]
         firstVisible = nil
@@ -708,25 +738,50 @@ private struct NewOutputPill: View {
     }
 }
 
+/// Loads what came before while the transcript's top is near the view:
+/// the run's older entries, then the workspace's earlier runs; again after
+/// each load while it stays near. Kept out of the lazy stack, whose rows
+/// appear again each time it lays them out anew.
+private struct EarlierLoader: View {
+    let follow: TranscriptFollowing
+    let session: SessionModel
+
+    private struct Key: Equatable {
+        let loads: Int
+        let near: Bool
+        let can: Bool
+    }
+
+    var body: some View {
+        let can = session.canLoadEarlier && !session.blocks.isEmpty
+        Color.clear
+            .task(id: Key(loads: session.earlierLoads, near: follow.nearTop, can: can)) {
+                guard follow.nearTop, session.canLoadEarlier, !session.blocks.isEmpty else { return }
+                await session.loadEarlier()
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 /// An earlier run's blocks, followed by the divider of the
 /// run after it – except after the newest, whose divider stands before the
-/// shown run's entries.
+/// shown run's entries. The session and the divider are passed in: a lazy
+/// row SwiftUI updates after detaching it has no environment to read.
 private struct EarlierRunView: View {
-    @Environment(AppModel.self) private var model
     let run: EarlierRun
+    let session: SessionModel
+    let divider: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: StepTrail.blockGap) {
-            ForEach(TranscriptBlock.folded(run.blocks, open: model.session.turnFolds.open, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
+            ForEach(TranscriptBlock.folded(run.blocks, open: session.turnFolds.open, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
         }
-        .environment(\.markdownMemo, model.session.markdown)
-        .environment(\.turnFolds, model.session.turnFolds)
-        .environment(\.toolOutputs, model.session.runToolOutputs(run.id))
+        .environment(\.markdownMemo, session.markdown)
+        .environment(\.turnFolds, session.turnFolds)
+        .environment(\.toolOutputs, session.runToolOutputs(run.id))
         .environment(\.startWarnings, run.session.warnings)
         .opacity(0.85)
-        if run.id != model.session.earlierRuns.first?.id {
-            RunDividerView(text: model.session.divider(run))
-        }
+        if let divider { RunDividerView(text: divider) }
     }
 }
 

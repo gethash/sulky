@@ -26,8 +26,8 @@ struct ToolGlyph: View {
             }
         }
         .frame(width: size, height: size)
-        .onAppear { shown = true }
-        .onDisappear { shown = false }
+        .onAppear { if !shown { shown = true } }
+        .onDisappear { if shown { shown = false } }
         .accessibilityHidden(true)
     }
 

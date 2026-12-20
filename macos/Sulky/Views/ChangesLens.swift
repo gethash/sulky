@@ -21,7 +21,7 @@ struct ChangesLens: View {
         HistorySplit(row: row) {
             LensList(items: items, label: Text("Changes of \(row.workspace.displayTitle)", comment: "Changes lens for VoiceOver")) {
                 ForEach(Array(repos.enumerated()), id: \.element.id) { i, repo in
-                    RepoStatus(row: row, repo: repo, actions: i == acts, first: i == 0)
+                    RepoStatus(model: model, row: row, repo: repo, actions: i == acts, first: i == 0)
                     if repo.hasChanges { sections(repo, editing: editing) }
                 }
             }
@@ -55,7 +55,7 @@ struct ChangesLens: View {
         let abs = (repo.repo.path as NSString).appendingPathComponent(f.path)
         let now = editing.contains(abs) || editing.contains(f.path)
         let copied = repo.copied.contains(f.path)
-        return LensRow(item: item, voice: Self.voice(f, seen: seen, editing: now)) {
+        return LensRow(model: model, item: item, voice: Self.voice(f, seen: seen, editing: now)) {
             Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(Palette.dim).frame(width: 14)
             LensFileName(path: f.path, deleted: f.status == "D")
             Spacer(minLength: 6)

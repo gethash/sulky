@@ -128,7 +128,7 @@ struct FileTimelineSection: View {
                 // No spacing: the lane runs on from row to row.
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { r in
-                        FileTimelineRowView(row: r)
+                        FileTimelineRowView(model: model, row: r)
                     }
                 }
                 .padding(.bottom, Space.s2)
@@ -191,7 +191,9 @@ struct FileTimelineSection: View {
 /// One row of the Timeline: the lane in the leading slot, then the
 /// entry's words.
 struct FileTimelineRowView: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let row: FileTimelineRow
 
     var body: some View {
@@ -199,8 +201,8 @@ struct FileTimelineRowView: View {
         let graph = CommitGraph(cell: row.graph, lanes: 1, height: height, nodeY: row.tall ? 13 : 12)
         // The text starts 10 after the lane: on the name line (36).
         let lead = Layout.lensText - Layout.lensSurface + Layout.graphLaneW + 10
-        LensRow(item: LensItem(id: row.id, tab: tab), voice: voice, leading: lead, height: height, underlay: AnyView(graph),
-                menu: row.kind == .more ? nil : AnyView(FileTimelineMenu(row: row))) { content }
+        LensRow(model: model, item: LensItem(id: row.id, tab: tab), voice: voice, leading: lead, height: height, underlay: AnyView(graph),
+                menu: row.kind == .more ? nil : AnyView(FileTimelineMenu(model: model, row: row))) { content }
             .accessibilityActions { actions }
             .accessibilityHint(Text(verbatim: hint))
             .help(help)
@@ -371,7 +373,9 @@ struct FileTimelineRowView: View {
 /// An entry's menu: Diff with Previous, Jump to Turn, Copy Hash. Nothing
 /// in it changes the file or its history.
 struct FileTimelineMenu: View {
-    @Environment(AppModel.self) private var model
+    /// Passed in, not read from the environment: a lazy list may update
+    /// a row it has detached, and that row has no environment then.
+    let model: AppModel
     let row: FileTimelineRow
 
     var body: some View {
