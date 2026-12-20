@@ -1400,6 +1400,18 @@
         }
       }
     },
+    "%@ · today": {
+      "comment": "Usage window: the day grid's last day, today",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · heute"
+          }
+        }
+      }
+    },
     "%@ · turns": {
       "comment": "Diff window: the turn rail's head",
       "extractionState": "manual",
@@ -4885,18 +4897,6 @@
         }
       }
     },
-    "28 days": {
-      "comment": "Usage window: section, tokens per day",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "28 Tage"
-          }
-        }
-      }
-    },
     "30 days": {
       "comment": "Usage range",
       "localizations": {
@@ -5875,6 +5875,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Turns"
+          }
+        }
+      }
+    },
+    "All accounts": {
+      "comment": "Usage window: the sidebar's first row, every account",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Konten"
           }
         }
       }
@@ -6929,13 +6941,14 @@
         }
       }
     },
-    "Busiest workspaces": {
+    "Busiest workspaces · %@": {
       "comment": "Usage window: section",
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktivste Workspaces"
+            "value": "Aktivste Workspaces · %@"
           }
         }
       }
@@ -11662,6 +11675,30 @@
         }
       }
     },
+    "Nothing billed – %@ runs on a subscription (list price beside).": {
+      "comment": "Usage window: the billed table, a subscription selected, its list price in the table beside",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts berechnet – %@ läuft über ein Abo (Listenpreis daneben)."
+          }
+        }
+      }
+    },
+    "Nothing billed – %@ runs on a subscription.": {
+      "comment": "Usage window: the billed table, a subscription selected",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts berechnet – %@ läuft über ein Abo."
+          }
+        }
+      }
+    },
     "Nothing happened in %@ in this range": {
       "comment": "Activity: no lanes",
       "localizations": {
@@ -12745,6 +12782,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plan-Limits"
+          }
+        }
+      }
+    },
+    "Plan limits · now": {
+      "comment": "Usage window: section, the plan windows as they stand now",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan-Limits · jetzt"
           }
         }
       }
@@ -17967,14 +18016,14 @@
         }
       }
     },
-    "Tokens per day, last 28 days": {
+    "Tokens per day, last %lld days": {
       "comment": "Usage window: VoiceOver",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tokens pro Tag, letzte 28 Tage"
+            "value": "Tokens pro Tag, letzte %lld Tage"
           }
         }
       }
@@ -22008,6 +22057,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entwurf: %@"
+          }
+        }
+      }
+    },
+    "each harness’s own windows – the range does not change them": {
+      "comment": "Usage window: the plan section's note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die eigenen Fenster jedes Harness – der Zeitraum ändert sie nicht"
           }
         }
       }
@@ -26792,6 +26853,18 @@
         }
       }
     },
+    "share of tokens · turns": {
+      "comment": "Usage window: what the busiest workspaces' numbers count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anteil der Tokens · Turns"
+          }
+        }
+      }
+    },
     "shares the folder with %@": {
       "comment": "Header chip: other workspaces work in the same folder",
       "extractionState": "manual",
@@ -28228,14 +28301,26 @@
         }
       }
     },
-    "tokens per day": {
-      "comment": "Usage window: what the day squares count",
+    "tokens per day · the %lld days framed": {
+      "comment": "Usage window: what the day squares count, the range's squares framed",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tokens pro Tag"
+            "value": "Tokens pro Tag · die %lld Tage umrandet"
+          }
+        }
+      }
+    },
+    "tokens per day · today framed": {
+      "comment": "Usage window: what the day squares count, today's square framed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tokens pro Tag · heute umrandet"
           }
         }
       }

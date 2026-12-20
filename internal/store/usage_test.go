@@ -41,7 +41,7 @@ func TestUsageAllProjects(t *testing.T) {
 		}
 	}
 
-	rows, err := s.Usage("", 0)
+	rows, err := s.Usage("", 0, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,11 +52,11 @@ func TestUsageAllProjects(t *testing.T) {
 		rows[1].Turns != 2 || rows[1].InputTokens != 1100 || rows[1].CacheWriteTokens != 5 {
 		t.Fatalf("rows: %+v", rows)
 	}
-	if one, err := s.Usage("p", 0); err != nil || len(one) != 1 || one[0].Sessions != 2 || one[0].Turns != 2 {
+	if one, err := s.Usage("p", 0, UsageAccount{}); err != nil || len(one) != 1 || one[0].Sessions != 2 || one[0].Turns != 2 {
 		t.Fatalf("rows of p: %+v %v", one, err)
 	}
 
-	models, err := s.UsageByModel("", 0)
+	models, err := s.UsageByModel("", 0, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestUsageAllProjects(t *testing.T) {
 		t.Fatalf("by model: %+v", models)
 	}
 
-	wss, err := s.UsageByWorkspace("", 0)
+	wss, err := s.UsageByWorkspace("", 0, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +75,11 @@ func TestUsageAllProjects(t *testing.T) {
 		t.Fatalf("by workspace: %+v", wss)
 	}
 	// Since applies to every project alike.
-	if wss, err := s.UsageByWorkspace("", now.Add(-time.Hour).UnixMilli()); err != nil || len(wss) != 3 || wss[0].Turns != 1 || wss[0].InputTokens != 1000 {
+	if wss, err := s.UsageByWorkspace("", now.Add(-time.Hour).UnixMilli(), UsageAccount{}); err != nil || len(wss) != 3 || wss[0].Turns != 1 || wss[0].InputTokens != 1000 {
 		t.Fatalf("by workspace since an hour ago: %+v %v", wss, err)
 	}
 
-	days, err := s.UsageByDay("", now.AddDate(0, 0, -2), now)
+	days, err := s.UsageByDay("", now.AddDate(0, 0, -2), now, nil, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestUsageAllProjects(t *testing.T) {
 		days[2].Day != now.UTC().Format(time.DateOnly) || days[2].Turns != 3 || days[2].InputTokens != 1030 || days[2].CacheReadTokens != 200 {
 		t.Fatalf("by day: %+v", days)
 	}
-	if days, err := s.UsageByDay("q", now.AddDate(0, 0, -2), now); err != nil || len(days) != 3 || days[2].Turns != 1 || days[1].Turns != 1 {
+	if days, err := s.UsageByDay("q", now.AddDate(0, 0, -2), now, nil, UsageAccount{}); err != nil || len(days) != 3 || days[2].Turns != 1 || days[1].Turns != 1 {
 		t.Fatalf("by day of q: %+v %v", days, err)
 	}
 }
@@ -129,7 +129,7 @@ func TestReportedZeroCost(t *testing.T) {
 	progress("none", 0, "")
 	progress("paid", 2, "USD")
 	progress("paid", 0, "") // no report in this fold: what was reported stays
-	rows, err := s.Usage("p", 0)
+	rows, err := s.Usage("p", 0, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestReportedZeroCost(t *testing.T) {
 		t.Fatalf("rows: %+v", rows)
 	}
 	progress("paid", 0, "USD") // reported again, now free
-	if rows, err := s.Usage("p", 0); err != nil || rows[0].Costed != 1 || rows[0].Cost != 0 {
+	if rows, err := s.Usage("p", 0, UsageAccount{}); err != nil || rows[0].Costed != 1 || rows[0].Cost != 0 {
 		t.Fatalf("a later report of 0: %+v %v", rows, err)
 	}
 }
@@ -256,7 +256,7 @@ func TestUsageSpeedContextAndAccounts(t *testing.T) {
 	if err := s.AddTurns("c", []Turn{{Seq: 1, TS: 10000, StartedAt: 8000, OutputTokens: 70, CacheReadTokens: 5}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	models, err := s.UsageByModel("p", 0)
+	models, err := s.UsageByModel("p", 0, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestUsageSpeedContextAndAccounts(t *testing.T) {
 	if models[0].Harness != "opencode" || models[0].AuthMode != "provider" {
 		t.Errorf("the most tokens first: %+v", models)
 	}
-	rows, err := s.Usage("p", 0)
+	rows, err := s.Usage("p", 0, UsageAccount{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,145 @@ func TestUsageSpeedContextAndAccounts(t *testing.T) {
 		}
 	}
 	// Turns that ended before since are left out of the peak as well.
-	if m, err := s.UsageByModel("p", 15000); err != nil || len(m) != 1 || m[0].ContextPeak != 9000 || m[0].GenMS != 4000 {
+	if m, err := s.UsageByModel("p", 15000, UsageAccount{}); err != nil || len(m) != 1 || m[0].ContextPeak != 9000 || m[0].GenMS != 4000 {
 		t.Fatalf("since: %+v %v", m, err)
+	}
+}
+
+// UsageByDay with a zone sums per local day, midnight to midnight: the day
+// the clocks go forward has 23 hours, the day they go back 25, a turn
+// shortly after local midnight belongs to the local day although its UTC
+// day is the one before, and the window starts and ends at local
+// midnights. Without a zone the same turns fall on UTC days.
+func TestUsageByLocalDay(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := openForUsage(t,
+		`INSERT INTO project(id,name,harness,created_at) VALUES('p','P','claude',1)`,
+		`INSERT INTO workspace(id,project_id,name,kind,path,created_at) VALUES('w','p','main','main','/w',1)`,
+		`INSERT INTO session(id,workspace_id,harness,auth_mode,driver,state,state_since,created_at) VALUES('s','w','claude','subscription','sulky','stopped',1,1)`)
+	local := func(mo time.Month, d, h, m int) int64 { return time.Date(2026, mo, d, h, m, 0, 0, berlin).UnixMilli() }
+	var turns []Turn
+	for i, ts := range []int64{
+		local(3, 26, 23, 30),  // before the window (22:30 UTC on the 26th)
+		local(3, 28, 23, 59),  // the 28th, CET
+		local(3, 29, 0, 30),   // the 29th; UTC: 23:30 on the 28th
+		local(3, 29, 23, 30),  // the 29th, CEST: the same local day, 23 hours long
+		local(3, 30, 0, 15),   // the 30th; UTC: 22:15 on the 29th
+		local(3, 31, 0, 10),   // after the window; UTC: 22:10 on the 30th
+		local(10, 25, 0, 10),  // the 25th, CEST
+		local(10, 25, 23, 50), // the 25th, CET: 25 hours later the same local day
+	} {
+		turns = append(turns, Turn{Seq: int64(i + 1), TS: ts, InputTokens: int64(1) << i})
+	}
+	if err := s.AddTurns("s", turns, nil); err != nil {
+		t.Fatal(err)
+	}
+	str := func(days []UsageDay) string {
+		var b []string
+		for _, d := range days {
+			b = append(b, fmt.Sprintf("%s %d %d", d.Day, d.Turns, d.InputTokens))
+		}
+		return fmt.Sprint(b)
+	}
+	from, to := time.Date(2026, 3, 27, 12, 0, 0, 0, berlin), time.Date(2026, 3, 30, 12, 0, 0, 0, berlin)
+	days, err := s.UsageByDay("p", from, to, berlin, UsageAccount{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := str(days), "[2026-03-27 0 0 2026-03-28 1 2 2026-03-29 2 12 2026-03-30 1 16]"; got != want {
+		t.Errorf("local days around the spring change:\n got %s\nwant %s", got, want)
+	}
+	days, err = s.UsageByDay("p", from, to, nil, UsageAccount{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := str(days), "[2026-03-27 0 0 2026-03-28 2 6 2026-03-29 2 24 2026-03-30 1 32]"; got != want {
+		t.Errorf("UTC days of the same turns:\n got %s\nwant %s", got, want)
+	}
+	days, err = s.UsageByDay("p", time.Date(2026, 10, 24, 0, 0, 0, 0, berlin), time.Date(2026, 10, 26, 0, 0, 0, 0, berlin), berlin, UsageAccount{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := str(days), "[2026-10-24 0 0 2026-10-25 2 192 2026-10-26 0 0]"; got != want {
+		t.Errorf("local days around the autumn change:\n got %s\nwant %s", got, want)
+	}
+	// A window of one day: today alone.
+	if days, err := s.UsageByDay("p", to, to, berlin, UsageAccount{}); err != nil || str(days) != "[2026-03-30 1 16]" {
+		t.Errorf("one day: %s %v", str(days), err)
+	}
+}
+
+// An account (harness, billing mode or both) limits every usage sum:
+// the sessions and costs of the rows, the models, the workspaces and the
+// days; an empty field matches every value.
+func TestUsageAccountFilter(t *testing.T) {
+	s := openForUsage(t,
+		`INSERT INTO project(id,name,harness,created_at) VALUES('p','P','claude',1)`,
+		`INSERT INTO workspace(id,project_id,name,kind,path,created_at) VALUES('w1','p','main','main','/w1',1),('w2','p','two','worktree','/w2',1)`,
+		`INSERT INTO session(id,workspace_id,harness,auth_mode,driver,state,state_since,created_at,model_name,cost,cost_currency) VALUES
+			('sub','w1','claude','subscription','sulky','stopped',1,1,'Opus',1,'USD'),
+			('key','w2','claude','api_key','sulky','stopped',1,1,'Opus',2,'USD'),
+			('oc','w2','opencode','api_key','sulky','stopped',1,1,'qwen',4,'USD')`)
+	now := time.Now()
+	for id, tokens := range map[string]int64{"sub": 1, "key": 10, "oc": 100} {
+		if err := s.AddTurns(id, []Turn{{Seq: 1, TS: now.UnixMilli(), InputTokens: tokens}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		acct                     UsageAccount
+		rows, models, workspaces string
+		dayTurns                 int
+		dayTokens                int64
+	}{
+		{UsageAccount{}, "claude/api_key 1 2 10 claude/subscription 1 1 1 opencode/api_key 1 4 100 ", "qwen Opus Opus ", "p/two p/main ", 3, 111},
+		{UsageAccount{Harness: "claude"}, "claude/api_key 1 2 10 claude/subscription 1 1 1 ", "Opus Opus ", "p/two p/main ", 2, 11},
+		{UsageAccount{AuthMode: "api_key"}, "claude/api_key 1 2 10 opencode/api_key 1 4 100 ", "qwen Opus ", "p/two ", 2, 110},
+		{UsageAccount{Harness: "claude", AuthMode: "subscription"}, "claude/subscription 1 1 1 ", "Opus ", "p/main ", 1, 1},
+		{UsageAccount{Harness: "codex"}, "", "", "", 0, 0},
+	} {
+		rows, err := s.Usage("p", 0, c.acct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		for _, r := range rows {
+			got += fmt.Sprintf("%s/%s %d %g %d ", r.Harness, r.AuthMode, r.Sessions, r.Cost, r.InputTokens)
+		}
+		if got != c.rows {
+			t.Errorf("rows of %+v: %q, want %q", c.acct, got, c.rows)
+		}
+		models, err := s.UsageByModel("p", 0, c.acct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = ""
+		for _, m := range models {
+			got += m.Model + " "
+		}
+		if got != c.models {
+			t.Errorf("models of %+v: %q, want %q", c.acct, got, c.models)
+		}
+		wss, err := s.UsageByWorkspace("p", 0, c.acct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = ""
+		for _, w := range wss {
+			got += w.Workspace + " "
+		}
+		if got != c.workspaces {
+			t.Errorf("workspaces of %+v: %q, want %q", c.acct, got, c.workspaces)
+		}
+		days, err := s.UsageByDay("p", now, now, nil, c.acct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(days) != 1 || days[0].Turns != c.dayTurns || days[0].InputTokens != c.dayTokens {
+			t.Errorf("days of %+v: %+v", c.acct, days)
+		}
 	}
 }

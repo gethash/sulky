@@ -87,6 +87,42 @@ enum UsageWindowFixtures {
         return d
     }()
 
+    /// Codex beside the others (board 37, “Codex selected”): its
+    /// subscription in shop and blog at list price, two models, and its
+    /// own workspaces and days as `project.usage` sends them for one
+    /// account.
+    static let codex = UsageAccountKey(harness: "codex", authMode: "subscription")
+    static let codexData: UsageData = {
+        var d = Fixtures.usageData
+        let usage = Fixtures.usage
+        // 7 days: shop 72 %, blog 28 %.
+        d.projects[0].usage.today.append(usage("codex", "subscription", 1, 4.2, nil, 300))
+        d.projects[0].usage.week.append(usage("codex", "subscription", 6, 21.6, nil, 1_800))
+        d.projects[0].usage.month.append(usage("codex", "subscription", 15, 70.1, nil, 5_000))
+        d.projects[1].usage.week.append(usage("codex", "subscription", 3, 8.3, nil, 700))
+        d.projects[1].usage.month.append(usage("codex", "subscription", 6, 26.4, nil, 2_000))
+        // gpt-5.5 84 %, gpt-5.5-mini 16 %.
+        let model = { (name: String, turns: Int, k: Int) in
+            UsageModel(model: name, harness: "codex", authMode: "subscription", turns: turns, inputTokens: k * 100, outputTokens: k * 50,
+                       cacheReadTokens: k * 800, cacheWriteTokens: k * 50)
+        }
+        d.projects[0].usage.models[.week, default: []] += [model("gpt-5.5", 18, 1_300), model("gpt-5.5-mini", 6, 200)]
+        d.projects[1].usage.models[.week, default: []] += [model("gpt-5.5", 7, 380), model("gpt-5.5-mini", 2, 120)]
+        let workspace = { (ref: String, turns: Int, k: Int) in
+            UsageWorkspace(workspace: ref, workspaceId: ref.replacingOccurrences(of: "/", with: "-"), turns: turns,
+                           inputTokens: k * 100, outputTokens: k * 50, cacheReadTokens: k * 800, cacheWriteTokens: k * 50, turnSeconds: turns * 90)
+        }
+        // search-ui 38 % · 21 turns, rss-fix 28 % · 9 turns, checkout-v2 19 % · 12 turns.
+        d.accounts[codex] = UsageData.Account(
+            workspaces: [.today: [workspace("shop/search-ui", 3, 300)],
+                         .week: [workspace("shop/search-ui", 21, 950), workspace("blog/rss-fix", 9, 700), workspace("shop/checkout-v2", 12, 475),
+                                 workspace("shop/cart-fix", 4, 375)],
+                         .month: [workspace("shop/search-ui", 40, 2_400), workspace("blog/rss-fix", 20, 2_000), workspace("shop/checkout-v2", 25, 1_600)]],
+            days: Fixtures.usageDays([0, 0, 0, 1, 0, 2, 0, 0, 0, 1, 2, 3, 1, 0, 0,
+                                      0, 1, 0, 2, 3, 0, 0, 1, 3, 4, 2, 1, 0, 0, 2]))
+        return d
+    }()
+
     static let claudeAndOpenCode = AccountUsageResult(
         windows: Fixtures.planWindows,
         accounts: [PlanAccountSummary(harness: "claude", binding: PlanWindowRef(limit: "", window: "five_hour"))],
@@ -103,6 +139,20 @@ extension Scenes {
             m.stagedUsage = Fixtures.usageData
             m.planUsage = UsageWindowFixtures.threeAccounts
             return AnyView(UsageWindow().environment(m).environment(\.galleryFlat, true))
+        },
+        GalleryScene(id: "37-usage-window-account", source: .board, title: "Usage window: Codex selected, every section filtered to it", width: 1328,
+                     height: 760, window: true) {
+            let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
+            m.stagedUsage = UsageWindowFixtures.codexData
+            m.planUsage = UsageWindowFixtures.threeAccounts
+            return AnyView(UsageWindow(selection: .account(UsageWindowFixtures.codex)).environment(m).environment(\.galleryFlat, true))
+        },
+        GalleryScene(id: "37-usage-window-today", source: .board, title: "Usage window: Today, the grid frames today and the tables band it", width: 1328,
+                     height: 1180, window: true) {
+            let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
+            m.stagedUsage = Fixtures.usageData
+            m.planUsage = UsageWindowFixtures.threeAccounts
+            return AnyView(UsageWindow(range: .today).environment(m).environment(\.galleryFlat, true))
         },
         GalleryScene(id: "37-usage-window-measured", source: .board, title: "Usage window: OpenCode with its own provider, measured figures", width: 1328,
                      height: 900, window: true) {

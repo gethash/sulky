@@ -3800,11 +3800,23 @@
     },
     "ProjectUsageParams": {
       "properties": {
+        "auth_mode": {
+          "type": "string"
+        },
+        "days": {
+          "type": "integer"
+        },
+        "harness": {
+          "type": "string"
+        },
         "project": {
           "type": "string"
         },
         "since": {
           "type": "integer"
+        },
+        "tz": {
+          "type": "string"
         }
       },
       "required": [],

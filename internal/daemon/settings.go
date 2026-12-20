@@ -12,6 +12,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	// project.usage buckets days in the client's zone; a daemon host
+	// without system zone files (a slim Linux image) would reject every
+	// tz and leave the Usage window empty.
+	_ "time/tzdata"
 
 	"github.com/zalando/go-keyring"
 
@@ -22,6 +26,7 @@ import (
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/paths"
+	"github.com/gethash/sulky/internal/store"
 )
 
 // registerSettings serves what the app's Settings window changes. Every
@@ -49,19 +54,32 @@ func (d *Daemon) registerSettings() {
 				return nil, noProject(q.Project)
 			}
 		}
+		loc, err := time.LoadLocation(q.TZ) // "": UTC
+		if err != nil || q.TZ == "Local" {  // Local would be the daemon's zone, not the client's
+			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("unknown time zone %q", q.TZ)}
+		}
+		days := q.Days
+		switch {
+		case days < 0:
+			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("days must not be negative, not %d", days)}
+		case days == 0:
+			days = api.UsageDays
+		case days > api.MaxUsageDays:
+			days = api.MaxUsageDays
+		}
+		acct := store.UsageAccount{Harness: q.Harness, AuthMode: q.AuthMode}
 		res := api.ProjectUsageResult{Project: q.Project, Since: q.Since}
-		var err error
-		if res.Rows, err = d.store.Usage(q.Project, q.Since); err != nil {
+		if res.Rows, err = d.store.Usage(q.Project, q.Since, acct); err != nil {
 			return nil, err
 		}
-		if res.ByModel, err = d.store.UsageByModel(q.Project, q.Since); err != nil {
+		if res.ByModel, err = d.store.UsageByModel(q.Project, q.Since, acct); err != nil {
 			return nil, err
 		}
-		if res.ByWorkspace, err = d.store.UsageByWorkspace(q.Project, q.Since); err != nil {
+		if res.ByWorkspace, err = d.store.UsageByWorkspace(q.Project, q.Since, acct); err != nil {
 			return nil, err
 		}
-		now := time.Now()
-		if res.ByDay, err = d.store.UsageByDay(q.Project, now.AddDate(0, 0, 1-api.UsageDays), now); err != nil {
+		now := time.Now().In(loc)
+		if res.ByDay, err = d.store.UsageByDay(q.Project, now.AddDate(0, 0, 1-days), now, loc, acct); err != nil {
 			return nil, err
 		}
 		return res, nil

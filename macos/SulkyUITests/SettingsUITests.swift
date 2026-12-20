@@ -144,15 +144,12 @@ final class SettingsUITests: XCTestCase {
 
     // MARK: Usage
 
-    /// Usage (⌘5): one account per row in the fixed order (Codex,
-    /// Antigravity CLI, then by name; not alphabetical), each account's
-    /// charts in the order the harness reports its limits with the main
-    /// limit first (Codex' model limit `aaa_spark` comes first in its JSON),
-    /// Antigravity's groups as `agy usage` lists them (Gemini before
-    /// Claude); the sidebar's foot lists the accounts in the same order with
-    /// the same share.
+    /// Codex, Antigravity CLI (two model groups) and the fake agent on
+    /// subscriptions, each with a turn, every limit reported; the app
+    /// launched with Usage (⌘5) open and filling the screen. Nil when the
+    /// window does not open.
     @MainActor
-    func testUsageAccountsAndGroupsInOrder() async throws {
+    private func usageWindow() async throws -> (UITestApp, XCUIElement)? {
         var o = DaemonFixture.Options()
         o.harnessAuth = "subscription"
         o.env["SULKY_TEST_LIMITS_INTERVAL"] = "300ms"
@@ -189,15 +186,50 @@ final class SettingsUITests: XCTestCase {
         t.app.typeKey("5", modifierFlags: .command)
         let usage = t.app.windows["Usage"]
         if !usage.waitForExistence(timeout: 10) { t.clickMenu("Window", "Usage…") }
-        guard usage.waitForExistence(timeout: 10) else { return XCTFail("the Usage window opens (⌘5, Window › Usage…)") }
+        guard usage.waitForExistence(timeout: 10) else {
+            XCTFail("the Usage window opens (⌘5, Window › Usage…)")
+            return nil
+        }
         // As tall as the screen: fewer charts below the fold.
         t.clickMenu("Window", "Fill")
+        return (t, usage)
+    }
 
+    /// The accounts the pace charts in view belong to (each chart's label
+    /// starts with its account), in order, without repeats.
+    @MainActor
+    private func chartAccounts(_ usage: XCUIElement) -> [String] {
+        var out: [String] = []
+        for e in ordered(usage, "usage.chart") {
+            let a = NavigationUITests.visible(e.label).components(separatedBy: ", ")[0]
+            if !out.contains(a) { out.append(a) }
+        }
+        return out
+    }
+
+    /// Usage (⌘5): one account per row in the fixed order (Codex,
+    /// Antigravity CLI, then by name; not alphabetical) after “All
+    /// accounts”, each account's charts in the order the harness reports
+    /// its limits with the main limit first (Codex' model limit `aaa_spark`
+    /// comes first in its JSON), Antigravity's groups as `agy usage` lists
+    /// them (Gemini before Claude); the sidebar's foot lists the accounts
+    /// in the same order with the same share.
+    @MainActor
+    func testUsageAccountsAndGroupsInOrder() async throws {
+        guard let w = try await usageWindow() else { return }
+        let (t, usage) = w
+
+        let all = usage.descendants(matching: .any).matching(identifier: "usage.account.all").firstMatch
+        await wait(t, "“All accounts” heads Usage's sidebar", timeout: 15, { all.exists }, { labels(in: usage) })
+        XCTAssertTrue(all.isSelected, "“All accounts” is selected when the window opens: \(all.label)")
         let names = ["Codex", "Antigravity CLI", "fake"]
         let accounts = usage.descendants(matching: .any).matching(identifier: "usage.account")
         await wait(t, "three accounts in Usage's sidebar", timeout: 15, { accounts.count == 3 }, { labels(in: usage) })
         let rows = ordered(usage, "usage.account").map { NavigationUITests.visible($0.label) }
         XCTAssertEqual(rows.map { $0.components(separatedBy: ", ")[0] }, names, "Usage's accounts in the fixed order: \(rows)")
+        if let first = ordered(usage, "usage.account").first {
+            XCTAssertLessThan(all.frame.minY, first.frame.minY, "“All accounts” above the accounts")
+        }
 
         // Each chart's label starts with its account, group and window. A
         // lazy grid may leave charts below the fold out: read, scroll, read.
@@ -233,6 +265,48 @@ final class SettingsUITests: XCTestCase {
             }
             XCTAssertTrue(f.contains(share), "the foot names \(share) as Usage does: foot \(f), Usage \(row)")
         }
+    }
+
+    /// A click on an account filters Usage to it: only its charts are
+    /// left, and “All accounts” brings every account back. The toolbar's
+    /// range renames the range sections' heads while the plan section
+    /// stays “now”.
+    @MainActor
+    func testUsageAccountSelectionFilters() async throws {
+        guard let w = try await usageWindow() else { return }
+        let (t, usage) = w
+        let accounts = usage.descendants(matching: .any).matching(identifier: "usage.account")
+        await wait(t, "three accounts in Usage's sidebar", timeout: 15, { accounts.count == 3 }, { labels(in: usage) })
+        await wait(t, "charts of every account", timeout: 15, { chartAccounts(usage).count >= 2 }, { "\(chartAccounts(usage))" })
+
+        let rows = ordered(usage, "usage.account")
+        guard rows.count == 3 else { return XCTFail("three account rows: \(rows.map(\.label))") }
+        rows[0].click()
+        await wait(t, "a click on Codex leaves only Codex's charts", { chartAccounts(usage) == ["Codex"] }, { "\(chartAccounts(usage))" })
+        XCTAssertTrue(rows[0].isSelected, "Codex is selected: \(rows[0].label)")
+
+        // ↑↓ in the list are not driven here: XCUITest's arrow keys never
+        // reached it in the VM (docs/open-points.md).
+        rows[1].click()
+        await wait(t, "a click on Antigravity CLI leaves only its charts", { chartAccounts(usage) == ["Antigravity CLI"] }, { "\(chartAccounts(usage))" })
+        let all = usage.descendants(matching: .any).matching(identifier: "usage.account.all").firstMatch
+        all.click()
+        await wait(t, "“All accounts” brings every account's charts back", { all.isSelected && chartAccounts(usage).count >= 2 },
+                   { "\(chartAccounts(usage)), “All accounts” selected: \(all.isSelected)" })
+
+        // The range: the range sections name it; the plan section stays “now”.
+        let heads = { self.ordered(usage, "usage.head").map { NavigationUITests.visible($0.label) } }
+        await wait(t, "the range sections name 7 days", { heads().contains { $0.hasPrefix("Where it went · 7 days") } }, { "\(heads())" })
+        XCTAssertTrue(heads().contains { $0.hasPrefix("Plan limits · now") }, "the plan section's head: \(heads())")
+        let today = usage.radioButtons["Today"].firstMatch
+        guard today.waitForExistence(timeout: 5) else { return XCTFail("the range control in the toolbar: \(labels(in: usage))") }
+        today.click()
+        await wait(t, "Today renames the range sections", {
+            let h = heads()
+            return h.contains { $0.hasPrefix("Where it went · Today") } && h.contains { $0.hasPrefix("Busiest workspaces · Today") }
+                && h.contains { $0.hasPrefix("30 days") && $0.contains("today framed") }
+        }, { "\(heads())" })
+        XCTAssertTrue(heads().contains { $0.hasPrefix("Plan limits · now") }, "the plan section stays “now”: \(heads())")
     }
 
     // MARK: Menu bar and ambient panel

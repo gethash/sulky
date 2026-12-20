@@ -999,6 +999,16 @@ enum Fixtures {
         return q
     }
 
+    /// The last local days up to today as `by_day` names them, one per
+    /// step (0 none, 1…4 up to 1M tokens), oldest first.
+    static func usageDays(_ steps: [Int]) -> [UsageDay] {
+        let kilo = [0, 200, 450, 700, 1_000]
+        return zip(UsageScope.days(now: now, calendar: .current, count: steps.count), steps).map { day, step in
+            let k = kilo[step]
+            return UsageDay(day: day, turns: k / 50, inputTokens: k * 100, outputTokens: k * 50, cacheReadTokens: k * 800, cacheWriteTokens: k * 50)
+        }
+    }
+
     static let usageData: UsageData = {
         var d = UsageData()
         d.projects = [
@@ -1006,14 +1016,15 @@ enum Fixtures {
             ("shop", UsageData.Usage(today: [usage("claude", "subscription", 3, cost: 4.1, tokens: 400), usage("opencode", "api_key", 2, cost: 6.4, tokens: 150)],
                                      week: [usage("claude", "subscription", 14, cost: 38.2, tokens: 2_100), usage("opencode", "api_key", 5, cost: 31.4, tokens: 600)],
                                      month: [usage("claude", "subscription", 30, cost: 88, tokens: 5_000), usage("opencode", "api_key", 9, cost: 88.2, tokens: 1_600)])),
-            ("blog", UsageData.Usage(week: [usage("claude", "subscription", 7, tokens: 1_400)],
+            ("blog", UsageData.Usage(today: [usage("claude", "subscription", 2, tokens: 300)], week: [usage("claude", "subscription", 7, tokens: 1_400)],
                                      month: [usage("claude", "subscription", 12, tokens: 2_600), usage("opencode", "api_key", 2, cost: 4.1, costed: 1, tokens: 200)])),
             ("infra", UsageData.Usage(week: [usage("claude", "subscription", 5, tokens: 900)], month: [usage("claude", "subscription", 9, tokens: 1_700)])),
         ]
         // Models over 7 days: Opus 5.5 71 %, Sonnet 5.5 27 %, Haiku 5.5 2 %
         // (tokens in thousands, as `usage`).
         let model = { (name: String, turns: Int, k: Int) in
-            UsageModel(model: name, turns: turns, inputTokens: k * 100, outputTokens: k * 50, cacheReadTokens: k * 800, cacheWriteTokens: k * 50)
+            UsageModel(model: name, harness: "claude", authMode: "subscription", turns: turns, inputTokens: k * 100, outputTokens: k * 50,
+                       cacheReadTokens: k * 800, cacheWriteTokens: k * 50)
         }
         let workspace = { (ref: String, turns: Int, k: Int) in
             UsageWorkspace(workspace: ref, workspaceId: ref.replacingOccurrences(of: "/", with: "-"), turns: turns,
@@ -1022,21 +1033,20 @@ enum Fixtures {
         d.projects[0].usage.models[.week] = [model("Opus 5.5", 40, 2_000), model("Sonnet 5.5", 30, 600), model("Haiku 5.5", 20, 100)]
         d.projects[1].usage.models[.week] = [model("Opus 5.5", 20, 1_000), model("Sonnet 5.5", 11, 400)]
         d.projects[2].usage.models[.week] = [model("Opus 5.5", 12, 550), model("Sonnet 5.5", 7, 350)]
+        // Today: shop 63 %, blog 37 %; Opus 5.5 80 %, Sonnet 5.5 20 %.
+        d.projects[0].usage.models[.today] = [model("Opus 5.5", 10, 300), model("Sonnet 5.5", 4, 100)]
+        d.projects[1].usage.models[.today] = [model("Opus 5.5", 6, 260), model("Sonnet 5.5", 2, 40)]
         // Busiest: checkout-v2 31 % · 48 turns, redesign 17 % · 22 turns,
         // search-ui 14 % · 30 turns, then three smaller ones.
         d.projects[0].usage.workspaces[.week] = [workspace("shop/checkout-v2", 48, 1_550), workspace("shop/search-ui", 30, 700), workspace("shop/cart-fix", 12, 450)]
         d.projects[1].usage.workspaces[.week] = [workspace("blog/redesign", 22, 850), workspace("blog/rss-fix", 9, 550)]
         d.projects[2].usage.workspaces[.week] = [workspace("infra/tf-upgrade", 14, 600), workspace("infra/dns", 5, 300)]
-        // 28 squares, oldest first: 0 none, 1…4 up to the busiest day (1M
-        // tokens).
-        let steps = [0, 1, 2, 3, 1, 0, 0, 2, 3, 4, 3, 2, 0, 0, 1, 2, 2, 3, 4, 1, 0, 3, 4, 4, 3, 2, 0, 1]
-        let kilo = [0, 200, 450, 700, 1_000]
-        let day = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().dateSeparator(.dash)
-        d.projects[0].usage.days = steps.enumerated().map { i, step in
-            let k = kilo[step]
-            return UsageDay(day: now.addingTimeInterval(Double(i - 27) * 86400).formatted(day), turns: k / 50,
-                            inputTokens: k * 100, outputTokens: k * 50, cacheReadTokens: k * 800, cacheWriteTokens: k * 50)
-        }
+        d.projects[0].usage.workspaces[.today] = [workspace("shop/checkout-v2", 12, 260), workspace("shop/search-ui", 4, 115)]
+        d.projects[1].usage.workspaces[.today] = [workspace("blog/redesign", 6, 220)]
+        // 30 local squares, oldest first: 0 none, 1…4 up to the busiest
+        // day (1M tokens).
+        d.projects[0].usage.days = usageDays([0, 2, 0, 1, 2, 3, 0, 0, 1, 2, 3, 4, 3, 2, 0,
+                                              0, 1, 2, 2, 3, 4, 1, 0, 3, 4, 4, 3, 2, 0, 1])
         d.updated = now.addingTimeInterval(-60)
         return d
     }()

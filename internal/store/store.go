@@ -1548,13 +1548,13 @@ type UsageRow struct {
 	TurnSpeed
 }
 
-// Usage sums the reported cost of a project's sessions started since since
-// (unix ms; 0: all); projectID "" sums every project's. A session counts
-// whole, also the part of it after since.
-func (s *Store) Usage(projectID string, since int64) ([]UsageRow, error) {
+// Usage sums the reported cost of a project's sessions of acct started
+// since since (unix ms; 0: all); projectID "" sums every project's. A
+// session counts whole, also the part of it after since.
+func (s *Store) Usage(projectID string, since int64, acct UsageAccount) ([]UsageRow, error) {
 	rows, err := s.db.Query(`SELECT s.harness, s.auth_mode, COALESCE(MAX(s.cost_currency),''), COUNT(*), COUNT(s.cost), COALESCE(SUM(s.cost),0)
 		FROM session s JOIN workspace w ON w.id = s.workspace_id
-		WHERE `+inProject+` AND s.created_at>=?2 GROUP BY 1,2 ORDER BY 1,2`, projectID, since)
+		WHERE `+inProject+` AND `+ofAccount+` AND s.created_at>=?2 GROUP BY 1,2 ORDER BY 1,2`, projectID, since, acct.Harness, acct.AuthMode)
 	if err != nil {
 		return nil, err
 	}
@@ -1571,7 +1571,7 @@ func (s *Store) Usage(projectID string, since int64) ([]UsageRow, error) {
 		return nil, err
 	}
 	trows, err := s.db.Query(`SELECT s.harness, s.auth_mode, `+turnTokenSums+`, `+turnSpeedSums+`
-		`+projectTurns+` GROUP BY 1,2 ORDER BY 1,2`, projectID, since)
+		`+projectTurns+` GROUP BY 1,2 ORDER BY 1,2`, projectID, since, acct.Harness, acct.AuthMode)
 	if err != nil {
 		return nil, err
 	}

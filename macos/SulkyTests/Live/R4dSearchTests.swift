@@ -188,8 +188,11 @@ struct R4dSearchTests {
             try await startSession(api, workspace: "web/b", prompt: "COST:1.5 pricey")
             try await waitUntil("costs reported") { model.row("web/a")?.session?.cost == 0.25 && model.row("web/b")?.session?.cost == 1.5 }
             let now = Date()
-            #expect(UsageRange.week.since(now: now) < UsageRange.today.since(now: now) && UsageRange.month.since(now: now) < UsageRange.week.since(now: now))
-            let rows = try await api.call(SulkyMethods.projectUsage, ProjectUsageParams(project: "web", since: UsageRange.today.since(now: now))).rows
+            let today = UsageRange.today.since(now: now, calendar: .current)
+            let week = UsageRange.week.since(now: now, calendar: .current)
+            let month = UsageRange.month.since(now: now, calendar: .current)
+            #expect(week < today && month < week)
+            let rows = try await api.call(SulkyMethods.projectUsage, ProjectUsageParams(project: "web", since: today)).rows
             let row = try #require(rows.first)
             #expect(rows.count == 1 && row.sessions == 2 && row.costed == 2 && row.cost == 1.75 && row.currency == "USD")
             #expect(billed(row) && account(row.harness, row.authMode).hasSuffix("provider"))
@@ -201,15 +204,17 @@ struct R4dSearchTests {
             let later = try await api.call(SulkyMethods.projectUsage, ProjectUsageParams(project: "web", since: Int(now.timeIntervalSince1970 * 1000) + 3_600_000)).rows
             #expect(later.isEmpty)
 
-            // Busiest workspaces, Where it went by model and the 28 days
-            // come from the same call.
-            let full = try await api.call(SulkyMethods.projectUsage, ProjectUsageParams(project: "web", since: UsageRange.today.since(now: now)))
+            // Busiest workspaces, Where it went by model and the 30 local
+            // days come from the same call, as the Usage window asks for it.
+            let full = try await api.call(SulkyMethods.projectUsage, UsageWindow.params(project: "web", range: .today, now: now))
             #expect(Set(full.byWorkspace.map(\.workspace)) == ["web/a", "web/b"] && full.byWorkspace.allSatisfy { $0.turns == 1 }, "\(full.byWorkspace)")
             #expect(full.byModel.reduce(0) { $0 + $1.turns } == 2, "\(full.byModel)")
             var u = UsageData.Usage(today: full.rows)
             u.days = full.byDay
-            let days = TokensPerDay.days([("web", u), ("api", u)])
-            #expect(days.count == 28 && days.last.map { $0.tokens > 0 } == true && days.first?.tokens == 0, "\(days)")
+            let sums = try #require(UsageData(projects: [("web", u), ("api", u)]).dayTokens(.all))
+            let days = TokensPerDay.cells(sums, range: .today, now: now, calendar: .current)
+            #expect(full.byDay.count == 30 && days.count == 30, "\(full.byDay)")
+            #expect(days.last.map { $0.tokens > 0 && $0.framed } == true && days.first?.tokens == 0 && days.filter(\.framed).count == 1, "\(days)")
             let top = days.map(\.tokens).max() ?? 0
             #expect(TokensPerDay.step(0, max: top) == 0 && TokensPerDay.step(top, max: top) == 4 && TokensPerDay.step(1, max: top) == 1)
         }
