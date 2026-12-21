@@ -259,7 +259,7 @@ func (m *Model) rewind(t rewindTurn, c rewindChoice) tea.Cmd {
 			var res api.SessionForkResult
 			err := m.call(api.MSessionFork, p, &res)
 			if why, ok := isConfirm(err); ok && !confirm {
-				return confirmMsg{why, func() tea.Cmd { return send(true) }}
+				return confirmMsg{label: why, fn: func() tea.Cmd { return send(true) }}
 			}
 			if err != nil {
 				return flashMsg{err.Error(), true}

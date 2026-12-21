@@ -399,3 +399,78 @@ func TestPurgeArchive(t *testing.T) {
 		t.Fatal("purged workspace still in the tree")
 	}
 }
+
+// A dry run that lands while another input is open must not hijack it: the
+// confirmation is dropped with a flash, the composer keeps its text, and the
+// next y types into the composer instead of confirming an archive.
+func TestLateArchiveCheckKeepsComposer(t *testing.T) {
+	m, r := archiveModel(t, archiveDay(), 140, 40)
+	pick(m, "board", "shop/cart-tax")
+	it, ok := m.selectedAny()
+	if !ok {
+		t.Fatal("nothing selected")
+	}
+	cmd := m.archiveKey(it) // the dry run, held until the composer is open
+	landed := cmd()
+	am, ok := landed.(archiveCheckMsg)
+	if !ok {
+		t.Fatalf("dry run returned %T", landed)
+	}
+	key(t, m, "p")
+	typeText(m, "draft text")
+	if !m.composing() {
+		t.Fatalf("composer not open: mode %v", m.mode)
+	}
+	_, next := m.Update(am) // the check lands while the person types
+	drive(t, m, next, 0)
+	if m.mode == inputConfirm || !m.composing() {
+		t.Fatalf("the late check hijacked the composer: mode %v", m.mode)
+	}
+	if !strings.Contains(m.flash, "press w again") {
+		t.Fatalf("flash %q", m.flash)
+	}
+	key(t, m, "y")
+	if len(r.find(api.MWorkspaceArchive)) != 0 {
+		t.Fatal("the late check issued an archive")
+	}
+	if !m.composing() || !strings.Contains(m.ta.Value(), "draft text") {
+		t.Fatalf("composer lost: mode %v text %q", m.mode, m.ta.Value())
+	}
+}
+
+// A force-archive confirmation is y only: enter cancels it without archiving,
+// y archives with --force.
+func TestForceArchiveIsYOnly(t *testing.T) {
+	m, r := archiveModel(t, archiveDay(), 140, 40)
+	r.dirty["shop/cart-tax"] = true
+	pick(m, "board", "shop/cart-tax")
+	key(t, m, "w")
+	if m.mode != inputConfirm || !m.confirmYesOnly {
+		t.Fatalf("force confirmation not y only: mode %v yesOnly %v", m.mode, m.confirmYesOnly)
+	}
+	key(t, m, "enter")
+	if len(r.find(api.MWorkspaceArchive)) != 0 {
+		t.Fatal("enter confirmed a force-archive")
+	}
+	if m.mode != inputNone {
+		t.Fatalf("enter should cancel the confirmation: mode %v", m.mode)
+	}
+	key(t, m, "w", "y")
+	if p := r.find(api.MWorkspaceArchive); len(p) != 1 || !strings.Contains(p[0], `"force":true`) {
+		t.Fatalf("archive %v", p)
+	}
+}
+
+// A plain archive confirmation still takes enter.
+func TestArchiveEnterStillConfirms(t *testing.T) {
+	m, r := archiveModel(t, directIdleDay(), 140, 40)
+	pick(m, "board", "shop/login")
+	key(t, m, "w")
+	if m.mode != inputConfirm || m.confirmYesOnly {
+		t.Fatalf("plain confirmation should not be y only: mode %v yesOnly %v", m.mode, m.confirmYesOnly)
+	}
+	key(t, m, "enter")
+	if p := r.find(api.MWorkspaceArchive); len(p) != 1 || strings.Contains(p[0], "force") {
+		t.Fatalf("archive %v", p)
+	}
+}

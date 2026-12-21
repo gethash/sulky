@@ -922,13 +922,29 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 
 	case confirmMsg:
-		return m.confirm(msg.label, msg.fn), true
+		if m.mode != inputNone {
+			return flash("confirmation ready – press the key again", false), true
+		}
+		cmd := m.confirm(msg.label, msg.fn)
+		if msg.yesOnly {
+			m.confirmYesOnly = true
+			m.confirmFoot = sBold.Render("y") + sDim.Render("   esc cancel · enter does not confirm")
+		}
+		return cmd, true
 
 	case planConfirmMsg:
+		if m.mode != inputNone {
+			return flash("plan ready – press i again", false), true
+		}
 		if m.plan != nil {
 			m.plan.asked = msg.asked
 		}
-		return m.confirm(msg.label, msg.fn), true
+		cmd := m.confirm(msg.label, msg.fn)
+		if msg.yesOnly {
+			m.confirmYesOnly = true
+			m.confirmFoot = sBold.Render("y") + sDim.Render("   esc cancel · enter does not confirm")
+		}
+		return cmd, true
 
 	case planDoneMsg:
 		if m.view == viewPlan {
@@ -1902,7 +1918,7 @@ func (m *Model) decideKey(key string, it item) tea.Cmd {
 			err := m.call(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: decision, Confirm: confirm}, nil)
 			if why, ok := isConfirm(err); ok && !confirm {
 				// Leaving plan mode for auto: ask, then send again.
-				return confirmMsg{why + " – go ahead?", func() tea.Cmd { return decide(true) }}
+				return confirmMsg{label: why + " – go ahead?", fn: func() tea.Cmd { return decide(true) }, yesOnly: true}
 			}
 			if err != nil {
 				return flashMsg{err.Error(), true}
@@ -2088,7 +2104,7 @@ func (m *Model) pushKey(it item) tea.Cmd {
 		label = "open the proposed pull request “" + trunc(p.Review.Title, 50) + "”" + draft + " (push " + cmp.Or(strings.Join(names, ", "), title) + ")?"
 		running = "opening pull request “" + trunc(p.Review.Title, 50) + "”…"
 	}
-	return m.confirm(label, func() tea.Cmd {
+	cmd := m.confirm(label, func() tea.Cmd {
 		// The push and the forge call take seconds: the status line says
 		// so until the answer comes, and P or x meanwhile only say so too.
 		if m.openingPR == nil {
@@ -2116,6 +2132,9 @@ func (m *Model) pushKey(it item) tea.Cmd {
 			return prDoneMsg{ref, "PR: " + strings.Join(parts, "  "), err != nil}
 		}
 	})
+	m.confirmYesOnly = true
+	m.confirmFoot = sBold.Render("y push") + sDim.Render("   esc cancel · enter does not confirm")
+	return cmd
 }
 
 // prDoneMsg is workspace.pr's answer, worded for the status line.
@@ -2170,7 +2189,7 @@ func (m *Model) cleanUp(it item) tea.Cmd {
 		label += ", stopping its agent"
 	}
 	ref := it.ref
-	return m.confirm(label+"?", func() tea.Cmd {
+	cmd := m.confirm(label+"?", func() tea.Cmd {
 		return func() tea.Msg {
 			var res api.WorkspaceArchiveResult
 			if err := m.call(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: ref, DeleteBranch: true, Stop: true}, &res); err != nil {
@@ -2189,6 +2208,9 @@ func (m *Model) cleanUp(it item) tea.Cmd {
 			return flashMsg{text, strings.HasPrefix(res.Teardown, "failed") || res.Teardown == "timed out"}
 		}
 	})
+	m.confirmYesOnly = true
+	m.confirmFoot = sBold.Render("y clean up") + sDim.Render("   esc cancel · enter does not confirm")
+	return cmd
 }
 
 // jumpFile scrolls the diff to the start of the next or previous file.
@@ -2404,7 +2426,7 @@ func (m *Model) resizeComposer() {
 
 func (m *Model) confirm(text string, fn func() tea.Cmd) tea.Cmd {
 	m.mode, m.confirmText, m.confirmFn, m.confirmLines = inputConfirm, text, fn, nil
-	m.confirmAlt, m.confirmAltText, m.confirmFoot = nil, "", ""
+	m.confirmYesOnly, m.confirmAlt, m.confirmAltText, m.confirmFoot = false, nil, "", ""
 	return nil
 }
 
@@ -2412,7 +2434,7 @@ func (m *Model) confirm(text string, fn func() tea.Cmd) tea.Cmd {
 // a refusal, which any key closes.
 func (m *Model) confirmBlock(lines []string, question string, fn func() tea.Cmd) tea.Cmd {
 	m.mode, m.confirmText, m.confirmFn, m.confirmLines = inputConfirm, question, fn, lines
-	m.confirmAlt, m.confirmAltText, m.confirmFoot = nil, "", ""
+	m.confirmYesOnly, m.confirmAlt, m.confirmAltText, m.confirmFoot = false, nil, "", ""
 	return nil
 }
 
@@ -2870,7 +2892,7 @@ func (m *Model) cycleStop(sessionID, ref string, v api.SessionOptionsResult, hav
 				var res api.SessionConfigureResult
 				err := m.call(api.MSessionConfigure, api.SessionConfigureParams{Target: api.Target{Session: sessionID}, Stop: next.ID, Confirm: confirm}, &res)
 				if why, ok := isConfirm(err); ok && !confirm {
-					return confirmMsg{why + " – switch to " + next.Name + "?", func() tea.Cmd { return send(true) }}
+					return confirmMsg{label: why + " – switch to " + next.Name + "?", fn: func() tea.Cmd { return send(true) }, yesOnly: true}
 				}
 				if err != nil {
 					return flashMsg{err.Error(), true}

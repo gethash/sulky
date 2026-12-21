@@ -148,7 +148,7 @@ func (m *Model) applyProject() tea.Cmd {
 			var pc api.ProjectConfig
 			err := m.call(api.MProjectUpdate, params, &pc)
 			if why, ok := isConfirm(err); ok && !confirm {
-				return confirmMsg{why + " – go ahead?", func() tea.Cmd { return send(true) }}
+				return confirmMsg{label: why + " – go ahead?", fn: func() tea.Cmd { return send(true) }}
 			}
 			if err != nil {
 				return flashMsg{err.Error(), true}
