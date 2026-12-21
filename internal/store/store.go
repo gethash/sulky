@@ -789,6 +789,9 @@ func (s *Store) workspacesWithRepos(q string, args ...any) ([]Workspace, error) 
 		out = append(out, w)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for i := range out {
 		if out[i].Repos, err = s.workspaceRepos(out[i].ID); err != nil {
 			return nil, err
