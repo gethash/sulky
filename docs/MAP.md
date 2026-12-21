@@ -402,6 +402,7 @@ Where: `internal/msg/`
 
 Tests:
 
+- `msg_test.go` – `New` (pairs, odd counts, empty values), the JSON shape, the ids' spelling
 - `internal/notify/notify_test.go`
 - `macos/SulkyTests/MessageTests.swift`
 
