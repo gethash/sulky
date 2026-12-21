@@ -64,6 +64,37 @@ struct SubagentsTests {
                 "roots first; a cycle starts at its earliest, after the real roots")
     }
 
+    /// The popover's order (HeaderChips): the list arrives in start order,
+    /// the newest run on top, each followed by the runs it started.
+    @Test func newestFirstPutsTheNewestRunsOnTop() {
+        let list = [
+            Self.sub("a"),
+            Self.sub("a1", parent: "a"),
+            Self.sub("b"),
+            Self.sub("a2", parent: "a"),
+            Self.sub("a1x", parent: "a1"),
+            Self.sub("c"),
+        ]
+        #expect(SubagentTree.newestFirst(list).map(\.id) == ["c", "b", "a", "a2", "a1", "a1x"])
+    }
+
+    @Test func newestFirstKeepsOrphansAndCyclesOnce() {
+        let orphan = [Self.sub("a"), Self.sub("x", parent: "gone")]
+        #expect(SubagentTree.newestFirst(orphan).map(\.id) == ["x", "a"], "a missing parent counts as top level")
+        let cycle = [Self.sub("p", parent: "q"), Self.sub("q", parent: "p"), Self.sub("self", parent: "self")]
+        let ids = SubagentTree.newestFirst(cycle).map(\.id)
+        #expect(ids.count == 3 && Set(ids) == ["p", "q", "self"], "a cycle neither hides nor repeats a run")
+        #expect(SubagentTree.newestFirst([]).isEmpty)
+    }
+
+    @Test func visibleHidesTheRunsUnderAFold() {
+        let list = [Self.sub("a"), Self.sub("a1", parent: "a"), Self.sub("a1x", parent: "a1"), Self.sub("b")]
+        #expect(SubagentTree.visible(list, folded: []).map(\.id) == ["b", "a", "a1", "a1x"])
+        #expect(SubagentTree.visible(list, folded: ["a"]).map(\.id) == ["b", "a"],
+                "a's branch goes with it; a itself stays as the fold")
+        #expect(SubagentTree.visible(list, folded: ["a1"]).map(\.id) == ["b", "a", "a1"])
+    }
+
     @Test func endedStatuses() {
         for s in [SubagentStatus.done, SubagentStatus.failed, SubagentStatus.cancelled, SubagentStatus.unknown] {
             #expect(SubagentTree.ended(s))

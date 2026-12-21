@@ -186,6 +186,20 @@ public struct TranscriptFollow: Equatable, Sendable {
         unread = false
         held = false
     }
+
+    /// The entries' count and the last one's length: it changes as output
+    /// arrives, streaming included. The view watches it to know when to
+    /// call `outputArrived`.
+    public static func outputKey(_ entries: [Entry]) -> [Int] {
+        [entries.count, entries.last?.seq ?? -1, entries.last?.text.utf8.count ?? 0]
+    }
+
+    /// What stands at the top: the first entry, the earlier runs, the
+    /// fork's divider. It changes when entries load above; the view
+    /// watches it to know when to call `headGrew`.
+    public static func headKey(_ entries: [Entry], runs: Int, fork: String?) -> String {
+        "\(entries.first?.seq ?? -1)#\(runs)#\(fork ?? "")"
+    }
 }
 
 /// The prompt pinned at the transcript's top: the prompt of the turn whose
@@ -234,5 +248,10 @@ public enum PromptBand {
         }
         guard y > -height else { return nil }
         return Pin(id: p.id, y: y.rounded())
+    }
+
+    /// The prompt in one line: its line breaks as spaces.
+    public static func oneLine(_ s: String) -> String {
+        s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

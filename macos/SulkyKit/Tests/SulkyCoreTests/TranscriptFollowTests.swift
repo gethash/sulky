@@ -241,4 +241,28 @@ struct TranscriptFollowTests {
                 "nothing of the run in view (an earlier run)")
         #expect(PromptBand.pin(prompts: [], firstVisible: 4, frames: [:], height: 30, gap: 14) == nil)
     }
+
+    // MARK: The view's keys and the pinned prompt's line
+
+    /// The entries' count and the last one's length: streaming grows the
+    /// last entry's text without a new seq.
+    @Test func outputKeyWatchesTheCountAndTheLastLength() {
+        #expect(TranscriptFollow.outputKey([]) == [0, -1, 0])
+        let e = Entry(seq: 7, ts: 1, kind: "message", text: "hi")
+        #expect(TranscriptFollow.outputKey([e]) == [1, 7, 2])
+        #expect(TranscriptFollow.outputKey([e, Entry(seq: 7, ts: 1, kind: "message", text: "hi!")]) == [2, 7, 3])
+    }
+
+    @Test func headKeyNamesWhatStandsAtTheTop() {
+        #expect(TranscriptFollow.headKey([], runs: 0, fork: nil) == "-1#0#")
+        let e = Entry(seq: 5, ts: 1, kind: "prompt", text: "go")
+        #expect(TranscriptFollow.headKey([e], runs: 2, fork: "abc") == "5#2#abc")
+        #expect(TranscriptFollow.headKey([e], runs: 2, fork: nil) == "5#2#")
+    }
+
+    @Test func oneLineJoinsThePrompt() {
+        #expect(PromptBand.oneLine("go\n\nnow") == "go now")
+        #expect(PromptBand.oneLine("  a \n b  ") == "a b")
+        #expect(PromptBand.oneLine("") == "")
+    }
 }

@@ -649,25 +649,7 @@ enum SubagentWords {
     /// the runs it started (by `parent`), again newest first, at any depth.
     /// A run whose parent is not in the list counts as top level; a cycle
     /// in `parent` cannot hide or repeat a run.
-    static func ordered(_ list: [Subagent]) -> [Subagent] {
-        let ids = Set(list.map(\.id))
-        let newestFirst = Array(list.reversed())
-        var children: [String: [Subagent]] = [:]
-        for a in newestFirst where !a.parent.isEmpty && ids.contains(a.parent) && a.parent != a.id {
-            children[a.parent, default: []].append(a)
-        }
-        var out: [Subagent] = []
-        var seen: Set<String> = []
-        func walk(_ a: Subagent) {
-            guard seen.insert(a.id).inserted else { return }
-            out.append(a)
-            for c in children[a.id] ?? [] { walk(c) }
-        }
-        for a in newestFirst where a.parent.isEmpty || !ids.contains(a.parent) || a.parent == a.id { walk(a) }
-        // Runs only reachable through a cycle: still listed, newest first.
-        for a in newestFirst { walk(a) }
-        return out
-    }
+    static func ordered(_ list: [Subagent]) -> [Subagent] { SubagentTree.newestFirst(list) }
 
     /// The head's words (SubagentHead): “running 2m · 9 tools · 3 files”,
     /// “done · 4m 12s · 14 tools”, “unknown · started 6m ago · 3 tools”.
@@ -708,18 +690,7 @@ enum SubagentWords {
 
     /// The tree's rows in `ordered`'s order, without the subagents under
     /// a folded one.
-    static func visible(_ list: [Subagent], folded: Set<String>) -> [Subagent] {
-        let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        return ordered(list).filter { a in
-            var p = a.parent
-            var seen: Set<String> = [a.id]
-            while !p.isEmpty, let up = byID[p], seen.insert(p).inserted {
-                if folded.contains(p) { return false }
-                p = up.parent
-            }
-            return true
-        }
-    }
+    static func visible(_ list: [Subagent], folded: Set<String>) -> [Subagent] { SubagentTree.visible(list, folded: folded) }
 
     /// How long it ran, or runs for: “2m”.
     static func duration(_ a: Subagent, now: Date = AppClock.now) -> String {

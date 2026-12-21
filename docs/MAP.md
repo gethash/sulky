@@ -505,11 +505,12 @@ Where: `macos/SulkyKit/` (Swift package)
   - `WorkspaceTooltip.swift`
   - `SulkyWords.swift`
   - `TurnSummary.swift`
-  - `Subagents.swift`
+  - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip, the timeline
   - `ActivityTape.swift`
   - `SpinnerWords.swift`
   - `ToolMotion.swift`
-  - `TranscriptFollow.swift` – following the output, the pinned prompt, a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
+  - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
+  - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
   - `TerminalAutoScroll.swift` – how fast the terminal drawer scrolls while a selection is dragged past its edge
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown

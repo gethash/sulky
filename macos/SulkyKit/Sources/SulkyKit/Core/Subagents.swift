@@ -55,6 +55,45 @@ public enum SubagentTree {
         return out
     }
 
+    /// Tree order, newest first: the top-level runs newest first, each
+    /// followed by the runs it started (by `parent`), again newest first,
+    /// at any depth. A run whose parent is not in the list counts as top
+    /// level; a cycle in `parent` cannot hide or repeat a run.
+    public static func newestFirst(_ subs: [Subagent]) -> [Subagent] {
+        let ids = Set(subs.map(\.id))
+        let newestFirst = Array(subs.reversed())
+        var children: [String: [Subagent]] = [:]
+        for a in newestFirst where !a.parent.isEmpty && ids.contains(a.parent) && a.parent != a.id {
+            children[a.parent, default: []].append(a)
+        }
+        var out: [Subagent] = []
+        var seen: Set<String> = []
+        func walk(_ a: Subagent) {
+            guard seen.insert(a.id).inserted else { return }
+            out.append(a)
+            for c in children[a.id] ?? [] { walk(c) }
+        }
+        for a in newestFirst where a.parent.isEmpty || !ids.contains(a.parent) || a.parent == a.id { walk(a) }
+        // Runs only reachable through a cycle: still listed, newest first.
+        for a in newestFirst { walk(a) }
+        return out
+    }
+
+    /// The tree's rows in `newestFirst`'s order, without the subagents
+    /// under a folded one.
+    public static func visible(_ subs: [Subagent], folded: Set<String>) -> [Subagent] {
+        let byID = Dictionary(subs.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        return newestFirst(subs).filter { a in
+            var p = a.parent
+            var seen: Set<String> = [a.id]
+            while !p.isEmpty, let up = byID[p], seen.insert(p).inserted {
+                if folded.contains(p) { return false }
+                p = up.parent
+            }
+            return true
+        }
+    }
+
     /// Whether a subagent is over: done, failed, cancelled, or unknown (its
     /// end was never seen; it does not run any more as far as we know).
     public static func ended(_ status: String) -> Bool {
