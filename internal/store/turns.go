@@ -68,12 +68,17 @@ func (s *Store) AddTurns(sessionID string, turns []Turn, report *Turn) error {
 	return tx.Commit()
 }
 
+// turnsQuery is the statement Turns runs, a constant so the query-plan
+// test explains exactly what the method executes. Its EXISTS subquery over
+// snapshot is served by migration 042's snapshot_session_kind_seq index.
+const turnsQuery = `SELECT seq, ts, started_at, start_seq, context_used, context_size, cost, cost_currency, files, tools,
+	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, thought_tokens,
+	EXISTS(SELECT 1 FROM snapshot sn WHERE sn.session_id = t.session_id AND sn.kind = 'end' AND sn.seq = t.seq AND sn.shared = 1)
+	FROM session_turn t WHERE session_id=? ORDER BY seq`
+
 // Turns lists a session's finished turns, the oldest first.
 func (s *Store) Turns(sessionID string) ([]Turn, error) {
-	rows, err := s.db.Query(`SELECT seq, ts, started_at, start_seq, context_used, context_size, cost, cost_currency, files, tools,
-		input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, thought_tokens,
-		EXISTS(SELECT 1 FROM snapshot sn WHERE sn.session_id = t.session_id AND sn.kind = 'end' AND sn.seq = t.seq AND sn.shared = 1)
-		FROM session_turn t WHERE session_id=? ORDER BY seq`, sessionID)
+	rows, err := s.db.Query(turnsQuery, sessionID)
 	if err != nil {
 		return nil, err
 	}
