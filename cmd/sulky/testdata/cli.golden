@@ -5,10 +5,21 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
 ■ web · Web shop  
   main  -  
 
+$ sulky forge status
+github  api https://api.github.com  hosts github.com
+  no token for GitHub – run `sulky forge login github`
+gitlab gitlab.com  api https://gitlab.com/api/v4  hosts gitlab.com
+  no token for GitLab (gitlab.com) – run `sulky forge login gitlab --host gitlab.com`
+forgejo codeberg.org  api https://codeberg.org/api/v1  hosts codeberg.org
+  no token for Forgejo (codeberg.org) – run `sulky forge login forgejo --host codeberg.org`
+
 $ sulky project ls
 ID  NAME  GROUP  HARNESS  MODEL  MODE
 ops  ops  fake  
 web  Web shop  fake  
+
+$ sulky project fetch web
+skipped web/site: no remote "origin"
 
 $ sulky project move web --before ops
 project web moved
@@ -378,6 +389,14 @@ web/site: would commit 1 files
 $ sulky ws commit web/feat -m Add page
 web/site: <sha> (1 files)
   Assisted-by: fake Fake M1
+
+$ sulky ws push web/feat
+sulky: web/site: git push: exit status 128: fatal: 'origin' does not appear to be a git repository
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
+[exit 1]
 
 $ sulky ws pr web/feat
 sulky: web/site has no remote "origin"
@@ -1032,4 +1051,73 @@ sulky: unknown command "extra" for "sulky status"
 $ sulky ws archive web/feat -y
 sulky: unknown shorthand flag: 'y' in -y
 [exit 1]
+
+$ sulky ws push --help
+Push a workspace's branches to origin
+
+Never forced. The main workspace and direct ones never push the default branch.
+
+Usage:
+  sulky ws push <workspace> [flags]
+
+Flags:
+  -h, --help  help for push
+
+$ sulky project fetch --help
+Fetch origin in a project's git repos
+
+sulky never fetches by itself; this is the one fetch, and only when you ask. It
+updates the origin/* branches (so `behind_origin` counts what the remote has
+now) and nothing else: no local branch moves, no working tree changes, no hook
+or submodule fetch runs, nothing is pruned. Like a push it uses the repo's
+credential helper and ssh settings.
+
+Usage:
+  sulky project fetch <project> [flags]
+
+Examples:
+  sulky project fetch web
+  sulky project fetch web --repo api
+
+Flags:
+  -h, --help  help for fetch
+  --repo repo  fetch only this repo (repeatable; default: every git repo of the project)
+
+$ sulky forge login --help
+Store a forge token in the keychain
+
+Reads the token from stdin without echoing it, stores it in the keychain of the
+daemon's machine and checks it. A GitLab or Forgejo instance is named with
+--host (gitlab.com and codeberg.org without); a host the config does not list
+yet is added to [forge.gitlab] or [forge.forgejo] hosts.
+
+Usage:
+  sulky forge login github|gitlab|forgejo [flags]
+
+Examples:
+  sulky forge login github
+  sulky forge login gitlab --host git.example.org
+
+Flags:
+  -h, --help  help for login
+  --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)
+
+$ sulky forge logout --help
+Remove a forge token from the keychain
+
+Usage:
+  sulky forge logout github|gitlab|forgejo [flags]
+
+Flags:
+  -h, --help  help for logout
+  --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)
+
+$ sulky forge status --help
+Show the configured forges and whether their tokens work
+
+Usage:
+  sulky forge status [flags]
+
+Flags:
+  -h, --help  help for status
 
