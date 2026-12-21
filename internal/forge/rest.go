@@ -65,7 +65,16 @@ func (c rest) do(ctx context.Context, method, path string, body, out any) error 
 		return err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	// Read one byte past the cap so an oversized body is named here,
+	// instead of failing the JSON parse later with a truncated body.
+	const maxBody = 4 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > maxBody {
+		return fmt.Errorf("%s: response larger than 4 MB", path)
+	}
 	if resp.StatusCode >= 300 {
 		return &apiError{Forge: c.name, Status: resp.StatusCode, Message: errorMessage(data, resp.Status)}
 	}

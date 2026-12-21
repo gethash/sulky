@@ -161,6 +161,7 @@ func (g *GitHub) Compare(ctx context.Context, r Repo, from, to string) (int, err
 func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error) {
 	base := fmt.Sprintf("/repos/%s/%s/commits/%s", url.PathEscape(r.Owner), url.PathEscape(r.Name), url.PathEscape(sha))
 	var runs struct {
+		TotalCount int `json:"total_count"`
 		CheckRuns []struct {
 			Status     string `json:"status"`
 			Conclusion string `json:"conclusion"`
@@ -197,10 +198,14 @@ func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error)
 			failed = true
 		}
 	}
+	// per_page=100 reads only the first page: a total_count above the
+	// list length means runs sulky has not seen, which may hide a
+	// failure or a pending run, so the answer is not passed.
+	truncated := runs.TotalCount > len(runs.CheckRuns)
 	switch {
 	case failed:
 		return ChecksFailure, nil
-	case pending:
+	case pending || truncated:
 		return ChecksPending, nil
 	case passed:
 		return ChecksSuccess, nil
