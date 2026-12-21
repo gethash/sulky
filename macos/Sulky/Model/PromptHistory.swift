@@ -34,6 +34,9 @@ nonisolated struct PromptHistory: Equatable, Sendable {
     }
 
     /// One newer prompt; past the newest the draft from before walking.
+    /// The list is rebuilt from the session on every key press, so it can
+    /// shrink mid-walk: a stale index past its end ends the walk instead of
+    /// reading out of range.
     mutating func newer(_ items: [String]) -> String? {
         guard let i = index else { return nil }
         if i == 0 {
@@ -41,6 +44,7 @@ nonisolated struct PromptHistory: Equatable, Sendable {
             reset()
             return back
         }
+        guard items.indices.contains(i - 1) else { reset(); return nil }
         index = i - 1
         current = items[i - 1]
         return items[i - 1]

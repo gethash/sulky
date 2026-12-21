@@ -649,36 +649,37 @@ enum ComposerHints {
             return
         }
         let id = run.id
-        runTasks[id] = Task { [weak self] in await self?.follow(id) }
+        // The loop lives here, not in a `self?.follow(id)` call: that would
+        // hold the composer for the whole poll. Each step re-acquires
+        // `self` weakly, so a released composer ends the loop.
+        runTasks[id] = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, let app = self.app else { return }
+                guard var run = self.runs.first(where: { $0.id == id }), run.running else { break }
+                let list = try? await app.client.call(SulkyMethods.terminalList, WorkspaceRef(workspace: self.ref))
+                let info = list?.first { $0.id == run.terminal }
+                if let out = try? await app.client.call(SulkyMethods.terminalRead, TerminalID(id: run.terminal)) {
+                    let text = ShellRun.plain(String(decoding: out.output, as: UTF8.self))
+                    let s = ShellRun.scan(text)
+                    run.lines = s.lines
+                    run.tail = s.tail
+                    run.failures = TestSummary.failures(text)
+                }
+                if let info, !info.running || info.startedAt != run.startedAt {
+                    run.running = false
+                    run.exitCode = info.startedAt == run.startedAt ? info.exitCode : nil
+                }
+                guard self.runs.contains(where: { $0.id == id }) else { break }
+                self.update(run)
+                if !run.running { break }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            self?.runTasks[id] = nil
+        }
     }
 
     private func update(_ run: ShellRun) {
         if let i = runs.firstIndex(where: { $0.id == run.id }) { runs[i] = run }
-    }
-
-    /// Reads the terminal until it ended; its exit code is the command's.
-    private func follow(_ id: UUID) async {
-        guard let app else { return }
-        while !Task.isCancelled, var run = runs.first(where: { $0.id == id }), run.running {
-            let list = try? await app.client.call(SulkyMethods.terminalList, WorkspaceRef(workspace: ref))
-            let info = list?.first { $0.id == run.terminal }
-            if let out = try? await app.client.call(SulkyMethods.terminalRead, TerminalID(id: run.terminal)) {
-                let text = ShellRun.plain(String(decoding: out.output, as: UTF8.self))
-                let s = ShellRun.scan(text)
-                run.lines = s.lines
-                run.tail = s.tail
-                run.failures = TestSummary.failures(text)
-            }
-            if let info, !info.running || info.startedAt != run.startedAt {
-                run.running = false
-                run.exitCode = info.startedAt == run.startedAt ? info.exitCode : nil
-            }
-            guard runs.contains(where: { $0.id == id }) else { break }
-            update(run)
-            if !run.running { break }
-            try? await Task.sleep(for: .milliseconds(400))
-        }
-        runTasks[id] = nil
     }
 
     /// ⌃B: the running command stays in the drawer, the composer lets go of it.
@@ -954,5 +955,19 @@ extension ComposerModel {
         let c = ComposerModel(ref: ref, app: app)
         byModel[key, default: [:]][ref] = c
         return c
+    }
+
+    /// Drops a workspace's composer when its workspace is archived: the
+    /// cache entry leaves, and the composer's polling, reference and editor
+    /// tasks stop, so nothing keeps reading a workspace that is gone.
+    static func forget(_ app: AppModel, ref: String) {
+        let key = ObjectIdentifier(app)
+        guard let c = byModel[key]?[ref] else { return }
+        for task in c.runTasks.values { task.cancel() }
+        c.runTasks.removeAll()
+        c.referenceTask?.cancel()
+        c.referenceTask = nil
+        c.stopEditor()
+        byModel[key]?[ref] = nil
     }
 }

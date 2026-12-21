@@ -984,6 +984,9 @@ struct ResultAction {
     /// and no row stays hidden.
     func archivedFromHere(ref: String, project: String, fresh: String = "") {
         clearArchiveUndo()
+        // The workspace is gone: its composer leaves the cache and its tasks
+        // stop, so nothing keeps polling or editing a workspace that is gone.
+        ComposerModel.forget(self, ref: ref)
         if !fresh.isEmpty {
             endCreating()
             selectedEntryID = nil

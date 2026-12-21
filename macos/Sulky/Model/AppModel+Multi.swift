@@ -94,6 +94,9 @@ extension AppModel {
     /// left opens as usual, nothing left moves the selection to the project.
     func archivedMany(archived refs: [String], fresh: Set<String>, stayed: [String], project: String) {
         clearArchiveUndo()
+        // Each archived workspace's composer leaves the cache and its tasks
+        // stop, so nothing keeps polling a workspace that is gone.
+        for r in refs { ComposerModel.forget(self, ref: r) }
         justArchived.formUnion(refs.filter { !fresh.contains($0) })
         multi.clear()
         if let last = stayed.last, stayed.count > 1 {
