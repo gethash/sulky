@@ -645,6 +645,7 @@ Where: `macos/Sulky/Model/`
   - `AppModel+Groups.swift` – group folds, project.arrange
   - `AppModel+DoneToday.swift` – the sidebar's Done today: refresh, Hide, Clear, where an entry opens
   - `AppModel+Folder.swift` – the project row as the folder: open it, Prompt in Folder, Clear Folder Conversation
+  - `AppModel+Board.swift` – lookups in the board: a project's rows, a row by ref (`BoardIndex`, built once per board), Working, the view and scope
 - `SessionModel.swift`
 - `ToolOutputs.swift` – the opened tool calls and their fetched output (`session.tool_output`), per session
 - `Said.swift` – daemon messages localized

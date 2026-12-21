@@ -108,7 +108,23 @@ struct ResultAction {
     @ObservationIgnored let tunnel = SSHTunnel()
     /// Registers the global hotkey again after Settings › Keyboard changed it.
     @ObservationIgnored var applyHotKey: (() -> Void)?
-    private(set) var status: StatusResult?
+    /// The board. Replaced only when it changes in more than `rev` and the
+    /// sessions' `lastEventSeq` (`differs`), so the seqs in it are stale.
+    private(set) var status: StatusResult? {
+        didSet { boardIndexStore = nil }
+    }
+    /// `boardIndex` of the current `status`, built on first use.
+    @ObservationIgnored private var boardIndexStore: BoardIndex?
+    /// The current board's lookups (`BoardIndex`). Reading it reads
+    /// `status`, so a view that uses it follows the board like one that
+    /// reads `status`.
+    var boardIndex: BoardIndex {
+        let rows = status?.rows ?? []
+        if let index = boardIndexStore { return index }
+        let index = BoardIndex(rows)
+        boardIndexStore = index
+        return index
+    }
     private(set) var inbox: [InboxEntry] = []
     private(set) var harnesses: [HarnessInfo] = []
     /// `workspace.diff` (without patch) of the selected workspace, for the
@@ -760,13 +776,24 @@ struct ResultAction {
         }
     }
 
-    /// Two boards differ in more than their `rev`.
+    /// Two boards differ in more than their `rev` and their sessions'
+    /// `lastEventSeq`. The seq moves with every frame of a running session;
+    /// a board that differed in it alone would invalidate every view that
+    /// reads `status` several times a second. So `status` keeps the seq of
+    /// its last real change: read a session's progress from `turnTools`,
+    /// `turnFiles` or `state`, never from `lastEventSeq`.
     static func differs(_ a: StatusResult, _ b: StatusResult?) -> Bool {
-        guard var b else { return true }
-        var a = a
-        a.rev = 0
-        b.rev = 0
-        return a != b
+        guard let b else { return true }
+        return comparable(a) != comparable(b)
+    }
+
+    private static func comparable(_ board: StatusResult) -> StatusResult {
+        var board = board
+        board.rev = 0
+        for i in board.rows.indices where board.rows[i].session != nil {
+            board.rows[i].session?.lastEventSeq = 0
+        }
+        return board
     }
 
     /// Whether a workspace event concerns `ref`: the workspace itself, its
