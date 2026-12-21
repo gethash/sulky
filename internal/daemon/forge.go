@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -824,7 +825,7 @@ func (d *Daemon) checkGit(only map[string]bool) {
 	}
 	cfg := d.config()
 	d.conflictMu.Lock()
-	prev := d.gitFacts
+	prev := maps.Clone(d.gitFacts) // a copy: purgeArchive deletes from d.gitFacts under this lock, and prev is read after it is released
 	d.conflictMu.Unlock()
 	byProject := map[string][]store.Workspace{}
 	var fresh []store.Workspace
