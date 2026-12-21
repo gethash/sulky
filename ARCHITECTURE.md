@@ -275,7 +275,7 @@ Besides what blocks, the inbox lists finished work as review entries: a turn tha
 - An invalid file is rejected and the previous configuration stays in effect.
 - Reloads run one at a time.
 - Every write edits the file as text, so comments survive. This covers `project add`, `project.update`, `.add_repo`, `.remove_repo`, `project.arrange` (`[sidebar]`), `project.remove`, `policy.*`, `config.set_notify`, `config.set_daemon`, `harness update` and `config.set_path`. Values the daemon would silently replace by a default (a duration it cannot parse, a port range smaller than one block) are refused instead.
-  - `config.Edit` holds the file lock (`config.LockFile`), applies text edits and checks that the result loads and validates. It then writes atomically (temporary file and rename, `config.WriteFile`), and the daemon reloads.
+  - `config.Edit` holds the file lock (`lockFile`), applies text edits and checks that the result loads and validates. It then writes atomically (temporary file and rename, `writeFile`), and the daemon reloads.
   - The edits: `SetKeyText` and `DeleteKeyText` work on keys, multi-line values included. `EditBlocksText` works on `[[…]]` blocks such as repos and policies: unchanged blocks keep their text, comments between blocks stay.
   - Their parsing of TOML's layout is fuzzed (`FuzzEditText`).
 - Keys and tokens set through the API (`harness.set_key`, `forge.set_token`) go into the keychain of the daemon's machine and nowhere else: not into results, logs or session events. The CLI sends them through the daemon too, so they land where the daemon runs, also over an SSH socket forward.
