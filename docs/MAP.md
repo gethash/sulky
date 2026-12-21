@@ -217,6 +217,7 @@ Where: `internal/store/`
 Tests:
 
 - `*_test.go`
+- `board_test.go` – the board's set-based queries against the per-project and per-workspace reads they replaced, and its benchmark
 - `passstate_test.go` – the index pass
 - `apply_bench_test.go` – `Apply` per event and in batches
 - `notice_test.go` – `HoldNotice`
