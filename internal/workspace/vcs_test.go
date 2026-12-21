@@ -1196,3 +1196,55 @@ func TestBranchCommits(t *testing.T) {
 		t.Fatalf("files of a capped list: %+v", f)
 	}
 }
+
+// failGitVerb puts a git on PATH that fails the given subcommand (exit
+// 128 with a fatal of its own) and passes every other call to the real
+// git. It changes PATH, so the tests using it stay sequential.
+func failGitVerb(t *testing.T, verb string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := "#!/bin/sh\nverb=\"\"\nskip=0\nfor a in \"$@\"; do\n" +
+		"\tif [ \"$skip\" -gt 0 ]; then\n\t\tskip=0\n\t\tcontinue\n\tfi\n" +
+		"\tcase \"$a\" in\n\t\t-C|-c)\n\t\t\tskip=1\n\t\t\t;;\n" +
+		"\t\t*)\n\t\t\tverb=\"$a\"\n\t\t\tbreak\n\t\t\t;;\n" +
+		"\tesac\ndone\n" +
+		"if [ \"$verb\" = \"" + verb + "\" ]; then\n\techo \"fatal: fake " + verb + " failure\" >&2\n\texit 128\nfi\n" +
+		"exec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A git failure in a commit's reads must come back as an error, not as
+// output: `git diff --cached` failing used to put git's stderr into the
+// file list — or, with empty output, skip the commit as "only excluded
+// files changed" — and `git rev-parse` failing into the commit sha.
+func TestCommitReportsGitFailures(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		verb string // the subcommand the fake git fails
+		want string // the error must name it
+	}{
+		{"diff --cached fails", "diff", "git diff --cached"},
+		{"rev-parse fails", "rev-parse", "git rev-parse"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), "r")
+			os.MkdirAll(repo, 0o755)
+			gitInit(t, repo)
+			if err := os.WriteFile(filepath.Join(repo, "f.txt"), []byte("change\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			failGitVerb(t, c.verb)
+			_, err := Commit(store.Workspace{Repos: []store.WorkspaceRepo{{RepoID: "p/r", Path: repo, IsGit: true}}}, "msg", nil, nil)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("commit: %v", err)
+			}
+		})
+	}
+}

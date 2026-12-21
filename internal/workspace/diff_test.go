@@ -460,3 +460,45 @@ func TestDiffRealPath(t *testing.T) {
 		t.Fatalf("path %q real %q, want %q and %q", d.Path, d.RealPath, link, real)
 	}
 }
+
+// A git read that fails must surface in the repo diff's Error instead of
+// being dropped: a corrupt index makes `git diff` fail while the refs and
+// the merge base still resolve, so Diff reaches its reads and has to
+// report the failure rather than a clean repo with no error.
+func TestDiffReportsGitReadFailure(t *testing.T) {
+	t.Parallel()
+	repo := filepath.Join(t.TempDir(), "r")
+	os.MkdirAll(repo, 0o755)
+	gitInit(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, ".git", "index"), []byte("garbage"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := store.Workspace{ID: "w", ProjectID: "p", Repos: []store.WorkspaceRepo{{RepoID: "p/r", Path: repo, Base: "trunk", IsGit: true}}}
+	ds := Diff(w, DiffOptions{})
+	if len(ds) != 1 || !strings.HasPrefix(ds[0].Error, "git diff:") {
+		t.Fatalf("diff: %+v", ds)
+	}
+}
+
+// `git diff --no-index` exits 1 when the files differ — the normal case
+// for an untracked file's patch — so that status must not end up in the
+// repo diff's Error, and the patch must still carry the file.
+func TestDiffNoIndexExitIsNoError(t *testing.T) {
+	t.Parallel()
+	repo := filepath.Join(t.TempDir(), "r")
+	os.MkdirAll(repo, 0o755)
+	gitInit(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, repo, "add", ".")
+	run(t, repo, "commit", "-qm", "a")
+	if err := os.WriteFile(filepath.Join(repo, "new.txt"), []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := store.Workspace{ID: "w", ProjectID: "p", Repos: []store.WorkspaceRepo{{RepoID: "p/r", Path: repo, Base: "trunk", IsGit: true}}}
+	d := diffOne(t, w, DiffOptions{Patch: true}) // fails on any Error
+	if !strings.Contains(d.Patch, "new.txt") {
+		t.Fatalf("untracked file not in the patch:\n%s", d.Patch)
+	}
+}

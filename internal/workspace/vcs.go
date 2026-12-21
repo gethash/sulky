@@ -151,7 +151,10 @@ func commitRepo(r store.WorkspaceRepo, full string, exclude []string) (RepoCommi
 			return rc, fmt.Errorf("%s: git reset: %v: %s", r.RepoID, err, strings.TrimSpace(o))
 		}
 	}
-	names, _ := gitOut(r.Path, "diff", "--cached", "--name-only")
+	names, err := gitOut(r.Path, "diff", "--cached", "--name-only")
+	if err != nil {
+		return rc, fmt.Errorf("%s: git diff --cached: %v: %s", r.RepoID, err, strings.TrimSpace(names))
+	}
 	rc.Files = lines(names)
 	if len(rc.Files) == 0 {
 		rc.Skipped = "only excluded files (copy_files) changed"
@@ -160,7 +163,10 @@ func commitRepo(r store.WorkspaceRepo, full string, exclude []string) (RepoCommi
 	if o, e, err := gitRun(r.Path, full+"\n", "commit", "-q", "-F", "-"); err != nil {
 		return rc, fmt.Errorf("%s: git commit: %v: %s", r.RepoID, err, strings.TrimSpace(o+e))
 	}
-	sha, _ := gitOut(r.Path, "rev-parse", "--short", "HEAD")
+	sha, err := gitOut(r.Path, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		return rc, fmt.Errorf("%s: git rev-parse: %v: %s", r.RepoID, err, strings.TrimSpace(sha))
+	}
 	rc.Commit = strings.TrimSpace(sha)
 	return rc, nil
 }
