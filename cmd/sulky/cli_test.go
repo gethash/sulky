@@ -122,7 +122,9 @@ path = %q
 		transcript.WriteString("\n")
 	}
 	sulky("status")
+	sulky("forge", "status") // no token: where one comes from and how to add one
 	sulky("project", "ls")
+	sulky("project", "fetch", "web") // its repo has no origin: skipped, nothing fetched
 	sulky("project", "move", "web", "--before", "ops")
 	sulky("project", "move", "ops", "--group", "Side")
 	sulky("project", "ls")
@@ -243,6 +245,7 @@ path = %q
 	sulky("ws", "open", "web/feat", "--editor", "nope", "--print")
 	sulky("ws", "commit", "web/feat", "--dry-run")
 	sulky("ws", "commit", "web/feat", "-m", "Add page")
+	sulky("ws", "push", "web/feat") // one commit ahead, but the repo has no origin: git push fails
 	sulky("ws", "pr", "web/feat")
 	sulky("ws", "archive", "web")
 	sulky("ws", "archive", "web/feat")
@@ -280,6 +283,13 @@ path = %q
 	sulky("ws", "archiv", "web/feat") // a typo in a group's command fails, as at the top
 	sulky("status", "extra")
 	sulky("ws", "archive", "web/feat", "-y") // -y answers questions; overriding a check stays --force
+	// The help of the commands the transcript had not covered: pure, no
+	// daemon, no network, no keychain.
+	sulky("ws", "push", "--help")
+	sulky("project", "fetch", "--help")
+	sulky("forge", "login", "--help")
+	sulky("forge", "logout", "--help")
+	sulky("forge", "status", "--help")
 
 	out := strings.NewReplacer("--turn "+firstTurn+"\n", "--turn <seq>\n", "turn "+firstTurn+";", "turn <seq>;").Replace(transcript.String())
 	got := normalize(out, map[string]string{home: "$SULKY_HOME", repo: "$REPO", empty: "$EMPTY", bins.Dir: "$BIN"})
