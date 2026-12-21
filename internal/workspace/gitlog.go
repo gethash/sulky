@@ -317,16 +317,26 @@ func Log(ctx context.Context, r store.WorkspaceRepo, opts LogOpts) RepoLog {
 	if r.Branch == "" && branch == "" {
 		rl.State = LogStateDetached
 	}
-	if o, err := gitReadCtx(ctx, r.Path, "", "rev-parse", "--is-shallow-repository"); err == nil {
-		rl.Shallow = strings.TrimSpace(o) == "true"
+	// The preamble: what the repo's refs alone say. It does not depend on
+	// the cursor, so a later page of the log reuses it while the resolved
+	// ids and the branch stay the same; a ref that moves or a branch that
+	// changes gives another key and it is read again.
+	key := factsKey([]string{tip(r), "HEAD", r.Base}, []string{tipID, headID, baseID}) + "\x00" + branch
+	f := cachedLogFacts(r.Path, key)
+	if !f.ok {
+		p, err := logPreamble(ctx, r, branch, tipID, headID, baseID, rl.State == LogStateDetached)
+		if err != nil {
+			return fail("git for-each-ref", err)
+		}
+		p.key = key
+		storeLogFacts(r.Path, p)
+		f = p
 	}
-	if baseID != "" {
-		logPosition(ctx, r, &rl, tipID, baseID)
-	}
-	var upstreamRef string
-	if branch != "" {
-		upstreamRef = logUpstream(ctx, r, &rl, branch, tipID)
-	}
+	rl.Shallow = f.shallow
+	rl.MergeBase = f.mergeBase
+	rl.AheadBase, rl.BehindBase = f.aheadBase, f.behindBase
+	rl.Upstream = f.upstream
+	rl.AheadUpstream, rl.BehindUpstream = f.aheadUpstream, f.behindUpstream
 
 	var cur logCursor
 	if opts.Cursor != "" {
@@ -401,10 +411,7 @@ func Log(ctx context.Context, r store.WorkspaceRepo, opts LogOpts) RepoLog {
 		}
 	}
 
-	chips, err := logRefs(ctx, r.Path, branch, upstreamRef, r.Base, headID, rl.State == LogStateDetached)
-	if err != nil {
-		return fail("git for-each-ref", err)
-	}
+	chips := f.chips
 	for i := range all {
 		c := &all[i]
 		c.Graph = rows[i]
@@ -418,6 +425,39 @@ func Log(ctx context.Context, r store.WorkspaceRepo, opts LogOpts) RepoLog {
 		rl.Next = encodeCursor(cur)
 	}
 	return rl
+}
+
+// logPreamble computes what Log takes from a repo's refs alone: whether it
+// is shallow, the position against the base, the upstream and the ref
+// chips. It reads commits and refs only, through gitReadCtx: no working
+// tree, no filter driver, no repo code, a timeout. branch is the workspace
+// branch (or the one checked out), tipID/headID/baseID the ids those refs
+// resolved to, detached whether the folder is on no branch. The result is
+// cached per repo while those stay the same (logFacts).
+func logPreamble(ctx context.Context, r store.WorkspaceRepo, branch, tipID, headID, baseID string, detached bool) (logFacts, error) {
+	var f logFacts
+	if o, err := gitReadCtx(ctx, r.Path, "", "rev-parse", "--is-shallow-repository"); err == nil {
+		f.shallow = strings.TrimSpace(o) == "true"
+	}
+	var rl RepoLog // scratch: logPosition and logUpstream fill it
+	if baseID != "" {
+		logPosition(ctx, r, &rl, tipID, baseID)
+		f.mergeBase = rl.MergeBase
+		f.aheadBase, f.behindBase = rl.AheadBase, rl.BehindBase
+	}
+	var upstreamRef string
+	if branch != "" {
+		upstreamRef = logUpstream(ctx, r, &rl, branch, tipID)
+		f.upstream = rl.Upstream
+		f.aheadUpstream, f.behindUpstream = rl.AheadUpstream, rl.BehindUpstream
+	}
+	chips, err := logRefs(ctx, r.Path, branch, upstreamRef, r.Base, headID, detached)
+	if err != nil {
+		return f, err
+	}
+	f.chips = chips
+	f.ok = true
+	return f, nil
 }
 
 // logPosition fills MergeBase and the counts against base.

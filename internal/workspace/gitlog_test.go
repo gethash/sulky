@@ -457,6 +457,31 @@ func TestLogPagingStaysStable(t *testing.T) {
 	}
 }
 
+// The preamble of Log — the shallow flag, the position against the base,
+// the upstream, the ref chips — follows from the repo's refs alone, not from
+// the cursor, so a later page reuses it instead of reading it again. The
+// second page therefore starts fewer git processes than the first, and the
+// position it reports is the same. (Not parallel: countGit puts a git on
+// PATH for the whole process while it runs.)
+func TestLogPreambleCached(t *testing.T) {
+	_, r := worktreeRepo(t)
+	for i := 1; i <= 7; i++ {
+		commitFile(t, r.Path, "f.txt", fmt.Sprint(i, "\n"), fmt.Sprint("c", i))
+	}
+	var p1, p2 RepoLog
+	calls1 := countGit(t, func() { p1 = Log(t.Context(), r, LogOpts{Limit: 3}) })
+	calls2 := countGit(t, func() { p2 = Log(t.Context(), r, LogOpts{Limit: 3, Cursor: p1.Next}) })
+	if p1.Error != "" || p2.Error != "" || len(p1.Commits) != 3 || len(p2.Commits) != 3 {
+		t.Fatalf("pages: %+v %+v", p1, p2)
+	}
+	if len(calls2) >= len(calls1) {
+		t.Fatalf("page 2 started %d git processes, page 1 %d: the preamble was not reused\npage 1: %v\npage 2: %v", len(calls2), len(calls1), calls1, calls2)
+	}
+	if p1.MergeBase != p2.MergeBase || p1.AheadBase != p2.AheadBase || p1.BehindBase != p2.BehindBase || p1.Shallow != p2.Shallow {
+		t.Fatalf("the cached preamble differs across pages:\n%+v\n%+v", p1, p2)
+	}
+}
+
 func TestLogPagesKeepLinesAcrossTheBoundary(t *testing.T) {
 	t.Parallel()
 	dir, r := mainRepo(t)

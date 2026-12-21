@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -174,6 +175,89 @@ func TestTurnLines(t *testing.T) {
 	d = Diff(w, DiffOptions{Patch: true, From: map[string]string{r.RepoID: head}, TurnOf: turnOf})
 	if want := []TurnLines{{Path: "b.txt", Turn: 30, Session: "s", Added: 1}}; len(d) != 1 || !reflect.DeepEqual(d[0].TurnLines, want) {
 		t.Fatalf("off the chain: %+v\n%s", d[0].TurnLines, d[0].Patch)
+	}
+}
+
+// The per-file blames run a few at a time (maxBlameParallel). With more
+// files than that, several batches run at once; the result must be the
+// serial one: every file's added lines count for the turn that wrote them,
+// and no file's counts leak into another's.
+func TestProvenanceParallelManyFiles(t *testing.T) {
+	t.Parallel()
+	_, r := worktreeRepo(t)
+	w := store.Workspace{ID: "ws1", ProjectID: "p", Repos: []store.WorkspaceRepo{r}}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(r.Path, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := func() string {
+		t.Helper()
+		c, err := Snapshot(w, "snap", nil)
+		if err != nil || c[r.RepoID] == "" {
+			t.Fatalf("snapshot: %v %v", c, err)
+		}
+		return c[r.RepoID]
+	}
+	const n = 10 // more than maxBlameParallel: the blames run in several batches
+	for i := range n {
+		write(fmt.Sprintf("f%02d.txt", i), "1\n2\n3\n")
+	}
+	s0 := snap()
+	for i := range n {
+		write(fmt.Sprintf("f%02d.txt", i), "1\nTURN10\n2\n3\n")
+	}
+	e10 := snap()
+	for i := range n {
+		write(fmt.Sprintf("f%02d.txt", i), "1\nTURN10\nTURN20\n2\n3\n")
+	}
+	e20 := snap()
+	turnOf := map[string]TurnRef{e10: {Seq: 10, Session: "s"}, e20: {Seq: 20, Session: "s"}}
+
+	d := Diff(w, DiffOptions{Patch: true, From: map[string]string{r.RepoID: s0}, TurnOf: turnOf})
+	if len(d) != 1 || d[0].Error != "" {
+		t.Fatalf("diff: %+v", d)
+	}
+	// Each file gained exactly one line in turn 10 and one in turn 20.
+	got := map[string][2]int{}
+	for _, tl := range d[0].TurnLines {
+		v := got[tl.Path]
+		switch tl.Turn {
+		case 10:
+			v[0] += tl.Added
+		case 20:
+			v[1] += tl.Added
+		default:
+			t.Errorf("%s: unexpected turn %d", tl.Path, tl.Turn)
+		}
+		got[tl.Path] = v
+	}
+	for i := range n {
+		p := fmt.Sprintf("f%02d.txt", i)
+		if got[p] != [2]int{1, 1} {
+			t.Fatalf("%s: turn lines %v, want [1 1]\nall: %+v", p, got[p], d[0].TurnLines)
+		}
+	}
+	// Every file's hunks together carry both turns (however git splits them).
+	seen := map[string][2]bool{}
+	for _, h := range d[0].Hunks {
+		v := seen[h.Path]
+		for _, t := range h.Turns {
+			switch t {
+			case 10:
+				v[0] = true
+			case 20:
+				v[1] = true
+			}
+		}
+		seen[h.Path] = v
+	}
+	for i := range n {
+		p := fmt.Sprintf("f%02d.txt", i)
+		if seen[p] != [2]bool{true, true} {
+			t.Fatalf("%s: hunk turns %v, want both 10 and 20", p, seen[p])
+		}
 	}
 }
 

@@ -209,6 +209,54 @@ func factsKey(names, shas []string) string {
 	return b.String()
 }
 
+// logFacts are what Log takes from a repo's refs alone — whether it is
+// shallow, the position against the base, the upstream and the ref chips —
+// with the ids and the branch they were computed from (key). A ref that
+// moves or a branch that changes gives another key. Like refFacts, an entry
+// is only stored once it was computed (ok); the chips and the upstream
+// counts are read-only once stored, so pages of one log share them.
+type logFacts struct {
+	key       string
+	ok        bool
+	shallow   bool
+	mergeBase string
+	// aheadBase, behindBase: the commits the branch has that base does not
+	// and those base has that the branch does not.
+	aheadBase      int
+	behindBase     int
+	upstream       string
+	aheadUpstream  *int
+	behindUpstream *int
+	// chips maps a commit id to the refs pointing at it.
+	chips map[string][]RefChip
+}
+
+var logFactsCache struct {
+	sync.Mutex
+	m map[string]logFacts // by repo path
+}
+
+func cachedLogFacts(dir, key string) logFacts {
+	logFactsCache.Lock()
+	defer logFactsCache.Unlock()
+	if f, ok := logFactsCache.m[dir]; ok && f.key == key {
+		return f
+	}
+	return logFacts{key: key}
+}
+
+func storeLogFacts(dir string, f logFacts) {
+	if !f.ok {
+		return
+	}
+	logFactsCache.Lock()
+	defer logFactsCache.Unlock()
+	if logFactsCache.m == nil {
+		logFactsCache.m = map[string]logFacts{}
+	}
+	logFactsCache.m[dir] = f
+}
+
 // countPair reads `rev-list --left-right --count`: "<left>\t<right>".
 func countPair(s string) (left, right int, ok bool) {
 	f := strings.Fields(s)
