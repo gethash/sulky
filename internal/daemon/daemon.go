@@ -322,11 +322,11 @@ func Run(ctx context.Context, opts Options) error {
 	case <-ctx.Done():
 	case err = <-serveErr:
 	}
-	stopNotify() // the loops end with nctx
 	ln.Close()
 	d.api.Close()
 	d.sup.Close()
 	d.waitSnapshots(snapshotWait)
+	stopNotify() // the loops end with nctx
 	// Wait for the loops, bounded like waitSnapshots: a stopping daemon
 	// never hangs on one.
 	done := make(chan struct{})
