@@ -30,6 +30,70 @@ import (
 // BufferSize is the replay buffer per terminal.
 const BufferSize = 256 << 10
 
+// replayBuf is a terminal's replay buffer: the most recent BufferSize
+// bytes of output, addressed by the offset each byte had since the
+// terminal started. A terminal that prints a few lines keeps a small
+// buffer that grows with its output; once the output approaches
+// BufferSize the capacity switches to 2×BufferSize and stays there, so
+// an append fits without a copy or an allocation until the buffer
+// outgrows that, and only then is it compacted in place (the kept
+// bytes copied to the front, the slice resliced). A full buffer
+// therefore costs one copy every 256 KB written instead of one per
+// chunk, and the lock around it is held for far less. Readers trim the
+// slack away (tail): they only ever see the most recent BufferSize
+// bytes.
+type replayBuf struct {
+	buf   []byte
+	total int64 // offset after the last byte received; the kept bytes end there
+}
+
+// append adds data, whose first byte sits at offset total.
+func (b *replayBuf) append(data []byte) {
+	if len(b.buf)+len(data) > BufferSize && cap(b.buf) < 2*BufferSize {
+		// The output approaches the buffer: switch to the working size
+		// (2×BufferSize) once, so the appends between compactions never
+		// allocate again. A terminal that prints a few lines never gets
+		// here and keeps its small buffer.
+		nb := make([]byte, 2*BufferSize)
+		copy(nb, b.buf)
+		b.buf = nb[:len(b.buf)]
+	}
+	if len(b.buf)+len(data) > cap(b.buf) && len(b.buf) > BufferSize {
+		// No room without a new allocation: compact in place, keeping
+		// the most recent BufferSize bytes at the front.
+		n := copy(b.buf, b.buf[len(b.buf)-BufferSize:])
+		b.buf = b.buf[:n]
+	}
+	b.buf = append(b.buf, data...)
+	b.total += int64(len(data))
+}
+
+// tail is the buffered output: the most recent BufferSize bytes (the
+// slack between compactions is trimmed away).
+func (b *replayBuf) tail() []byte {
+	if len(b.buf) > BufferSize {
+		return b.buf[len(b.buf)-BufferSize:]
+	}
+	return b.buf
+}
+
+// snapshot returns the buffered output as a copy.
+func (b *replayBuf) snapshot() []byte {
+	return append([]byte(nil), b.tail()...)
+}
+
+// from returns the buffered output from offset on and where it starts:
+// at the buffer's start when offset is older than the buffer, or later
+// than everything written (an offset from before a restart).
+func (b *replayBuf) from(offset int64) ([]byte, int64) {
+	tail := b.tail()
+	first := b.total - int64(len(tail))
+	if offset < first || offset > b.total {
+		offset = first
+	}
+	return append([]byte(nil), tail[offset-first:]...), offset
+}
+
 // BatchWindow is how long output is gathered before it goes to a
 // subscriber: a busy dev server writes many small chunks, and each is a
 // notification to every client. maxBatch sends earlier.
@@ -70,12 +134,11 @@ type Term struct {
 	encMu sync.Mutex
 	enc   *json.Encoder
 
-	mu    sync.Mutex
-	info  Info
-	buf   []byte
-	total int64 // offset after the last byte received; buf ends there
-	subs  map[*Sub]struct{}
-	done  chan struct{}
+	mu   sync.Mutex
+	info Info
+	buf  replayBuf // the replay buffer: recent output, addressed by offsets
+	subs map[*Sub]struct{}
+	done chan struct{}
 }
 
 // Sub receives output of one terminal.
@@ -244,9 +307,8 @@ func (m *Manager) attach(conn net.Conn) (*Term, error) {
 	_ = conn.SetReadDeadline(time.Time{})
 	var replay shimMsg
 	if json.Unmarshal(sc.Bytes(), &replay) == nil && replay.Type == "out" {
-		t.buf = replay.Data
 		// A shim older than the total: offsets start at its buffer.
-		t.total = max(replay.Total, int64(len(replay.Data)))
+		t.buf = replayBuf{buf: replay.Data, total: max(replay.Total, int64(len(replay.Data)))}
 	}
 	m.mu.Lock()
 	// After a restart two shims may serve one id: a lingering ended one and
@@ -277,12 +339,8 @@ func (t *Term) read(sc *bufio.Scanner) {
 			}
 		case "out":
 			t.mu.Lock()
-			off := t.total
-			t.total += int64(len(msg.Data))
-			t.buf = append(t.buf, msg.Data...)
-			if len(t.buf) > BufferSize {
-				t.buf = append([]byte(nil), t.buf[len(t.buf)-BufferSize:]...)
-			}
+			off := t.buf.total
+			t.buf.append(msg.Data)
 			for s := range t.subs {
 				s.add(off, msg.Data)
 			}
@@ -490,13 +548,13 @@ func (t *Term) SubscribeFrom(offset int64) (snap []byte, start, next int64, s *S
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s = &Sub{C: make(chan Chunk, 256), Exit: make(chan int, 1), t: t}
-	snap, start = t.outputFrom(offset)
+	snap, start = t.buf.from(offset)
 	if !t.info.Running && t.info.ExitCode != nil {
 		s.Exit <- *t.info.ExitCode
 	} else {
 		t.subs[s] = struct{}{}
 	}
-	return snap, start, t.total, s
+	return snap, start, t.buf.total, s
 }
 
 // add gathers output for the subscriber; the chunk goes after BatchWindow
@@ -551,25 +609,20 @@ func (s *Sub) Close() {
 func (t *Term) Output() []byte {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return append([]byte(nil), t.buf...)
+	return t.buf.snapshot()
 }
 
 // outputFrom returns the buffered output from offset on and where it
-// starts: at the buffer's start when offset is older than the buffer, or
-// later than everything written (an offset from before a restart).
+// starts (see replayBuf.from).
 func (t *Term) outputFrom(offset int64) ([]byte, int64) {
-	first := t.total - int64(len(t.buf))
-	if offset < first || offset > t.total {
-		offset = first
-	}
-	return append([]byte(nil), t.buf[offset-first:]...), offset
+	return t.buf.from(offset)
 }
 
 // Offset is where the next output will start (bytes written so far).
 func (t *Term) Offset() int64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.total
+	return t.buf.total
 }
 
 // Wait blocks until the process exits or the timeout passes.

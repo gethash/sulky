@@ -66,8 +66,7 @@ type tshim struct {
 
 	mu      sync.Mutex
 	info    Info
-	buf     []byte
-	total   int64 // bytes written since the start
+	buf     replayBuf // the replay buffer: recent output, addressed by offsets
 	clients map[*tclient]struct{}
 	acked   chan struct{}
 	ackOnce sync.Once
@@ -149,7 +148,7 @@ func (s *tshim) accept(ln net.Listener) {
 		}
 		info := s.info
 		c.out <- shimMsg{Type: "info", Info: &info}
-		c.out <- shimMsg{Type: "out", Data: append([]byte(nil), s.buf...), Total: s.total}
+		c.out <- shimMsg{Type: "out", Data: s.buf.snapshot(), Total: s.buf.total}
 		if !info.Running {
 			c.out <- shimMsg{Type: "exit", Code: *info.ExitCode}
 		}
@@ -232,11 +231,7 @@ func (s *tshim) pump() {
 		if n > 0 {
 			chunk := append([]byte(nil), b[:n]...)
 			s.mu.Lock()
-			s.buf = append(s.buf, chunk...)
-			s.total += int64(len(chunk))
-			if len(s.buf) > BufferSize {
-				s.buf = append([]byte(nil), s.buf[len(s.buf)-BufferSize:]...)
-			}
+			s.buf.append(chunk)
 			s.broadcast(shimMsg{Type: "out", Data: chunk})
 			s.mu.Unlock()
 		}
