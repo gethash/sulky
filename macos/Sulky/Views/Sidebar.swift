@@ -160,9 +160,6 @@ struct Sidebar: View {
     /// transcript hits.
     @ViewBuilder private func projectsSection(searching: Bool) -> some View {
         if searching {
-            // The workspaces whose title or short name matches,
-            // under their projects (folded ones too), then the
-            // transcript hits.
             ForEach(model.projects.filter { !model.treeRows(of: $0.id).isEmpty }, id: \.id) { project in
                 tree(project, searching: true, level: 0)
             }
