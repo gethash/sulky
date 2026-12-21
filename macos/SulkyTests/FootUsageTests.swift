@@ -17,10 +17,10 @@ import Testing
         #expect(f.apiCost == money(4.18, "USD"), "only the API-key rows, with their currency")
         #expect(f.days == [5, 9, 7, 14, 3, 2, 11, 16, 12, 18, 9, 6, 15, 20])
         #expect(f.merged == 2)
-        #expect(f.tokenCount == "1.2M")
+        #expect(f.tokenCount == "1.24M")
         #expect(f.turnsText == "37 turns")
         #expect(f.cachedText == "tokens · \(PlanPace.percent(0.92)) cached")
-        #expect(f.spoken.hasPrefix("Today, 37 turns, ") && f.spoken.hasSuffix(", 1.2M tokens"))
+        #expect(f.spoken.hasPrefix("Today, 37 turns, ") && f.spoken.hasSuffix(", 1.24M tokens"))
     }
 
     @Test func keepsTheLastFourteenDaysAndWhatIsMissing() {
@@ -36,9 +36,9 @@ import Testing
     }
 
     @Test func compactNumbers() {
-        #expect(FootUsage.tokens(940) == "0.9k")
+        #expect(FootUsage.tokens(940) == "940")
         #expect(FootUsage.tokens(812_400) == "812k")
-        #expect(FootUsage.tokens(1_240_000) == "1.2M")
+        #expect(FootUsage.tokens(1_240_000) == "1.24M")
         #expect(FootUsage.tokens(12_400_000) == "12.4M")
         #expect(FootUsage.tokens(124_000_000) == "124M")
         let time = FootUsage.duration(11_520)

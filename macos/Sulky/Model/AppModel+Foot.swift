@@ -42,10 +42,10 @@ struct FootUsage: Equatable {
     /// “3h 12m”, two units at most (German “3 h 12 min”).
     var agentTime: String { Self.duration(agentSeconds) }
 
-    /// “1.2M”, “812k”, “0.9k”: the app's language, as UsageMeasured.compact.
+    /// “1.24M”, “812k”, “940”: three digits at most.
     var tokenCount: String { Self.tokens(tokens) }
 
-    /// “today 37 turns · 3h 12m · 1.2M tok” in its parts: the turns stand
+    /// “today 37 turns · 3h 12m · 1.24M tok” in its parts: the turns stand
     /// out in `ink`.
     var turnsText: String { String(localized: "\(turns) turns", comment: "Context popover: number of finished turns") }
 
@@ -54,7 +54,7 @@ struct FootUsage: Equatable {
     var cachedShort: String? { cached.map { String(localized: "\(PlanPace.percent($0)) cached", comment: "Sidebar foot, expanded: the tokens' share read from the cache, short") } }
     var cachedText: String? { cached.map { String(localized: "tokens · \(PlanPace.percent($0)) cached", comment: "Sidebar foot, expanded: the tokens' share read from the cache") } }
 
-    /// VoiceOver: “Today, 37 turns, 3h 12m, 1.2M tokens”.
+    /// VoiceOver: “Today, 37 turns, 3h 12m, 1.24M tokens”.
     var spoken: String {
         [String(localized: "Today", comment: "Menu bar: API-key spend"), turnsText, agentTime,
          String(localized: "\(tokenCount) tokens", comment: "Sidebar foot for VoiceOver: today's tokens")].joined(separator: ", ")
@@ -66,7 +66,15 @@ struct FootUsage: Equatable {
         return s.replacingOccurrences(of: #"(\d)(\p{L})"#, with: "$1\u{202F}$2", options: .regularExpression)
     }
 
-    static func tokens(_ n: Int) -> String { UsageMeasured.compact(n, locale: PlanPace.appLocale) }
+    static func tokens(_ n: Int) -> String {
+        switch n {
+        case 100_000_000...: "\(Int((Double(n) / 1_000_000).rounded()))M"
+        case 10_000_000...: (Double(n) / 1_000_000).formatted(.number.precision(.fractionLength(1)).locale(PlanPace.appLocale).grouping(.never)) + "M"
+        case 1_000_000...: (Double(n) / 1_000_000).formatted(.number.precision(.fractionLength(2)).locale(PlanPace.appLocale).grouping(.never)) + "M"
+        case 1000...: "\(Int((Double(n) / 1000).rounded()))k"
+        default: "\(n)"
+        }
+    }
 }
 
 /// The sidebar's foot: today's numbers, loaded while the main window shows
