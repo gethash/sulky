@@ -1343,11 +1343,15 @@ func (m *Model) proposalOf(ref string) *api.InboxEntry {
 // workspaces.
 func (m *Model) rebuild() {
 	m.pruneMarks()
-	var prev, prevRef, prevSection, prevProject, prevGroup string
-	if m.sel >= 0 && m.sel < len(m.items) {
-		p := m.items[m.sel]
-		prev, prevRef, prevSection, prevProject, prevGroup = p.key(), p.ref, p.section, p.projectID, p.group
+	items := m.rebuildRows()
+	if m.rebuildSelection(items) {
+		return // it opened a folded project and rebuilt
 	}
+	m.rebuildBoardFocus()
+}
+
+// rebuildRows builds the sidebar's rows: the inbox, then the projects.
+func (m *Model) rebuildRows() []item {
 	rows := map[string]api.BoardRow{}
 	for _, r := range m.status.Rows {
 		rows[r.Workspace.Ref()] = r
@@ -1404,6 +1408,16 @@ func (m *Model) rebuild() {
 			project(p, g.name)
 		}
 	}
+	return items
+}
+
+// rebuildSelection restores the selection on the new rows; true: it rebuilt.
+func (m *Model) rebuildSelection(items []item) bool {
+	var prev, prevRef, prevSection, prevProject, prevGroup string
+	if m.sel >= 0 && m.sel < len(m.items) {
+		p := m.items[m.sel]
+		prev, prevRef, prevSection, prevProject, prevGroup = p.key(), p.ref, p.section, p.projectID, p.group
+	}
 	m.items = items
 	m.sel = -1
 	for i, it := range items {
@@ -1421,7 +1435,7 @@ func (m *Model) rebuild() {
 			if id := r.Project.ID; m.selectRef != "" && r.Workspace.Ref() == m.selectRef && (m.folded[id] || m.folded[groupFoldKey(m.groupOfProject(id))]) {
 				m.unfoldProject(id) // folded away: open its project and its group
 				m.rebuild()
-				return
+				return true
 			}
 		}
 	}
@@ -1462,6 +1476,11 @@ func (m *Model) rebuild() {
 	if m.sel < 0 && len(items) > 0 {
 		m.sel = 0 // every project folded, nothing waits: a project's line
 	}
+	return false
+}
+
+// rebuildBoardFocus keeps the Board's focused pane on its workspace.
+func (m *Model) rebuildBoardFocus() {
 	// The Board's focus follows its workspace across re-sorts: boardSelRef
 	// names the pane the person focused, so a snapshot that re-orders the
 	// panes keeps boardSel on that workspace instead of sliding to another.
@@ -1689,146 +1708,162 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.frameKey(key)
 	}
-	if m.view == viewDiff {
+	if mdl, cmd, handled := m.diffViewKey(k); handled {
+		return mdl, cmd
+	}
+
+	if mdl, cmd, handled := m.overviewKey(k); handled {
+		return mdl, cmd
+	}
+	return m.sessionKey(key)
+}
+
+// diffViewKey handles the diff view's keys; false: not its view.
+func (m *Model) diffViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
+	if m.view != viewDiff {
+		return m, nil, false
+	}
+	key := k.String()
+	if m.hist != nil {
+		if cmd, ok := m.historyKey(key); ok {
+			return m, cmd, true
+		}
+	}
+	if m.tl != nil {
+		if cmd, ok := m.timelineKey(key); ok {
+			return m, cmd, true
+		}
+	}
+	if key != "]" && key != "[" && key != "h" && key != "l" {
+		m.diffCur = -1 // scrolling: the file at the top line counts
+	}
+	switch key {
+	case "q", "esc", "d":
+		closing := m.closeSidePanel()
+		m.view = m.prevView
+		return m, closing, true
+	case "h":
+		return m, m.openHistory(), true
+	case "l":
+		return m, m.openTimeline(), true
+	case "j", "down":
+		m.diffScroll++
+	case "k", "up":
+		m.diffScroll--
+	case "pgdown", "space", "f":
+		m.diffScroll += m.height - 4
+	case "pgup", "b":
+		m.diffScroll -= m.height - 4
+	case "g":
+		m.diffScroll = 0
+	case "G":
+		m.diffScroll = len(m.diffLines)
+	case "]", "[":
+		m.jumpFile(map[string]int{"]": 1, "[": -1}[key])
 		if m.hist != nil {
-			if cmd, ok := m.historyKey(key); ok {
-				return m, cmd
-			}
+			return m, m.histFollowFile(), true
 		}
 		if m.tl != nil {
-			if cmd, ok := m.timelineKey(key); ok {
-				return m, cmd
-			}
+			return m, m.tlFollowFile(), true
 		}
-		if key != "]" && key != "[" && key != "h" && key != "l" {
-			m.diffCur = -1 // scrolling: the file at the top line counts
-		}
-		switch key {
-		case "q", "esc", "d":
-			closing := m.closeSidePanel()
-			m.view = m.prevView
-			return m, closing
-		case "h":
-			return m, m.openHistory()
-		case "l":
-			return m, m.openTimeline()
-		case "j", "down":
-			m.diffScroll++
-		case "k", "up":
-			m.diffScroll--
-		case "pgdown", "space", "f":
-			m.diffScroll += m.height - 4
-		case "pgup", "b":
-			m.diffScroll -= m.height - 4
-		case "g":
-			m.diffScroll = 0
-		case "G":
-			m.diffScroll = len(m.diffLines)
-		case "]", "[":
-			m.jumpFile(map[string]int{"]": 1, "[": -1}[key])
-			if m.hist != nil {
-				return m, m.histFollowFile()
-			}
-			if m.tl != nil {
-				return m, m.tlFollowFile()
-			}
-		case "t", "T":
-			return m, m.stepRail(map[string]int{"t": 1, "T": -1}[key])
-		}
-		m.diffScroll = clamp(m.diffScroll, 0, max(0, len(m.diffLines)-(m.height-4)))
-		return m, nil
+	case "t", "T":
+		return m, m.stepRail(map[string]int{"t": 1, "T": -1}[key]), true
 	}
+	m.diffScroll = clamp(m.diffScroll, 0, max(0, len(m.diffLines)-(m.height-4)))
+	return m, nil, true
+}
 
+// overviewKey handles the overview's and board's keys; false: not taken.
+func (m *Model) overviewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
+	key := k.String()
 	if m.walk != nil && (m.view == viewOverview || m.view == viewBoard) {
 		if cmd, ok := m.walkKey(key); ok {
-			return m, cmd
+			return m, cmd, true
 		}
 	}
-
 	if m.view == viewOverview {
 		// D with archives marked purges them, whatever is selected.
 		if key == "D" && len(m.markedArchives()) > 0 {
-			return m, m.confirmPurgeMarked()
+			return m, m.confirmPurgeMarked(), true
 		}
 		if it, ok := m.selectedAny(); ok && (it.archived || it.archHead) {
 			if cmd, done := m.archivedKey(key, it); done {
-				return m, cmd
+				return m, cmd, true
 			}
 		}
 	}
-
 	switch key {
 	case "q":
 		if m.view == viewOverview {
-			return m, tea.Quit
+			return m, tea.Quit, true
 		}
-		return m, m.frameKey(key)
+		return m, m.frameKey(key), true
 	case "esc":
 		if m.view == viewOverview && len(m.marks) > 0 {
 			m.clearMarks()
-			return m, nil
+			return m, nil, true
 		}
-		return m, m.frameKey(key)
+		return m, m.frameKey(key), true
 	case "M":
-		return m, m.markKey()
+		return m, m.markKey(), true
 	case "w":
 		if m.view == viewOverview && len(m.marks) > 0 {
-			return m, m.archiveMarked()
+			return m, m.archiveMarked(), true
 		}
 	case "1", "2", "3", "4", "[", "]":
-		return m, m.frameKey(key)
+		return m, m.frameKey(key), true
 	case "j", "down", "l", "right":
 		m.move(1)
-		return m, m.afterSelection()
+		return m, m.afterSelection(), true
 	case "k", "up", "h", "left":
 		m.move(-1)
-		return m, m.afterSelection()
+		return m, m.afterSelection(), true
 	case "tab":
 		if m.view == viewOverview {
 			m.jumpSection()
-			return m, m.afterSelection()
+			return m, m.afterSelection(), true
 		}
 	case "space":
 		if m.view == viewOverview {
 			if it, ok := m.selectedAny(); ok && it.groupHead {
-				return m, m.foldGroup(it.group)
+				return m, m.foldGroup(it.group), true
 			} else if ok && it.section == "board" {
 				m.folded[it.projectID] = !m.folded[it.projectID]
 				if m.folded[it.projectID] {
 					m.selectProject(it.projectID)
 				}
 				m.rebuild()
-				return m, m.afterSelection()
+				return m, m.afterSelection(), true
 			}
 		}
-		return m, nil
+		return m, nil, true
 	case "J", "K":
 		if m.view == viewOverview {
-			return m, m.moveKey(map[string]int{"J": 1, "K": -1}[key])
+			return m, m.moveKey(map[string]int{"J": 1, "K": -1}[key]), true
 		}
-		return m, nil
+		return m, nil, true
 	case "G":
 		if m.view == viewOverview {
-			return m, m.groupKey()
+			return m, m.groupKey(), true
 		}
-		return m, nil
+		return m, nil, true
 	case "W":
 		if m.view == viewOverview {
-			return m, m.openPrune()
+			return m, m.openPrune(), true
 		}
-		return m, nil
+		return m, nil, true
 	case "n":
-		return m, m.nextWaiting()
+		return m, m.nextWaiting(), true
 	case "N":
 		project := ""
 		if it, ok := m.selectedAny(); ok {
 			project = it.projectID
 		}
-		return m, m.openForm(project)
+		return m, m.openForm(project), true
 	case "enter":
 		if m.view == viewOverview {
 			if it, ok := m.selectedAny(); ok && it.groupHead {
-				return m, m.foldGroup(it.group)
+				return m, m.foldGroup(it.group), true
 			} else if ok {
 				prevScope := m.scope
 				m.scope = it.projectID
@@ -1838,7 +1873,7 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					// The Board shows the four most urgent; this one is
 					// not among them: stay in the Inbox and say why.
 					m.scope = prevScope
-					return m, flash(wsTitle(it.ws)+" is not among the 4 most urgent – open it from the list", true)
+					return m, flash(wsTitle(it.ws)+" is not among the 4 most urgent – open it from the list", true), true
 				}
 				if i < 0 {
 					i = 0 // a project's line or an archived row: the Board opens on its first pane
@@ -1848,20 +1883,20 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					m.boardSelRef = its[i].ref
 				}
 				m.view = viewBoard
-				return m, m.afterSelection()
+				return m, m.afterSelection(), true
 			}
 		}
-		return m, nil
+		return m, nil, true
 	case "g":
-		return m, m.frameKey(key)
+		return m, m.frameKey(key), true
 	case "m":
 		if m.view == viewOverview {
 			if it, ok := m.selectedAny(); ok && it.header && !it.groupHead {
-				return m, m.openProjectForm(it.projectID)
+				return m, m.openProjectForm(it.projectID), true
 			}
 		}
 	}
-	return m.sessionKey(key)
+	return m, nil, false
 }
 
 // helpKey scrolls help that is taller than the terminal; any other key,

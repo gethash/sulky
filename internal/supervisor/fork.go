@@ -71,19 +71,41 @@ const forkPrefix = "fork-transcript.md"
 // that cannot fork gets a new session whose first prompt carries the
 // transcript. BeforeFirst starts a plain new session in the same way.
 func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, error) {
-	src, err := s.Store.Session(req.Source)
+	plan, err := s.forkPlan(req)
 	if err != nil {
 		return ForkResult{}, err
+	}
+	return s.forkLaunch(ctx, req, plan)
+}
+
+// forkPlan is what a fork request worked out before anything stops or
+// starts: the source session and its workspace, the source's log and its
+// folded state, and how the fork comes about.
+type forkPlan struct {
+	src    store.Session
+	ws     store.Workspace
+	envs   []eventlog.Envelope
+	st     *attention.State
+	res    ForkResult
+	cut    int64 // copy the envelopes before it; 0: all
+	cursor string
+}
+
+// forkPlan checks a fork request and works out what the fork needs.
+func (s *Supervisor) forkPlan(req ForkRequest) (forkPlan, error) {
+	src, err := s.Store.Session(req.Source)
+	if err != nil {
+		return forkPlan{}, err
 	}
 	ws, err := s.Store.Workspace(src.WorkspaceID)
 	if err != nil {
-		return ForkResult{}, err
+		return forkPlan{}, err
 	}
 	if ws.ArchivedAt != 0 {
-		return ForkResult{}, fmt.Errorf("workspace %s is archived", ws.Ref())
+		return forkPlan{}, fmt.Errorf("workspace %s is archived", ws.Ref())
 	}
 	if src.Driver == "external" && src.EndedAt == 0 {
-		return ForkResult{}, fmt.Errorf("session %s is handed off – reclaim it first", src.ID)
+		return forkPlan{}, fmt.Errorf("session %s is handed off – reclaim it first", src.ID)
 	}
 	// What the fork copies and where it forks, before anything stops.
 	var envs []eventlog.Envelope
@@ -91,14 +113,14 @@ func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, err
 		envs = append(envs, e)
 		return nil
 	}); err != nil {
-		return ForkResult{}, fmt.Errorf("reading the log of %s: %w", src.ID, err)
+		return forkPlan{}, fmt.Errorf("reading the log of %s: %w", src.ID, err)
 	}
 	st := attention.New(src.ID, src.CreatedAt)
 	for _, e := range envs {
 		st.Fold(e)
 	}
 	if req.AfterTurn < 0 || req.AfterTurn > st.LastSeq {
-		return ForkResult{}, fmt.Errorf("session %s has no turn %d", src.ID, req.AfterTurn)
+		return forkPlan{}, fmt.Errorf("session %s has no turn %d", src.ID, req.AfterTurn)
 	}
 	caps := lastCaps(envs)
 	var next int64
@@ -111,10 +133,10 @@ func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, err
 		}
 	}
 	res := ForkResult{}
-	cut := int64(0) // copy the envelopes before it; 0: all
+	cut := int64(0)
 	switch {
 	case req.BeforeFirst && req.AfterTurn != 0:
-		return ForkResult{}, errors.New("before the first turn has no after_turn")
+		return forkPlan{}, errors.New("before the first turn has no after_turn")
 	case req.BeforeFirst:
 		res.Method = ForkNew
 	case !caps.Fork || src.ACPSessionID == "":
@@ -128,9 +150,15 @@ func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, err
 		res.Method = ForkWhole
 		res.Note = "the agent forks only whole sessions: the fork has every turn, not just those up to the one chosen"
 	default:
-		return ForkResult{}, fmt.Errorf("the agent named no fork point before the turn after %d (a slash command or a turn from before sulky asked for them) – pick another turn", req.AfterTurn)
+		return forkPlan{}, fmt.Errorf("the agent named no fork point before the turn after %d (a slash command or a turn from before sulky asked for them) – pick another turn", req.AfterTurn)
 	}
+	return forkPlan{src: src, ws: ws, envs: envs, st: st, res: res, cut: cut, cursor: cursor}, nil
+}
 
+// forkLaunch stops the source and starts the fork in its place.
+func (s *Supervisor) forkLaunch(ctx context.Context, req ForkRequest, plan forkPlan) (ForkResult, error) {
+	src, ws, envs, st := plan.src, plan.ws, plan.envs, plan.st
+	res, cut, cursor := plan.res, plan.cut, plan.cursor
 	if err := s.stopForFork(ctx, src); err != nil {
 		return ForkResult{}, err
 	}

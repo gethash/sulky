@@ -1447,6 +1447,8 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 
 // ---- session pane ----
 
+// sessionPane draws one workspace's pane: its head, the transcript body,
+// the foot and the subagent strip.
 func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 	title := sBold.Render(truncate(wsTitle(it.ws), w-16))
 	if focused {
@@ -1455,6 +1457,48 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 	if setupFailedPane(it) {
 		return m.setupPane(it, title, w, h)
 	}
+	s := it.session
+	head := m.paneHead(it, title, w)
+	header := strings.Join(head, "\n")
+	bodyH := h - lipgloss.Height(header) - 1
+	// While subagents of the running turn run or wait, the
+	// pane's last line names them.
+	strip := m.paneStrip(s, w)
+	if strip != "" {
+		bodyH -= 2
+	}
+	// Restored from the archive, before its first agent: the archive's
+	// last runs, down to the divider the new ones will start at.
+	restored := m.restoredRuns(it)
+	foot := m.paneFoot(it, s, restored, w)
+	bodyH -= len(foot)
+	body := m.paneBody(it, s, restored, w, bodyH)
+	if strip != "" { // the strip stands at the pane's foot, however short the transcript
+		var lines []string
+		if body != "" {
+			lines = strings.Split(body, "\n")
+		}
+		for len(lines) < bodyH {
+			lines = append(lines, "")
+		}
+		body = strings.Join(lines, "\n")
+	}
+	if len(foot) > 0 {
+		if body != "" {
+			foot = append([]string{body}, foot...)
+		}
+		body = strings.Join(foot, "\n")
+	}
+	rule := lipgloss.NewStyle().Foreground(cBorder).Render(strings.Repeat("─", w))
+	out := header + "\n" + rule + "\n" + body
+	if strip != "" {
+		out += "\n" + rule + "\n" + strip
+	}
+	return out
+}
+
+// paneHead draws the pane's head: what waits and what the agent asks.
+func (m *Model) paneHead(it item, title string, w int) []string {
 	st := rowState(it)
 	line := title + "  " + stateStyle(st).Bold(true).Render(rowWord(it, st))
 	if a := ago(rowSince(it), m.now()); a != "" {
@@ -1550,43 +1594,11 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 			}
 		}
 	}
-	header := strings.Join(head, "\n")
-	bodyH := h - lipgloss.Height(header) - 1
-	// While subagents of the running turn run or wait, the
-	// pane's last line names them.
-	strip := ""
-	if s != nil {
-		if strip = m.stripLine(s, w); strip != "" {
-			bodyH -= 2
-		}
-	}
-	// Restored from the archive, before its first agent: the archive's
-	// last runs, down to the divider the new ones will start at.
-	restored := m.restoredRuns(it)
-	// A landed workspace offers its clean-up under the transcript,
-	// once w would act: not while its agent runs (and may write more).
-	var foot []string
-	if l := landedText(it.ws); l != "" && !agentLive(it) {
-		foot = append(foot, sDim.Render(truncate(l+" – clean up with w", w)))
-		if s != nil || len(restored) > 0 {
-			foot = append([]string{""}, foot...) // apart from the transcript
-		}
-		bodyH -= len(foot)
-	}
-	// In a folder another workspace works in, z can take the
-	// conversation back but not the files.
-	if s != nil && len(s.SharedWith) > 0 && s.EndedAt == 0 {
-		warn := []string{""}
-		for i, l := range strings.Split(ansi.Wrap(sharedRewind(m.titlesOfRefs(s.SharedWith)), max(10, w-2), ""), "\n") {
-			if i == 0 {
-				warn = append(warn, sWarn.Render("⚠")+" "+strings.TrimSpace(l))
-			} else {
-				warn = append(warn, "  "+strings.TrimSpace(l))
-			}
-		}
-		foot = append(foot, warn...)
-		bodyH -= len(warn)
-	}
+	return head
+}
+
+// paneBody draws the pane's transcript body.
+func (m *Model) paneBody(it item, s *store.Session, restored []run, w, bodyH int) string {
 	body := ""
 	if s != nil && bodyH > 0 {
 		t := m.transcripts[s.ID]
@@ -1603,28 +1615,42 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 	} else if len(restored) > 0 && bodyH > 0 {
 		body = renderRuns(restored, "", trailCtx{now: m.now(), model: m.modelLabel}, w, bodyH)
 	}
-	if strip != "" { // the strip stands at the pane's foot, however short the transcript
-		var lines []string
-		if body != "" {
-			lines = strings.Split(body, "\n")
+	return body
+}
+
+// paneFoot draws the pane's foot: clean-up hints and folder warnings.
+func (m *Model) paneFoot(it item, s *store.Session, restored []run, w int) []string {
+	var foot []string
+	// A landed workspace offers its clean-up under the transcript,
+	// once w would act: not while its agent runs (and may write more).
+	if l := landedText(it.ws); l != "" && !agentLive(it) {
+		foot = append(foot, sDim.Render(truncate(l+" – clean up with w", w)))
+		if s != nil || len(restored) > 0 {
+			foot = append([]string{""}, foot...) // apart from the transcript
 		}
-		for len(lines) < bodyH {
-			lines = append(lines, "")
+	}
+	// In a folder another workspace works in, z can take the
+	// conversation back but not the files.
+	if s != nil && len(s.SharedWith) > 0 && s.EndedAt == 0 {
+		warn := []string{""}
+		for i, l := range strings.Split(ansi.Wrap(sharedRewind(m.titlesOfRefs(s.SharedWith)), max(10, w-2), ""), "\n") {
+			if i == 0 {
+				warn = append(warn, sWarn.Render("⚠")+" "+strings.TrimSpace(l))
+			} else {
+				warn = append(warn, "  "+strings.TrimSpace(l))
+			}
 		}
-		body = strings.Join(lines, "\n")
+		foot = append(foot, warn...)
 	}
-	if len(foot) > 0 {
-		if body != "" {
-			foot = append([]string{body}, foot...)
-		}
-		body = strings.Join(foot, "\n")
+	return foot
+}
+
+// paneStrip draws the pane's subagent strip.
+func (m *Model) paneStrip(s *store.Session, w int) string {
+	if s == nil {
+		return ""
 	}
-	rule := lipgloss.NewStyle().Foreground(cBorder).Render(strings.Repeat("─", w))
-	out := header + "\n" + rule + "\n" + body
-	if strip != "" {
-		out += "\n" + rule + "\n" + strip
-	}
-	return out
+	return m.stripLine(s, w)
 }
 
 // titlesOfRefs names workspaces by their titles: "A", "A and B", "A, B
