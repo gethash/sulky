@@ -565,6 +565,7 @@ var keywords = []struct {
 	{has("PLANEXIT"), onPlanExit},
 	{prefix("PLANFILE:"), onPlanFile},
 	{has("SLOW"), onSlow},
+	{has("BURST:"), onBurst},
 	{prefix("ENV:"), onEnvVar},
 	{has("ENV"), onEnv},
 	{has("READ:"), onRead},
@@ -1171,6 +1172,16 @@ func onSlow(t *turn) bool {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return false
+}
+
+// onBurst streams n message chunks at once, then waits for session/cancel
+// as HANG does: a turn that stays running after a burst of output.
+func onBurst(t *turn) bool {
+	n, _ := numberAfter(t.text, "BURST:")
+	for i := 1; i <= int(n); i++ {
+		chunk(t.sid, fmt.Sprintf("burst %d\n", i))
+	}
+	return onHang(t)
 }
 
 func onEnvVar(t *turn) bool {

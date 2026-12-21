@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -90,6 +91,12 @@ type Supervisor struct {
 	// with one of them is stopped, not in error (systemend.go).
 	SystemEnds []service.SystemEnd
 
+	// ReplayIdle is how long the replay of an attach may read nothing
+	// before the shim counts as gone (0: 30 s). ReplayPace slows every
+	// replayed envelope down by that much: tests show a long replay that
+	// moves on is waited for.
+	ReplayIdle, ReplayPace time.Duration
+
 	bootID  string
 	stop    chan struct{}
 	mu      sync.Mutex
@@ -153,6 +160,16 @@ type liveSession struct {
 	// folded, so a second one (the person and a held prompt at once) is
 	// refused like one during a turn.
 	prompting bool
+
+	// indexed is the seq up to which the store held the session's index
+	// rows when it was attached (session.last_event_seq): the replay folds
+	// those envelopes again but does not write their rows again.
+	indexed int64
+	// batch is what the read loop folded and has not written yet.
+	batch *storeBatch
+	// envelopes counts what the read loop read: a replay that moves on is
+	// alive, however long it takes (waitReplay).
+	envelopes atomic.Int64
 }
 
 // status returns the effective state (fold state plus overlays). Caller holds l.mu.
@@ -967,18 +984,13 @@ func (s *Supervisor) attachWait(id string, ws store.Workspace, wait time.Duratio
 	for {
 		l, err := s.attach(id, ws)
 		if err == nil {
-			select {
-			case <-l.liveCh:
-				return l, nil
-			case <-l.done:
-				s.abandon(l)
-				return nil, errors.New("shim closed connection during replay")
-			case <-time.After(time.Until(deadline) + 30*time.Second):
+			if err := l.waitReplay(cmp.Or(s.ReplayIdle, defaultReplayIdle)); err != nil {
 				// Do not leave a half-attached session behind that keeps
 				// writing state while the caller reports a failure.
 				s.abandon(l)
-				return nil, errors.New("timeout waiting for replay")
+				return nil, err
 			}
+			return l, nil
 		}
 		if time.Now().After(deadline) {
 			return nil, err
@@ -1015,8 +1027,9 @@ func (s *Supervisor) attach(id string, ws store.Workspace) (*liveSession, error)
 	l := &liveSession{
 		sup: s, id: id, projectID: ws.ProjectID, wsID: ws.ID, harness: sess.Harness, conn: conn,
 		state: attention.New(id, sess.CreatedAt), cmds: attention.NewCommandFacts(), liveCh: make(chan struct{}), done: make(chan struct{}),
-		outWake: make(chan struct{}, 1),
+		outWake: make(chan struct{}, 1), indexed: sess.LastEventSeq,
 	}
+	l.batch = newStoreBatch(l)
 	go l.writeLoop()
 	// Request ids must be unique within one event log, also across
 	// reattaches and daemon restarts: prefix = boot id + per-attach nonce.
@@ -1062,26 +1075,19 @@ func (l *liveSession) readLoop() {
 	// line can grow up to ~6x. The scanner must hold the whole envelope or
 	// sc.Scan fails with bufio.ErrTooLong and the daemon reattaches forever.
 	sc.Buffer(make([]byte, 0, 1<<20), shim.MaxFrame*6+4096)
-	batch := store.Apply{SessionID: l.id, Closed: map[string]string{}}
-	flush := func() {
-		l.mu.Lock()
-		batch.Progress = l.progress()
-		l.mu.Unlock()
-		if err := l.sup.Store.Apply(batch); err != nil {
-			l.sup.Log.Error("store apply", "session", l.id, "err", err)
-		} else if len(batch.PlanWindows) > 0 {
-			l.sup.Bus.Publish(bus.Event{Type: bus.AccountUsage, ProjectID: l.projectID, WorkspaceID: l.wsID, SessionID: l.id})
-		}
-		batch = store.Apply{SessionID: l.id, Closed: map[string]string{}}
-	}
+	b := l.batch
+	defer b.close()
 	for sc.Scan() {
+		l.envelopes.Add(1)
 		var m shim.ServerMsg
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 			l.sup.Log.Error("bad shim message", "session", l.id, "err", err)
 			continue
 		}
 		if m.Type == "live" {
-			flush()
+			b.mu.Lock()
+			b.flushLocked(true)
+			b.mu.Unlock()
 			l.goLive()
 			continue
 		}
@@ -1089,6 +1095,10 @@ func (l *liveSession) readLoop() {
 			continue
 		}
 		env := *m.Env
+		if p := l.sup.ReplayPace; p > 0 && !l.isLive() {
+			time.Sleep(p)
+		}
+		b.mu.Lock() // from the fold until the envelope is in the batch
 		l.mu.Lock()
 		keptPlan := l.state.LastPlan
 		// The MCP calls asked about: the decision event of one names it,
@@ -1126,11 +1136,10 @@ func (l *liveSession) readLoop() {
 				cmd = &info
 			}
 		}
-		l.collect(&batch, env, res)
+		l.collect(&b.apply, env, res)
 		if !isLive {
-			if len(batch.Events) >= 500 {
-				flush()
-			}
+			b.replayed()
+			b.mu.Unlock()
 			continue
 		}
 		exited := false
@@ -1143,7 +1152,10 @@ func (l *liveSession) readLoop() {
 			// sees that and stops the daemon then still lets the shim go.
 			_ = l.sendMsg(shim.ClientMsg{Op: "close"})
 		}
-		flush()
+		// Written before anyone hears of it, unless nobody reads it from
+		// the store (deferrable): then with the next flush.
+		b.added(env, res)
+		b.mu.Unlock()
 		l.publish(env, res, plan, decidedMCP, cmd)
 		if len(res.FilesSeen) > 0 && l.sup.OnFilesSeen != nil {
 			l.sup.OnFilesSeen(l.wsID, l.id, env.Seq)
@@ -1172,8 +1184,40 @@ func (l *liveSession) readLoop() {
 	if err := sc.Err(); err != nil {
 		l.sup.Log.Error("shim stream read failed", "session", l.id, "err", err)
 	}
-	if len(batch.Events) > 0 || len(batch.Opened) > 0 || len(batch.Closed) > 0 {
-		flush()
+}
+
+// isLive reports whether the replay is over.
+func (l *liveSession) isLive() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.live
+}
+
+// defaultReplayIdle is how long a replay may read nothing before the shim
+// counts as gone (Supervisor.ReplayIdle).
+const defaultReplayIdle = 30 * time.Second
+
+// waitReplay waits until the session is live. A replay is given as long
+// as it moves on: a long log, a slow disk or a busy machine is not a dead
+// shim, and taking it for one would end a running session. Only a
+// replay that reads nothing for idle, or a connection that closes, fails.
+func (l *liveSession) waitReplay(idle time.Duration) error {
+	tick := time.NewTicker(min(idle/4, time.Second))
+	defer tick.Stop()
+	seen, since := l.envelopes.Load(), time.Now()
+	for {
+		select {
+		case <-l.liveCh:
+			return nil
+		case <-l.done:
+			return errors.New("shim closed connection during replay")
+		case now := <-tick.C:
+			if n := l.envelopes.Load(); n != seen {
+				seen, since = n, now
+			} else if now.Sub(since) >= idle {
+				return fmt.Errorf("timeout waiting for replay: nothing read for %s", idle)
+			}
+		}
 	}
 }
 
@@ -1295,10 +1339,12 @@ func (s *Supervisor) Waits() []Wait {
 }
 
 func (l *liveSession) collect(b *store.Apply, env eventlog.Envelope, res attention.Result) {
-	b.Events = append(b.Events, store.Event{
-		SessionID: l.id, Seq: env.Seq, TS: env.TS, Direction: env.Dir,
-		Method: res.Index.Method, Kind: res.Index.Kind, Summary: res.Index.Summary,
-	})
+	if env.Seq > l.indexed { // the rows up to it are in the store (INSERT OR IGNORE would keep them)
+		b.Events = append(b.Events, store.Event{
+			SessionID: l.id, Seq: env.Seq, TS: env.TS, Direction: env.Dir,
+			Method: res.Index.Method, Kind: res.Index.Kind, Summary: res.Index.Summary,
+		})
+	}
 	if a := res.Opened; a != nil {
 		b.Opened = append(b.Opened, toStoreApproval(l.id, a))
 	}
@@ -1845,7 +1891,7 @@ func (s *Supervisor) finalizeFromLog(id, reason string) {
 	}
 	st := attention.New(id, sess.CreatedAt)
 	batch := store.Apply{SessionID: id, Closed: map[string]string{}}
-	l := &liveSession{sup: s, id: id, state: st}
+	l := &liveSession{sup: s, id: id, state: st, indexed: sess.LastEventSeq}
 	var lastTS int64
 	rerr := eventlog.Read(s.Layout.Events(id), 0, func(e eventlog.Envelope) error {
 		lastTS = e.TS
