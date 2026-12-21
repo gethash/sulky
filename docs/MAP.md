@@ -513,6 +513,8 @@ Where: `macos/SulkyKit/` (Swift package)
   - `SulkyWords.swift`
   - `TurnSummary.swift`
   - `CommandRuns.swift` – a run of calls folded under one head (what folds, what stays a row, the head's counts and clock), `CommandFacts` (exit, duration, folder) and `CommandInput` (an IN/OUT card's command)
+  - `TranscriptBlocks.swift` – a session's entries as the transcript's blocks (`TranscriptBlock`): subagent branches, a failure on its call's row, one spine per turn, finished turns and command runs folded (`TurnFold`, `RunBlock`), the plan rows placed (`PlanItem`)
+  - `StepTrail.swift` – the spine's geometry and a block's place on it (`TrailLink`)
   - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip, the timeline
   - `ActivityTape.swift`
   - `SpinnerWords.swift`
@@ -600,7 +602,7 @@ Where: `macos/Sulky/Components/`
 - `StartedList.swift`
 - `OptionsSwitcher.swift`
 - `ModeRing.swift`
-- `Transcript.swift`
+- `Transcript.swift` – the blocks' views, the trail's hairline, `TurnFolds` (the fold choices per session); the blocks themselves are Core's `TranscriptBlocks.swift`
 - `CommandCard.swift` – an opened command's IN/OUT card and facts line
 - `CommandRunView.swift` – a folded run's head and the rows it keeps
 - `EditPatch.swift` – an edit folded open

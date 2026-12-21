@@ -65,7 +65,8 @@ struct SourceChipsTests {
     }
 
     /// While a turn runs the agent's last message streams: its sources
-    /// list is cut before it completes; a finished message keeps raw text.
+    /// list is cut before it completes; a finished message keeps raw text
+    /// (which message streams: SulkyCoreTests' `TranscriptBlocksTests`).
     @Test func streamingMessage() throws {
         let half = "Done.\n\nSources:\n- [A](https://a.example.com)\n- [B](https://b.exa"
         let p = try #require(CitedText.split(half, streaming: true))
@@ -75,15 +76,6 @@ struct SourceChipsTests {
         let heading = try #require(CitedText.split("Done.\n\nSources:", streaming: true))
         #expect(heading.sources.isEmpty)
         #expect(CitedText.split("Done.\n\nSources:") == nil)
-
-        let msg = Entry(seq: 5, kind: "message", text: half)
-        let usage = Entry(seq: 6, kind: "usage", text: "tokens")
-        let tool = Entry(seq: 7, kind: "tool_call", text: "Read x")
-        #expect(TranscriptBlock.streaming([.message(msg)], running: true) == 5)
-        #expect(TranscriptBlock.streaming([.message(msg), .other(usage)], running: true) == 5)
-        #expect(TranscriptBlock.streaming([.message(msg)], running: false) == nil)
-        #expect(TranscriptBlock.streaming([.message(msg), .tools([tool], trail: .none)], running: true) == nil)
-        #expect(TranscriptBlock.streaming([], running: true) == nil)
     }
 
     /// A name that resolves into this machine is refused by its address

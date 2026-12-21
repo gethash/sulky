@@ -75,7 +75,7 @@ extension Scenes {
         GalleryScene(id: "15i-command-runs", source: .board, title: "Command runs: a run of calls folds into one node", width: 760) {
             let turn = Fixtures.runTurn
             // The running turn: no turn end, the first stretch (3, 4, 5, 6, 7, 8, 9) folds.
-            let key = TurnFolds.runKey(call: "g3")
+            let key = RunBlock.key(call: "g3")
             let failedTurn: [Entry] = [
                 Entry(seq: 1, ts: Fixtures.ago(300), kind: "prompt", text: "Run the cart tests."),
                 Entry(seq: 2, ts: Fixtures.ago(290), kind: "message", text: "The tests fail on the discount case. Let me look at the test and the rounding again."),

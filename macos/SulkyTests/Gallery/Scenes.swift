@@ -1384,7 +1384,7 @@ enum Scenes {
             return AnyView(VStack(alignment: .leading, spacing: 12) {
                 Caption("Opened: every block a node on the turn's spine, the turn end its last")
                 VStack(alignment: .leading, spacing: StepTrail.blockGap) {
-                    ForEach(TranscriptBlock.folded(blocks, open: [TurnFolds.key(end: 11): true])) { TranscriptBlockView(block: $0) }
+                    ForEach(TranscriptBlock.folded(blocks, open: [TurnFold.key(end: 11): true])) { TranscriptBlockView(block: $0) }
                 }
                 Caption("Folded, as every finished turn shows: its work in one row; the last answer and the subagent that waits stay")
                 VStack(alignment: .leading, spacing: StepTrail.blockGap) {
