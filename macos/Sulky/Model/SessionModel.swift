@@ -485,8 +485,13 @@ import SwiftUI
             if let q = try? e.decodeData(as: SessionQueued.self) { applyQueued(q, to: e.sessionId) }
         case EventType.sessionEvent:
             if let d = e.sessionEvent, e.sessionId == sessionID {
-                let live = Self.applyLive(d, to: entries)
-                if live != entries { setEntries(live, of: sessionID) }
+                // A message or thought chunk changes nothing here: only the
+                // kinds `applyLive` reads are worth the transcript's
+                // comparison.
+                if Self.applyLiveKinds.contains(d.kind) {
+                    let live = Self.applyLive(d, to: entries)
+                    if live != entries { setEntries(live, of: sessionID) }
+                }
                 // An open call still running: its output again after the
                 // refresh, once the daemon folded the frame.
                 toolOutputs.touched(d.toolCallId)
@@ -506,30 +511,45 @@ import SwiftUI
         if s != session { session = s }
     }
 
+    /// The event kinds `applyLive` reads: a prompt the agent got, a plan,
+    /// and a tool call or its update. `handle` spares the other kinds
+    /// (message, thought, turn_end, …) the transcript's comparison, since
+    /// they change nothing here.
+    nonisolated static let applyLiveKinds: Set<String> = ["prompt", "plan", "tool_call", "tool_update"]
+
     /// What a live frame says at once, before the coalesced
     /// `session.transcript` brings the daemon's fold: a prompt with its
     /// sender (a planner's, `from`), and a call of sulky's tools with its
     /// state and answer (`sulky`, `tool_status` on its update), a command's
     /// facts (command, folder, exit status, times), and a plan with its text.
+    /// A frame of another kind, or one whose change does not apply, leaves
+    /// `entries` as it is; the array is copied only where a change is made.
     nonisolated static func applyLive(_ d: SessionEventData, to entries: [Entry]) -> [Entry] {
-        var out = entries
         switch d.kind {
         case "prompt" where d.method == "session/prompt" && d.seq > (entries.last?.seq ?? 0):
+            var out = entries
             out.append(Entry(seq: d.seq, ts: d.ts, kind: "prompt", text: d.summary, attachments: d.attachments, from: d.from))
+            return out
         case "plan" where d.turn > 0 && !d.text.isEmpty:
             // The plan of the turn that started at `turn`: its entry's text
             // is replaced (a later plan of the turn, a replayed event), else
             // the entry is new.
-            if let i = out.lastIndex(where: { $0.kind == "plan" && $0.seq >= d.turn }) {
+            if let i = entries.lastIndex(where: { $0.kind == "plan" && $0.seq >= d.turn }) {
+                var out = entries
                 out[i].text = d.text
-            } else {
-                out.append(Entry(seq: d.seq, ts: d.ts, kind: "plan", text: d.text))
+                return out
             }
+            var out = entries
+            out.append(Entry(seq: d.seq, ts: d.ts, kind: "plan", text: d.text))
+            return out
         case "tool_call", "tool_update":
             // `sulky` and the command's facts (`command`, `cwd`, `exit_code`,
             // `started_ts`, `ended_ts`) are cumulative: where set they replace.
+            // The touched entry is found in `entries` first; the array is
+            // copied only to write it.
             guard !d.toolCallId.isEmpty, d.sulky != nil || !d.command.isEmpty,
-                  let i = out.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == d.toolCallId }) else { break }
+                  let i = entries.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == d.toolCallId }) else { return entries }
+            var out = entries
             if d.sulky != nil {
                 out[i].sulky = d.sulky
                 if !d.toolStatus.isEmpty { out[i].toolStatus = d.toolStatus }
@@ -541,10 +561,10 @@ import SwiftUI
                 if d.startedTs > 0 { out[i].startedTs = d.startedTs }
                 if d.endedTs > 0 { out[i].endedTs = d.endedTs }
             }
+            return out
         default:
-            break
+            return entries
         }
-        return out
     }
 
     private func scheduleRefresh() {
