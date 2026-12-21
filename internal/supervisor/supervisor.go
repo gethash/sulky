@@ -137,8 +137,12 @@ type liveSession struct {
 	outWake chan struct{}
 	writing bool // writeLoop holds a batch it has not written yet (outMu)
 
-	mu         sync.Mutex
-	state      *attention.State
+	mu    sync.Mutex
+	state *attention.State
+	// cmds is what the frames say about the commands of execute calls,
+	// folded by the read loop alone (replayed from the log on reattach,
+	// like state) for the live events' command facts.
+	cmds       *attention.CommandFacts
 	live       bool
 	liveCh     chan struct{}
 	done       chan struct{}
@@ -1026,7 +1030,7 @@ func (s *Supervisor) attach(id string, ws store.Workspace) (*liveSession, error)
 	}
 	l := &liveSession{
 		sup: s, id: id, projectID: ws.ProjectID, wsID: ws.ID, harness: sess.Harness, conn: conn,
-		state: attention.New(id, sess.CreatedAt), liveCh: make(chan struct{}), done: make(chan struct{}),
+		state: attention.New(id, sess.CreatedAt), cmds: attention.NewCommandFacts(), liveCh: make(chan struct{}), done: make(chan struct{}),
 		outWake: make(chan struct{}, 1),
 	}
 	go l.writeLoop()
@@ -1132,6 +1136,12 @@ func (l *liveSession) readLoop() {
 		}
 		isLive := l.live
 		l.mu.Unlock()
+		var cmd *attention.CommandInfo
+		for _, id := range l.cmds.Add(env, res) {
+			if info, ok := l.cmds.Info(id); ok && id == res.ToolCallID {
+				cmd = &info
+			}
+		}
 		l.collect(&batch, env, res)
 		if !isLive {
 			if len(batch.Events) >= 500 {
@@ -1150,7 +1160,7 @@ func (l *liveSession) readLoop() {
 			_ = l.sendMsg(shim.ClientMsg{Op: "close"})
 		}
 		flush()
-		l.publish(env, res, plan, decidedMCP)
+		l.publish(env, res, plan, decidedMCP, cmd)
 		if len(res.FilesSeen) > 0 && l.sup.OnFilesSeen != nil {
 			l.sup.OnFilesSeen(l.wsID, l.id, env.Seq)
 		}
@@ -1504,6 +1514,16 @@ type SessionEventData struct {
 	// MCP is the "server.tool" of an MCP tool call on its permission event
 	// and on the decision event that answers it (see attention.Entry.MCP).
 	MCP string `json:"mcp,omitempty"`
+	// Command and the fields after it are what is known of the command of
+	// an execute call after this frame (see attention.Entry.Command): a
+	// client puts them, where set, on the entry of ToolCallID. They come
+	// with every tool call and update of the call, so a permission answer
+	// that moves its start is carried by the call's next update.
+	Command   string `json:"command,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	ExitCode  *int   `json:"exit_code,omitempty"`
+	StartedTS int64  `json:"started_ts,omitempty"`
+	EndedTS   int64  `json:"ended_ts,omitempty"`
 }
 
 // PlanEntryEvent is the plan a frame brought that differs from the kept one
@@ -1515,7 +1535,7 @@ type PlanEntryEvent struct {
 
 // decidedMCP is the MCP call (OpenApproval.MCP) of the request the frame
 // answered, if it was one.
-func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan *PlanEntryEvent, decidedMCP string) {
+func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan *PlanEntryEvent, decidedMCP string, cmd *attention.CommandInfo) {
 	if env.Dir == eventlog.DirSys {
 		if sys, ok := eventlog.ParseSys(env.Frame); ok && sys.Event == eventlog.SysStartWarnings {
 			l.publishStartWarnings(sys.Warnings)
@@ -1525,6 +1545,9 @@ func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan 
 	ev := SessionEventData{Seq: env.Seq, TS: env.TS, Dir: env.Dir, Method: res.Index.Method, Kind: res.Index.Kind, Summary: res.Index.Summary,
 		ToolCallID: res.ToolCallID, Parent: res.Parent, Subagent: res.Subagent, Spawns: res.Spawns, ToolKind: res.ToolKind, ToolStatus: res.ToolStatus,
 		ToolTitle: res.ToolTitle, Spawned: res.Spawned, Attachments: res.Attachments, From: res.From, Sulky: res.Sulky}
+	if cmd != nil {
+		ev.Command, ev.Cwd, ev.ExitCode, ev.StartedTS, ev.EndedTS = cmd.Command, cmd.Cwd, cmd.ExitCode, cmd.StartedTS, cmd.EndedTS
+	}
 	if res.Reviewer {
 		ev.DecidedBy, ev.Rule = attention.DecidedByReviewer, res.ReviewerRisk
 	}

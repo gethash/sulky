@@ -1064,6 +1064,11 @@ public struct Entry: Codable, Sendable, Equatable {
     public var output: String
     public var outputCut: Int
     public var hasOutput: Bool
+    public var command: String
+    public var cwd: String
+    public var exitCode: Int?
+    public var startedTs: Int
+    public var endedTs: Int
     public var sulky: SulkyCall?
     public var mcp: String
     public var warning: Bool
@@ -1071,7 +1076,7 @@ public struct Entry: Codable, Sendable, Equatable {
     public var decidedBy: String
     public var rule: String
 
-    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, hasOutput: Bool = false, sulky: SulkyCall? = nil, mcp: String = "", warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, hasOutput: Bool = false, command: String = "", cwd: String = "", exitCode: Int? = nil, startedTs: Int = 0, endedTs: Int = 0, sulky: SulkyCall? = nil, mcp: String = "", warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
         self.seq = seq
         self.ts = ts
         self.kind = kind
@@ -1089,6 +1094,11 @@ public struct Entry: Codable, Sendable, Equatable {
         self.output = output
         self.outputCut = outputCut
         self.hasOutput = hasOutput
+        self.command = command
+        self.cwd = cwd
+        self.exitCode = exitCode
+        self.startedTs = startedTs
+        self.endedTs = endedTs
         self.sulky = sulky
         self.mcp = mcp
         self.warning = warning
@@ -1115,6 +1125,11 @@ public struct Entry: Codable, Sendable, Equatable {
         case output
         case outputCut = "output_cut"
         case hasOutput = "has_output"
+        case command
+        case cwd
+        case exitCode = "exit_code"
+        case startedTs = "started_ts"
+        case endedTs = "ended_ts"
         case sulky
         case mcp
         case warning
@@ -1142,6 +1157,11 @@ public struct Entry: Codable, Sendable, Equatable {
         output = try c.decodeIfPresent(String.self, forKey: .output) ?? ""
         outputCut = try c.decodeIfPresent(Int.self, forKey: .outputCut) ?? 0
         hasOutput = try c.decodeIfPresent(Bool.self, forKey: .hasOutput) ?? false
+        command = try c.decodeIfPresent(String.self, forKey: .command) ?? ""
+        cwd = try c.decodeIfPresent(String.self, forKey: .cwd) ?? ""
+        exitCode = try c.decodeIfPresent(Int.self, forKey: .exitCode)
+        startedTs = try c.decodeIfPresent(Int.self, forKey: .startedTs) ?? 0
+        endedTs = try c.decodeIfPresent(Int.self, forKey: .endedTs) ?? 0
         sulky = try c.decodeIfPresent(SulkyCall.self, forKey: .sulky)
         mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
         warning = try c.decodeIfPresent(Bool.self, forKey: .warning) ?? false
@@ -5228,8 +5248,13 @@ public struct SessionEventData: Codable, Sendable, Equatable {
     public var decidedBy: String
     public var rule: String
     public var mcp: String
+    public var command: String
+    public var cwd: String
+    public var exitCode: Int?
+    public var startedTs: Int
+    public var endedTs: Int
 
-    public init(seq: Int = 0, ts: Int = 0, dir: String = "", method: String = "", kind: String = "", summary: String = "", text: String = "", turn: Int = 0, messageId: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", toolKind: String = "", toolStatus: String = "", toolTitle: String = "", spawned: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], sulky: SulkyCall? = nil, decidedBy: String = "", rule: String = "", mcp: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, dir: String = "", method: String = "", kind: String = "", summary: String = "", text: String = "", turn: Int = 0, messageId: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", toolKind: String = "", toolStatus: String = "", toolTitle: String = "", spawned: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], sulky: SulkyCall? = nil, decidedBy: String = "", rule: String = "", mcp: String = "", command: String = "", cwd: String = "", exitCode: Int? = nil, startedTs: Int = 0, endedTs: Int = 0) {
         self.seq = seq
         self.ts = ts
         self.dir = dir
@@ -5254,6 +5279,11 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         self.decidedBy = decidedBy
         self.rule = rule
         self.mcp = mcp
+        self.command = command
+        self.cwd = cwd
+        self.exitCode = exitCode
+        self.startedTs = startedTs
+        self.endedTs = endedTs
     }
 
     enum CodingKeys: String, CodingKey {
@@ -5281,6 +5311,11 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         case decidedBy = "decided_by"
         case rule
         case mcp
+        case command
+        case cwd
+        case exitCode = "exit_code"
+        case startedTs = "started_ts"
+        case endedTs = "ended_ts"
     }
 
     public init(from decoder: Decoder) throws {
@@ -5309,6 +5344,11 @@ public struct SessionEventData: Codable, Sendable, Equatable {
         decidedBy = try c.decodeIfPresent(String.self, forKey: .decidedBy) ?? ""
         rule = try c.decodeIfPresent(String.self, forKey: .rule) ?? ""
         mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
+        command = try c.decodeIfPresent(String.self, forKey: .command) ?? ""
+        cwd = try c.decodeIfPresent(String.self, forKey: .cwd) ?? ""
+        exitCode = try c.decodeIfPresent(Int.self, forKey: .exitCode)
+        startedTs = try c.decodeIfPresent(Int.self, forKey: .startedTs) ?? 0
+        endedTs = try c.decodeIfPresent(Int.self, forKey: .endedTs) ?? 0
     }
 }
 

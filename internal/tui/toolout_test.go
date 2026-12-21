@@ -177,25 +177,29 @@ func TestToolWalkEscKeepsOutputs(t *testing.T) {
 	}
 }
 
-// j/k move the cursor between calls only; the pane keeps it in view.
+// j/k move the cursor between nodes only: the command run before the edit is
+// one, and opened its calls are; the pane keeps the cursor in view.
 func TestToolWalkMoves(t *testing.T) {
 	m := walkModel(t)
-	for _, want := range []string{"c5", "c4", "c3", "c2", "c1", "c1"} {
+	for _, want := range []string{"c5", "fold:c1", "fold:c1"} {
 		key(t, m, "k")
 		if m.walk.sel != want {
 			t.Fatalf("k: on %s, want %s", m.walk.sel, want)
 		}
 	}
+	if v := plainView(m); !strings.Contains(v, "↑/↓ node · enter/→ open · ← close · O all · y commands") || strings.Contains(v, "Y output") {
+		t.Fatalf("the footer on a run:\n%s", v)
+	}
 	key(t, m, "O")
 	key(t, m, "j")
-	if m.walk.sel != "c2" || !strings.Contains(plainView(m), "↑/↓ call") {
+	if m.walk.sel != "c1" || !strings.Contains(plainView(m), "↑/↓ call") {
 		t.Fatalf("j: %+v", m.walk)
 	}
-	// A call without output says so instead of opening.
-	key(t, m, "j")
+	key(t, m, "j", "j")
 	if m.walk.sel != "c3" {
 		t.Fatalf("on %s", m.walk.sel)
 	}
+	// A call without output says so instead of opening.
 	key(t, m, "h")
 	if msgs := pressRec(t, m, "enter"); m.toolOuts["r1"]["c3"].open || len(msgs) == 0 {
 		t.Fatalf("a call without output opened: %v", msgs)
@@ -223,12 +227,12 @@ func TestToolWalkCopy(t *testing.T) {
 	if got, ok = clipboardOf(pressRec(t, m, "Y")); !ok || got != stagedNpmOutput() || c.n.Load() != before {
 		t.Fatalf("second Y: %v, %d calls", ok, c.n.Load()-before)
 	}
-	key(t, m, "k", "k", "k") // Read src/cart/tax.ts: nothing to copy
+	key(t, m, "k", "k") // the run before the edit: it has no output of its own
 	if _, ok := clipboardOf(pressRec(t, m, "Y")); ok {
-		t.Fatal("copied the output of a call that put out nothing")
+		t.Fatal("copied the output of a run")
 	}
 	// In the pager, y copies the whole output.
-	key(t, m, "j", "j", "j", "enter", "enter")
+	key(t, m, "j", "j", "enter", "enter")
 	if got, ok = clipboardOf(pressRec(t, m, "y")); !ok || got != stagedNpmOutput() {
 		t.Fatalf("y in the pager copied %q", got)
 	}

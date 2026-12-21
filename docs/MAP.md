@@ -163,6 +163,7 @@ Where: `internal/attention/`
 - `subagents.go`
 - `transcript.go` – the transcript entries, one plan entry per turn, a tool call's output (fences and trailers off, `CallOutput`), an MCP call's `mcp` on its permission and decision entries
 - `sulky.go` – sulky's own tool calls, a planner's waits
+- `commands.go` – an execute call's command facts on its entry (command, cwd, exit status, start and end) per harness (`CommandFacts`, shared by the transcript builder and the supervisor's live events)
 
 Tests: `*_test.go`
 
@@ -348,6 +349,9 @@ Where: `internal/tui/`
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
   - `gallery_toolout_test.go`: board 114
+- `foldrun.go` – command runs: 3 or more calls that are not edits as one trail node (“Ran 4 commands · read 3 files · 12 s”), an open command's `$` lines and facts, a failed command's card open by itself:
+  - `foldrun_test.go`
+  - `gallery_commandruns_test.go`: board 117
 - `markdown.go` – the one Markdown renderer (goldmark's parse, board 107), used by the pager and the transcript's agent messages
 - `diffrail.go` – `d`'s turn rail
 - `history.go` – `h` in the diff: History (commit graph, cards, patches)
@@ -506,6 +510,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `WorkspaceTooltip.swift`
   - `SulkyWords.swift`
   - `TurnSummary.swift`
+  - `CommandRuns.swift` – a run of calls folded under one head (what folds, what stays a row, the head's counts and clock), `CommandFacts` (exit, duration, folder) and `CommandInput` (an IN/OUT card's command)
   - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip, the timeline
   - `ActivityTape.swift`
   - `SpinnerWords.swift`
@@ -594,6 +599,8 @@ Where: `macos/Sulky/Components/`
 - `OptionsSwitcher.swift`
 - `ModeRing.swift`
 - `Transcript.swift`
+- `CommandCard.swift` – an opened command's IN/OUT card and facts line
+- `CommandRunView.swift` – a folded run's head and the rows it keeps
 - `EditPatch.swift` – an edit folded open
 - `ToolOutputBlock.swift` – a tool call's output block, the tool row's copying (menu, ⌘C, focus)
 - `TurnChangesCard.swift` – a turn's changes under its end

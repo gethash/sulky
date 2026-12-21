@@ -959,8 +959,27 @@
             "null"
           ]
         },
+        "command": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
         "decided_by": {
           "type": "string"
+        },
+        "ended_ts": {
+          "type": "integer"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "files": {
           "items": {
@@ -1007,6 +1026,9 @@
         },
         "spawns": {
           "type": "string"
+        },
+        "started_ts": {
+          "type": "integer"
         },
         "subagent": {
           "type": "string"
@@ -4854,11 +4876,30 @@
             "null"
           ]
         },
+        "command": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
         "decided_by": {
           "type": "string"
         },
         "dir": {
           "type": "string"
+        },
+        "ended_ts": {
+          "type": "integer"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "files": {
           "items": {
@@ -4905,6 +4946,9 @@
         },
         "spawns": {
           "type": "string"
+        },
+        "started_ts": {
+          "type": "integer"
         },
         "subagent": {
           "type": "string"

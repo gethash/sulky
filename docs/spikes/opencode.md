@@ -213,3 +213,9 @@ Probe: `spike/m0` with `SULKY_PROBE`, `SULKY_SESSION_ID`, `SULKY_TURN_FILE` and 
 
 - All six variables reached the shell tool unchanged; `command /tmp/sk-probe-hooks`, `rc=0`.
 - **Implemented:** sulky's git hooks reach OpenCode's own `git commit` through the harness's environment.
+
+## Shell calls (OpenCode 2.5.1 and 2.4.5)
+
+Observed in sulky's own `events.jsonl` logs (146 `shell` calls, no probe). `name: "shell"`, `kind: execute`. The opening `tool_call` (`pending`, title "shell") carries only `rawInput {cwd}` and `locations`; the update within 20 ms is `in_progress` with `rawInput {command, cwd[, timeout]}` and the command as `title`. The `completed` update has the output as a `content` text block and `rawOutput {metadata {status, truncated, exit}}`; `metadata.exit` is the exit code, and the status stays `completed` also for a non-zero exit (6 x 1, 1 x 28), with a second block `Exit code: N` after the output. A command past its timeout (120 s default) moves to the background: `metadata {status: "running", pid, shellID}`, no `exit`, text "Command moved to the background (shell ID: …)". No description input, no separate stderr. Not seen: the order of an approval request and the `in_progress` update (no log of a session with approvals on).
+
+- **Implemented:** `Entry.command`, `cwd` (`rawInput.cwd`, relative to the workspace), `exit_code` (`metadata.exit`; none while `metadata.status` is `running`) and `ended_ts`; a non-zero exit on a `completed` call is not a failure.

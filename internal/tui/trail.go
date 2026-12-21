@@ -50,6 +50,22 @@ type tnode struct {
 	// walkable: a call of the run being read whose output O can open
 	// (session.tool_output names it by this session's tool call id).
 	walkable bool
+	// A call's facts (Entry.Command and what follows it) and what the
+	// stretch of calls it stands in needs.
+	tkind              string // the ACP tool kind
+	command, cwd       string // the whole command and where it ran
+	exit               *int
+	ts, started, ended int64  // unix ms: the entry's, the call began, it ended
+	running            bool   // the harness says it is still in flight
+	auto               bool   // a failed command's card opens by itself
+	foldID             string // a call that hangs under that fold
+	fold               *foldInfo
+}
+
+// foldInfo is a command run's head: 3 or more consecutive calls that are not
+// edits, drawn as one node.
+type foldInfo struct {
+	cmds []string // the commands of the calls it counts, for y
 }
 
 // subHead is what a subagent's head says.
@@ -111,6 +127,8 @@ type trailCtx struct {
 	outs   map[string]*toolOut
 	sel    string
 	selOut *int
+	// folds are the command runs opened with O, by fold id.
+	folds map[string]bool
 }
 
 func (c trailCtx) agent(id string) (attention.Subagent, bool) {
@@ -182,9 +200,13 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 			top = append(top, e)
 		}
 		var cur []*tnode
-		flush := func() {
+		// running: the turn has begun and not ended, so far in the entries.
+		running := false
+		// flush closes the run of steps; live says its turn goes on after
+		// it, tail that nothing came after it yet.
+		flush := func(live, tail bool) {
 			if len(cur) > 0 {
-				blocks = append(blocks, tblock{run: cur})
+				blocks = append(blocks, tblock{run: foldRuns(cur, live, tail, ac)})
 				cur = nil
 			}
 		}
@@ -205,7 +227,13 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 				}
 				continue
 			}
-			flush()
+			flush(running && e.Kind != attention.KindTurnEnd && e.Kind != attention.KindError && e.Kind != attention.KindPrompt, false)
+			switch e.Kind {
+			case attention.KindPrompt:
+				running = true
+			case attention.KindTurnEnd, attention.KindError:
+				running = false
+			}
 			switch {
 			case isStart(e):
 				ends = append(ends, e.Seq)
@@ -226,7 +254,7 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 				blocks = append(blocks, tblock{entry: &top[i]})
 			}
 		}
-		flush()
+		flush(running, true)
 		// A request nobody answered before its turn or its process ended
 		// waits no more: an earlier run's, or one before a later end.
 		for _, b := range blocks[from:] {
@@ -236,7 +264,7 @@ func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
 				if c, ok := ac.edits[n.callID]; ok && last && n.kind == "call" && !n.failed && n.sulky == nil && !hasCounts(n.text) {
 					n.lines = &c
 				}
-				n.walkable = last && n.kind == "call" && n.callID != ""
+				n.walkable = last && n.callID != "" && (n.kind == "call" || n.kind == "fold")
 				if !n.perm {
 					return
 				}
@@ -294,7 +322,9 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		if find(e.ToolCallID) != nil {
 			return nodes
 		}
-		n := &tnode{kind: "call", callID: e.ToolCallID, text: text, cmd: strings.TrimSpace(e.Text), failed: e.ToolStatus == "failed", sulky: e.Sulky, status: e.ToolStatus}
+		n := &tnode{kind: "call", callID: e.ToolCallID, text: text, cmd: strings.TrimSpace(e.Text), failed: e.ToolStatus == "failed", sulky: e.Sulky, status: e.ToolStatus,
+			tkind: e.ToolKind, command: e.Command, cwd: e.Cwd, exit: e.ExitCode, ts: e.TS, started: e.StartedTS, ended: e.EndedTS,
+			running: e.ToolStatus == "pending" || e.ToolStatus == "in_progress"}
 		if n.sulky != nil {
 			n.text, n.result = sulkyWords(n.sulky, n.status, n.failed, ac.model)
 		}
@@ -303,7 +333,7 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		text = strings.TrimSpace(strings.TrimPrefix(text, "failed"))
 		full := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(e.Text), "failed"))
 		if n := find(e.ToolCallID); n != nil {
-			n.failed, n.text, n.cmd = true, cmp.Or(text, n.text), cmp.Or(full, n.cmd)
+			n.failed, n.running, n.text, n.cmd = true, false, cmp.Or(text, n.text), cmp.Or(full, n.cmd)
 			if n.sulky != nil {
 				n.text, n.result = sulkyWords(n.sulky, n.status, true, ac.model)
 			}
@@ -462,6 +492,8 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 		switch {
 		case n.kind == "sub":
 			out = append(out, truncate(lead+sDim.Render(g+" ")+subHeadText(n.sub, now), w))
+		case n.kind == "fold":
+			out = append(out, truncate(lead+sDim.Render(g+" "+n.text), w))
 		case n.kind == "plan":
 			out = append(out, truncate(lead+sDim.Render(g+" ▤ "+n.text), w))
 		case n.perm && n.stale:
@@ -491,8 +523,8 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 		for _, note := range n.notes {
 			out = append(out, truncate(sDim.Render(under+"   ")+note, w))
 		}
-		if o := ac.outs[n.callID]; n.walkable && o != nil && o.open {
-			rows := o.lines(under, w)
+		if n.walkable && n.kind == "call" {
+			rows := n.cardLines(ac.outs[n.callID], under, w)
 			out = append(out, rows...)
 			if ac.sel == n.callID && ac.selOut != nil {
 				*ac.selOut = len(rows)
@@ -501,7 +533,11 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 		if n.hidden > 0 {
 			out = append(out, truncate(sDim.Render(fmt.Sprintf("%s … %d earlier", under+" ", n.hidden)), w))
 		}
-		out = append(out, renderNodes(n.children, under+" ", w, ac)...)
+		kids := renderNodes(n.children, under+" ", w, ac)
+		out = append(out, kids...)
+		if n.kind == "fold" && ac.sel == n.callID && ac.selOut != nil {
+			*ac.selOut = len(kids) // the run's calls stay in view with its head
+		}
 		if n.result != "" {
 			out = append(out, truncate(sDim.Render(under+"   "+n.result), w))
 		}

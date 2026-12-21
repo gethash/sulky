@@ -558,6 +558,7 @@ var keywords = []struct {
 	{has("COMPACT"), onCompact},
 	{has("TOOLOUT:"), onToolOut},
 	{has("CLAUDEBASH"), onClaudeBash},
+	{has("CMDRUNS"), onCmdRuns},
 	{has("FAIL"), onFail},
 	{prefix("SWITCHMODE:"), onSwitchMode},
 	{has("PLANEXIT"), onPlanExit},
@@ -1057,6 +1058,44 @@ func onClaudeBash(t *turn) bool {
 		"rawOutput": out + "\nShell cwd was reset to " + cwd,
 		"content":   textBlock("````console\n" + out + "\n\nShell cwd was reset to " + cwd + "\n````")})
 	chunk(sid, "listed")
+	return false
+}
+
+// onCmdRuns runs five commands in a row in Claude's shape (onClaudeBash),
+// for the command facts of a transcript entry: one with a relative cd, one
+// that fails with exit 2 (a failed update whose rawOutput starts "Exit code
+// 2"), one with a cd outside the workspace.
+func onCmdRuns(t *turn) bool {
+	sid := t.sid
+	meta := map[string]any{"claudeCode": map[string]any{"toolName": "Bash"}}
+	textBlock := func(t string) []any {
+		return []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": t}}}
+	}
+	for i, c := range []struct {
+		cmd, out string
+		exit     int
+	}{
+		{"ls", "a.md", 0},
+		{"cd sub && ls", "b.md", 0},
+		{"make test", "boom", 2},
+		{"echo hi", "hi", 0},
+		{"cd /tmp && pwd", "/tmp", 0},
+	} {
+		id := fmt.Sprintf("toolu_cmd%d", i+1)
+		update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "name": "Bash", "rawInput": map[string]any{}, "status": "pending",
+			"title": "Terminal", "kind": "execute", "content": []any{}, "_meta": meta})
+		update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "title": c.cmd, "kind": "execute",
+			"rawInput": map[string]any{"command": c.cmd}, "_meta": meta})
+		if c.exit != 0 {
+			text := fmt.Sprintf("Exit code %d\n%s", c.exit, c.out)
+			update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed", "_meta": meta,
+				"rawOutput": text, "content": textBlock("```console\n" + text + "\n```")})
+			continue
+		}
+		update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed", "_meta": meta,
+			"rawOutput": c.out, "content": textBlock("```console\n" + c.out + "\n```")})
+	}
+	chunk(sid, "ran 5")
 	return false
 }
 

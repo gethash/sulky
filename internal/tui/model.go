@@ -280,6 +280,7 @@ type Model struct {
 	plan       *planPager                     // i: the plan being read
 	walk       *toolWalk                      // O: the cursor on the pane's tool calls
 	toolOuts   map[string]map[string]*toolOut // by session id, then tool call id: the outputs read with O
+	folds      map[string]map[string]bool     // by session id, then fold id: the command runs opened with O
 	// editor is what config.editor said at the last snapshot; nil while
 	// unknown (an older daemon), when o still hands over to `sulky ws open`.
 	editor *api.EditorConfig
@@ -829,6 +830,9 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		if cmd := m.toolEvent(msg.e); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		if kind == "tool_failed" { // a failed command's card opens by itself while its turn runs
+			cmds = append(cmds, m.autoFetch(msg.e.SessionID))
+		}
 		t := m.turns[msg.e.SessionID]
 		if kind == attention.KindTurnEnd && ((t != nil && !t.loading) || m.editLines[msg.e.SessionID] != nil) {
 			// The turn's row and its end snapshot (which says whether
@@ -905,10 +909,11 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 
 	case transcriptMsg:
 		m.applyTranscript(msg)
+		auto := m.autoFetch(msg.sessionID)
 		if el := m.editLines[msg.sessionID]; el != nil {
-			return m.loadEditLines(msg.sessionID, el.ref), true
+			return tea.Batch(auto, m.loadEditLines(msg.sessionID, el.ref)), true
 		}
-		return nil, true
+		return auto, true
 
 	case editLinesMsg:
 		return m.applyEditLines(msg), true
@@ -1207,6 +1212,15 @@ func (m *Model) applySessionEvent(e api.Event) (kind string) {
 				}
 			}
 		}
+		if d.ToolStatus != "" && d.ToolCallID != "" {
+			for i := len(t.entries) - 1; i >= 0; i-- {
+				if t.entries[i].ToolCallID == d.ToolCallID && t.entries[i].Kind == attention.KindToolCall {
+					t.entries[i].ToolStatus = d.ToolStatus // a call in flight ends
+					break
+				}
+			}
+		}
+		applyCommandFacts(t, d)
 		if d.Sulky != nil && d.ToolCallID != "" {
 			for i := len(t.entries) - 1; i >= 0; i-- {
 				if t.entries[i].ToolCallID == d.ToolCallID && t.entries[i].Kind == attention.KindToolCall {
@@ -1224,6 +1238,9 @@ func (m *Model) applySessionEvent(e api.Event) (kind string) {
 		entry.Text = cmp.Or(d.Spawned, d.Summary)
 	case attention.KindToolCall, attention.KindPermission, attention.KindDecision, attention.KindTurnEnd, attention.KindError, attention.KindSystem:
 		entry.Text, entry.DecidedBy, entry.Rule = d.Summary, d.DecidedBy, d.Rule
+		if d.Kind == attention.KindToolCall {
+			entry.Command, entry.Cwd, entry.ExitCode, entry.StartedTS, entry.EndedTS = d.Command, d.Cwd, d.ExitCode, d.StartedTS, d.EndedTS
+		}
 		if d.Kind == attention.KindPermission || d.Kind == attention.KindDecision {
 			// An MCP call is worded from its name and arguments, as in a
 			// loaded transcript.
@@ -3034,4 +3051,22 @@ func parseHarnessPrefix(text string) (harness, prompt string) {
 	}
 	name, rest, _ := strings.Cut(text[1:], " ")
 	return name, strings.TrimSpace(rest)
+}
+
+// applyCommandFacts puts the command facts of a live tool event (command,
+// folder, exit status, times: cumulative, so where set they replace) on the
+// entry of its call.
+func applyCommandFacts(t *transcript, d supervisor.SessionEventData) {
+	if d.Command == "" || d.ToolCallID == "" {
+		return
+	}
+	for i := len(t.entries) - 1; i >= 0; i-- {
+		if t.entries[i].ToolCallID == d.ToolCallID && t.entries[i].Kind == attention.KindToolCall {
+			en := &t.entries[i]
+			en.Command, en.Cwd, en.ExitCode = d.Command, d.Cwd, d.ExitCode
+			en.StartedTS = cmp.Or(d.StartedTS, en.StartedTS)
+			en.EndedTS = cmp.Or(d.EndedTS, en.EndedTS)
+			return
+		}
+	}
 }

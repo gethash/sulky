@@ -72,7 +72,8 @@ import Testing
         case .prompt(let e): "prompt \(e.seq)"
         case .message(let e, _): "message \(e.seq)"
         case .thought(let e, _): "thought \(e.seq)"
-        case .tools(let es, _): "tools \(es.map(\.seq))"
+        case .tools(let es, _), .kept(let es, _): "tools \(es.map(\.seq))"
+        case .run(let r, _): "run \(r.run.all.first ?? 0)\(r.open ? " open" : "") \(r.rows.map(\.seq))"
         case .subagent(let spawn, let kids, let ended, _): "subagent \(spawn.seq) \(kids.map(\.seq)) \(ended)"
         case .turnEnd(let e, let s, _): "turn_end \(e.seq) \(s.map(String.init) ?? "-")"
         case .error(let e, _): "error \(e.seq)"
@@ -776,5 +777,102 @@ import Testing
         list = SessionModel.applyLive(SessionEventData(seq: 5, kind: "tool_update", toolCallId: "c3", toolStatus: "completed", sulky: done), to: [call])
         #expect(list[0].sulky == done && list[0].toolStatus == "completed")
         #expect(list[0].sulkyWords()?.plain == "Waited for a" && list[0].sulkyWords()?.detail == "go/a: waits for input")
+    }
+
+    // MARK: Command runs (board 15i)
+
+    static func call(_ seq: Int, _ title: String, kind: String = "execute", status: String = "completed", started: Int = 0, ended: Int = 0) -> Entry {
+        Entry(seq: seq, ts: seq * 1000, kind: "tool_call", text: title, toolCallId: "c\(seq)", toolKind: kind, toolStatus: status, startedTs: started, endedTs: ended)
+    }
+
+    /// A turn: prompt, `calls`, then a message and the turn end unless it still runs.
+    static func turn(_ calls: [Entry], running: Bool = false) -> [Entry] {
+        var es = [Entry(seq: 1, ts: 1000, kind: "prompt", text: "go")] + calls
+        if !running {
+            es.append(Entry(seq: 90, ts: 90_000, kind: "message", text: "done"))
+            es.append(Entry(seq: 91, ts: 91_000, kind: "turn_end", text: "end_turn"))
+        }
+        return es
+    }
+
+    static let fiveCalls = [call(2, "Run a"), call(3, "Run b"), call(4, "Read c", kind: "read"), call(5, "Edit x.ts +1 −1", kind: "edit"),
+                            call(6, "Run d"), call(7, "Run e"), call(8, "Run f")]
+
+    /// The running turn folds a stretch of 3 and keeps the newest call under
+    /// the head; the edit stays a row and splits the stretch.
+    @Test func aRunFoldsInTheRunningTurn() {
+        let blocks = TranscriptBlock.blocks(Self.turn(Self.fiveCalls, running: true))
+        let shown = TranscriptBlock.folded(blocks)
+        // The first stretch is 2 calls and a read (3): one head, nothing kept;
+        // the edit; then the last 3, whose newest call stays.
+        #expect(shown.map(Self.sig) == ["prompt 1", "run 2 []", "tools [5]", "run 6 [8]"], "\(shown.map(Self.sig))")
+        guard case .run(let first, _) = shown[1], case .run(let last, _) = shown[3] else { Issue.record("no runs"); return }
+        #expect(first.run.counts == [.command: 2, .read: 1] && !first.run.live)
+        #expect(last.run.counts == [.command: 2] && last.run.live)
+        #expect(shown.map(\.id).count == Set(shown.map(\.id)).count, "ids stay unique")
+        #expect(shown.dropFirst().allSatisfy { $0.onTrail })
+    }
+
+    /// A finished turn folds to its row as before; opened, each run is one
+    /// node, closed; the kept failed row of a closed turn is a closed row.
+    @Test func aRunInAFinishedTurnShowsOnlyWhenItIsOpened() {
+        let es = Self.turn([Self.call(2, "Run a"), Self.call(3, "Run b"), Self.call(4, "Run c"), Self.call(5, "Run npm test", status: "failed")])
+        let blocks = TranscriptBlock.blocks(es)
+        let closed = TranscriptBlock.folded(blocks)
+        #expect(closed.map(Self.sig) == ["prompt 1", "fold 91", "tools [5]", "message 90", "turn_end 91 90"], "\(closed.map(Self.sig))")
+        if case .kept = closed[2] {} else { Issue.record("the failed call stays as a kept row") }
+        let open = TranscriptBlock.folded(blocks, open: ["91": true])
+        #expect(open.map(Self.sig) == ["prompt 1", "fold 91 open", "run 2 [5]", "message 90", "turn_end 91 90"], "\(open.map(Self.sig))")
+        guard case .run(let r, _) = open[2] else { Issue.record("no run"); return }
+        #expect(r.key == TurnFolds.runKey(call: "c2") && !r.open && r.run.failed == 1)
+        // The person opened it: every call is a row, in order.
+        let opened = TranscriptBlock.folded(blocks, open: ["91": true], runs: [r.key: true])
+        #expect(opened.map(Self.sig) == ["prompt 1", "fold 91 open", "run 2 open [2, 3, 4, 5]", "message 90", "turn_end 91 90"], "\(opened.map(Self.sig))")
+        // ⌥⌘O: nothing folds and every run is open, unless the person closed it.
+        #expect(TranscriptBlock.folded(blocks, keepOpen: true).map(Self.sig)[1] == "run 2 open [2, 3, 4, 5]")
+        #expect(TranscriptBlock.folded(blocks, runs: [r.key: false], keepOpen: true).map(Self.sig)[1] == "run 2 [5]")
+        // An earlier run's key carries its session.
+        #expect(TurnFolds.runKey(run: "s0", call: "c2") == "call:s0/c2")
+    }
+
+    @Test func oneOrTwoCallsAndEditsAreNoRun() {
+        let few = TranscriptBlock.blocks(Self.turn([Self.call(2, "Run a"), Self.call(3, "Run b")], running: true))
+        #expect(TranscriptBlock.folded(few).map(Self.sig) == few.map(Self.sig))
+        let edits = TranscriptBlock.blocks(Self.turn([Self.call(2, "Edit a +1", kind: "edit"), Self.call(3, "Edit b +1", kind: "edit"), Self.call(4, "Edit c +1", kind: "edit")], running: true))
+        #expect(TranscriptBlock.folded(edits).map(Self.sig) == edits.map(Self.sig), "an edit never folds")
+    }
+
+    /// A search hit inside a closed run opens it, after the turn's fold.
+    @Test func aRunOpensForAHit() {
+        let es = Self.turn([Self.call(2, "Run a"), Self.call(3, "Run b"), Self.call(4, "Run c")], running: true)
+        let shown = TranscriptBlock.folded(TranscriptBlock.blocks(es))
+        let folds = TurnFolds()
+        folds.reveal(3, in: shown)
+        #expect(folds.runs == [TurnFolds.runKey(call: "c2"): true])
+        #expect(TranscriptBlock.id(of: 3, in: shown) == shown[1].id, "the head stands for what it hides")
+        let open = TranscriptBlock.folded(TranscriptBlock.blocks(es), runs: folds.runs)
+        #expect(open.map(Self.sig)[1] == "run 2 open [2, 3, 4]")
+    }
+
+    @Test func theHeadSaysWhatItHidesAndHowLong() {
+        let run = CommandRun(key: "c2", all: [2, 3, 4, 5, 6, 7], hidden: [2, 3, 4, 5, 6], counts: [.command: 4, .read: 3, .search: 2],
+                             failed: 1, startMs: 100_000, endMs: 112_000)
+        #expect(CommandRunHead.words(run, now: 0).plain == "Ran 4 commands · read 3 files · 2 searches · 12 s · 1 failed")
+        let reads = CommandRun(key: "c2", all: [], hidden: [], counts: [.read: 3, .search: 2], failed: 0, startMs: 10_000, endMs: 16_000)
+        #expect(CommandRunHead.words(reads, now: 0).plain == "Read 3 files · 2 searches · 6 s", "without commands the reads lead")
+        let long = CommandRun(key: "c2", all: [], hidden: [], counts: [.command: 1], failed: 0, startMs: 0, endMs: nil)
+        #expect(CommandRunHead.words(long, now: 0).plain == "Ran 1 command")
+        let live = CommandRun(key: "c2", all: [], hidden: [], counts: [.command: 3], failed: 0, startMs: 100_000, endMs: 101_000, live: true)
+        #expect(CommandRunHead.words(live, now: 172_000).plain == "Ran 3 commands · 1m 12s", "to now while the turn runs")
+        #expect(CommandRunHead.spoken(run, now: 0) == "4 commands, 3 files read, 2 searches, 12 seconds, 1 failed")
+    }
+
+    @Test func theFactsLineLeavesOutWhatIsNotKnown() {
+        func plain(_ e: Entry) -> String { CommandFactsText.runs(CommandFacts(e)).plain }
+        #expect(plain(Entry(cwd: "web", exitCode: 2, startedTs: 1000, endedTs: 5200)) == "exit 2 · 4.2 s · in web/")
+        #expect(plain(Entry(exitCode: 0, startedTs: 1000, endedTs: 1200)) == "0.2 s", "a success says its time only")
+        #expect(plain(Entry(startedTs: 0, endedTs: 0)).isEmpty)
+        #expect(CommandFactsText.spoken(CommandFacts(Entry(cwd: "web", exitCode: 2, startedTs: 1000, endedTs: 5200))) == "Exit 2, 4 seconds, in web")
+        #expect(CommandFactsText.span(.minutes(1, 12)) == "1m 12s" && CommandFactsText.span(.seconds(38)) == "38 s")
     }
 }

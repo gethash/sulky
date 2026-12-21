@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1251,6 +1252,115 @@ func TestClaudeBashTitle(t *testing.T) {
 	var ae *api.Error
 	if err := e.call(api.MSessionToolOutput, api.SessionToolOutputParams{Target: api.Target{Workspace: "web"}, ToolCallID: "toolu_none"}, nil); !errors.As(err, &ae) || ae.Code != api.CodeNotFound {
 		t.Fatalf("unknown call: %v", err)
+	}
+}
+
+// TestCommandFacts: five Bash calls in a row (CMDRUNS) come with their
+// command facts in session.transcript: the command apart from the cd the
+// model put in front (a folder inside the workspace relative, one outside
+// absolute), the exit status of the one that failed, and when each ran;
+// the same after a restart, which rebuilds them from the log.
+func TestCommandFacts(t *testing.T) {
+	e := factsEnv(t)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "CMDRUNS"}, nil)
+	e.waitSummary("web", "ran 5")
+	type facts struct {
+		command, cwd string
+		exit         *int
+		status       string
+	}
+	two := 2
+	want := map[string]facts{
+		"toolu_cmd1": {"ls", "", nil, "completed"},
+		"toolu_cmd2": {"ls", "sub", nil, "completed"},
+		"toolu_cmd3": {"make test", "", &two, "failed"},
+		"toolu_cmd4": {"echo hi", "", nil, "completed"},
+		"toolu_cmd5": {"pwd", "/tmp", nil, "completed"},
+	}
+	check := func(when string) {
+		t.Helper()
+		var tr api.SessionTranscriptResult
+		e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}}, &tr)
+		seen := 0
+		for _, x := range tr.Entries {
+			w, ok := want[x.ToolCallID]
+			if x.Kind != attention.KindToolCall || !ok {
+				continue
+			}
+			seen++
+			if x.Command != w.command || x.Cwd != w.cwd || !reflect.DeepEqual(x.ExitCode, w.exit) || x.ToolStatus != w.status {
+				t.Errorf("%s: %s: %+v", when, x.ToolCallID, x)
+			}
+			if x.StartedTS == 0 || x.EndedTS < x.StartedTS {
+				t.Errorf("%s: %s ran from %d to %d", when, x.ToolCallID, x.StartedTS, x.EndedTS)
+			}
+		}
+		if seen != len(want) {
+			t.Fatalf("%s: %d of %d calls in %+v", when, seen, len(want), tr.Entries)
+		}
+	}
+	check("live")
+	e.killDaemon()
+	e.startDaemon()
+	check("after a restart")
+}
+
+// TestCommandFactsLive: the live events of the CMDRUNS calls carry the same
+// command facts as the transcript, so a UI that appends them live shows the
+// command, folder, exit status and times without a reload.
+func TestCommandFactsLive(t *testing.T) {
+	e := factsEnv(t)
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
+	e.waitState("web", attention.AwaitingInput)
+	c, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "CMDRUNS"}, nil)
+
+	last := map[string]supervisor.SessionEventData{} // the latest event of each call that names its command
+	timeout := time.After(10 * time.Second)
+	for ended := 0; ended < 5; {
+		select {
+		case m := <-c.Events:
+			var d supervisor.SessionEventData
+			if m.Type != bus.SessionEvent || decode(m.Data, &d) != nil || d.Command == "" {
+				continue
+			}
+			if d.Kind != attention.KindToolCall && d.Kind != attention.KindToolUpdate {
+				t.Fatalf("command facts on a %s event: %+v", d.Kind, d)
+			}
+			if d.EndedTS > 0 && last[d.ToolCallID].EndedTS == 0 {
+				ended++
+			}
+			last[d.ToolCallID] = d
+		case <-timeout:
+			t.Fatalf("live events: %+v", last)
+		}
+	}
+	two := 2
+	for id, w := range map[string]struct {
+		command, cwd string
+		exit         *int
+	}{
+		"toolu_cmd1": {"ls", "", nil},
+		"toolu_cmd2": {"ls", "sub", nil},
+		"toolu_cmd3": {"make test", "", &two},
+		"toolu_cmd4": {"echo hi", "", nil},
+		"toolu_cmd5": {"pwd", "/tmp", nil},
+	} {
+		d := last[id]
+		if d.Command != w.command || d.Cwd != w.cwd || !reflect.DeepEqual(d.ExitCode, w.exit) {
+			t.Errorf("%s: %+v", id, d)
+		}
+		if d.StartedTS == 0 || d.EndedTS < d.StartedTS {
+			t.Errorf("%s ran from %d to %d", id, d.StartedTS, d.EndedTS)
+		}
 	}
 }
 

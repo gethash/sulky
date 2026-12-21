@@ -236,11 +236,11 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 
 | Keys | What | Where |
 |---|---|---|
-| `j/k ↑/↓` | the previous / next call; the pane follows the cursor | tool calls |
-| `enter l/→` | open the call's last 10 lines of output under it (“… n more” above them); on an open call with more, the whole output in the pager; enter closes an open one that has no more | tool calls |
-| `h/←` | close the call's output | tool calls |
-| `O` | open every call's output; again, close them all | tool calls |
-| `y` | copy the call's whole command (OSC 52, through the terminal) | tool calls |
+| `j/k ↑/↓` | the previous / next call or command run (3 or more calls that are not edits are one node); the pane follows the cursor | tool calls |
+| `enter l/→` | open the call: a command shows its $ lines and facts, then the last 10 lines of output under it (“… n more” above them); on an open call with more, the whole output in the pager; enter closes an open one that has no more; on a command run, its calls come into view (enter again closes it) | tool calls |
+| `h/←` | close the call's output (a failed command's card stays closed); on a call already closed, up to its command run; on a run, close it | tool calls |
+| `O` | open every command run and every call's output; again, close them all | tool calls |
+| `y` | copy the call's whole command; on a command run, its commands one per line (OSC 52, through the terminal) | tool calls |
 | `Y` | copy the call's output (OSC 52) | tool calls |
 | `esc/q` | leave the walk; the outputs opened stay open | tool calls |
 
