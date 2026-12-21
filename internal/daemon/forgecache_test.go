@@ -55,13 +55,13 @@ hosts   = ["gh.test"]
 	}
 }
 
-// TestMergedHeadsSkipsRecentOpen: the pull request poll sees an open pull
-// request; the auto-archive sweep and the landed check run right after,
-// and must not ask the forge for the same pull request again (mergedHeads
-// skips a pull request the poll saw open moments ago). The daemon is
+// TestPersonSeesMergeAfterPoll: the pull request poll sees an open pull
+// request and remembers it (prSeen), so the auto-archive sweep right after
+// it does not ask the forge again; what the person asks for (the landed
+// list, prune) still asks live and sees a merge that happened since. The daemon is
 // restarted so the poll that runs at its start is the one that sees the
 // pull request, and the long check interval keeps that the only poll.
-func TestMergedHeadsSkipsRecentOpen(t *testing.T) {
+func TestPersonSeesMergeAfterPoll(t *testing.T) {
 	e := newEnv(t)
 	gh := forgetest.New()
 	srv := httptest.NewServer(gh)
@@ -130,13 +130,28 @@ path = %q
 	e.eventually(10*time.Second, "the poll processed the pull request", func() bool {
 		return e.workspace("web/a").Repos[0].PRMergeable != nil
 	})
+	// The pull request merges right after that poll. What the person
+	// asks for asks the forge live: the landed list and the prune
+	// report show the merge although the poll saw it open moments ago.
+	gh.SetMerged(true)
 	before := gh.GetPRRequests()
-
-	// The prune asks the forge for merged heads (mergedHeads); a pull
-	// request the poll saw open moments ago is not asked again.
+	var wss []store.Workspace
+	e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "web", Landed: true}, &wss)
+	landed := false
+	for _, w := range wss {
+		if w.Name == "a" {
+			landed = w.Repos[0].Landed && w.Repos[0].LandedBy == "pr"
+		}
+	}
+	if !landed {
+		t.Fatalf("web/a not landed by its pull request after the merge: %+v", wss)
+	}
 	var pres api.WorkspacePruneResult
 	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{}, &pres)
-	if got := gh.GetPRRequests(); got != before {
-		t.Fatalf("mergedHeads asked the forge again: %d → %d", before, got)
+	if len(pres.Items) != 1 || pres.Items[0].Reason != "pull request merged" {
+		t.Fatalf("prune: %+v", pres)
+	}
+	if got := gh.GetPRRequests(); got == before {
+		t.Fatalf("the person's requests did not ask the forge: %d requests", got)
 	}
 }
