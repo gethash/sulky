@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -73,10 +74,10 @@ func (s *Supervisor) applyStop(ctx context.Context, l *liveSession, acpID string
 	for i, st := range sets {
 		o, ok := attention.FindStopOption(opts, st.Option)
 		if !ok {
-			return fmt.Errorf("the agent offers no %s option", cmpOr(st.Option, "mode"))
+			return fmt.Errorf("the agent offers no %s option", cmp.Or(st.Option, "mode"))
 		}
 		if vals := optionValues(&o); len(vals) > 0 && !slices.Contains(vals, st.Value) {
-			return fmt.Errorf("%s %q is not offered by the agent (available: %s)", cmpOr(o.Name, o.ID), st.Value, strings.Join(vals, ", "))
+			return fmt.Errorf("%s %q is not offered by the agent (available: %s)", cmp.Or(o.Name, o.ID), st.Value, strings.Join(vals, ", "))
 		}
 		targets[i] = o
 	}
@@ -87,13 +88,6 @@ func (s *Supervisor) applyStop(ctx context.Context, l *liveSession, acpID string
 		}
 	}
 	return nil
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // stop is the stop the live session is in (attention.EffectiveStop).

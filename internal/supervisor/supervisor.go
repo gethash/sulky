@@ -17,13 +17,11 @@ import (
 	"math"
 	"net"
 	"os"
-	"os/exec"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -607,30 +605,8 @@ func (s *Supervisor) launch(id string, p launchPlan) (*liveSession, []string, er
 }
 
 func (s *Supervisor) spawnShim(id string, env []string) error {
-	logf, err := os.OpenFile(s.Layout.ShimLog(id), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer logf.Close()
-	args := append(append([]string{}, s.ShimCommand[1:]...), id)
-	cmd := exec.Command(s.ShimCommand[0], args...)
-	cmd.Env = env
-	// Instrumented test builds (-cover, -race) of the shim report through
-	// these; they are never set in normal use.
-	for _, k := range []string{"GOCOVERDIR", "GORACE"} {
-		if v, ok := os.LookupEnv(k); ok {
-			cmd.Env = append(slices.Clip(cmd.Env), k+"="+v)
-		}
-	}
-	cmd.Dir = "/"
-	cmd.Stdout = logf
-	cmd.Stderr = logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }() // reap if it exits while we live
-	return nil
+	argv := append(slices.Clone(s.ShimCommand), id)
+	return shim.Spawn(argv, env, s.Layout.ShimLog(id))
 }
 
 func (s *Supervisor) initialize(ctx context.Context, l *liveSession) (acp.InitializeResult, error) {
@@ -965,10 +941,10 @@ func MCPServers(in []config.MCP) []acp.MCPServer {
 			srv.Command = m.Command[0]
 			srv.Args = m.Command[1:]
 		}
-		for _, k := range sortedKeys(m.Env) {
+		for _, k := range slices.Sorted(maps.Keys(m.Env)) {
 			srv.Env = append(srv.Env, acp.EnvVariable{Name: k, Value: m.Env[k]})
 		}
-		for _, k := range sortedKeys(m.Headers) {
+		for _, k := range slices.Sorted(maps.Keys(m.Headers)) {
 			srv.Headers = append(srv.Headers, acp.HTTPHeader{Name: k, Value: m.Headers[k]})
 		}
 		out = append(out, srv)
@@ -1553,7 +1529,7 @@ func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan 
 	}
 	switch res.Index.Kind {
 	case attention.KindMessage, attention.KindThought:
-		ev.Text, ev.MessageID = chunkOf(env.Frame)
+		ev.Text, ev.MessageID = attention.ChunkOf(env.Frame)
 	case attention.KindToolCall, attention.KindToolUpdate, attention.KindSubagent, attention.KindPermission:
 		ev.Files = attention.FrameFiles(env.Frame)
 	case attention.KindDecision:
@@ -1665,19 +1641,6 @@ func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan 
 		e.Type, e.Data = bus.SessionCommandsChanged, v
 		l.sup.Bus.Publish(e)
 	}
-}
-
-// chunkOf returns a message or thought chunk's text and its messageId.
-func chunkOf(frame json.RawMessage) (text, msgID string) {
-	m, err := acp.Parse(frame)
-	if err != nil {
-		return "", ""
-	}
-	var n acp.SessionNotification
-	_ = json.Unmarshal(m.Params, &n)
-	var u acp.SessionUpdate
-	_ = json.Unmarshal(n.Update, &u)
-	return u.ContentText(), u.MessageID
 }
 
 func (s *Supervisor) onDisconnect(l *liveSession) {
@@ -2274,15 +2237,6 @@ func (s *Supervisor) Close() {
 		l.conn.Close()
 	}
 	s.wg.Wait()
-}
-
-func sortedKeys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // planWindows turns a rate limit report into the windows it describes: the

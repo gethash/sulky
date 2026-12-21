@@ -124,6 +124,7 @@ Tests:
 Where: `internal/shim/`
 
 - `shim.go` – the harness's stdio, `events.jsonl`, the socket protocol
+- `spawn.go` – `Spawn`, the one way a shim is started: its own session, output to a log, GOCOVERDIR/GORACE passed on
 - `turns.go` – `SULKY_TURN_FILE`, the running turn's number for the git hooks
 
 Tests: `*_test.go`

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -234,7 +235,7 @@ func checkNode(ctx context.Context, cfg *config.Config) []api.CheckItem {
 // (api_key). A harness no project uses only informs.
 func (d *Daemon) checkHarnesses(cfg *config.Config) []api.CheckItem {
 	var out []api.CheckItem
-	for _, name := range sortedKeys(cfg.Harness) {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Harness)) {
 		h := cfg.Harness[name]
 		used := harnessUsed(cfg, name)
 		bad := api.CheckInfo
@@ -308,7 +309,7 @@ func checkCLI(owner service.Owner) api.CheckItem {
 		return it
 	}
 	exe, _ = filepath.EvalSymlinks(exe)
-	fix := "ln -s " + shellQuote(exe) + " /usr/local/bin/sulky"
+	fix := "ln -s " + harness.ShellQuote(exe) + " /usr/local/bin/sulky"
 	p, err := exec.LookPath("sulky")
 	if err != nil {
 		it.Status, it.Detail, it.Fix = api.CheckInfo, "sulky is not on the PATH", fix
@@ -318,7 +319,7 @@ func checkCLI(owner service.Owner) api.CheckItem {
 		return it
 	}
 	if real, _ := filepath.EvalSymlinks(p); real != exe {
-		it.Status, it.Detail, it.Fix = api.CheckWarn, fmt.Sprintf("sulky on the PATH is %s, the daemon runs %s", p, exe), "ln -sf "+shellQuote(exe)+" "+shellQuote(p)
+		it.Status, it.Detail, it.Fix = api.CheckWarn, fmt.Sprintf("sulky on the PATH is %s, the daemon runs %s", p, exe), "ln -sf "+harness.ShellQuote(exe)+" "+harness.ShellQuote(p)
 		return it
 	}
 	it.Detail = p
@@ -368,22 +369,6 @@ func worse(a, b string) string {
 		return a
 	}
 	return b
-}
-
-func shellQuote(s string) string {
-	if s != "" && !strings.ContainsAny(s, " '\"$`\\!*?[]{}()<>|&;#~") {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 func run(ctx context.Context, name string, args ...string) error {

@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -170,7 +171,7 @@ func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, err
 
 	id := ids.New()
 	sess := store.Session{
-		ID: id, WorkspaceID: ws.ID, Harness: src.Harness, HarnessVersion: harness.Version(p.h), Model: p.model, Mode: cmpOr(p.mode, src.Mode), Effort: p.effort,
+		ID: id, WorkspaceID: ws.ID, Harness: src.Harness, HarnessVersion: harness.Version(p.h), Model: p.model, Mode: cmp.Or(p.mode, src.Mode), Effort: p.effort,
 		AuthMode: p.h.Auth, Driver: "sulky", State: attention.Starting,
 	}
 	if err := s.Store.CreateSession(sess); err != nil {
@@ -317,14 +318,14 @@ func forkOptions(opts []acp.ConfigOption, p launchPlan) []acp.ConfigValue {
 		var v string
 		switch o.Category {
 		case "model":
-			v = cmpOr(p.model, o.Value())
+			v = cmp.Or(p.model, o.Value())
 		case attention.CategoryEffort:
-			v = cmpOr(p.effort, o.Value())
+			v = cmp.Or(p.effort, o.Value())
 		case "mode":
 			if p.stop != "" {
 				continue
 			}
-			v = cmpOr(p.mode, o.Value())
+			v = cmp.Or(p.mode, o.Value())
 			if h := p.h; config.ModeGuarded(p.proj, h) && !h.Asks(v) {
 				v = h.AskMode
 			}

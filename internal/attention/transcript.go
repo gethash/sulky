@@ -328,7 +328,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 	b.notePlan(e, r)
 	switch k {
 	case KindMessage, KindThought:
-		text, msgID := chunkOf(e.Frame)
+		text, msgID := ChunkOf(e.Frame)
 		// The entry right before goes on as ever; one further back only
 		// when the chunk names the same message, so two answers in a row
 		// with others' work between them stay two.
@@ -829,8 +829,8 @@ func (b *TranscriptBuilder) TailBefore(seq int64, n int) ([]Entry, bool) {
 	return b.Entries[start:end], start > 0
 }
 
-// chunkOf returns a message or thought chunk's text and its messageId.
-func chunkOf(frame json.RawMessage) (text, msgID string) {
+// ChunkOf returns a message or thought chunk's text and its messageId.
+func ChunkOf(frame json.RawMessage) (text, msgID string) {
 	m, err := acp.Parse(frame)
 	if err != nil {
 		return "", ""
