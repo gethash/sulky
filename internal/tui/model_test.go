@@ -1025,6 +1025,39 @@ func TestSessionOptionsPicker(t *testing.T) {
 	}
 }
 
+// m: the picker's list scrolls to the selection when there are more
+// options than the screen shows; the header and the note stay.
+func TestOptionsScrollToSelection(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 12})
+	v := r.options["r1"] // shop/round-tax's session: Claude, guarded
+	for i := range 4 {
+		v.Options = append(v.Options, attention.SessionOption{
+			ID: fmt.Sprintf("extra-%d", i), Name: fmt.Sprintf("Extra %d", i), Kind: attention.OptionOther,
+			Current: "off", Values: []attention.OptionValue{{Value: "off", Name: "Off"}, {Value: "on", Name: "On"}},
+		})
+	}
+	r.options["r1"] = v
+	pick(m, "board", "shop/round-tax")
+	key(t, m, "m")
+	if m.view != viewOptions || len(m.picker.rows) != 8 {
+		t.Fatalf("picker: %v %+v", m.view, m.picker)
+	}
+	for range 7 { // down to the last option
+		key(t, m, "j")
+	}
+	out := plain(m)
+	if !strings.Contains(out, "Extra 3") {
+		t.Fatalf("the selected option is off-screen:\n%s", out)
+	}
+	if strings.Contains(out, "Model") {
+		t.Fatalf("the list did not scroll:\n%s", out)
+	}
+	if !strings.Contains(out, "Agent options · Round tax per order") {
+		t.Fatalf("the header went with the list:\n%s", out)
+	}
+}
+
 // TestComposerAttachAndComplete: ctrl+o adds a file through the path line,
 // the prompt carries it; "/" plus a start suggests the agent's commands and
 // tab completes the first.

@@ -4,6 +4,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/terminal"
@@ -57,6 +60,32 @@ func TestTerminalPicker(t *testing.T) {
 	key(t, m, "esc")
 	if m.view != viewOverview {
 		t.Fatal("esc leaves the picker")
+	}
+}
+
+// t: the picker's list scrolls to the selection when there are more
+// terminals than the screen shows; the header stays.
+func TestTerminalsScrollToSelection(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 12})
+	r.terms["shop/round-tax"] = append(r.terms["shop/round-tax"],
+		terminal.Info{ID: "t-watch-1", Name: "extra-1", Command: []string{"/bin/zsh", "-lc", "make watch-1"}, Running: true, StartedAt: before(30 * time.Minute)},
+		terminal.Info{ID: "t-watch-2", Name: "extra-2", Command: []string{"/bin/zsh", "-lc", "make watch-2"}, Running: true, StartedAt: before(20 * time.Minute)},
+		terminal.Info{ID: "t-watch-3", Name: "extra-3", Command: []string{"/bin/zsh", "-lc", "make watch-3"}, Running: true, StartedAt: before(10 * time.Minute)})
+	pick(m, "board", "shop/round-tax")
+	key(t, m, "t")
+	for range 7 { // down to the last terminal
+		key(t, m, "j")
+	}
+	v := plain(m)
+	if !strings.Contains(v, "extra-3") {
+		t.Fatalf("the selected terminal is off-screen:\n%s", v)
+	}
+	if strings.Contains(v, "setup") {
+		t.Fatalf("the list did not scroll:\n%s", v)
+	}
+	if !strings.Contains(v, "Terminals · Round tax per order · shop") {
+		t.Fatalf("the header went with the list:\n%s", v)
 	}
 }
 

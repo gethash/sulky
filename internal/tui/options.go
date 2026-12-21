@@ -209,7 +209,8 @@ func pickLine(r pickRow, cur bool, labelW int, names bool) string {
 	return mark + cell(cmp.Or(r.opt.Name, r.opt.ID), labelW) + "  " + cell(value, 24) + "  " + strings.Join(all, sDim.Render(" · "))
 }
 
-// optionsView renders the picker.
+// optionsView renders the picker. The rows window around the selection
+// (as rewindView does) so it stays in view; the header and the note stay.
 func (m *Model) optionsView(h int) string {
 	p := m.picker
 	if p == nil {
@@ -221,31 +222,62 @@ func (m *Model) optionsView(h int) string {
 	if p.project != nil {
 		return m.projectFormView()
 	}
-	var b strings.Builder
-	b.WriteString(sAccent.Render("Agent options · "+m.titleOfRef(p.ref)) + "\n")
+	var head strings.Builder
+	head.WriteString(sAccent.Render("Agent options · "+m.titleOfRef(p.ref)) + "\n")
+	headLines := 1 // the title; the two blank lines below add two
 	for _, r := range m.status.Rows {
 		if r.Session != nil && r.Session.ID == p.sessionID {
-			b.WriteString(metaLine(*r.Session)) // harness, version and billing (§2.7)
+			head.WriteString(metaLine(*r.Session)) // harness, version and billing (§2.7)
+			headLines++
 		}
 	}
-	b.WriteString("\n\n")
+	head.WriteString("\n\n")
+	headLines += 2
 	if len(p.rows) == 0 {
-		b.WriteString(sDim.Render("the agent offers no options to choose") + "\n")
-		return b.String()
+		head.WriteString(sDim.Render("the agent offers no options to choose") + "\n")
+		return head.String()
 	}
 	labelW := 0
 	for _, r := range p.rows {
 		labelW = max(labelW, lipgloss.Width(cmp.Or(r.opt.Name, r.opt.ID)))
 	}
+	// One block per row: the row, and the warning when its mode turns
+	// approvals off in a guarded session.
+	blocks := make([]string, len(p.rows))
+	blockLines := make([]int, len(p.rows))
 	for i, r := range p.rows {
 		v := r.opt.Values[r.idx]
-		b.WriteString(truncate(pickLine(r, i == p.cur, labelW, false), m.width) + "\n")
+		blocks[i] = truncate(pickLine(r, i == p.cur, labelW, false), m.width)
+		blockLines[i] = 1
 		if r.opt.Kind == attention.OptionMode && p.guarded && !v.Asks {
-			b.WriteString("  " + lipgloss.NewStyle().Foreground(cYellow).Render(truncate("! approvals off in this mode: the agent edits and runs commands without asking", m.width-2)) + "\n")
+			blocks[i] += "\n  " + lipgloss.NewStyle().Foreground(cYellow).Render(truncate("! approvals off in this mode: the agent edits and runs commands without asking", m.width-2))
+			blockLines[i] = 2
 		}
 	}
+	foot, footLines := "", 0
 	if p.guarded {
-		b.WriteString("\n" + sDim.Render("* asks before edits and commands (approvals = \"ask\")") + "\n")
+		foot = "\n" + sDim.Render("* asks before edits and commands (approvals = \"ask\")") + "\n"
+		footLines = 2 // the blank line and the note
 	}
+	// Keep the chosen row in view: the window ends on it and fills upward
+	// with the rows above, as in rewindView. Measured in lines, since a
+	// mode row carries its warning.
+	room := max(1, h-headLines-footLines)
+	top, used := p.cur, blockLines[p.cur]
+	for top > 0 && used+blockLines[top-1] <= room {
+		top--
+		used += blockLines[top]
+	}
+	end := p.cur + 1
+	for end < len(blocks) && used+blockLines[end] <= room {
+		used += blockLines[end]
+		end++
+	}
+	var b strings.Builder
+	b.WriteString(head.String())
+	for i := top; i < end; i++ {
+		b.WriteString(blocks[i] + "\n")
+	}
+	b.WriteString(foot)
 	return b.String()
 }
