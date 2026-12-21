@@ -1269,7 +1269,7 @@ private struct HunkSource: View {
                     Text(verbatim: facts(t)).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
                 }
                 if !t.prompt.isEmpty {
-                    Text(verbatim: "“\(t.prompt)”").font(.style(.body)).foregroundStyle(Palette.dim)
+                    Text("“\(t.prompt)”", comment: "Workspace card: the agent's last summary in quotes").font(.style(.body)).foregroundStyle(Palette.dim)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }

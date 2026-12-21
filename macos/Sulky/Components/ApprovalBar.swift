@@ -266,7 +266,7 @@ struct ReadPlanButton: View {
         Button(action: action) {
             HStack(spacing: Space.s2) {
                 Text("Read Plan", comment: "Approve plan card, row menu and plan line: open the plan in its own window")
-                if showKey { Text(verbatim: "Space").font(.style(.meta)).opacity(0.6) }
+                if showKey { Text("Space", comment: "Key cap").font(.style(.meta)).opacity(0.6) }
             }
         }
         .buttonStyle(.bordered).controlSize(.small)

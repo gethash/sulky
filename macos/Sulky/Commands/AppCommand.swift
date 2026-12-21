@@ -119,7 +119,7 @@ struct Shortcut: Hashable, Sendable {
         case .down: s += "↓"
         case .escape: s += "⎋"
         case .tab: s += "⇥"
-        case .space: s += "Space"
+        case .space: s += String(localized: "Space", comment: "Key cap")
         }
         return s
     }
