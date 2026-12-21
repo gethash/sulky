@@ -68,7 +68,7 @@ struct DiffWindowContent: View {
             // project's name and tabs); Commit… at the end.
             ToolbarItem(placement: .navigation) {
                 HStack(spacing: Space.s2) {
-                    Text("\(diff.workspaceName) · Diff", comment: "Diff window title").font(.style(.body)).foregroundStyle(Palette.ink)
+                    Text("\(diff.workspaceName) · Diff", comment: "Diff window title").font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
                     RemoteHostLabel()
                 }
                 .padding(.leading, Space.s2)
@@ -299,7 +299,8 @@ private struct DiffSidebar: View {
                         Text(verbatim: "\(name) · " + String(localized: "\(counted) files", comment: "Inspector: number of changed files"))
                     }
                 }
-                .font(.style(.meta))
+                // The sidebar head of every window (`SectionHead`'s style).
+                .font(.style(.section))
                 .foregroundStyle(Palette.dim)
                 .lineLimit(1)
                 .padding(.horizontal, Space.s2)

@@ -45,4 +45,42 @@ final class UsageEdgeUITests: XCTestCase {
         shot("scrolled", usage)
         XCTAssertGreaterThan(abs(head.frame.minY - before), 50, "the content scrolls: the API keys head moved from \(before) to \(head.frame.minY) in a window \(usage.frame.height) pt high")
     }
+
+    /// Board 37 (H-17): “Usage” beside the traffic lights, over the
+    /// sidebar, as the Diff window's title; with the sidebar hidden it
+    /// stays in the title bar. The frames go into every message: only the
+    /// summary leaves the VM.
+    @MainActor
+    func testTitleBesideTheLights() async throws {
+        var opts = DaemonFixture.Options()
+        opts.projects = [DaemonFixture.Project(id: "web", repos: ["web"])]
+        let t = try await UITestApp(opts)
+        t.stopAfter(self)
+        try await t.idle("web/a", title: "Alpha")
+        await t.launchSelecting("web/a")
+        t.app.typeKey("5", modifierFlags: .command)
+        let usage = t.app.windows["Usage"]
+        XCTAssertTrue(usage.waitForExistence(timeout: 10), "the Usage window opens with ⌘5")
+        let title = usage.descendants(matching: .any).matching(identifier: "usage.title").firstMatch
+        let all = usage.descendants(matching: .any).matching(identifier: "usage.account.all").firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5) && all.waitForExistence(timeout: 5), "the title and the All accounts row")
+        _ = await t.holds(within: 1.5) { false }
+        let w = usage.frame, tf = title.frame, sb = all.frame
+        let state = "window \(Int(w.minX))–\(Int(w.maxX)), title \(Int(tf.minX))–\(Int(tf.maxX)) y \(Int(tf.midY)), sidebar row \(Int(sb.minX))–\(Int(sb.maxX))"
+        shot("title", usage)
+        // The lights end about 76 pt in; the board puts the title 10 after.
+        XCTAssertLessThan(tf.minX - w.minX, 110, "\(state): the title beside the lights")
+        XCTAssertLessThan(tf.maxX, sb.maxX, "\(state): the title over the sidebar")
+        XCTAssertLessThan(tf.midY - w.minY, 52, "\(state): the title in the title bar")
+
+        // ⌃⌘S, View › Hide Sidebar: the title stays in the title bar.
+        t.app.typeKey("s", modifierFlags: [.control, .command])
+        _ = await t.holds(within: 3) { !all.exists || !all.isHittable }
+        _ = await t.holds(within: 1.5) { false }
+        shot("title-sidebar-hidden", usage)
+        let hidden = title.frame
+        XCTAssertTrue(title.exists, "the title stays with the sidebar hidden")
+        XCTAssertLessThan(hidden.minX - w.minX, 200, "sidebar hidden, title \(Int(hidden.minX))–\(Int(hidden.maxX)): beside the lights and the sidebar button")
+        XCTAssertLessThan(hidden.midY - w.minY, 52, "sidebar hidden, title y \(Int(hidden.midY)): in the title bar")
+    }
 }
