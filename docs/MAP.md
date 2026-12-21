@@ -471,7 +471,7 @@ Tests: `internal/api/contract/contract_test.go`
 
 Where: `macos/`
 
-- `Sulky.xcodeproj` – hand-written
+- `Sulky.xcodeproj` – hand-written; SwiftTerm pinned to 1.99.x (its build-info plugin needs `-skipPackagePluginValidation` in every xcodebuild call; no Metal Toolchain, it draws with CoreGraphics)
 - `Design/tokens.json`
 - `Design/sulky-app-icon.svg` – the mark on its dot display
 - `Design/sulky-wordmark-plain-*.svg` – the About window's wordmark
@@ -521,7 +521,6 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ToolMotion.swift`
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
-  - `TerminalAutoScroll.swift` – how fast the terminal drawer scrolls while a selection is dragged past its edge
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
   - `DotMark.swift` – `DotGrid`, `MeterDots`
@@ -717,7 +716,7 @@ Where: `macos/Sulky/Views/`
 - `DiffWindow.swift`
 - `PlanReaderWindow.swift` – the Plan window
 - `TerminalDrawer.swift` – the drawer
-- its terminal view's selection follows a scroll during a held press and auto-scrolls past the edges (SwiftTerm does neither)
+- its terminal view's selection follows a scroll during a held press (SwiftTerm only scrolls; it auto-scrolls past the edges itself)
 - `BoardView.swift`
 - `Project*.swift` – a project's views, Settings › Projects
 - `GitAcross.swift`

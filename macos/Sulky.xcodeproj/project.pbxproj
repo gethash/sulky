@@ -643,7 +643,7 @@
 			repositoryURL = "https://github.com/migueldeicaza/SwiftTerm";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 1.10.1;
+				minimumVersion = 1.99.6;
 			};
 		};
 		5A1C00000000000000000407 /* XCRemoteSwiftPackageReference "Sparkle" */ = {

@@ -625,8 +625,6 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     private var pressed = false
     /// The pointer's last position while `pressed`, in window coordinates.
     private var pointer: NSPoint = .zero
-    private var autoScrollTimer: Timer?
-    var autoScrolling: Bool { autoScrollTimer != nil }
     /// Guards against a lost mouse-up, so a stale press never turns a plain
     /// scroll into a selection. Tests replace it: synthetic events press no
     /// button.
@@ -653,9 +651,8 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     /// starts the emulator over with the same bytes.
     override func setFrameSize(_ newSize: NSSize) {
         // An unchanged size must not reach SwiftTerm: its resize
-        // (`resizeSubviews`) and any feed, the empty one below included,
-        // clear the selection, and SwiftUI sets the same size again on
-        // layout passes.
+        // (`resizeSubviews`) clears the selection, and SwiftUI sets the
+        // same size again on layout passes.
         guard newSize != frame.size else { return }
         super.setFrameSize(newSize)
         guard ready else { return }
@@ -673,7 +670,6 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
         drawer?.unregister(self, for: terminalID)
         removeMonitor()
         pressed = false
-        stopAutoScroll()
     }
 
     // MARK: TerminalSink
@@ -716,7 +712,6 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
         super.viewDidMoveToWindow()
         removeMonitor()
         pressed = false
-        stopAutoScroll()
         guard window != nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel]) { [weak self] event in
             // AppKit calls local monitors on the main thread.
@@ -740,13 +735,9 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
             pressed = pressesInThisView(event)
             if pressed { pointer = event.locationInWindow }
         case .leftMouseDragged:
-            if pressed {
-                pointer = event.locationInWindow
-                updateAutoScroll()
-            }
+            if pressed { pointer = event.locationInWindow }
         case .leftMouseUp:
             pressed = false
-            stopAutoScroll()
         case .scrollWheel:
             guard extending else { return event }
             // The scroll moves the text under a held pointer: the selection
@@ -790,12 +781,12 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
 
     // MARK: Selection while scrolling
 
-    // SwiftTerm's mouse methods are public, not open, so they cannot be
-    // overridden here. Its `scrollWheel` never moves the selection end
-    // (only `mouseDragged` does) and its auto-scroll timer at the edges is
-    // never started, so a selection held with the button and scrolled with
-    // two fingers, or dragged past the edge, stayed put (issue #20). The
-    // monitor follows the press and calls `mouseDragged` itself.
+    // SwiftTerm scrolls and extends the selection itself while a drag rests
+    // past an edge, but its `scrollWheel` never moves the selection end, so
+    // a selection held with the button and scrolled with two fingers stayed
+    // put (issue #20). `scrollWheel` is public, not open, in 1.99.6 (open on
+    // SwiftTerm's main since PR #909), so the monitor follows the press and
+    // calls `mouseDragged` after the scroll itself.
 
     /// Whether the button went down on this view or its text, not on its scroller.
     private func pressesInThisView(_ event: NSEvent) -> Bool {
@@ -807,7 +798,7 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
     /// While a program has mouse reporting on, SwiftTerm does not select,
     /// so there is nothing to extend.
     private var extending: Bool {
-        pressed && isButtonHeld() && selectionActive && !(allowMouseReporting && terminal.mouseMode != .off)
+        pressed && isButtonHeld() && selectionActive && !(allowMouseReporting && currentMouseMode != .off)
     }
 
     /// Moves the selection end to the pointer's last position. Not clamped:
@@ -821,41 +812,6 @@ final class DrawerTerminalView: TerminalView, TerminalViewDelegate, TerminalSink
                   context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         else { return }
         mouseDragged(with: drag)
-    }
-
-    /// How far the pointer is above (positive) or below (negative) the view,
-    /// in points; 0 inside. The view is not flipped: y grows upward.
-    private func distanceOutside() -> CGFloat {
-        let y = convert(pointer, from: nil).y
-        if y > bounds.height { return y - bounds.height }
-        return y < 0 ? y : 0
-    }
-
-    private func updateAutoScroll() {
-        guard extending, distanceOutside() != 0 else { return stopAutoScroll() }
-        guard autoScrollTimer == nil else { return }
-        let timer = Timer(timeInterval: TerminalAutoScroll.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.autoScrollTick() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        autoScrollTimer = timer
-    }
-
-    /// One step of the scroll while the pointer rests outside the view with
-    /// the button held, then the selection end follows.
-    func autoScrollTick() {
-        guard extending else { return stopAutoScroll() }
-        let outside = distanceOutside()
-        guard outside != 0 else { return stopAutoScroll() }
-        let rowHeight = Double(bounds.height) / Double(max(1, terminal.rows))
-        let lines = TerminalAutoScroll.lines(distance: Double(abs(outside)), rowHeight: rowHeight)
-        if outside > 0 { scrollUp(lines: lines) } else { scrollDown(lines: lines) }
-        extendToPointer()
-    }
-
-    private func stopAutoScroll() {
-        autoScrollTimer?.invalidate()
-        autoScrollTimer = nil
     }
 
     // MARK: Theme
