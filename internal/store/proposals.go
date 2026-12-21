@@ -160,25 +160,6 @@ func (s *Store) DeleteWorkspaceProposal(id string) (bool, error) {
 // SpawnedWorkspaces returns the active workspaces the agents of the
 // sessions of workspace planner started, oldest first.
 func (s *Store) SpawnedWorkspaces(planner string) ([]Workspace, error) {
-	rows, err := s.db.Query(`SELECT `+wsCols+` FROM workspace WHERE spawned_by IN (SELECT id FROM session WHERE workspace_id=?)
+	return s.workspacesWithRepos(`SELECT `+wsCols+` FROM workspace WHERE spawned_by IN (SELECT id FROM session WHERE workspace_id=?)
 		AND archived_at IS NULL ORDER BY created_at, id`, planner)
-	if err != nil {
-		return nil, err
-	}
-	var out []Workspace
-	for rows.Next() {
-		w, err := scanWS(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out = append(out, w)
-	}
-	rows.Close()
-	for i := range out {
-		if out[i].Repos, err = s.workspaceRepos(out[i].ID); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
 }
