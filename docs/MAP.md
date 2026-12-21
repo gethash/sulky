@@ -515,6 +515,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `CommandRuns.swift` – a run of calls folded under one head (what folds, what stays a row, the head's counts and clock), `CommandFacts` (exit, duration, folder) and `CommandInput` (an IN/OUT card's command)
   - `TranscriptBlocks.swift` – a session's entries as the transcript's blocks (`TranscriptBlock`): subagent branches, a failure on its call's row, one spine per turn, finished turns and command runs folded (`TurnFold`, `RunBlock`), the plan rows placed (`PlanItem`)
   - `StepTrail.swift` – the spine's geometry and a block's place on it (`TrailLink`)
+  - `HeaderChipLook.swift` – the header chips: which are live (capsule) and which plain, the hairline between the identity and object groups, the fold with it and the shim note's room (`HeaderChipLook`, `HeaderChipFold`)
   - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip, the timeline
   - `ActivityTape.swift`
   - `SpinnerWords.swift`
@@ -594,7 +595,7 @@ Where: `macos/Sulky/Components/`
 - `SidebarFoot.swift` – plan windows, today, the daemon line
 - `ArchiveUndoNote.swift` – the Undo note above the foot, the hover Archive button, the “N landed · Archive N” tail line
 - `SessionHeader.swift`
-- `HeaderChips.swift`
+- `HeaderChips.swift` – the chips after Agent in two groups (identity | objects) and the shim note at the row's end
 - `SubagentStrip.swift`
 - `SubagentQuickLook.swift`
 - `SubagentTimeline.swift`

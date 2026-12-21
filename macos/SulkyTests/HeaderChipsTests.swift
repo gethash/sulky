@@ -91,6 +91,14 @@ struct HeaderChipsTests {
         #expect(HeaderChips.shown([], more: 30, available: 0) == 0)
     }
 
+    /// The hairline between the groups counts in the fold (HeaderChipFold).
+    @Test func foldCountsTheHairline() {
+        let w: [CGFloat?] = [120, 60, 50, 80]
+        // Branch | PR, Plan, Run: 328 + spacing + 1 for the rule.
+        #expect(HeaderChips.shown(w, objectsFrom: 1, more: 30, available: 335) == 4)
+        #expect(HeaderChips.shown(w, objectsFrom: 1, more: 30, available: 334) == 3)
+    }
+
     // MARK: The Subagents popover's List | Timeline
 
     /// The capsule's two views in order; the list until something else is

@@ -125,7 +125,6 @@ struct SessionHeaderView: View {
             workspace: row.workspace.displayTitle, project: row.project.name.isEmpty ? row.project.id : row.project.name,
             session: session, options: model.session.options,
             tooltip: row.workspace.tooltip(),
-            daemonVersion: model.version?.daemon ?? "",
             buttons: HeaderButton.applicable(session),
             perform: { b in
                 switch b {

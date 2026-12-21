@@ -55,13 +55,13 @@ enum Scenes {
         HStack(spacing: 6) {
             HeaderChip(action: {}) { TextRuns().adding("sulky/round-tax-per-order", Palette.ink).adding(" ↑3 · +36 −7", Palette.dim).text }
             HeaderChip(action: {}) { TextRuns().adding("PR #57", Palette.ink).adding(" draft", Palette.dim).text }
-            HeaderChip(action: {}) {
+            HeaderChip(live: true, action: {}) {
                 HStack(spacing: 5) {
                     Dot(color: Palette.ok, size: Layout.smallDot)
                     TextRuns().adding("run", Palette.ink).adding(" :10040", Palette.dim).text
                 }
             }
-            HeaderChip(action: {}) { TextRuns().adding("Subagents", Palette.ink).adding(" 2 · 1 running", Palette.dim).text }
+            HeaderChip(live: true, action: {}) { TextRuns().adding("Subagents", Palette.ink).adding(" 2 · 1 running", Palette.dim).text }
         }
     }
 

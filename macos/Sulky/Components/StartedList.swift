@@ -218,13 +218,18 @@ struct StartedList: View {
 }
 
 extension AppModel {
+    /// How many workspaces this one's agent started wait for you.
+    func startedWaiting(_ ref: String) -> Int {
+        startedWorkspaces(by: ref).filter { r in inbox.contains { $0.workspace == r.ref && $0.needsYou } }.count
+    }
+
     /// The Started chip's words (HeaderChips README): “none yet · 3
     /// proposed”, “3”, “3 · 1 waits for you”.
     func startedSummary(_ ref: String) -> String? {
         let started = startedWorkspaces(by: ref)
         let proposed = workspaceProposals(for: ref).count
         guard !started.isEmpty || proposed > 0 else { return nil }
-        let waiting = started.filter { r in inbox.contains { $0.workspace == r.ref && $0.needsYou } }.count
+        let waiting = startedWaiting(ref)
         var parts = [started.isEmpty ? String(localized: "none yet", comment: "Started chip: nothing started yet") : "\(started.count)"]
         if waiting > 0 {
             parts.append(String(localized: "\(waiting) waits for you", comment: "Started chip: started workspaces that need you"))

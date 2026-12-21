@@ -3,8 +3,9 @@ import SwiftUI
 
 /// The top of the workspace (SessionHeader, HeaderChips): line 1 the title
 /// and “· project”, the context gauge and icon buttons; line 2 the state as
-/// a dot and word with its age, then one row of chips – Agent · Branch · PR
-/// · Run · Subagents – each with a popover. The Agent chip is the old facts
+/// a dot and word with its age, then one row of chips – Agent · Branch |
+/// PR · Plan · Run · Subagents – each with a popover, the capsule only on
+/// a live one. The Agent chip is the old facts
 /// pill (⌘I); the chips after it come from `chips`.
 struct SessionHeader: View {
     /// The workspace's title (its short name while it has none).
@@ -14,8 +15,6 @@ struct SessionHeader: View {
     var options: SessionOptions? = nil
     /// The short name and folder, as the title's tooltip.
     var tooltip = ""
-    /// The daemon's version, to tell a session on an old shim.
-    var daemonVersion = ""
     var buttons: [HeaderButton] = [.diff, .handOff]
     var perform: (HeaderButton) -> Void = { _ in }
     var configure: (String, String) -> Void = { _, _ in }
@@ -132,7 +131,8 @@ struct SessionHeader: View {
     }
 
     /// The state's dot and word with its age (“approval · 2m”), “approvals
-    /// off” when the mode never asks, an old shim.
+    /// off” when the mode never asks (an old shim is said at the row's end,
+    /// HeaderChips).
     private var stateLine: some View {
         HStack(spacing: 6) {
             if let session {
@@ -147,10 +147,6 @@ struct SessionHeader: View {
             if options?.approvalsOff == true {
                 Text(verbatim: "·")
                 Text("approvals off", comment: "Session header: the mode never asks").fontWeight(.medium).foregroundStyle(Palette.ink)
-            }
-            if let session, !session.shimVersion.isEmpty, !daemonVersion.isEmpty, session.shimVersion != daemonVersion {
-                Text(verbatim: "·")
-                Text("shim \(session.shimVersion) – reclaim to update", comment: "Session header")
             }
         }
         .font(.style(.meta))
