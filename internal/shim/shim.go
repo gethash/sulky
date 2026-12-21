@@ -294,7 +294,11 @@ func (s *shim) acceptLoop(ln net.Listener) {
 func (s *shim) serve(conn net.Conn) {
 	defer conn.Close()
 	sc := bufio.NewScanner(conn)
-	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	// Client frames go up to MaxFrame wrapped in a JSON envelope, and Go's
+	// encoder escapes < > & inside the frame, so a line can grow up to ~6x.
+	// The scanner must hold the whole envelope or sc.Scan fails with
+	// bufio.ErrTooLong and the client is dropped.
+	sc.Buffer(make([]byte, 0, 1<<20), MaxFrame*6+4096)
 	if !sc.Scan() {
 		return
 	}
@@ -336,6 +340,9 @@ func (s *shim) serve(conn net.Conn) {
 				s.once.Do(func() { close(s.closed) })
 			}
 		}
+	}
+	if err := sc.Err(); err != nil {
+		s.log.Printf("client stream: %v", err)
 	}
 	s.mu.Lock()
 	if s.client == c {
