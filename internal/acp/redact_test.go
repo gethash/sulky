@@ -48,3 +48,39 @@ func TestLogOnly(t *testing.T) {
 		}
 	}
 }
+
+// The frames Conn sends for session/new and session/load are redacted;
+// the quick check before decoding must never let one through.
+func TestRedactSecretsConnFrames(t *testing.T) {
+	servers := []MCPServer{
+		{Name: "gh", Command: "gh-mcp", Env: []EnvVariable{{Name: "GH_TOKEN", Value: "ghp-1<&>"}}},
+		{Type: "http", Name: "docs", URL: "https://d", Headers: []HTTPHeader{{Name: "Authorization", Value: "Bearer t-2"}}},
+	}
+	for method, params := range map[string]any{
+		MethodSessionNew:  NewSessionParams{CWD: "/w", MCPServers: servers},
+		MethodSessionLoad: LoadSessionParams{SessionID: "s", CWD: "/w", MCPServers: servers},
+	} {
+		frame, err := NewRequest("x1", method, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, ok := RedactSecrets(frame)
+		if !ok || strings.Contains(string(out), "ghp-1") || strings.Contains(string(out), "t-2") {
+			t.Fatalf("%s: %s %v", method, out, ok)
+		}
+	}
+	// A prompt that talks about the methods is no session/new.
+	frame, _ := NewRequest("x2", MethodSessionPrompt, map[string]any{"prompt": []map[string]string{{"type": "text", "text": `call "session/new" with "mcpServers"`}}})
+	if _, ok := RedactSecrets(frame); ok {
+		t.Fatalf("a prompt was redacted: %s", frame)
+	}
+}
+
+func BenchmarkRedactSecretsPrompt(b *testing.B) {
+	frame, _ := NewRequest("x2", MethodSessionPrompt, map[string]any{"prompt": []map[string]string{{"type": "text", "text": strings.Repeat("a long prompt ", 100000)}}})
+	b.SetBytes(int64(len(frame)))
+	b.ReportAllocs()
+	for b.Loop() {
+		RedactSecrets(frame)
+	}
+}

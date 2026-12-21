@@ -12,7 +12,16 @@ const Redacted = "[redacted]"
 // session/load, the values of the MCP servers' env and headers (tokens)
 // become Redacted. ok is false when there is nothing to hide; the frame
 // then goes into the log as it is. Names stay, and so does everything else.
+//
+// It runs on every frame sulky sends, prompts of megabytes included, so a
+// frame that does not name either method is let through undecoded. The
+// frames come from Conn, encoded by encoding/json, which writes a method
+// name as it is (it escapes only quotes, backslashes, control characters,
+// < > & and U+2028/U+2029, none of which a method name holds).
 func RedactSecrets(frame []byte) (logged []byte, ok bool) {
+	if !bytes.Contains(frame, []byte(`"`+MethodSessionNew+`"`)) && !bytes.Contains(frame, []byte(`"`+MethodSessionLoad+`"`)) {
+		return nil, false
+	}
 	var m map[string]json.RawMessage
 	if json.Unmarshal(frame, &m) != nil {
 		return nil, false

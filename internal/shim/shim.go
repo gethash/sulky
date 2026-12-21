@@ -131,7 +131,7 @@ type shim struct {
 	exited bool
 	closed chan struct{} // closed when a client acknowledged the exit
 	once   sync.Once
-	turns  *turnFile // SULKY_TURN_FILE, kept under mu
+	turns  *turnFeed // SULKY_TURN_FILE: queued under mu, folded outside it
 
 	writeTimeout time.Duration // clientWriteTimeout at start
 	queueMax     int           // clientQueueMax at start
@@ -156,7 +156,12 @@ type client struct {
 }
 
 func newClient(conn net.Conn, timeout time.Duration) *client {
-	return &client{conn: conn, enc: json.NewEncoder(conn), timeout: timeout, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	// Frames come escaped from the log (eventlog.Append and Read), so
+	// the encoder would only search them again for < > &: the bytes on
+	// the socket are the same either way.
+	enc := json.NewEncoder(conn)
+	enc.SetEscapeHTML(false)
+	return &client{conn: conn, enc: enc, timeout: timeout, wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
 // push queues env and reports whether it fit within max bytes.
@@ -263,7 +268,7 @@ func Run(layout paths.Layout, id string) error {
 	s := &shim{layout: layout, id: id, log: logger, w: w, closed: make(chan struct{}),
 		writeTimeout: clientWriteTimeout, queueMax: clientQueueMax, stalled: clientStalled,
 		attachStep: attachStep}
-	s.turns = newTurnFile(os.Getenv("SULKY_TURN_FILE"), id, layout.Events(id), logger)
+	s.turns = startTurnFeed(newTurnFile(os.Getenv("SULKY_TURN_FILE"), id, logger), layout.Events(id), w.Seq())
 
 	sock := layout.ShimSocket(id)
 	if err := paths.CheckSocket(sock); err != nil {
@@ -299,9 +304,7 @@ func Run(layout paths.Layout, id string) error {
 		logger.Printf("harness: %v", runErr)
 	}
 	s.append(eventlog.DirSys, mustJSON(exit))
-	s.mu.Lock()
 	s.turns.close() // before a reclaim's shim can take the session over
-	s.mu.Unlock()
 	logger.Printf("harness exited with %d; lingering up to %s", code, Linger)
 	select {
 	case <-time.After(Linger):
@@ -391,7 +394,7 @@ func (s *shim) append(dir string, frame []byte) {
 		return
 	}
 	s.broadcastLocked(&env)
-	s.turns.add(env, true)
+	s.turns.add(&env, false)
 }
 
 // broadcastLocked queues env for the client; the caller holds s.mu and
@@ -425,10 +428,12 @@ func (s *shim) acceptLoop(ln net.Listener) {
 func (s *shim) serve(conn net.Conn) {
 	defer conn.Close()
 	sc := bufio.NewScanner(conn)
-	// Client frames go up to MaxFrame wrapped in a JSON envelope, and Go's
-	// encoder escapes < > & inside the frame, so a line can grow up to ~6x.
-	// The scanner must hold the whole envelope or sc.Scan fails with
-	// bufio.ErrTooLong and the client is dropped.
+	// Client frames go up to MaxFrame wrapped in a JSON envelope, and a
+	// frame encoded with Go's default escaping (sulky's own frames, and
+	// every message of daemons that escaped the envelope too) has < > &
+	// as \u00XX, so a line can grow up to ~6x. The scanner must hold the
+	// whole envelope or sc.Scan fails with bufio.ErrTooLong and the
+	// client is dropped.
 	sc.Buffer(make([]byte, 0, 1<<20), MaxFrame*6+4096)
 	if !sc.Scan() {
 		return
@@ -553,13 +558,14 @@ func (s *shim) send(frame, logged json.RawMessage) {
 		s.log.Printf("append: %v", err)
 		return
 	}
-	// The client sees the prompt first; the harness gets it once its turn
-	// number is on disk.
+	// The client sees the frame first; the harness gets it once the turn
+	// file has folded it (fed): a prompt only when its turn's number is
+	// on disk, an answer only when what it answers is folded.
 	s.broadcastLocked(&env)
-	s.turns.add(env, true)
+	fed := s.turns.add(&env, true)
 	// Queued under the lock, so stdin gets frames in log order; written
 	// without it, so a harness that is not reading cannot stall the shim.
-	s.stdin.push(append(append([]byte{}, frame...), '\n'))
+	s.stdin.push(append(append([]byte{}, frame...), '\n'), fed)
 }
 
 func (s *shim) terminate() {
@@ -618,12 +624,18 @@ func acpReadFrames(r io.Reader, fn func([]byte), tooLong func(int)) error {
 }
 
 // stdinQueue feeds the harness's stdin from its own goroutine. Frames are
-// pushed in log order and written in that order.
+// pushed in log order and written in that order. A frame with a ready
+// channel waits for it, and the frames after it wait with it.
 type stdinQueue struct {
 	mu     sync.Mutex
-	frames [][]byte
+	frames []stdinFrame
 	wake   chan struct{}
 	done   chan struct{}
+}
+
+type stdinFrame struct {
+	b     []byte
+	ready <-chan struct{} // nil: write at once
 }
 
 func newStdinQueue(w io.WriteCloser, log *log.Logger) *stdinQueue {
@@ -635,8 +647,15 @@ func newStdinQueue(w io.WriteCloser, log *log.Logger) *stdinQueue {
 			batch := q.frames
 			q.frames = nil
 			q.mu.Unlock()
-			for _, b := range batch {
-				if _, err := w.Write(b); err != nil {
+			for _, f := range batch {
+				if f.ready != nil {
+					select {
+					case <-f.ready:
+					case <-q.done:
+						return
+					}
+				}
+				if _, err := w.Write(f.b); err != nil {
 					log.Printf("write harness stdin: %v", err)
 				}
 			}
@@ -653,9 +672,9 @@ func newStdinQueue(w io.WriteCloser, log *log.Logger) *stdinQueue {
 	return q
 }
 
-func (q *stdinQueue) push(b []byte) {
+func (q *stdinQueue) push(b []byte, ready <-chan struct{}) {
 	q.mu.Lock()
-	q.frames = append(q.frames, b)
+	q.frames = append(q.frames, stdinFrame{b, ready})
 	q.mu.Unlock()
 	select {
 	case q.wake <- struct{}{}:
