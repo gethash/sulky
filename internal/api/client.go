@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/gethash/sulky/internal/acp"
+	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/msg"
 )
 
@@ -39,6 +40,11 @@ type Client struct {
 	next int
 	pend map[string]chan *acp.Message
 	err  error
+	// dropped: a send to Events was dropped because the consumer was
+	// slow; the next event that fits is preceded by a Resync, as the
+	// daemon's bus does for its own slow subscribers. Only c.read, the
+	// single reader goroutine, touches it, so no lock guards it.
+	dropped bool
 	// Events receives "event" notifications after Subscribe.
 	Events chan Event
 	// Notifications receives all other notifications (terminal output, …).
@@ -76,9 +82,22 @@ func (c *Client) read() {
 		if m.Method == NEvent {
 			var e Event
 			if json.Unmarshal(m.Params, &e) == nil {
+				// A drop is remembered: the next event that fits is
+				// preceded by a Resync – the marker the daemon's bus
+				// sends its own slow subscribers – so the consumer
+				// takes a fresh snapshot instead of keeping a gapped
+				// transcript.
+				if c.dropped {
+					select {
+					case c.Events <- Event{Type: bus.Resync}:
+						c.dropped = false
+					default:
+					}
+				}
 				select {
 				case c.Events <- e:
 				default:
+					c.dropped = true
 				}
 			}
 			continue

@@ -630,6 +630,42 @@ func TestResyncReloads(t *testing.T) {
 	}
 }
 
+// A failed session subscribe must not leave the pane marked as subscribed:
+// the command reports it and Update drops the mark, so the next rebuild
+// subscribes again.
+func TestSubscribeFailedClearsSubscribed(t *testing.T) {
+	m, f := setup(t)
+	// A subscribe that fails: the command reports it instead of loading a
+	// transcript.
+	delete(m.subscribed, "s2")
+	delete(m.transcripts, "s2")
+	f.fail = func(method, _ string) error {
+		if method == api.MSubscribe {
+			return errors.New("subscribe failed")
+		}
+		return nil
+	}
+	msg := m.loadTranscript("s2")()
+	failed, ok := msg.(subscribeFailedMsg)
+	if !ok || failed.id != "s2" {
+		t.Fatalf("failed subscribe: %+v", msg)
+	}
+	if !m.subscribed["s2"] {
+		t.Fatal("loadTranscript marks the session subscribed before trying")
+	}
+	// Update drops the mark: the next rebuild subscribes again.
+	m.Update(msg)
+	if m.subscribed["s2"] {
+		t.Fatal("subscribeFailedMsg must drop the subscribed mark")
+	}
+	// The same for a mark set by hand.
+	m.subscribed["s1"] = true
+	m.Update(subscribeFailedMsg{id: "s1"})
+	if m.subscribed["s1"] {
+		t.Fatal("subscribeFailedMsg must drop the subscribed mark")
+	}
+}
+
 // typeText sends text to an open input.
 func typeText(m *Model, s string) {
 	for _, r := range s {
