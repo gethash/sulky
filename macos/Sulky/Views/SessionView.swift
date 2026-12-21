@@ -483,9 +483,7 @@ struct TranscriptView: View {
 
     /// The entries' count and the last one's length: it changes as output
     /// arrives, streaming included.
-    static func outputKey(_ entries: [Entry]) -> [Int] {
-        [entries.count, entries.last?.seq ?? -1, entries.last?.text.utf8.count ?? 0]
-    }
+    static func outputKey(_ entries: [Entry]) -> [Int] { TranscriptFollow.outputKey(entries) }
 
     /// The seq of your last prompt (not another agent's); -1 for none.
     static func lastPrompt(_ entries: [Entry]) -> Int {
@@ -495,7 +493,7 @@ struct TranscriptView: View {
     /// What stands at the top: the first entry, the earlier runs, the
     /// fork's divider. It changes when entries load above.
     static func headKey(_ entries: [Entry], runs: Int, fork: String?) -> String {
-        "\(entries.first?.seq ?? -1)#\(runs)#\(fork ?? "")"
+        TranscriptFollow.headKey(entries, runs: runs, fork: fork)
     }
 
     /// The prompts among the shown blocks, with their places.
@@ -702,9 +700,7 @@ private struct PromptBandView: View {
     }
 
     /// The prompt in one line: its line breaks as spaces.
-    static func oneLine(_ s: String) -> String {
-        s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
-    }
+    static func oneLine(_ s: String) -> String { PromptBand.oneLine(s) }
 }
 
 /// “New output” above the composer while the view is let go and output
