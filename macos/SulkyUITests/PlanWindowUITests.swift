@@ -124,7 +124,7 @@ final class PlanWindowUITests: XCTestCase {
         t.app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(w.waitForNonExistence(timeout: 5))
 
-        // The Plan chip in the header: “Plan · to approve” while the card is open.
+        // The Plan chip in the header: “Plan to approve” while the card is open.
         let chip = t.element("header.plan")
         XCTAssertTrue(chip.waitForExistence(timeout: 5), "the Plan chip")
         chip.click()

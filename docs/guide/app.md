@@ -71,11 +71,12 @@ A click on the numbers opens Usage (⌘5); VoiceOver reads each account at the f
 
 ### Header
 
-The title and its project, and a row of chips, each only when it has something to say; Branch and PR open the files sidebar on Changes, the others a popover. In a narrow window the last ones fold into a “+n” chip whose popover lists them:
+The title and its project, and a row of chips, each only when it has something to say; Branch and PR open the files sidebar on Changes, the others a popover. A chip has its capsule only while it is live, that is, while something goes on or asks for you; every other chip is plain text in the same place and shows the capsule when the pointer is over it. Live are Plan while it waits for approval, Run while it runs or exited with an error, Subagents while one runs or waits for you and Started while a started workspace waits for you. The row has two groups, Agent and Branch, then a hairline, then PR, Plan, Run, Subagents and Started (no hairline while none of the second group shows). In a narrow window the last ones fold into a “+n” chip whose popover lists them. When the session runs on an older shim than the daemon, the row ends with “shim 0.3.0 is old · Reclaim to update” (the link is Reclaim, ⇧⌘R); it is the first thing to go in a narrow window.
 - **Agent** (⌘I): billing, harness, model, mode and effort.
-- **Branch**: the branch and its files; “· overlaps” with a yellow dot when another workspace changes the same files; “direct” and “shares the folder with …” in the project folder. A click opens Changes, where the branch, Commit…, Push, Fetch and Open in `<editor>` are.
+- **Branch**: the branch and its files; “· overlaps” with a yellow dot when another workspace changes the same files; “· shared with …” when others work in the same folder (the tooltip says a direct workspace works directly in the project folder; a project folder without git says “direct · shared with …”). A click opens Changes, where the branch, Commit…, Push, Fetch and Open in `<editor>` are.
 - **PR**: the pull request's number and state (“PR #57 draft”, open, merged, closed); a click opens Changes, where its checks are. An agent's proposal is a card above the composer.
-- **Run**: the dev server and its port, also before its first start: Start, Stop, Restart, the page.
+- **Plan**: “Plan 14:01” for a written plan, “Plan to approve”, “Plan approved 11:18”, “Plan sent back 11:20”, “Plan closed 11:20”; a click reads it.
+- **Run**: the dev server and its port, also before its first start (“run :10040” with a green dot while it runs, a ring while it is stopped, a red dot and “exited 1” after an error): Start, Stop, Restart, the page.
 - **Subagents** (`v`, Workspace › Show Subagents).
 - **Started**, the last chip of a workspace whose agent started or proposed others ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)): “Started 3 · 1 waits for you” (“Started none yet · 3 proposed” before the first). Its popover, the Started list, has a row per workspace (dot, title, state and age; agent · model · stop · API key $ · branch ↑ · pull request, the stop named only when it is not Ask; its ask or the first lines of its last answer) and a row per proposal that waits for you; ↑↓ move, ↩ opens, Esc closes.
 - **Started by** in a workspace an agent started: “Started by `<title>`”, a click opens that workspace (⌘[ comes back). When it branched from the planner's branch, the Branch chip adds “· from `<branch>`”.
@@ -164,7 +165,7 @@ The strip keeps whole tiles as the chat column narrows. Finished tiles fold into
 
 ### Below the transcript
 
-While a turn runs, the agent's checklist; then what needs you (approvals, proposals), the composer, which is always there, and the terminal strip. A written plan is not pinned here: the header's Plan chip (“Plan · approved 14:02”, “Plan · to approve”, “Plan · sent back 14:03”) opens it, and the transcript shows it once at the end of the turn that wrote it, as one line with its first heading, its length and how it ended, which opens to the whole plan, with Read Plan at its end. It stays until a newer plan replaces it.
+While a turn runs, the agent's checklist; then what needs you (approvals, proposals), the composer, which is always there, and the terminal strip. A written plan is not pinned here: the header's Plan chip (“Plan approved 14:02”, “Plan to approve”, “Plan sent back 14:03”) opens it, and the transcript shows it once at the end of the turn that wrote it, as one line with its first heading, its length and how it ended, which opens to the whole plan, with Read Plan at its end. It stays until a newer plan replaces it.
 
 ### Views and the project
 

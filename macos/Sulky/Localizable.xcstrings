@@ -12912,6 +12912,18 @@
         }
       }
     },
+    "Plan %@": {
+      "comment": "Header chip: a plan nobody was asked about, written at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan %@"
+          }
+        }
+      }
+    },
     "Plan Option %lld": {
       "comment": "Approve plan: pick an option by its number",
       "extractionState": "manual",
@@ -12920,6 +12932,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plan-Option %lld"
+          }
+        }
+      }
+    },
+    "Plan approved %@": {
+      "comment": "Header chip: the plan was approved at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan freigegeben %@"
+          }
+        }
+      }
+    },
+    "Plan closed %@": {
+      "comment": "Header chip: the plan's request ended without an answer at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan geschlossen %@"
           }
         }
       }
@@ -12948,26 +12984,38 @@
         }
       }
     },
-    "Plan · approved %@": {
-      "comment": "Header chip: the plan was approved at a time",
+    "Plan sent back %@": {
+      "comment": "Header chip: the plan was sent back at a time",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan · freigegeben %@"
+            "value": "Plan zurückgeschickt %@"
           }
         }
       }
     },
-    "Plan · closed %@": {
-      "comment": "Header chip: the plan's request ended without an answer at a time",
+    "Plan to approve": {
+      "comment": "Header chip: the plan waits for your approval",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plan · geschlossen %@"
+            "value": "Plan zur Freigabe"
+          }
+        }
+      }
+    },
+    "Plan written %@": {
+      "comment": "Header chip for VoiceOver: a plan nobody was asked about, written at a time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan geschrieben %@"
           }
         }
       }
@@ -12980,42 +13028,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plan · liest und plant, ändert nichts · endet mit Plan freigeben"
-          }
-        }
-      }
-    },
-    "Plan · sent back %@": {
-      "comment": "Header chip: the plan was sent back at a time",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plan · zurückgeschickt %@"
-          }
-        }
-      }
-    },
-    "Plan · to approve": {
-      "comment": "Header chip: the plan waits for your approval",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plan · zur Freigabe"
-          }
-        }
-      }
-    },
-    "Plan · written %@": {
-      "comment": "Header chip: a plan nobody was asked about, written at a time",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plan · geschrieben %@"
           }
         }
       }
@@ -14352,6 +14364,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurückholen"
+          }
+        }
+      }
+    },
+    "Reclaim to update": {
+      "comment": "Header row: the link after the old-shim note, runs Reclaim",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktualisieren zurückholen"
           }
         }
       }
@@ -27189,6 +27213,18 @@
         }
       }
     },
+    "shared with %@": {
+      "comment": "Header chip: other workspaces work in the same folder",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geteilt mit %@"
+          }
+        }
+      }
+    },
     "shares the folder with %@": {
       "comment": "Header chip: other workspaces work in the same folder",
       "extractionState": "manual",
@@ -27213,12 +27249,14 @@
         }
       }
     },
-    "shim %@ – reclaim to update": {
+    "shim %@ is old": {
+      "comment": "Header row: the session runs on an older shim than the daemon",
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shim %@ – zurückholen zum Aktualisieren"
+            "value": "Shim %@ ist alt"
           }
         }
       }

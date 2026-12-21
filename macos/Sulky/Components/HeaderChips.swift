@@ -2,17 +2,27 @@ import AppKit
 import SulkyKit
 import SwiftUI
 
-/// A chip of the header's row (HeaderChips README): a `fill-1` capsule 22
-/// pt high with 11 pt text, the label in `ink`, the value in `dim`;
-/// `fill-2` while its popover is open. No symbols and no `signal`: yellow
-/// and red only as a 6 pt dot.
+/// A chip of the header's row (HeaderChips README): 22 pt high with 11 pt
+/// text, the label in `ink`, the value in `dim`. The capsule means live
+/// (`HeaderChipLook`): a `fill-1` capsule while something goes on or asks
+/// for you, otherwise plain text in the same place that shows the capsule
+/// on hover; `fill-2` while its popover is open. No symbols and no
+/// `signal`: yellow and red only as a 6 pt dot.
 struct HeaderChip<Label: View>: View {
     var open = false
+    var live = false
     /// The chip opens a popover (VoiceOver hears “pop-up”); Branch and PR
     /// open the files sidebar instead.
     var popup = true
     let action: () -> Void
     @ViewBuilder let label: () -> Label
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    private var fill: Color {
+        if open { return Palette.fill2 }
+        return live || (hovering && enabled) ? Palette.fill1 : .clear
+    }
 
     var body: some View {
         Button(action: action) {
@@ -22,10 +32,12 @@ struct HeaderChip<Label: View>: View {
                 .lineLimit(1)
                 .padding(.horizontal, 9)
                 .frame(height: 22)
-                .background(open ? Palette.fill2 : Palette.fill1, in: Capsule())
+                .background(fill, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointerStyle(live ? nil : .link)
         .fixedSize()
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(popup ? Text("pop-up", comment: "Header chips for VoiceOver: a chip opens a popover")
@@ -33,8 +45,9 @@ struct HeaderChip<Label: View>: View {
     }
 }
 
-/// The chips after Agent: Branch, PR, Run and Subagents, each only when
-/// it has something to say. Branch and PR are the summary of the files
+/// The chips after Agent: Branch, PR, Plan, Run and Subagents, each only
+/// when it has something to say, in two groups (the identity chips, a
+/// hairline, the object chips); the shim note closes the row. Branch and PR are the summary of the files
 /// sidebar's Changes lens and open it; Run, Subagents and Started keep
 /// their popovers. Commit, Push and the dev server keep their own
 /// commands; only Subagents has a single key (`v`).
@@ -51,28 +64,43 @@ struct HeaderChips: View {
     @State private var available: CGFloat = .infinity
     @State private var widths: [Kind: CGFloat] = [:]
     @State private var moreWidth: CGFloat = 30
+    @State private var noteWidth: CGFloat = 0
 
     /// The chips in their order (HeaderChips README).
-    enum Kind: Hashable { case branch, folder, pr, plan, run, subagents, started, startedBy }
+    typealias Kind = HeaderChipKind
 
-    static let spacing: CGFloat = 6
+    static let spacing = HeaderChipFold.spacing
 
     var body: some View {
         let kinds = self.kinds
-        let shown = Self.shown(kinds.map { widths[$0] }, more: moreWidth, available: available)
+        let objectsFrom = kinds.firstIndex(where: \.isObject)
+        let shown = Self.shown(kinds.map { widths[$0] }, objectsFrom: objectsFrom, more: moreWidth, available: available)
         let folded = Array(kinds.suffix(kinds.count - shown))
+        let shownKinds = Array(kinds.prefix(shown))
+        let facts = self.facts
         // One row: what fits, then “+n” for the chips from the end that do
         // not (HeaderChips README). Each popover exists once, at its chip
-        // or in the “+n” list.
+        // or in the “+n” list. The hairline stands between the groups
+        // while an object chip is in the row.
         HStack(spacing: Self.spacing) {
-            ForEach(kinds.prefix(shown), id: \.self) { chip($0) }
-            if !folded.isEmpty { more(folded) }
+            ForEach(shownKinds.filter { !$0.isObject }, id: \.self) { chip($0, facts) }
+            if HeaderChipLook.showsRule(shownKinds) { rule }
+            ForEach(shownKinds.filter(\.isObject), id: \.self) { chip($0, facts) }
+            if !folded.isEmpty { more(folded, facts) }
         }
         .fixedSize()
         .background(alignment: .leading) { measure(kinds) }
         // minWidth 0: without it the frame never gets narrower than the
         // fixed row, so the measured width would always fit every chip.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        // The shim note, at the row's trailing edge; the first thing to go.
+        .overlay(alignment: .trailing) {
+            if let old = shimOld, folded.isEmpty,
+               HeaderChipFold.noteFits(chips: HeaderChipFold.width(kinds.map { widths[$0] }, count: kinds.count, objectsFrom: objectsFrom),
+                                       note: noteWidth, available: available) {
+                ShimNote(old: old).environment(model)
+            }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
         .onChange(of: model.showAgent) { _, open in if open { moreOpen = false } }
         // `v` either shows Subagents in this popover (folded: it stays open
@@ -81,18 +109,18 @@ struct HeaderChips: View {
     }
 
     /// How many chips fit in `available` before “+n” (all when every chip
-    /// fits; widths not measured yet count as fitting).
-    static func shown(_ widths: [CGFloat?], more: CGFloat, available: CGFloat) -> Int {
-        let known = widths.map { $0 ?? 0 }
-        let all = known.reduce(0, +) + spacing * CGFloat(max(known.count - 1, 0))
-        if all <= available { return known.count }
-        var used: CGFloat = 0
-        for (i, w) in known.enumerated() {
-            let next = used + (i > 0 ? spacing : 0) + w
-            if next + spacing + more > available { return i }
-            used = next
-        }
-        return known.count
+    /// fits; widths not measured yet count as fitting); the hairline counts
+    /// once an object chip is shown (`objectsFrom`: the first one's index).
+    static func shown(_ widths: [CGFloat?], objectsFrom: Int? = nil, more: CGFloat, available: CGFloat) -> Int {
+        HeaderChipFold.shown(widths, objectsFrom: objectsFrom, more: more, available: available)
+    }
+
+    /// The hairline between the identity chips and the object chips; its
+    /// margins are the row's spacing.
+    private var rule: some View {
+        Rectangle().fill(Palette.lineStrong)
+            .frame(width: HeaderChipFold.ruleWidth, height: 14)
+            .accessibilityHidden(true)
     }
 
     /// The chips' own widths, measured hidden behind the row.
@@ -104,6 +132,10 @@ struct HeaderChips: View {
             }
             HeaderChip(action: {}) { Text(verbatim: "+\(max(kinds.count, 1))") }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { moreWidth = $0 }
+            if let old = shimOld {
+                ShimNote(old: old).environment(model)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { noteWidth = $0 }
+            }
         }
         .fixedSize()
         .hidden()
@@ -130,12 +162,30 @@ struct HeaderChips: View {
 
     private var subagents: [Subagent] { model.session.row?.ref == row.ref ? model.session.subagents : [] }
 
-    @ViewBuilder private func chip(_ kind: Kind) -> some View {
+    /// What decides which chips are live (`HeaderChipLook`).
+    private var facts: HeaderChipFacts {
+        let counts = HeaderChipFacts.subagentCounts(subagents)
+        var planToApprove = false
+        if case .toApprove? = planChip?.state { planToApprove = true }
+        return HeaderChipFacts(planToApprove: planToApprove, run: runChip?.look, subagentsRunning: counts.running,
+                               subagentsWaiting: counts.waiting, startedWaiting: model.startedWaiting(row.ref))
+    }
+
+    /// The shim's version when this session runs on an older shim than the
+    /// daemon.
+    private var shimOld: String? {
+        guard let s = model.session.session ?? row.session, !s.shimVersion.isEmpty,
+              let daemon = model.version?.daemon, !daemon.isEmpty, s.shimVersion != daemon else { return nil }
+        return s.shimVersion
+    }
+
+    @ViewBuilder private func chip(_ kind: Kind, _ facts: HeaderChipFacts) -> some View {
         @Bindable var model = model
+        let live = HeaderChipLook.isLive(kind, facts)
         switch kind {
         case .branch:
-            HeaderChip(open: changesShown, popup: false, action: { Self.openChanges(model) }) { label(.branch) }
-                .help(Text(verbatim: Self.changesTooltip))
+            HeaderChip(open: changesShown, live: live, popup: false, action: { Self.openChanges(model) }) { label(.branch) }
+                .help(Text(verbatim: branchTooltip))
                 .accessibilityLabel(Text(verbatim: branchSpoken))
                 .accessibilityIdentifier("header.branch")
         case .folder:
@@ -143,42 +193,42 @@ struct HeaderChips: View {
             // shared.
             label(.folder)
                 .font(.style(.meta))
+                .foregroundStyle(Palette.dim)
                 .lineLimit(1)
                 .padding(.horizontal, 9)
                 .frame(height: 22)
-                .background(Palette.fill1, in: Capsule())
                 .fixedSize()
                 .accessibilityIdentifier("header.folder")
         case .pr:
-            HeaderChip(open: changesShown, popup: false, action: { Self.openChanges(model) }) { label(.pr) }
+            HeaderChip(open: changesShown, live: live, popup: false, action: { Self.openChanges(model) }) { label(.pr) }
                 .help(Text(verbatim: Self.changesTooltip))
                 .accessibilityIdentifier("header.pr")
         case .plan:
             // No popover: a click opens the plan window, as Read Plan does.
-            HeaderChip(popup: false, action: { model.readPlan(ref: row.ref) }) { label(.plan) }
+            HeaderChip(live: live, popup: false, action: { model.readPlan(ref: row.ref) }) { label(.plan) }
                 .disabled(!model.canReadPlan(row.ref))
                 .help(Text(verbatim: Self.planTooltip))
                 .accessibilityLabel(Text(verbatim: planChip?.spoken ?? ""))
                 .accessibilityHint(Text("opens the plan window", comment: "Header chip for VoiceOver: the Plan chip opens the plan window"))
                 .accessibilityIdentifier("header.plan")
         case .run:
-            HeaderChip(open: runOpen, action: { runOpen.toggle() }) { label(.run) }
+            HeaderChip(open: runOpen, live: live, action: { runOpen.toggle() }) { label(.run) }
                 .popover(isPresented: $runOpen, arrowEdge: .bottom) { content(.run) }
                 .accessibilityLabel(Text(verbatim: runChip?.spoken ?? ""))
                 .accessibilityIdentifier("header.run")
         case .subagents:
-            HeaderChip(open: model.showSubagents, action: { model.showAgent = false; model.showSubagents.toggle() }) { label(.subagents) }
+            HeaderChip(open: model.showSubagents, live: live, action: { model.showAgent = false; model.showSubagents.toggle() }) { label(.subagents) }
                 .help(Text(verbatim: AppCommand.command(.showSubagents).tooltip))
                 .popover(isPresented: $model.showSubagents, arrowEdge: .bottom) { content(.subagents) }
                 .accessibilityIdentifier("header.subagents")
         case .started:
-            HeaderChip(open: startedOpen, action: { startedOpen.toggle() }) { label(.started) }
+            HeaderChip(open: startedOpen, live: live, action: { startedOpen.toggle() }) { label(.started) }
                 .popover(isPresented: $startedOpen, arrowEdge: .bottom) { content(.started, close: { startedOpen = false }) }
                 .accessibilityLabel(Text(verbatim: startedSpoken))
                 .accessibilityIdentifier("header.started")
         case .startedBy:
             // No popover: a click opens the workspace that started it.
-            HeaderChip(action: openStarter) { label(.startedBy) }
+            HeaderChip(live: live, action: openStarter) { label(.startedBy) }
                 .accessibilityLabel(Text("Started by \(model.title(of: row.workspace.startedBy))", comment: "Header chip for VoiceOver: the workspace whose agent started this one"))
                 .accessibilityHint(Text("opens it", comment: "Header chip for VoiceOver: the Started by chip opens the other workspace"))
                 .accessibilityIdentifier("header.startedBy")
@@ -195,6 +245,16 @@ struct HeaderChips: View {
     /// whose popover is open.
     private var changesShown: Bool {
         model.filesSidebarOpen && model.files.ref == row.ref && model.files.lens == .changed
+    }
+
+    /// The Branch chip's tooltip: “Show Changes ⌥⌘1”, with where a direct
+    /// workspace works in front.
+    private var branchTooltip: String {
+        row.workspace.kind == "worktree" ? Self.changesTooltip : Self.directNote + " · " + Self.changesTooltip
+    }
+
+    static var directNote: String {
+        String(localized: "direct in the project folder", comment: "Header chip tooltip and VoiceOver: a workspace that works in the project folder, without a branch of its own")
     }
 
     /// “Show Changes ⌥⌘1”.
@@ -292,14 +352,14 @@ struct HeaderChips: View {
             StartedList(ref: row.ref, close: close).environment(model)
         case .startedBy:
             // In the “+n” list: the chip again, which opens it.
-            HeaderChip(action: { close(); openStarter() }) { label(.startedBy) }.padding(Space.s3)
+            HeaderChip(live: false, action: { close(); openStarter() }) { label(.startedBy) }.padding(Space.s3)
         }
     }
 
     /// “+2”: the folded chips as rows; a click shows that chip's popover in
     /// its place. `v` opens the Subagents list in the same popover when its
     /// chip folded, so there is one popover at this chip.
-    private func more(_ folded: [Kind]) -> some View {
+    private func more(_ folded: [Kind], _ facts: HeaderChipFacts) -> some View {
         let subagentsHere = folded.contains(.subagents)
         let open = Binding(get: { moreOpen || (subagentsHere && model.showSubagents) },
                            set: { if !$0 { moreOpen = false; moreShown = nil; if subagentsHere { model.showSubagents = false } } })
@@ -318,7 +378,7 @@ struct HeaderChips: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(folded, id: \.self) { k in
                         let changes = k == .branch || k == .pr
-                        HeaderChip(popup: !changes && k != .plan, action: {
+                        HeaderChip(live: HeaderChipLook.isLive(k, facts), popup: !changes && k != .plan, action: {
                             if k == .plan {
                                 close()
                                 model.readPlan(ref: row.ref)
@@ -350,13 +410,11 @@ struct HeaderChips: View {
     private var gitRepos: [WorkspaceRepo] { row.workspace.repos.filter(\.isGit) }
 
     /// “sulky/round-tax ↑3 · +36 −7”; your own checkout (`main`, which
-    /// behaves like direct) “direct main”; “· shares the folder with …”.
+    /// behaves like direct) just “main” (the tooltip and VoiceOver say it
+    /// works directly in the project folder); “· shared with …”.
     private var branchRuns: TextRuns? {
         guard let first = gitRepos.first(where: { !$0.branch.isEmpty }) ?? gitRepos.first else { return nil }
         var runs = TextRuns()
-        if row.workspace.kind != "worktree" {
-            runs.add(String(localized: "direct", comment: "Header chip: a workspace in the project folder, without a branch of its own") + " ", Palette.ink)
-        }
         runs.add(first.branch.isEmpty ? "–" : first.branch, Palette.ink, font: .style(.code).weight(.regular))
         let ahead = gitRepos.reduce(0) { $0 + $1.ahead }
         let added = gitRepos.reduce(0) { $0 + $1.added }
@@ -376,23 +434,24 @@ struct HeaderChips: View {
         }
         let shared = (row.session?.sharedWith ?? []).map { model.sharerName($0) }
         if !shared.isEmpty {
-            runs.add(" · " + String(localized: "shares the folder with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"), Palette.dim)
+            runs.add(" · " + String(localized: "shared with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"), Palette.dim)
         }
         return runs
     }
 
-    /// “direct · shares the folder with …” for a direct workspace without
-    /// git that shares the project folder.
+    /// “direct · shared with …” for a direct workspace without git that
+    /// shares the project folder.
     private var folderRuns: TextRuns? {
         let shared = (row.session?.sharedWith ?? []).map { model.sharerName($0) }
         guard row.workspace.kind != "worktree", !shared.isEmpty else { return nil }
         return TextRuns().adding(String(localized: "direct", comment: "Header chip: a workspace in the project folder, without a branch of its own"), Palette.ink)
-            .adding(" · " + String(localized: "shares the folder with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"), Palette.dim)
+            .adding(" · " + String(localized: "shared with \(shared.formatted(.list(type: .and)))", comment: "Header chip: other workspaces work in the same folder"), Palette.dim)
     }
 
     private var branchSpoken: String {
         let first = gitRepos.first
         return [String(localized: "Branch", comment: "Header chip for VoiceOver"), first?.branch ?? "",
+                row.workspace.kind == "worktree" ? "" : Self.directNote,
                 (first?.ahead ?? 0) > 0 ? String(localized: "\(first?.ahead ?? 0) ahead", comment: "Header chip for VoiceOver") : "",
                 (first?.added ?? 0) > 0 ? String(localized: "\(first?.added ?? 0) added", comment: "Header chip for VoiceOver") : "",
                 (first?.deleted ?? 0) > 0 ? String(localized: "\(first?.deleted ?? 0) removed", comment: "Header chip for VoiceOver") : "",
@@ -417,31 +476,36 @@ struct HeaderChips: View {
 
     // MARK: Plan
 
-    /// “Plan · approved 11:18”, “Plan · to approve” while its Approve Plan
-    /// card is open, “Plan · sent back 11:20”: the label in `ink`, the
-    /// outcome in `dim`. Only for a workspace with a plan to read (not
-    /// OpenCode, which delivers none).
-    private var planChip: (text: Text, spoken: String)? {
+    /// “Plan 14:01” for a plan nobody was asked about, “Plan to approve”
+    /// while its Approve Plan card is open, “Plan approved 11:18”, “Plan
+    /// sent back 11:20”, “Plan closed 11:20”: “Plan” in `ink`, the rest in
+    /// `dim`. Only for a workspace with a plan to read (not OpenCode, which
+    /// delivers none).
+    private var planChip: (text: Text, spoken: String, state: PlanReader.Chip)? {
         guard let s = row.session, let plan = PlanReader.plan(of: s) else { return nil }
         let open = row.approvals.contains { $0.isOpen && $0.toolKind == "switch_mode" }
         func time(_ at: Int) -> String { clockTime(unixSeconds: at / 1000) }
+        let state = PlanReader.chip(for: plan, approvalOpen: open)
         let words: String
-        switch PlanReader.chip(for: plan, approvalOpen: open) {
-        case .toApprove: words = String(localized: "Plan · to approve", comment: "Header chip: the plan waits for your approval")
-        case .approved(let at): words = String(localized: "Plan · approved \(time(at))", comment: "Header chip: the plan was approved at a time")
-        case .sentBack(let at): words = String(localized: "Plan · sent back \(time(at))", comment: "Header chip: the plan was sent back at a time")
-        case .closed(let at): words = String(localized: "Plan · closed \(time(at))", comment: "Header chip: the plan's request ended without an answer at a time")
-        case .written(let at): words = String(localized: "Plan · written \(time(at))", comment: "Header chip: a plan nobody was asked about, written at a time")
+        var spoken: String?
+        switch state {
+        case .toApprove: words = String(localized: "Plan to approve", comment: "Header chip: the plan waits for your approval")
+        case .approved(let at): words = String(localized: "Plan approved \(time(at))", comment: "Header chip: the plan was approved at a time")
+        case .sentBack(let at): words = String(localized: "Plan sent back \(time(at))", comment: "Header chip: the plan was sent back at a time")
+        case .closed(let at): words = String(localized: "Plan closed \(time(at))", comment: "Header chip: the plan's request ended without an answer at a time")
+        case .written(let at):
+            words = String(localized: "Plan \(time(at))", comment: "Header chip: a plan nobody was asked about, written at a time")
+            spoken = String(localized: "Plan written \(time(at))", comment: "Header chip for VoiceOver: a plan nobody was asked about, written at a time")
         }
-        // The label up to the first “ · ” in ink, the rest in dim.
+        // The first word in ink, the rest in dim.
         var runs = TextRuns()
-        if let r = words.range(of: " · ") {
-            runs.add(String(words[..<r.lowerBound]), Palette.ink)
-            runs.add(String(words[r.lowerBound...]), Palette.dim)
+        if let r = words.firstIndex(of: " ") {
+            runs.add(String(words[..<r]), Palette.ink)
+            runs.add(String(words[r...]), Palette.dim)
         } else {
             runs.add(words, Palette.ink)
         }
-        return (runs.text, words.replacingOccurrences(of: " · ", with: " "))
+        return (runs.text, spoken ?? words, state)
     }
 
     /// “Read Plan ⌃⌘P”.
@@ -456,11 +520,12 @@ struct HeaderChips: View {
         let text: Text
         let color: Color
         let hollow: Bool
+        let look: HeaderChipRun
         let spoken: String
     }
 
-    /// “run :10040” (green), “run :10040 exited 1” (red), “run :10040
-    /// stopped” (ring). It shows while a run terminal exists, when the
+    /// “run :10040” (green), “run :10040 exited 1” (red), “run :10040”
+    /// (ring, stopped; VoiceOver says so). It shows while a run terminal exists, when the
     /// project has a run script, and whenever the workspace has a port, so
     /// the port stays in sight before the first start.
     private var runChip: RunChip? {
@@ -473,17 +538,49 @@ struct HeaderChips: View {
                 : String(localized: "Dev server \(words)", comment: "Header chip for VoiceOver")
         }
         if let run, run.running {
-            return RunChip(text: label.text, color: Palette.ok, hollow: false,
+            return RunChip(text: label.text, color: Palette.ok, hollow: false, look: .running,
                            spoken: spoken(String(localized: "running", comment: "Header chip for VoiceOver: the dev server runs")))
         }
         if let run, let code = run.exitCode, code != 0 {
             let words = String(localized: "exited \(code)", comment: "Header chip: the dev server ended with an error")
-            return RunChip(text: label.adding(" " + words, Palette.dim).text, color: Palette.red, hollow: false, spoken: spoken(words))
+            return RunChip(text: label.adding(" " + words, Palette.dim).text, color: Palette.red, hollow: false, look: .failed, spoken: spoken(words))
         }
         let configured = !(model.projectConfigs[row.project.id]?.run ?? "").isEmpty
         guard run != nil || configured || portBase > 0 else { return nil }
         let words = String(localized: "stopped", comment: "Header chip: the dev server does not run")
-        return RunChip(text: label.adding(" " + words, Palette.dim).text, color: Palette.gray, hollow: true, spoken: spoken(words))
+        return RunChip(text: label.text, color: Palette.gray, hollow: true, look: .stopped, spoken: spoken(words))
+    }
+}
+
+/// The shim note at the row's trailing edge: “shim 0.3.0 is old · Reclaim to
+/// update”. The link runs Reclaim (⇧⌘R) and is disabled where that is.
+struct ShimNote: View {
+    @Environment(AppModel.self) private var model
+    let old: String
+    @State private var hovering = false
+
+    var body: some View {
+        let reclaim = AppCommand.command(.reclaim)
+        let enabled = reclaim.isEnabled(model)
+        HStack(spacing: 0) {
+            Text("shim \(old) is old", comment: "Header row: the session runs on an older shim than the daemon")
+            Text(verbatim: " · ")
+            Button { reclaim.perform(model) } label: {
+                Text("Reclaim to update", comment: "Header row: the link after the old-shim note, runs Reclaim")
+                    .foregroundStyle(hovering && enabled ? Palette.ink : Palette.dim)
+                    .underline(color: hovering && enabled ? Palette.ink : Palette.lineStrong)
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .onHover { hovering = $0 }
+            .pointerStyle(enabled ? .link : nil)
+            .help(Text(verbatim: reclaim.tooltip))
+            .accessibilityIdentifier("header.reclaim")
+        }
+        .font(.style(.meta))
+        .foregroundStyle(Palette.dim)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
