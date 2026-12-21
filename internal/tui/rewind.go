@@ -37,6 +37,17 @@ type rewindTurn struct {
 	last     int // the newest turn's number: the turns from this one to it are forgotten
 }
 
+// turnKey names a turn by what session.fork sends: the seq that ended the
+// turn before and whether this is the first turn. It is stable while the
+// list shifts – the running turn comes and goes with the session's busy
+// state – so the selection can stay on the same turn instead of an index.
+type turnKey struct {
+	after int64
+	first bool
+}
+
+func (t rewindTurn) key() turnKey { return turnKey{after: t.after, first: t.first} }
+
 // rewindTurns lists the turns of a run that can be rewound, newest first:
 // every turn after the first and the running one, and the first too with
 // beforeFirst (session.context_history's before_first: a snapshot from
@@ -102,8 +113,14 @@ type rewindPick struct {
 	loaded      bool
 	err         string
 	sel         int // the turn, in the list's order
-	choosing    bool
-	choice      int // index into choices()
+	// selKey is the selected turn's key: the list is rebuilt whenever the
+	// session's busy state changes and the running turn leads, shifting
+	// every entry, so sel is kept on the same turn by this key rather
+	// than by the index alone.
+	selKey   turnKey
+	selSet   bool // selKey names a turn, once the list has been seen
+	choosing bool
+	choice   int // index into choices()
 }
 
 type rewindTurnsMsg struct {
@@ -160,6 +177,45 @@ func (m *Model) rewindList() []rewindTurn {
 	return rewindTurns(r.turns, entries, s.EndedAt == 0 && busy(&s), s.TurnFiles, r.beforeFirst)
 }
 
+// keyIndex is the index of the turn r.selKey names in list, or -1 when the
+// key is not set or its turn is gone. The list shifts when the session's
+// busy state changes, so the selection is kept by this key, not by index.
+func (r *rewindPick) keyIndex(list []rewindTurn) int {
+	if !r.selSet {
+		return -1
+	}
+	return slices.IndexFunc(list, func(t rewindTurn) bool { return t.key() == r.selKey })
+}
+
+// syncSel keeps r.sel on the turn r.selKey names: the list is rebuilt
+// whenever the session's busy state changes and the running turn leads, so
+// the index alone shifts under the selection. A key not yet set takes the
+// turn at r.sel. The key handler calls this before it moves or reads the
+// selection; the view only reads.
+func (r *rewindPick) syncSel(list []rewindTurn) {
+	r.sel = clamp(r.sel, 0, max(0, len(list)-1))
+	if len(list) == 0 {
+		return
+	}
+	if !r.selSet {
+		r.selKey, r.selSet = list[r.sel].key(), true
+		return
+	}
+	if i := r.keyIndex(list); i >= 0 {
+		r.sel = i
+	}
+}
+
+// selIndex is the selected turn's index in list for the view: the turn
+// r.selKey names when it is in the list, else r.sel clamped. It reads only
+// – the key handler keeps r.sel in step with the key.
+func (r *rewindPick) selIndex(list []rewindTurn) int {
+	if i := r.keyIndex(list); i >= 0 {
+		return i
+	}
+	return clamp(r.sel, 0, max(0, len(list)-1))
+}
+
 // noFiles says why only the conversation can go back ("": the files can
 // too): another workspace works in the same folder (its edits would go
 // back as well), or there is no git and so no snapshot.
@@ -202,9 +258,11 @@ func (m *Model) rewindKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.afterSelection()
 	}
 	list := m.rewindList()
-	r.sel = clamp(r.sel, 0, max(0, len(list)-1))
+	r.syncSel(list) // keep the selection on the same turn, and clamp it
 	if len(list) == 0 {
 		r.choosing = false
+	} else if r.choosing {
+		r.choice = clamp(r.choice, 0, len(m.rewindChoices(list[r.sel]))-1)
 	}
 	switch key {
 	case "q":
@@ -226,6 +284,7 @@ func (m *Model) rewindKey(key string) (tea.Model, tea.Cmd) {
 			r.choice = clamp(r.choice+dir, 0, len(m.rewindChoices(list[r.sel]))-1)
 		} else if len(list) > 0 {
 			r.sel = clamp(r.sel+dir, 0, len(list)-1)
+			r.selKey, r.selSet = list[r.sel].key(), true
 		}
 		return m, nil
 	case "enter":
@@ -236,7 +295,14 @@ func (m *Model) rewindKey(key string) (tea.Model, tea.Cmd) {
 			r.choosing, r.choice = true, 0
 			return m, nil
 		}
-		t := list[r.sel]
+		// Send the turn the key names, looked up again in the current
+		// list: it may have shifted, and a turn that is gone must not be
+		// sent to – a conversation-only rewind needs no confirm.
+		i := r.keyIndex(list)
+		if i < 0 {
+			return m, flash("the turn list changed – pick a turn again", true)
+		}
+		t := list[i]
 		cs := m.rewindChoices(t)
 		return m, m.rewind(t, cs[clamp(r.choice, 0, len(cs)-1)])
 	}
@@ -369,7 +435,7 @@ func (m *Model) rewindView(w, h int) string {
 		out = append(out, "", sDim.Render(wrap("nothing to rewind yet – a rewind goes back to before a turn after the first, or before the first where its files were saved before it", w)))
 		return fit(strings.Join(out, "\n"), w, h)
 	}
-	r.sel = clamp(r.sel, 0, len(list)-1)
+	sel := r.selIndex(list) // the view reads the selection, it does not set it
 	if r.choosing {
 		out = append(out, m.rewindChoiceLines(list, w)...)
 		return fit(strings.Join(out, "\n"), w, h)
@@ -377,11 +443,11 @@ func (m *Model) rewindView(w, h int) string {
 	out = append(out, sDim.Render(truncate("to before which prompt? newest first", w)), "")
 	rows := make([]string, len(list))
 	for i, t := range list {
-		rows[i] = rewindRow(t, w, i == r.sel)
+		rows[i] = rewindRow(t, w, i == sel)
 	}
 	// Keep the selected turn in view: two lines above the rows, two below.
 	room := max(1, h-len(out)-2)
-	top := clamp(r.sel-room+1, 0, max(0, len(rows)-room))
+	top := clamp(sel-room+1, 0, max(0, len(rows)-room))
 	out = append(out, rows[top:min(len(rows), top+room)]...)
 	out = append(out, "", sDim.Render(truncate("the run so far is never lost: it stops and stays readable", w)))
 	return fit(strings.Join(out, "\n"), w, h)
@@ -421,9 +487,9 @@ var rewindFirstWords = map[rewindChoice]string{rewindBoth: "new run and files", 
 // choices with what each does, then what happens in words.
 func (m *Model) rewindChoiceLines(list []rewindTurn, w int) []string {
 	r := m.rew
-	t := list[r.sel]
+	t := list[r.selIndex(list)]
 	cs := m.rewindChoices(t)
-	r.choice = clamp(r.choice, 0, len(cs)-1)
+	choice := clamp(r.choice, 0, len(cs)-1) // the view reads the choice, it does not set it
 	quoted := "“" + truncate(oneLine(t.prompt), max(4, w-21)) + "”"
 	if t.prompt == "" {
 		quoted = ""
@@ -450,7 +516,7 @@ func (m *Model) rewindChoiceLines(list []rewindTurn, w int) []string {
 	}
 	const wordW = 24
 	for i, c := range cs {
-		if i == r.choice {
+		if i == choice {
 			plain := "▶ " + cell(words[c], wordW) + what[c]
 			if noColor() {
 				out = append(out, truncate("> "+cell(words[c], wordW)+what[c], w))
@@ -500,7 +566,7 @@ func (m *Model) rewindChoiceLines(list []rewindTurn, w int) []string {
 	}
 	out = append(out, sBold.Render("what happens"))
 	moved := fmt.Sprintf("%s go back to %s; the files as they are now stay in a new workspace, %s", files, t.filesTo(), name)
-	switch cs[r.choice] {
+	switch cs[choice] {
 	case rewindBoth:
 		out = append(out, bullet(prompt+", to send or change")...)
 		if t.first {
