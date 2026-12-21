@@ -8,9 +8,10 @@ import (
 )
 
 // TestFindAccount: the account a login or logout meant. It matches the
-// forge kind exactly and the host case-insensitively ("" for any host),
-// and returns nil unless exactly one account matches. The user an account
-// signed in as plays no part in the match.
+// forge kind exactly and the host case-insensitively ("" for any host);
+// GitHub has one API for all its hosts, so it matches for any host. The
+// result is nil unless exactly one account matches, and the user an
+// account signed in as plays no part in it.
 func TestFindAccount(t *testing.T) {
 	st := api.ForgeStatusResult{Forges: []api.ForgeAccount{
 		{Forge: "github", APIURL: "https://api.github.com", Hosts: []string{"github.com"}},
@@ -27,6 +28,7 @@ func TestFindAccount(t *testing.T) {
 		{"host is case-insensitive", "gitlab", "GIT.Example.ORG", &st.Forges[1]},
 		{"no host: the only one of its kind", "forgejo", "", &st.Forges[3]},
 		{"no host: the hostless GitHub account", "github", "", &st.Forges[0]},
+		{"github with a host", "github", "github.example.com", &st.Forges[0]},
 		{"none found: unknown kind", "bitbucket", "", nil},
 		{"none found: a host no account has", "gitlab", "nowhere.example.org", nil},
 		{"several found: two GitLab hosts", "gitlab", "", nil},
@@ -37,14 +39,4 @@ func TestFindAccount(t *testing.T) {
 			}
 		})
 	}
-	// The daemon's forgeAccount matches GitHub for any host (one API for
-	// all its hosts, GitHub Enterprise included); findAccount does not, so
-	// a login or logout with --host on GitHub cannot pick the account out
-	// and loses its confirmation.
-	t.Run("github with a host", func(t *testing.T) {
-		t.Skip("bug: findAccount matches GitHub only without a host, unlike the daemon's forgeAccount")
-		if got := findAccount(st, "github", "github.example.com"); !reflect.DeepEqual(got, &st.Forges[0]) {
-			t.Errorf("findAccount(github, github.example.com) = %+v, want the GitHub account", got)
-		}
-	})
 }

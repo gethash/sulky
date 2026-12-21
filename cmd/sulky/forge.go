@@ -367,11 +367,12 @@ func accountName(a api.ForgeAccount) string {
 	return a.Forge
 }
 
-// findAccount picks the account a login or logout meant.
+// findAccount picks the account a login or logout meant; GitHub has one API for all its hosts.
 func findAccount(st api.ForgeStatusResult, kind, host string) *api.ForgeAccount {
 	var match []api.ForgeAccount
 	for _, a := range st.Forges {
-		if a.Forge == kind && (host == "" || strings.EqualFold(a.Host, host)) {
+		// "github" matches any host, like the daemon's forgeAccount (internal/daemon/forge.go).
+		if a.Forge == kind && (host == "" || kind == "github" || strings.EqualFold(a.Host, host)) {
 			match = append(match, a)
 		}
 	}
