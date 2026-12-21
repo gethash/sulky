@@ -353,6 +353,7 @@ type transcriptMsg struct {
 	options   *api.SessionOptionsResult // nil for a session that does not run
 	subagents []attention.Subagent
 }
+
 // subscribeFailedMsg: a session's subscribe failed, so the pane keeps no
 // live events; Update drops the mark and the next rebuild subscribes again.
 type subscribeFailedMsg struct{ id string }
