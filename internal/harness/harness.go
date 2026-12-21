@@ -131,7 +131,7 @@ func ResumeHint(h config.Harness, cwd, acpSessionID string) string {
 	if acpSessionID == "" || h.Resume == "" {
 		return ""
 	}
-	return strings.NewReplacer("{cwd}", shellQuote(cwd), "{id}", acpSessionID).Replace(h.Resume)
+	return strings.NewReplacer("{cwd}", ShellQuote(cwd), "{id}", acpSessionID).Replace(h.Resume)
 }
 
 // ResumeProgram is the program the resume command runs: the first word of
@@ -146,7 +146,8 @@ func ResumeProgram(h config.Harness) string {
 	return f[0]
 }
 
-func shellQuote(s string) string {
+// ShellQuote quotes s for a shell: unchanged when it holds no special character, else single-quoted.
+func ShellQuote(s string) string {
 	if s != "" && !strings.ContainsAny(s, " '\"$`\\!*?[]{}()<>|&;#~") {
 		return s
 	}

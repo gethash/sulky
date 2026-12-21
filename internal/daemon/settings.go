@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -203,7 +204,7 @@ func keysOrNil(m map[string]string) []string {
 	if len(m) == 0 {
 		return nil
 	}
-	return sortedKeys(m)
+	return slices.Sorted(maps.Keys(m))
 }
 
 // changedProject reloads after a write and returns the project's new state.

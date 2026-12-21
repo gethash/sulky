@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -130,7 +131,7 @@ func (s *Supervisor) Configure(ctx context.Context, id string, req ConfigureRequ
 			changes = append(changes, c)
 		}
 	}
-	for _, k := range sortedKeys(req.Options) {
+	for _, k := range slices.Sorted(maps.Keys(req.Options)) {
 		changes = append(changes, change{id: k, value: req.Options[k]})
 	}
 	if req.Model != "" {

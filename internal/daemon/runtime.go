@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -25,6 +23,7 @@ import (
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/msg"
+	"github.com/gethash/sulky/internal/shim"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/terminal"
 	"github.com/gethash/sulky/internal/workspace"
@@ -80,30 +79,11 @@ func (d *Daemon) setWSStateMessage(id, state, detail string, m *msg.Message) {
 // spawnTerminalShim starts `sulky tshim <spec>` in its own session, so the
 // terminal outlives the daemon; its output goes to a log beside the spec.
 func (d *Daemon) spawnTerminalShim(specPath string) error {
-	logf, err := os.OpenFile(strings.TrimSuffix(specPath, ".json")+".log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer logf.Close()
-	cmd := exec.Command(d.opts.ShimCommand[0], "tshim", specPath)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
-	// Instrumented test builds (-cover, -race) report through these.
-	for _, k := range []string{"GOCOVERDIR", "GORACE"} {
-		if v, ok := os.LookupEnv(k); ok {
-			cmd.Env = append(cmd.Env, k+"="+v)
-		}
-	}
-	cmd.Dir = "/"
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }() // reap it if it ends while the daemon lives
-	return nil
+	logPath := strings.TrimSuffix(specPath, ".json") + ".log"
+	argv := []string{d.opts.ShimCommand[0], "tshim", specPath}
+	return shim.Spawn(argv, []string{"PATH=" + os.Getenv("PATH")}, logPath)
 }
 
-// shellCommand runs a script through the user's login shell (nvm, rbenv, …).
 // scriptTerminal: the names of the project's scripts' terminals, which
 // only setup, run and archive start.
 func scriptTerminal(name string) bool {
@@ -113,6 +93,7 @@ func scriptTerminal(name string) bool {
 // terminalName is what a client may call a terminal of its own.
 var terminalName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$`)
 
+// shellCommand runs a script through the user's login shell (nvm, rbenv, …).
 func shellCommand(script string) []string {
 	sh := os.Getenv("SHELL")
 	if sh == "" {

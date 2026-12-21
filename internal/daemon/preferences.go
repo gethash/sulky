@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,7 +58,7 @@ func (d *Daemon) registerPreferences() {
 			if q.MinInterval != nil {
 				e.setOrDelete("notify", "min_interval", *q.MinInterval, *q.MinInterval == "")
 			}
-			for _, id := range sortedKeys(q.Projects) {
+			for _, id := range slices.Sorted(maps.Keys(q.Projects)) {
 				e.set("project."+id, "notify", q.Projects[id])
 			}
 		})

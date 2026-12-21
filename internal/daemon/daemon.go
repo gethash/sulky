@@ -282,25 +282,37 @@ func Run(ctx context.Context, opts Options) error {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
-	go func() {
-		for range hup {
-			if err := d.reload(); err != nil {
-				d.log.Error("reload config", "err", err)
-			} else {
-				d.log.Info("config reloaded")
+
+	// loops tracks the background loops so Run can wait for them at stop;
+	// nctx ends them.
+	var loops sync.WaitGroup
+	track := func(fn func()) {
+		loops.Add(1)
+		go func() { defer loops.Done(); fn() }()
+	}
+	track(func() {
+		for {
+			select {
+			case <-nctx.Done():
+				return
+			case <-hup:
+				if err := d.reload(); err != nil {
+					d.log.Error("reload config", "err", err)
+				} else {
+					d.log.Info("config reloaded")
+				}
 			}
 		}
-	}()
-
-	go d.notifier.Run(nctx)
-	go d.gitLoop(nctx)
-	go d.searchLoop(nctx)
-	go d.titleLoop(nctx)
-	go d.queueLoop(nctx)
-	go d.holdLoop(nctx)
-	go d.prLoop(nctx)
-	go d.archiveLoop(nctx)
-	go d.limitsLoop(nctx)
+	})
+	track(func() { d.notifier.Run(nctx) })
+	track(func() { d.gitLoop(nctx) })
+	track(func() { d.searchLoop(nctx) })
+	track(func() { d.titleLoop(nctx) })
+	track(func() { d.queueLoop(nctx) })
+	track(func() { d.holdLoop(nctx) })
+	track(func() { d.prLoop(nctx) })
+	track(func() { d.archiveLoop(nctx) })
+	track(func() { d.limitsLoop(nctx) })
 
 	d.log.Info("sulky daemon ready", "home", l.Home, "socket", l.APISocket(), "version", Version)
 	if opts.Ready != nil {
@@ -310,10 +322,20 @@ func Run(ctx context.Context, opts Options) error {
 	case <-ctx.Done():
 	case err = <-serveErr:
 	}
+	stopNotify() // the loops end with nctx
 	ln.Close()
 	d.api.Close()
 	d.sup.Close()
 	d.waitSnapshots(snapshotWait)
+	// Wait for the loops, bounded like waitSnapshots: a stopping daemon
+	// never hangs on one.
+	done := make(chan struct{})
+	go func() { loops.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(snapshotWait):
+		d.log.Warn("daemon loops still running at stop", "waited", snapshotWait)
+	}
 	_ = os.Remove(l.APISocket())
 	d.log.Info("sulky daemon stopped (sessions keep running)")
 	return err
