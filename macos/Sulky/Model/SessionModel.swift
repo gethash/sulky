@@ -387,7 +387,9 @@ import SwiftUI
         guard switched || list != entries else { return }
         if list != entries {
             entries = list
+            let p = Perf.begin("blocks", log: false)
             blocks = TranscriptBlock.blocks(list)
+            Perf.end(p, "\(list.count)")
         }
         let key = EditHunks.key(session: id ?? "", list)
         if key != editHunksKey { editHunksKey = key }

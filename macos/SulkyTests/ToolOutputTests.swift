@@ -6,8 +6,9 @@ import Testing
 @testable import Sulky
 
 /// Tool output per call (board 15h): the opened calls and their fetched
-/// output kept per session, failures on their call's row, thoughts with
-/// inline Markdown, links that read as links beside search hits.
+/// output kept per session, thoughts with inline Markdown, links that read
+/// as links beside search hits. A failure on its call's row is a block
+/// rule: SulkyCoreTests' `TranscriptBlocksTests`.
 @MainActor struct ToolOutputTests {
     /// A store whose daemon answers from `answers` and counts the asks.
     @MainActor final class Daemon {
@@ -72,29 +73,9 @@ import Testing
         #expect(await o.text("t1") == "ok", "Copy Output on a closed row asks for it")
     }
 
-    /// A failure marks its own call's row, also across the agent's words
-    /// and for any tool; a second line only when the row is not there.
-    @Test func aFailureMarksItsCallsRow() {
-        let es = [
-            Entry(seq: 1, kind: "prompt", text: "go"),
-            Entry(seq: 2, kind: "tool_call", text: "git ls-files | head -100", toolCallId: "c1", toolKind: "execute", toolStatus: "failed"),
-            Entry(seq: 3, kind: "message", text: "Let me look."),
-            Entry(seq: 4, kind: "tool_failed", text: "failed git ls-files | head -100", toolCallId: "c1", toolKind: "execute"),
-            Entry(seq: 5, kind: "tool_failed", text: "failed npm test", toolCallId: "gone", toolKind: "execute"),
-        ]
-        let blocks = TranscriptBlock.blocks(es)
-        #expect(blocks.map(TranscriptBlockTests.sig) == ["prompt 1", "tools [2]", "message 3", "tools [5]"])
-        guard case .tools(let run, _) = blocks[1] else { Issue.record("no run"); return }
-        #expect(run[0].toolStatus == "failed")
-        // Never across turns: the next prompt ends the search.
-        let next = TranscriptBlock.blocks(Array(es.prefix(2)) + [Entry(seq: 3, kind: "prompt", text: "again"), es[3]])
-        #expect(next.map(TranscriptBlockTests.sig) == ["prompt 1", "tools [2]", "prompt 3", "tools [4]"])
-    }
-
-    @Test func aThoughtOfWhiteSpaceHasNoNode() {
-        let blocks = TranscriptBlock.blocks([Entry(seq: 1, kind: "prompt", text: "go"), Entry(seq: 2, kind: "thought", text: "\n\n"),
-                                             Entry(seq: 3, kind: "thought", text: "\n\n**Starting check**\n\nI look.")])
-        #expect(blocks.map(TranscriptBlockTests.sig) == ["prompt 1", "thought 3"])
+    /// A thought's inline Markdown: no asterisks, no blank lines before
+    /// it (its node: SulkyCoreTests' `TranscriptBlocksTests`).
+    @Test func aThoughtReadsWithInlineMarkdown() {
         let a = InlineMemo.inline(ThoughtText.trimmed("\n\n**Starting check**\n\nI look."))
         #expect(String(a.characters) == "Starting check\n\nI look.", "no asterisks, no blank lines before")
         #expect(a.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })

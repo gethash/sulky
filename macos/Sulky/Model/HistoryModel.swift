@@ -118,7 +118,9 @@ import SwiftUI
 
     private func setEntries(_ list: [Entry], of session: String?) {
         entries = list
+        let p = Perf.begin("blocks", log: false)
         blocks = TranscriptBlock.blocks(list)
+        Perf.end(p, "\(list.count)")
         markdown.fill(list, for: session)
     }
 

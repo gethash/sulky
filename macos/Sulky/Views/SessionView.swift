@@ -612,12 +612,6 @@ struct TranscriptView: View {
     }
 }
 
-extension TranscriptBlock {
-    /// Your prompt (or another agent's): a turn's start, pinned once it
-    /// scrolled away.
-    var isPrompt: Bool { if case .prompt = self { true } else { false } }
-}
-
 /// A prompt row tells the band where it stands.
 private struct PromptFrame: ViewModifier {
     let id: Int
