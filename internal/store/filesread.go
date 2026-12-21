@@ -167,15 +167,20 @@ type FileRead struct {
 // Hashed reports whether the daemon filled in what the file held.
 func (f FileRead) Hashed() bool { return f.hashed }
 
+// filesReadQuery is the statement FilesRead runs, a constant so the
+// query-plan test explains exactly what the method executes. Its MAX(seq)
+// subquery is served by migration 042's file_read_path_subagent index.
+const filesReadQuery = `SELECT f.path, f.repo_id, f.rel, f.kind, f.seq, f.ts, f.size, f.mtime, f.hash, f.subagent,
+	COALESCE((SELECT MIN(t.seq) FROM session_turn t WHERE t.session_id = f.session_id AND t.seq >= f.seq), 0)
+	FROM file_read f
+	WHERE f.session_id = ? AND f.seq = (SELECT MAX(g.seq) FROM file_read g WHERE g.session_id = f.session_id AND g.path = f.path AND g.subagent = f.subagent)
+	ORDER BY f.seq DESC, f.path`
+
 // FilesRead returns the files a session read or edited, the latest call
 // per path and subagent (the agent's own and each subagent's row for the
 // same path), newest first.
 func (s *Store) FilesRead(sessionID string) ([]FileRead, error) {
-	rows, err := s.db.Query(`SELECT f.path, f.repo_id, f.rel, f.kind, f.seq, f.ts, f.size, f.mtime, f.hash, f.subagent,
-		COALESCE((SELECT MIN(t.seq) FROM session_turn t WHERE t.session_id = f.session_id AND t.seq >= f.seq), 0)
-		FROM file_read f
-		WHERE f.session_id = ? AND f.seq = (SELECT MAX(g.seq) FROM file_read g WHERE g.session_id = f.session_id AND g.path = f.path AND g.subagent = f.subagent)
-		ORDER BY f.seq DESC, f.path`, sessionID)
+	rows, err := s.db.Query(filesReadQuery, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +229,18 @@ type FileEdit struct {
 	MTime int64
 }
 
+// lastEditAfterQuery is the statement LastEditAfter runs, a constant so the
+// query-plan test explains exactly what the method executes. Its rel/kind
+// filter is served by migration 042's file_read_rel_kind_ts index.
+const lastEditAfterQuery = `SELECT f.session_id, f.seq, f.ts, f.subagent, f.hash, f.size, f.mtime, s.harness, w.project_id || '/' || w.name
+	FROM file_read f
+	JOIN session s ON s.id = f.session_id
+	JOIN workspace w ON w.id = s.workspace_id
+	JOIN workspace_repo r ON r.workspace_id = s.workspace_id AND r.repo_id = f.repo_id
+	WHERE f.kind = 'edit' AND f.rel = ? AND r.path = ? AND f.hash IS NOT NULL
+	  AND (f.ts > ? OR (f.session_id = ? AND f.seq > ?))
+	ORDER BY f.ts DESC, f.seq DESC LIMIT 1`
+
 // LastEditAfter returns the newest edit (an edit tool call or a shell
 // write, by any session and subagent) of the file rel in the folder root
 // (a workspace repo's path: every workspace on that folder counts, its
@@ -234,14 +251,7 @@ type FileEdit struct {
 func (s *Store) LastEditAfter(root, rel, sessionID string, seq, ts int64) (FileEdit, bool, error) {
 	var e FileEdit
 	var hash string
-	err := s.db.QueryRow(`SELECT f.session_id, f.seq, f.ts, f.subagent, f.hash, f.size, f.mtime, s.harness, w.project_id || '/' || w.name
-		FROM file_read f
-		JOIN session s ON s.id = f.session_id
-		JOIN workspace w ON w.id = s.workspace_id
-		JOIN workspace_repo r ON r.workspace_id = s.workspace_id AND r.repo_id = f.repo_id
-		WHERE f.kind = 'edit' AND f.rel = ? AND r.path = ? AND f.hash IS NOT NULL
-		  AND (f.ts > ? OR (f.session_id = ? AND f.seq > ?))
-		ORDER BY f.ts DESC, f.seq DESC LIMIT 1`, rel, root, ts, sessionID, seq).
+	err := s.db.QueryRow(lastEditAfterQuery, rel, root, ts, sessionID, seq).
 		Scan(&e.Session, &e.Seq, &e.TS, &e.Subagent, &hash, &e.Size, &e.MTime, &e.Harness, &e.Workspace)
 	if err == sql.ErrNoRows {
 		return FileEdit{}, false, nil
