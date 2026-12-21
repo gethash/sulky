@@ -63,6 +63,7 @@ func (m *Model) showView(v view) tea.Cmd {
 // setScope narrows to a project ("": every project) in the view shown.
 func (m *Model) setScope(project string) tea.Cmd {
 	m.scope, m.boardSel = project, 0
+	m.boardSelRef = "" // the focus is pane 0 of the new scope; a stale ref would jump it back
 	return m.enterView()
 }
 

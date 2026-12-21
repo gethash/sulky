@@ -1804,3 +1804,86 @@ func TestAgentWords(t *testing.T) {
 		t.Fatalf("confirm %q", m.confirmText)
 	}
 }
+
+// The Board's focus follows its workspace across re-sorts: when a snapshot
+// re-orders the panes, boardSel stays on the focused workspace instead of
+// sliding to whichever workspace lands at its old index.
+func TestBoardFocusFollowsWorkspace(t *testing.T) {
+	m, _ := setup(t)
+	row := func(id, name, state string) api.BoardRow {
+		return api.BoardRow{
+			Project:   store.Project{ID: "shop", Name: "Shop"},
+			Workspace: store.Workspace{ID: id, ProjectID: "shop", Name: name, Kind: store.KindWorktree, State: store.WSReady, PortBase: 20000, Repos: []store.WorkspaceRepo{{RepoID: "shop/site", IsGit: true, Branch: "main"}}},
+			Session:   &store.Session{ID: id, WorkspaceID: id, Harness: "claude", AuthMode: "subscription", State: state, StateSince: galleryNow.UnixMilli(), LastSummary: "working"},
+		}
+	}
+	snapshot := func(gamma string) {
+		st := api.StatusResult{
+			Projects: []api.ProjectSummary{{ID: "shop", Name: "Shop"}},
+			Rows: []api.BoardRow{
+				row("w1", "alpha", attention.NeedsApproval), // rank 0
+				row("w2", "beta", attention.Stalled),        // rank 4
+				row("w3", "gamma", gamma),                   // rank 6, then 1
+			},
+		}
+		m.Update(snapshotMsg{status: st, inbox: m.inbox, usage: m.usage, editor: m.editor})
+	}
+	snapshot(attention.Running) // the Board orders them alpha, beta, gamma
+	key(t, m, "2")              // the Board
+	key(t, m, "l")              // focus beta, the second pane
+	if it, ok := m.selected(); !ok || it.ref != "shop/beta" {
+		t.Fatalf("focus before the re-sort: %v %q", ok, it.ref)
+	}
+	// gamma starts waiting: it jumps ahead of beta, which slides back a pane.
+	snapshot(attention.Error)
+	if it, ok := m.selected(); !ok || it.ref != "shop/beta" {
+		t.Fatalf("focus after the re-sort: %v %q", ok, it.ref)
+	}
+	if m.boardSel != 2 || m.boardSelRef != "shop/beta" {
+		t.Fatalf("boardSel %d, ref %q", m.boardSel, m.boardSelRef)
+	}
+}
+
+// Opening a workspace that is not among the Board's four most urgent does
+// not switch to the Board and does not move its focus; it flashes instead.
+func TestEnterLowRankKeepsBoardFocus(t *testing.T) {
+	m, _ := setup(t)
+	row := func(id, name, state string) api.BoardRow {
+		return api.BoardRow{
+			Project:   store.Project{ID: "shop", Name: "Shop"},
+			Workspace: store.Workspace{ID: id, ProjectID: "shop", Name: name, Kind: store.KindWorktree, State: store.WSReady, PortBase: 20000, Repos: []store.WorkspaceRepo{{RepoID: "shop/site", IsGit: true, Branch: "main"}}},
+			Session:   &store.Session{ID: id, WorkspaceID: id, Harness: "claude", AuthMode: "subscription", State: state, StateSince: galleryNow.UnixMilli(), LastSummary: "working"},
+		}
+	}
+	st := api.StatusResult{
+		Projects: []api.ProjectSummary{{ID: "shop", Name: "Shop"}},
+		Rows: []api.BoardRow{
+			row("w1", "one", attention.NeedsApproval), // rank 0
+			row("w2", "two", attention.Error),         // rank 1
+			row("w3", "three", attention.RateLimited), // rank 3
+			row("w4", "four", attention.Stalled),      // rank 4
+			row("w5", "five", attention.Running),      // rank 6: fifth, not shown
+		},
+	}
+	m.Update(snapshotMsg{status: st, inbox: m.inbox, usage: m.usage, editor: m.editor})
+	key(t, m, "2") // the Board
+	key(t, m, "l") // focus the second pane, two
+	if m.boardSelRef != "shop/two" {
+		t.Fatalf("focus before: %q", m.boardSelRef)
+	}
+	key(t, m, "q") // back to the Inbox
+	pick(m, "board", "shop/five")
+	key(t, m, "enter")
+	if m.view != viewOverview {
+		t.Fatalf("enter on a low-ranked workspace switched to the Board: view %v", m.view)
+	}
+	if m.boardSel != 1 || m.boardSelRef != "shop/two" {
+		t.Fatalf("the Board's focus moved: boardSel %d, ref %q", m.boardSel, m.boardSelRef)
+	}
+	if m.scope != "" {
+		t.Fatalf("the scope changed: %q", m.scope)
+	}
+	if !strings.Contains(m.flash, "not among the 4 most urgent") {
+		t.Fatalf("flash %q", m.flash)
+	}
+}
