@@ -37,7 +37,7 @@ Its mode `auto` also ran a deletion without asking; like every `auto` stop it ne
 Every session records and shows its billing mode:
 
 - `subscription`: your Claude (or ChatGPT, or Google) login. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and the harness's `key_env` (`OPENAI_API_KEY` for Codex, `GEMINI_API_KEY` for Antigravity) are never passed to such a session, and sulky warns if they are set.
-- `api_key`: sulky reads the key from the macOS keychain (`sulky harness key set <harness>`, from stdin) and passes it in `key_env` (default `ANTHROPIC_API_KEY`).
+- `api_key`: sulky reads the key from the macOS keychain (`sulky harness key set <harness>`, from stdin) and passes it in `key_env` (default `ANTHROPIC_API_KEY`). A key set or removed with the command, or a login made in a harness's own tool, shows in Settings within 30 seconds; one set in Settings shows at once.
 - `provider`: the harness uses the providers configured in its own settings (OpenCode).
 
 Claude models in OpenCode need an API key; sulky warns otherwise.

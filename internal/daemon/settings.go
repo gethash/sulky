@@ -442,6 +442,7 @@ func (d *Daemon) harnessKey(p json.RawMessage, store bool) (api.HarnessInfo, err
 	} else if err := harness.OSKeychain.Delete(harness.KeychainService, q.Name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return api.HarnessInfo{}, fmt.Errorf("remove the key of %s: %v", q.Name, err)
 	}
+	d.keychainSeen.forget(keyStoredKey(q.Name))
 	d.bus.Publish(bus.Event{Type: bus.ProjectChanged}) // other clients refetch harnesses
 	return d.harnessInfo(q.Name), nil
 }

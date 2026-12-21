@@ -113,9 +113,12 @@ type Daemon struct {
 	snaps    sync.WaitGroup
 	snapGate sync.RWMutex
 	snapStop bool
-	// optionsCache: by harness name, the options of its newest session
-	// (harnessOpts), so harness.list folds a log only when it grew.
+	// optionsCache: by harness name, the fold of its newest session
+	// (*optionsFold), so harness.list folds only what the log gained.
 	optionsCache sync.Map
+	// keychainSeen: whether keychain items exist, for keychainTTL, so
+	// harness.list does not run /usr/bin/security per harness each time.
+	keychainSeen presenceCache
 	// probes: the options of harnesses that never ran a session, read by
 	// starting them once without a prompt (probe.go).
 	probes probes
