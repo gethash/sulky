@@ -1069,7 +1069,11 @@ func (l *liveSession) readLoop() {
 	defer close(l.done)
 	defer l.acp.Close()
 	sc := bufio.NewScanner(l.conn)
-	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	// The shim forwards harness frames up to shim.MaxFrame wrapped in a
+	// JSON envelope, and Go's encoder escapes < > & inside the frame, so a
+	// line can grow up to ~6x. The scanner must hold the whole envelope or
+	// sc.Scan fails with bufio.ErrTooLong and the daemon reattaches forever.
+	sc.Buffer(make([]byte, 0, 1<<20), shim.MaxFrame*6+4096)
 	batch := store.Apply{SessionID: l.id, Closed: map[string]string{}}
 	flush := func() {
 		l.mu.Lock()
@@ -1168,6 +1172,9 @@ func (l *liveSession) readLoop() {
 				l.acp.Dispatch(msg)
 			}
 		}
+	}
+	if err := sc.Err(); err != nil {
+		l.sup.Log.Error("shim stream read failed", "session", l.id, "err", err)
 	}
 	if len(batch.Events) > 0 || len(batch.Opened) > 0 || len(batch.Closed) > 0 {
 		flush()

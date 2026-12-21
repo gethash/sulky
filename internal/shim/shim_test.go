@@ -50,7 +50,10 @@ func dial(t *testing.T, layout paths.Layout, id string, from int64) *testClient 
 	}
 	t.Cleanup(func() { conn.Close() })
 	c := &testClient{conn: conn, enc: json.NewEncoder(conn), sc: bufio.NewScanner(conn)}
-	c.sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	// The reader must hold a whole envelope line: the shim wraps frames up
+	// to MaxFrame and Go's encoder escapes < > & inside them, so a line can
+	// grow up to ~6x (the same room the production scanners allow).
+	c.sc.Buffer(make([]byte, 0, 1<<20), MaxFrame*6+4096)
 	c.enc.Encode(ClientMsg{Op: "hello", FromSeq: from})
 	return c
 }
@@ -180,6 +183,59 @@ func TestOverlongFrameIsDropped(t *testing.T) {
 	}
 	c.enc.Encode(ClientMsg{Op: "close"})
 	<-done
+}
+
+// A frame just under MaxFrame, full of '<': the shim wraps it in a JSON
+// envelope and Go's encoder escapes the '<' (\u003c, six bytes each), so the
+// line on the wire grows up to ~6x the frame — past a scanner limit that
+// only allows MaxFrame. Both the shim's serve scanner (client → shim) and the
+// daemon's readLoop (shim → client) need room for the envelope, or they fail
+// with bufio.ErrTooLong and the session is reattached forever. MaxFrame is
+// lowered so the test stays fast.
+func TestFrameNearMaxFrameSurvivesEscaping(t *testing.T) {
+	old := MaxFrame
+	MaxFrame = 1024
+	defer func() { MaxFrame = old }()
+	// The harness waits for the frame on stdin, so the send is never dropped.
+	layout, done := startShim(t, "s10", "/bin/sh", "-c", `read x`)
+	c := dial(t, layout, "s10", 1)
+	// A frame slightly under MaxFrame, mostly '<'.
+	frame := json.RawMessage(`{"jsonrpc":"2.0","method":"big","params":"` + strings.Repeat("<", 900) + `"}`)
+	if len(frame) >= MaxFrame {
+		t.Fatalf("frame is %d bytes, want under the %d byte limit", len(frame), MaxFrame)
+	}
+	c.enc.Encode(ClientMsg{Op: "send", Frame: frame})
+	// The echoed envelope comes back with the '<' escaped (\u003c), so the
+	// frame the reader holds is longer than MaxFrame — the very inflation
+	// that broke a scanner limit of MaxFrame. The reader's scanner must hold
+	// the whole line.
+	var got int
+	for exited := false; !exited; {
+		m := c.next(t, 10*time.Second)
+		if m.Env == nil {
+			continue
+		}
+		if m.Env.Dir == eventlog.DirOut {
+			got = len(m.Env.Frame)
+		}
+		sys, ok := eventlog.ParseSys(m.Env.Frame)
+		exited = ok && m.Env.Dir == eventlog.DirSys && sys.Event == eventlog.SysHarnessExit
+	}
+	if got == 0 {
+		t.Fatal("never received the echoed frame")
+	}
+	if got <= MaxFrame {
+		t.Fatalf("echo frame is %d bytes, want more than MaxFrame (%d): the escaping did not inflate it", got, MaxFrame)
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shim did not end")
+	}
 }
 
 // The socket protocol only grows (see the package comment): this pins the
