@@ -706,3 +706,42 @@ func TestLogCancel(t *testing.T) {
 		t.Fatalf("took %v", d)
 	}
 }
+
+// A fetch that moves the upstream, or a new tag, changes the ref chips and
+// the upstream counts while the branch, HEAD and base stay put: the cached
+// preamble must not hide that.
+func TestLogPreambleFollowsRefs(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	bare := filepath.Join(tmp, "origin.git")
+	run(t, tmp, "init", "-q", "--bare", "-b", "trunk", bare)
+	a := filepath.Join(tmp, "a")
+	run(t, tmp, "clone", "-q", bare, a)
+	commitFile(t, a, "f.txt", "1\n", "one")
+	run(t, a, "push", "-q", "origin", "HEAD:trunk")
+	run(t, a, "branch", "-q", "--set-upstream-to=origin/trunk", "trunk")
+	b := filepath.Join(tmp, "b")
+	run(t, tmp, "clone", "-q", bare, b)
+	r := store.WorkspaceRepo{RepoID: "p/r", Path: a, Branch: "trunk"}
+
+	l := Log(t.Context(), r, LogOpts{Scope: LogAll})
+	if l.Error != "" || l.BehindUpstream == nil || *l.BehindUpstream != 0 {
+		t.Fatalf("before the fetch: %+v", l)
+	}
+	commitFile(t, b, "g.txt", "1\n", "remote one")
+	run(t, b, "push", "-q", "origin", "HEAD:trunk")
+	run(t, a, "fetch", "-q")
+	l = Log(t.Context(), r, LogOpts{Scope: LogAll})
+	if l.Error != "" || l.BehindUpstream == nil || *l.BehindUpstream != 1 {
+		t.Fatalf("after the fetch the upstream count is stale: %+v", l)
+	}
+
+	head := revParse(t, a, "HEAD")
+	run(t, a, "tag", "v1")
+	l = Log(t.Context(), r, LogOpts{Scope: LogAll})
+	for _, c := range l.Commits {
+		if c.SHA == head && !slices.Contains(chipsOf(c), "tag:v1") {
+			t.Fatalf("the new tag is missing from the chips: %v", chipsOf(c))
+		}
+	}
+}
