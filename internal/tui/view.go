@@ -333,7 +333,11 @@ func (m *Model) footer() string {
 	case m.mode == inputConfirm && len(m.confirmLines) > 0:
 		return m.confirmBlockView()
 	case m.mode == inputConfirm:
-		return truncate(sAccent.Render(m.confirmText+"  [y/N]"), m.width)
+		out := truncate(sAccent.Render(m.confirmText+"  [y/N]"), m.width)
+		if m.confirmFoot != "" { // a y-only confirm names its keys under the question
+			out += "\n" + truncate(m.confirmFoot, m.width)
+		}
+		return out
 	case m.mode == inputRestore:
 		return m.restoreView()
 	case m.mode == inputNewForm && m.form != nil:

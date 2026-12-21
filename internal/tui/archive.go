@@ -138,12 +138,23 @@ func (m *Model) updateArchive(msg tea.Msg) (tea.Cmd, bool) {
 		m.applyArchPane(msg)
 		return nil, true
 	case archiveCheckMsg:
+		if m.mode != inputNone {
+			return flash("archive check ready – press w again", false), true
+		}
 		lines, question, force := archiveBlock(msg.it, msg.checks, msg.del)
 		if question == "" {
 			return m.confirmBlock(lines, "", nil), true
 		}
-		return m.confirmBlock(lines, question, func() tea.Cmd { return m.archive(msg.it, force, msg.del) }), true
+		cmd := m.confirmBlock(lines, question, func() tea.Cmd { return m.archive(msg.it, force, msg.del) })
+		if force {
+			m.confirmYesOnly = true
+			m.confirmFoot = sBold.Render("y archive --force") + sDim.Render("   esc cancel · enter does not confirm")
+		}
+		return cmd, true
 	case archiveManyMsg:
+		if m.mode != inputNone {
+			return flash("archive check ready – press w again", false), true
+		}
 		return m.askMany(msg), true
 	case archiveManyDoneMsg:
 		for _, ref := range msg.done {
@@ -1389,6 +1400,10 @@ func (m *Model) askMany(msg archiveManyMsg) tea.Cmd {
 	}
 	run := func(idx []int, force bool) tea.Cmd { return m.archiveMany(msg, idx, force) }
 	cmd := m.confirmBlock(lines, question, func() tea.Cmd { return run(yes, withForce) })
+	if withForce {
+		m.confirmYesOnly = true
+		m.confirmFoot = sBold.Render("y archive --force") + sDim.Render("   esc cancel · enter does not confirm")
+	}
 	if alt != "" {
 		all := append(slices.Clone(pass), forced...)
 		slices.Sort(all)

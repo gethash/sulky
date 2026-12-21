@@ -469,7 +469,7 @@ func (m *Model) planDecide(info planInfo, o planOption, reason string) tea.Cmd {
 		return func() tea.Msg {
 			err := m.call(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: o.kind, OptionID: o.id, Confirm: confirm}, nil)
 			if _, ok := isConfirm(err); ok && !confirm {
-				return planConfirmMsg{confirmMsg{"approvals off for this workspace – asks to confirm – go ahead?", func() tea.Cmd { return decide(true) }},
+				return planConfirmMsg{confirmMsg{label: "approvals off for this workspace – asks to confirm – go ahead?", fn: func() tea.Cmd { return decide(true) }},
 					fmt.Sprintf("%d %s", o.n, o.label)}
 			}
 			if err != nil {

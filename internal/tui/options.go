@@ -39,10 +39,12 @@ type optionsMsg struct {
 }
 
 // confirmMsg asks before sending a request again with confirm (the daemon
-// answered CodeConfirm).
+// answered CodeConfirm). yesOnly marks a destructive answer: y confirms it,
+// enter does not (as for a purge).
 type confirmMsg struct {
-	label string
-	fn    func() tea.Cmd
+	label   string
+	fn      func() tea.Cmd
+	yesOnly bool
 }
 
 // isConfirm reports whether err asks for a confirmation (api.CodeConfirm).
