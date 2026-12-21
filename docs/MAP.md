@@ -108,7 +108,7 @@ Where: `internal/api/`
 - `types.go` – methods, params, results
 - `types_*.go` – the same by topic
 - `types_history.go` – git history, a file's timeline, ref watch, `cancel`
-- `server.go` – refuses other users, per-request contexts for `cancel`
+- `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
 - `client.go`
@@ -118,6 +118,7 @@ Where: `internal/api/`
 Tests:
 
 - `*_test.go`
+- `notify_test.go` – notification bytes as the plain encoder wrote them (events, resync, terminal output); `BenchmarkEventDelivery` (1/4/16 connections)
 - `contract/contract_test.go` – generated files current, Go → Swift → Go
 
 ## Shim
@@ -326,7 +327,7 @@ Tests: `*_test.go`
 
 Where: `internal/bus/`
 
-- `bus.go` – revisions, topics, resync
+- `bus.go` – revisions, topics, resync, one JSON encoding per published event (`Event.JSON`)
 
 Tests: `*_test.go`
 

@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"encoding/json"
 	"sync"
 	"testing"
 )
@@ -91,5 +92,46 @@ func TestResyncAfterDrop(t *testing.T) {
 	b.Publish(Event{Type: ProjectChanged})
 	if next := <-s.C; next.Type != ProjectChanged || next.Rev <= first.Rev {
 		t.Fatalf("event after resync: %+v", next)
+	}
+}
+
+// Subscribers of one published event share one encoding, which is what
+// json.Marshal writes for the event; publishing a delivered event again
+// encodes it anew, with its new revision.
+func TestJSONSharedPerPublish(t *testing.T) {
+	b := New()
+	s1, s2 := b.Subscribe("all"), b.Subscribe("all")
+	b.Publish(Event{Type: ProjectChanged, ProjectID: "p", Data: map[string]any{"html": "<&>"}})
+	e1, e2 := <-s1.C, <-s2.C
+	var wg sync.WaitGroup
+	got := make([][]byte, 2)
+	for i, e := range []*Event{&e1, &e2} {
+		wg.Go(func() {
+			j, err := e.JSON()
+			if err != nil {
+				t.Error(err)
+			}
+			got[i] = j
+		})
+	}
+	wg.Wait()
+	want, _ := json.Marshal(&e1)
+	if string(got[0]) != string(want) || string(got[1]) != string(want) {
+		t.Fatalf("JSON: %s and %s, want %s", got[0], got[1], want)
+	}
+	if &got[0][0] != &got[1][0] {
+		t.Error("subscribers encoded the event each on their own")
+	}
+	b.Publish(e1)
+	again := <-s1.C
+	<-s2.C
+	j, _ := again.JSON()
+	if want, _ := json.Marshal(&again); again.Rev != 2 || string(j) != string(want) {
+		t.Errorf("published again: rev %d, %s, want %s", again.Rev, j, want)
+	}
+	// An event made outside Publish, such as a resync, encodes on its own.
+	r := Event{Rev: 7, Type: Resync}
+	if j, _ := r.JSON(); string(j) != `{"rev":7,"type":"resync"}` {
+		t.Errorf("unpublished event: %s", j)
 	}
 }
