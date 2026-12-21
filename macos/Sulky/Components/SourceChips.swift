@@ -65,22 +65,34 @@ enum CitedText {
         let sources: [SourceLink]
     }
 
-    private struct Key: Hashable {
-        let text: String
-        let streaming: Bool
+    /// One message's parse: its text and streaming flag say whether the
+    /// parse still fits, the parse (nil: the message ends in no sources)
+    /// is kept for the next pass.
+    private struct Memo {
+        var text: String
+        var streaming: Bool
+        var parsed: Parsed?
     }
 
-    private static var memo: [Key: Parsed] = [:]
+    /// By entry seq, as `MarkdownMemo` keys its parses: a message's parse
+    /// is replaced when its text grows (streaming) instead of piling up,
+    /// and the bound drops one entry at a time.
+    private static var memo: [Int: Memo] = [:]
+    /// The seqs in insertion order, for the bound's eviction.
+    private static var order: [Int] = []
     static let limit = 200
 
-    static func split(_ text: String, streaming: Bool = false) -> Parsed? {
-        let key = Key(text: text, streaming: streaming)
-        if let p = memo[key] { return p }
-        guard let s = Sources.split(text, streaming: streaming) else { return nil }
-        if memo.count >= limit { memo.removeAll() }
-        let p = Parsed(body: messageBlocks(s.body), sources: s.sources)
-        memo[key] = p
-        return p
+    static func split(_ text: String, streaming: Bool = false, seq: Int) -> Parsed? {
+        if let m = memo[seq], m.text == text, m.streaming == streaming { return m.parsed }
+        let parsed = Sources.split(text, streaming: streaming).map { Parsed(body: messageBlocks($0.body), sources: $0.sources) }
+        if memo[seq] == nil { order.append(seq) }
+        memo[seq] = Memo(text: text, streaming: streaming, parsed: parsed)
+        // Over the bound: the oldest message's parse goes, one at a time.
+        while memo.count > limit, let old = order.first {
+            order.removeFirst()
+            memo.removeValue(forKey: old)
+        }
+        return parsed
     }
 }
 

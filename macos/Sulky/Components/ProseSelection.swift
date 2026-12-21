@@ -29,7 +29,7 @@ nonisolated struct ProseKey: Hashable, Comparable, Sendable {
         var streaming = false
 
         var segments: [ProseSegment] {
-            let blocks = CitedText.split(text, streaming: streaming)?.body ?? messageBlocks(text)
+            let blocks = CitedText.split(text, streaming: streaming, seq: entry)?.body ?? messageBlocks(text)
             return MessageProse.segments(MessageProse.leaves(blocks))
         }
     }

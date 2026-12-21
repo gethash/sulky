@@ -158,7 +158,7 @@ struct TranscriptBlockView: View {
             // as chips below (`SourceChips`).
             // While it streams its sources are cut before they complete;
             // the chips show once there is one.
-            let cited = CitedText.split(e.text, streaming: streamingMessage == e.seq)
+            let cited = CitedText.split(e.text, streaming: streamingMessage == e.seq, seq: e.seq)
             let sources = cited?.sources ?? []
             let blocks = cited?.body ?? markdownMemo?.blocks(e) ?? messageBlocks(e.text)
             SpineRow(trail: trail) {

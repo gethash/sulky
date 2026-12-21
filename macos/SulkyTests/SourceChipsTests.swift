@@ -23,13 +23,13 @@ struct SourceChipsTests {
     }
 
     @Test func messageSplitsOnce() throws {
-        let p = try #require(CitedText.split(Self.cited))
+        let p = try #require(CitedText.split(Self.cited, seq: 1))
         #expect(Self.text(p.body) == "Antonelli is the 2026 champion.")
         #expect(p.sources.map(\.displayHost) == ["de.wikipedia.org", "de.motorsport.com"])
         #expect(Sources.tileLetter(host: p.sources[1].host) == "M")
-        #expect(CitedText.split("Just words, and [a link](https://example.com) inside.") == nil)
+        #expect(CitedText.split("Just words, and [a link](https://example.com) inside.", seq: 2) == nil)
         // the body keeps its Markdown
-        let bold = try #require(CitedText.split("**Done.**\n\nSources:\n- [A](https://a.example.com)"))
+        let bold = try #require(CitedText.split("**Done.**\n\nSources:\n- [A](https://a.example.com)", seq: 3))
         #expect(Self.text(bold.body) == "Done.")
     }
 
@@ -69,13 +69,13 @@ struct SourceChipsTests {
     /// (which message streams: SulkyCoreTests' `TranscriptBlocksTests`).
     @Test func streamingMessage() throws {
         let half = "Done.\n\nSources:\n- [A](https://a.example.com)\n- [B](https://b.exa"
-        let p = try #require(CitedText.split(half, streaming: true))
+        let p = try #require(CitedText.split(half, streaming: true, seq: 4))
         #expect(Self.text(p.body) == "Done.")
         #expect(p.sources.map(\.displayHost) == ["a.example.com"])
-        #expect(CitedText.split(half) == nil)
-        let heading = try #require(CitedText.split("Done.\n\nSources:", streaming: true))
+        #expect(CitedText.split(half, seq: 4) == nil)
+        let heading = try #require(CitedText.split("Done.\n\nSources:", streaming: true, seq: 5))
         #expect(heading.sources.isEmpty)
-        #expect(CitedText.split("Done.\n\nSources:") == nil)
+        #expect(CitedText.split("Done.\n\nSources:", seq: 5) == nil)
     }
 
     /// A name that resolves into this machine is refused by its address

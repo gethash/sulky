@@ -509,4 +509,19 @@ struct TranscriptBlocksTests {
         #expect(TranscriptBlock.streaming([.message(msg), .tools([tool], trail: .none)], running: true) == nil)
         #expect(TranscriptBlock.streaming([], running: true) == nil)
     }
+
+    /// The blocks compare by their entries and spine, so the transcript's
+    /// memo can tell an unchanged fold from a changed one: the same entries
+    /// build and fold the same, and one entry's change breaks it.
+    @Test func blocksCompareByContent() {
+        let blocks = TranscriptBlock.blocks(Self.nested)
+        #expect(blocks == TranscriptBlock.blocks(Self.nested))
+        #expect(TranscriptBlock.folded(blocks) == TranscriptBlock.folded(blocks))
+        var changed = blocks
+        changed[1] = .tools([Entry(seq: 99, kind: "tool_call", text: "other")], trail: .none)
+        #expect(blocks != changed)
+        // The spine is part of it: the same entries linked differently are
+        // not equal.
+        #expect(blocks != TranscriptBlock.linked(Array(blocks.reversed())))
+    }
 }

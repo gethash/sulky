@@ -180,6 +180,52 @@ nonisolated enum MessageProse {
     }
 }
 
+/// A message's prose layout — its leaves and segments — kept per message
+/// instead of rebuilt in every body pass: the blocks are memoised upstream
+/// (`MarkdownMemo`, by entry), and the layout follows them. Keyed by the
+/// entry and checked against the message's text and the blocks themselves:
+/// the blocks change while a message streams, when its sources end is cut
+/// from the body, and when the Markdown memo's parse lands, and the layout
+/// must follow them.
+@MainActor enum ProseLayoutMemo {
+    struct Layout {
+        let leaves: [ProseLeaf]
+        let segments: [ProseSegment]
+    }
+
+    private struct Memo {
+        var message: String
+        var blocks: [MessageBlock]
+        var layout: Layout
+    }
+
+    private static var memo: [Int: Memo] = [:]
+    /// The entries in insertion order, for the bound's eviction.
+    private static var order: [Int] = []
+    static let limit = 200
+
+    /// The blocks as leaves and segments, kept per entry; without an entry
+    /// or the message's text there is nothing to key by, and the layout is
+    /// built as before.
+    static func layout(_ blocks: [MessageBlock], message: String?, entry: Int?) -> (leaves: [ProseLeaf], segments: [ProseSegment]) {
+        guard let message, let entry else {
+            let leaves = MessageProse.leaves(blocks)
+            return (leaves, MessageProse.segments(leaves))
+        }
+        if let m = memo[entry], m.message == message, m.blocks == blocks { return (m.layout.leaves, m.layout.segments) }
+        let leaves = MessageProse.leaves(blocks)
+        let layout = Layout(leaves: leaves, segments: MessageProse.segments(leaves))
+        if memo[entry] == nil { order.append(entry) }
+        memo[entry] = Memo(message: message, blocks: blocks, layout: layout)
+        // Over the bound: the oldest message's layout goes, one at a time.
+        while memo.count > limit, let old = order.first {
+            order.removeFirst()
+            memo.removeValue(forKey: old)
+        }
+        return (layout.leaves, layout.segments)
+    }
+}
+
 extension NSAttributedString.Key {
     /// A task box's plain text (`[ ]`, `[x]`).
     nonisolated static let proseTask = NSAttributedString.Key("io.sulky.proseTask")
@@ -210,6 +256,31 @@ extension NSAttributedString.Key {
     }
 
     private static let typesetter = NSLayoutManager()
+
+    /// The fonts `NSFontManager.convert` produces, by input font: the
+    /// conversion searches the font manager's list, and the same few fonts
+    /// (body, code, headings, their bold and italic forms) come back run
+    /// after run. The fonts are stable objects, so identity keys them; the
+    /// bound only guards against a font ever coming back as a new object.
+    private static var boldFonts: [NSFont: NSFont] = [:]
+    private static var italicFonts: [NSFont: NSFont] = [:]
+    static let fontLimit = 64
+
+    private static func bold(_ f: NSFont) -> NSFont {
+        if let c = boldFonts[f] { return c }
+        let c = NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask)
+        if boldFonts.count >= fontLimit { boldFonts = [:] }
+        boldFonts[f] = c
+        return c
+    }
+
+    private static func italic(_ f: NSFont) -> NSFont {
+        if let c = italicFonts[f] { return c }
+        let c = NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask)
+        if italicFonts.count >= fontLimit { italicFonts = [:] }
+        italicFonts[f] = c
+        return c
+    }
 
     /// What a line of `leaf` has above its glyphs beyond the font's own
     /// line: TextKit puts a fixed line height's extra space there.
@@ -336,11 +407,11 @@ extension NSAttributedString.Key {
             let intent = run.inlinePresentationIntent ?? []
             var f = intent.contains(.code) ? code : font
             if intent.contains(.stronglyEmphasized) {
-                f = NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask)
+                f = bold(f)
                 if !intent.contains(.code) { f = .systemFont(ofSize: f.pointSize, weight: .bold) }
             }
             if intent.contains(.emphasized) {
-                f = NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask)
+                f = italic(f)
             }
             attrs[.font] = f
             if intent.contains(.strikethrough) {
