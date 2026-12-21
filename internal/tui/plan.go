@@ -310,8 +310,8 @@ func (m *Model) planBodyHeight(foot int) int {
 	return max(1, m.height-3-1-1-foot)
 }
 
-// planScreen is the pager, w×h, without the Inbox's header and footer.
-func (m *Model) planScreen(w, h int) string {
+// planScreen is the pager, w wide, without the Inbox's header and footer.
+func (m *Model) planScreen(w int) string {
 	if m.plan != nil && m.plan.args != nil {
 		return m.argsScreen(w)
 	}

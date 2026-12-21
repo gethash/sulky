@@ -188,6 +188,13 @@ func TestConcurrentStartSameTerminal(t *testing.T) {
 	}
 }
 
+// outputFrom calls the unexported Term.outputFrom under the lock.
+func outputFrom(t *Term, offset int64) ([]byte, int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.outputFrom(offset)
+}
+
 // Output is addressed by offsets: chunks are coalesced and follow each
 // other without gaps, a subscriber can start from an offset, and after a
 // reattach (the daemon restarted) the offsets go on where they were.
@@ -231,11 +238,11 @@ func TestOffsetsAndBatching(t *testing.T) {
 		t.Fatalf("offset %d, chunks reached %d", term.Offset(), at)
 	}
 	// Resuming from an offset replays only what came after it.
-	if b, s := term.OutputFrom(next); s != next || string(b) != got.String() {
+	if b, s := outputFrom(term, next); s != next || string(b) != got.String() {
 		t.Fatalf("output from %d: at %d %q", next, s, b)
 	}
 	// An offset from another run (beyond what was written) gives everything.
-	if b, s := term.OutputFrom(at + 1000); s != 0 || len(b) != int(at) {
+	if b, s := outputFrom(term, at+1000); s != 0 || len(b) != int(at) {
 		t.Fatalf("output from a later offset: at %d, %d bytes", s, len(b))
 	}
 

@@ -230,7 +230,7 @@ func (m *Model) draw() string {
 		return "loading…"
 	}
 	if m.view == viewPlan { // the pager takes the whole screen
-		return fit(m.planScreen(m.width, m.height), m.width, m.height)
+		return fit(m.planScreen(m.width), m.width, m.height)
 	}
 	footer := m.footer()
 	if fl := strings.Split(footer, "\n"); len(fl) > m.height-1 {
@@ -262,7 +262,7 @@ func (m *Model) body(h int) string {
 	case viewPrune:
 		body = m.pruneView(h)
 	case viewPlan:
-		body = m.planScreen(m.width, h)
+		body = m.planScreen(m.width)
 	case viewDiff:
 		body = m.diffView(h)
 	case viewBoard:
@@ -1325,7 +1325,7 @@ func (m *Model) contextKeys() string {
 		k, n := gitFoot(m.gitView())
 		keys, nav = m.viewFoot(scopeGit, k, n)
 	case viewActivity:
-		k, n := activityFoot(m.actView())
+		k, n := activityFoot()
 		keys, nav = m.viewFoot(scopeActivity, k, n)
 	case viewRewind:
 		keys = []string{hint(scopeRewind, "enter")}

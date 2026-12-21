@@ -485,7 +485,7 @@ func (t *Term) Subscribe() ([]byte, *Sub) {
 }
 
 // SubscribeFrom is Subscribe with the replay from offset on (see
-// OutputFrom); next is where the first chunk on C starts.
+// outputFrom); next is where the first chunk on C starts.
 func (t *Term) SubscribeFrom(offset int64) (snap []byte, start, next int64, s *Sub) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -554,15 +554,9 @@ func (t *Term) Output() []byte {
 	return append([]byte(nil), t.buf...)
 }
 
-// OutputFrom returns the buffered output from offset on and where it
+// outputFrom returns the buffered output from offset on and where it
 // starts: at the buffer's start when offset is older than the buffer, or
 // later than everything written (an offset from before a restart).
-func (t *Term) OutputFrom(offset int64) ([]byte, int64) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.outputFrom(offset)
-}
-
 func (t *Term) outputFrom(offset int64) ([]byte, int64) {
 	first := t.total - int64(len(t.buf))
 	if offset < first || offset > t.total {
