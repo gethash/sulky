@@ -1904,9 +1904,11 @@ func (s *Supervisor) finalizeFromLog(id, reason string) {
 }
 
 func (s *Supervisor) failSession(id, reason string) {
-	_ = s.Store.Apply(store.Apply{SessionID: id, Progress: &store.SessionProgress{
+	if err := s.Store.Apply(store.Apply{SessionID: id, Progress: &store.SessionProgress{
 		State: attention.Error, StateSince: time.Now().UnixMilli(), LastError: reason, Ended: true,
-	}})
+	}}); err != nil {
+		s.Log.Error("fail session", "session", id, "err", err)
+	}
 }
 
 // ---- commands ----
