@@ -69,10 +69,73 @@ var tokenEnv = map[string][]string{
 	config.ForgeForgejo: {"FORGEJO_TOKEN"},
 }
 
+// forgeTokenTTL is how long a resolved token is kept: the pull request
+// poll asks for it per repo per tick and every HTTP request asks again,
+// while a token change in the keychain shows within the TTL (and sulky
+// forge login and logout drop the account's answer at once). The token
+// stays in daemon memory only and is never logged.
+const forgeTokenTTL = 30 * time.Second
+
+// forgeTokenAnswer is one resolved token: the token, where it came from,
+// the error when there is none, and when it was resolved.
+type forgeTokenAnswer struct {
+	token  string
+	source string
+	err    error
+	at     time.Time
+}
+
+// forgeTokenCache caches the token each forge account resolved, so the
+// pull request poll and every HTTP request do not read the keychain
+// again (each read spawns /usr/bin/security). An answer — a token or the
+// error that there is none — lives for the TTL.
+type forgeTokenCache struct {
+	mu  sync.Mutex
+	ttl time.Duration
+	m   map[string]forgeTokenAnswer
+}
+
+// resolve returns the cached answer for key, resolving it with fn when
+// none is cached or the answer is older than the TTL. One resolution at
+// a time: a burst of forge calls asks the keychain once.
+func (c *forgeTokenCache) resolve(key string, fn func() (string, string, error)) (string, string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if a, ok := c.m[key]; ok && time.Since(a.at) < c.ttl {
+		return a.token, a.source, a.err
+	}
+	t, src, err := fn()
+	c.m[key] = forgeTokenAnswer{token: t, source: src, err: err, at: time.Now()}
+	return t, src, err
+}
+
+// drop forgets the account's answer, so the next call resolves it again
+// (sulky forge login and logout).
+func (c *forgeTokenCache) drop(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, key)
+}
+
+// forgeTokens caches the tokens of the daemon's forge accounts.
+var forgeTokens = &forgeTokenCache{ttl: forgeTokenTTL, m: map[string]forgeTokenAnswer{}}
+
+// tokenKey names the account in the token cache: its keychain account and
+// the hosts it serves, so a config change shows at once, not within the TTL.
+func (a forgeAccount) tokenKey() string {
+	return a.keychainAccount() + "\x00" + strings.Join(a.hosts, ",")
+}
+
 // token finds the account's token: keychain first, then the forge's
 // environment variables from the daemon's environment, then for GitHub
-// the GitHub CLI's login (ghtoken.go).
+// the GitHub CLI's login (ghtoken.go). The answer is cached for
+// forgeTokenTTL, so a burst of forge calls reads the keychain once.
 func (a forgeAccount) token() (token, source string, err error) {
+	return forgeTokens.resolve(a.tokenKey(), a.resolveToken)
+}
+
+// resolveToken finds the account's token without the cache.
+func (a forgeAccount) resolveToken() (token, source string, err error) {
 	if t, err := harness.OSKeychain.Get(harness.KeychainService, a.keychainAccount()); err == nil && t != "" {
 		return t, "keychain", nil
 	}
@@ -1342,20 +1405,54 @@ func unlanded(w store.Workspace, mergedHeads map[string]string) (string, bool) {
 	return "", false
 }
 
+// prSeenTTL is how long the pull request poll's answer about a pull
+// request is trusted: the auto-archive sweep runs right after the poll,
+// and a pull request the poll saw open or closed moments ago is not
+// merged, so the sweep and the landed check do not ask the forge again.
+// An answer older than this is asked again; merged is final and cached
+// in mergedCache.
+const prSeenTTL = 30 * time.Second
+
+// prSeenEntry is what the pull request poll last saw for a pull request.
+type prSeenEntry struct {
+	state string
+	at    time.Time
+}
+
+// prSeenFresh reports the state the pull request poll last saw for key,
+// when it saw it within prSeenTTL.
+func (d *Daemon) prSeenFresh(key string) (string, bool) {
+	v, ok := d.prSeen.Load(key)
+	if !ok {
+		return "", false
+	}
+	e := v.(prSeenEntry)
+	if time.Since(e.at) >= prSeenTTL {
+		return "", false
+	}
+	return e.state, true
+}
+
 // mergedHeads asks the forge, per git repo with a pull request, for
 // the head commit of that pull request if it is merged (also squash
 // merges, which git cannot see as ancestry). Only the live state from the
 // forge counts for deleting: its head commit is what landed. A merged
-// head is cached, as merged is final.
+// head is cached, as merged is final; a pull request the poll saw open
+// or closed moments ago (prSeen) is not asked again.
 func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace) map[string]string {
 	heads := map[string]string{}
 	for _, r := range w.Repos {
 		if !r.HasGit() || r.PRNumber == 0 {
 			continue
 		}
-		key := fmt.Sprintf("%s/%s#%d", w.ID, r.RepoID, r.PRNumber)
+		key := prKey(w.ID, r)
 		if sha, ok := d.mergedCache.Load(key); ok {
 			heads[r.RepoID] = sha.(string)
+			continue
+		}
+		// The poll may have seen this pull request moments ago: an open
+		// or closed one is not merged, so the forge is not asked again.
+		if state, ok := d.prSeenFresh(key); ok && state != "merged" {
 			continue
 		}
 		if acct, repo, err := d.forgeFor(r); err == nil {

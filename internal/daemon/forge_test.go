@@ -217,16 +217,18 @@ path = %q
 
 	// --- prune: merged PR, but the session is still active ---
 	gh.SetMerged(true)
-	var pres api.WorkspacePruneResult
-	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{}, &pres)
-	if len(pres.Items) != 1 || pres.Items[0].Workspace != "web/a" || pres.Items[0].Reason != "pull request merged" || pres.Items[0].Keep != "session active" {
-		t.Fatalf("prune dry run: %+v", pres)
-	}
 	e.eventually(10*time.Second, "the merge in the digest", func() bool {
 		var dg api.DigestResult
 		e.must(api.MDigest, api.DigestParams{}, &dg)
 		return len(dg.Merged) == 1 && dg.Merged[0].Number == 1
 	})
+	// The poll has seen the merge by now (its head is cached), so the
+	// prune counts it without asking the forge again.
+	var pres api.WorkspacePruneResult
+	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{}, &pres)
+	if len(pres.Items) != 1 || pres.Items[0].Workspace != "web/a" || pres.Items[0].Reason != "pull request merged" || pres.Items[0].Keep != "session active" {
+		t.Fatalf("prune dry run: %+v", pres)
+	}
 	landed := func() store.WorkspaceRepo {
 		var wss []store.Workspace
 		e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "web", Landed: true}, &wss)

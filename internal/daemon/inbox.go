@@ -585,6 +585,10 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 				continue
 			}
 			d.forgeRead(acct)
+			// The sweep runs right after this pass: remember what the
+			// forge said, so mergedHeads does not ask the same question
+			// again for a pull request seen moments ago.
+			d.prSeen.Store(prKey(w.ID, r), prSeenEntry{state: pr.State, at: time.Now()})
 			if pr.State == "open" {
 				d.setPRHead(w.ID, r, pr.HeadSHA)
 			} else {

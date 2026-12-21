@@ -477,6 +477,9 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 	} else if err := harness.OSKeychain.Delete(harness.KeychainService, acct.keychainAccount()); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return api.ForgeStatusResult{}, err
 	}
+	// The token cache holds the account's last answer: a login or logout
+	// must show at once, not within forgeTokenTTL.
+	forgeTokens.drop(acct.tokenKey())
 	d.bus.Publish(bus.Event{Type: bus.ProjectChanged}) // other clients refetch the forge status
 	return d.forgeStatus(ctx, d.forgeAccounts()), nil
 }

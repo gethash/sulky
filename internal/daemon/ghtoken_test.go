@@ -55,8 +55,11 @@ hosts   = ["gh.test"]
 		t.Fatalf("gh asked %q", b)
 	}
 
-	// The keychain wins over gh.
+	// The keychain wins over gh. The token is cached for forgeTokenTTL,
+	// so a restart gives the status a fresh look at the keychain.
 	os.WriteFile(filepath.Join(e.layout.Home, "keys.json"), []byte(`{"forge:github":"`+forgetest.Token+`"}`), 0o600)
+	e.stopDaemon()
+	e.startDaemon()
 	e.must(api.MForgeStatus, nil, &fs)
 	if fs.TokenSource != "keychain" {
 		t.Fatalf("keychain first: %+v", fs)

@@ -54,6 +54,9 @@ type Server struct {
 	// served (SetDelay); creates counts those requests as they arrive.
 	delay   time.Duration
 	creates int
+	// gets counts the requests that read one pull request (GetPR), so a
+	// test can see whether a cached answer spared the forge.
+	gets int
 }
 
 // New returns a fake GitHub without repositories and pull requests.
@@ -269,6 +272,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"message":"Bad credentials"}`))
 		return
 	}
+	if r.Method == "GET" && countsGetPR(r.URL.Path) {
+		s.gets++
+	}
 	if r.URL.Path == "/user" {
 		json.NewEncoder(w).Encode(map[string]string{"login": User, "username": User})
 		return
@@ -286,6 +292,28 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func notFound(w http.ResponseWriter) {
 	w.WriteHeader(404)
 	w.Write([]byte(`{"message":"Not Found"}`))
+}
+
+// countsGetPR reports whether a GET reads one pull request (GetPR): its
+// last path segment is the pull request's number under "pulls" or
+// "merge_requests" (GitHub, Forgejo, GitLab).
+func countsGetPR(path string) bool {
+	seg := strings.Split(strings.Trim(path, "/"), "/")
+	if len(seg) < 2 {
+		return false
+	}
+	last := seg[len(seg)-1]
+	if last == "" || last[0] < '0' || last[0] > '9' {
+		return false
+	}
+	return seg[len(seg)-2] == "pulls" || seg[len(seg)-2] == "merge_requests"
+}
+
+// GetPRRequests counts the requests that read one pull request (GetPR).
+func (s *Server) GetPRRequests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gets
 }
 
 func (s *Server) github(w http.ResponseWriter, r *http.Request) {
