@@ -159,18 +159,13 @@ struct UsageWindow: View {
             .navigationTitle(Text("Usage", comment: "Window title"))
             .toolbar(removing: .title)
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    HStack(spacing: Space.s2) {
-                        Text("Usage", comment: "Window title").font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
-                        RemoteHostLabel()
-                    }
-                    // Beside the sidebar the title starts at the content's
-                    // edge (Space.s6; the toolbar itself insets the item by
-                    // about 4 pt); after the sidebar button, as the Diff
-                    // window's.
-                    .padding(.leading, columns == .detailOnly ? Space.s2 : Space.s5)
+                // With the sidebar shown the title belongs to its column
+                // (`split`); hidden, or in the gallery's flat window, it
+                // stands beside the lights here.
+                if flat || columns == .detailOnly {
+                    ToolbarItem(placement: .navigation) { title }
+                        .sharedBackgroundVisibility(.hidden)
                 }
-                .sharedBackgroundVisibility(.hidden)
                 // The range trailing, as the Diff window's Commit…
                 ToolbarSpacer(.flexible)
                 ToolbarItem {
@@ -211,10 +206,28 @@ struct UsageWindow: View {
         } else {
             NavigationSplitView(columnVisibility: $columns) {
                 sidebar.navigationSplitViewColumnWidth(min: 220, ideal: Layout.sidebarW, max: 360)
+                    // Board 37 (H-17): the title beside the traffic lights,
+                    // over the sidebar, as the Diff window's.
+                    .toolbar {
+                        ToolbarItem(placement: .navigation) { title }
+                            .sharedBackgroundVisibility(.hidden)
+                    }
             } detail: {
                 content
             }
         }
+    }
+
+    /// The window's name in the title bar: `bodyMedium`, as every window
+    /// that names itself there.
+    private var title: some View {
+        HStack(spacing: Space.s2) {
+            Text("Usage", comment: "Window title").font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
+            RemoteHostLabel()
+        }
+        .padding(.leading, Space.s2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("usage.title")
     }
 
     /// Three charts a row (each about 320 pt), two in a narrow window.
