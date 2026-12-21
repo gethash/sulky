@@ -30,7 +30,8 @@ func pruneStaged() []api.PruneItem {
 
 // pruneReport is workspace.prune: nothing without an age (the Git view's
 // read of the orphans), else the staged report of the project asked for,
-// with stop off keeping the agent that waits, and with apply done.
+// with stop off keeping the agent that waits, with only just those refs,
+// and with apply done.
 func (g *galleryConn) pruneReport(q api.WorkspacePruneParams) api.WorkspacePruneResult {
 	if q.OlderThan == "" {
 		return api.WorkspacePruneResult{}
@@ -38,6 +39,9 @@ func (g *galleryConn) pruneReport(q api.WorkspacePruneParams) api.WorkspacePrune
 	res := api.WorkspacePruneResult{Applied: q.Apply, Orphans: []string{"~/.sulky/worktrees/shop/tmp-1/web"}}
 	for _, it := range pruneStaged() {
 		if q.Project != "" && !strings.HasPrefix(it.Workspace, q.Project+"/") {
+			continue
+		}
+		if len(q.Only) > 0 && !slices.Contains(q.Only, it.Workspace) {
 			continue
 		}
 		if it.Stops && !q.Stop {

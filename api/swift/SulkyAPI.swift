@@ -8219,12 +8219,14 @@ public struct WorkspacePruneParams: Codable, Sendable, Equatable {
     public var apply: Bool
     public var project: String
     public var stop: Bool
+    public var only: [String]
 
-    public init(olderThan: String = "", apply: Bool = false, project: String = "", stop: Bool = false) {
+    public init(olderThan: String = "", apply: Bool = false, project: String = "", stop: Bool = false, only: [String] = []) {
         self.olderThan = olderThan
         self.apply = apply
         self.project = project
         self.stop = stop
+        self.only = only
     }
 
     enum CodingKeys: String, CodingKey {
@@ -8232,6 +8234,7 @@ public struct WorkspacePruneParams: Codable, Sendable, Equatable {
         case apply
         case project
         case stop
+        case only
     }
 
     public init(from decoder: Decoder) throws {
@@ -8240,6 +8243,7 @@ public struct WorkspacePruneParams: Codable, Sendable, Equatable {
         apply = try c.decodeIfPresent(Bool.self, forKey: .apply) ?? false
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         stop = try c.decodeIfPresent(Bool.self, forKey: .stop) ?? false
+        only = try c.decodeIfPresent([String].self, forKey: .only) ?? []
     }
 }
 

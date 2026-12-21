@@ -55,6 +55,14 @@ public enum PruneChoices {
         }
     }
 
+    /// The refs Prune archives: the report's rows nothing keeps, in its
+    /// order. The run sends them as `only`, so the apply acts on the rows
+    /// the person saw and counted, never on a workspace that became
+    /// prunable after the report (nor stops its agent).
+    public static func prunableRefs(_ items: [PruneItem]) -> [String] {
+        items.filter(\.keep.isEmpty).map(\.workspace)
+    }
+
     /// What a run did, for the result line.
     public struct Outcome: Equatable, Sendable {
         /// Archived by the prune and failed there.

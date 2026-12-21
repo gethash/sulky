@@ -34,6 +34,17 @@ struct PruneChoicesTests {
         #expect(only == .purgeOnly && !only.isDefault && only.asks && !only.prunes && only.purges)
     }
 
+    @Test func theRunIsBoundToTheRowsNothingKeeps() {
+        let items = [
+            PruneItem(workspace: "shop/coupon-api", reason: "pull request merged"),
+            PruneItem(workspace: "shop/cart-tax", reason: "branch merged", keep: "agent working"),
+            PruneItem(workspace: "shop/search-ui", reason: "pull request merged", stops: true),
+            PruneItem(workspace: "infra/promo", keep: "commits not merged in web"),
+        ]
+        #expect(PruneChoices.prunableRefs(items) == ["shop/coupon-api", "shop/search-ui"])
+        #expect(PruneChoices.prunableRefs([]).isEmpty)
+    }
+
     @Test func purgeOnWithNoArchiveThatOldIsPurgeOff() {
         #expect(PruneChoices.action(prunable: 4, purgeOn: true, purgeable: 0, online: true) == .prune)
         #expect(PruneChoices.action(prunable: 0, purgeOn: true, purgeable: 0, online: true) == .none)

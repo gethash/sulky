@@ -192,7 +192,7 @@ func TestPrunePurgeConfirm(t *testing.T) {
 			apply = append(apply, p)
 		}
 	}
-	if len(apply) != 1 || apply[0] != `{"older_than":"14d","apply":true,"stop":true}` {
+	if len(apply) != 1 || apply[0] != `{"older_than":"14d","apply":true,"stop":true,"only":["shop/coupon-api","blog/old-banner","shop/spike-x","shop/search-ui"]}` {
 		t.Fatalf("prune apply calls %v", apply)
 	}
 	var purged []string
@@ -238,6 +238,31 @@ func TestPruneOnly(t *testing.T) {
 		if strings.Contains(p, `"confirm":true`) {
 			t.Fatalf("purged with the section off: %s", p)
 		}
+	}
+}
+
+// The apply is bound to the rows the question counted: with stop off the
+// workspace whose agent waits is shown as kept, so its ref is not sent and
+// the daemon leaves it alone even if it could go by now; nor are the rows
+// kept for other reasons.
+func TestPruneApplySendsShownRefs(t *testing.T) {
+	m, r := pruneModel(t, 100, 30)
+	key(t, m, "W", "s")
+	if n := m.prune.prunable(); n != 3 {
+		t.Fatalf("prunable with stop off: %d", n)
+	}
+	key(t, m, "enter", "y")
+	var apply []string
+	for _, p := range r.find(api.MWorkspacePrune) {
+		if strings.Contains(p, `"apply":true`) {
+			apply = append(apply, p)
+		}
+	}
+	if len(apply) != 1 || apply[0] != `{"older_than":"14d","apply":true,"only":["shop/coupon-api","blog/old-banner","shop/spike-x"]}` {
+		t.Fatalf("prune apply calls %v", apply)
+	}
+	if m.flash != "pruned: 3 archived" || m.flashErr {
+		t.Fatalf("flash %q (err %v)", m.flash, m.flashErr)
 	}
 }
 

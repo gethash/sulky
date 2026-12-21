@@ -1198,7 +1198,8 @@ func (d *Daemon) gitLoop(ctx context.Context) {
 // prune finds worktree workspaces whose work has landed (branch merged,
 // pull request merged) or that were never used, and archives them when
 // apply is set; with stop also those whose agent waits for you, stopping
-// it first. Directories without workspace are only reported.
+// it first. With only, it looks at those workspaces alone. Directories
+// without workspace are only reported.
 func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 	var q api.WorkspacePruneParams
 	if err := api.Decode(p, &q); err != nil {
@@ -1226,6 +1227,11 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	res := api.WorkspacePruneResult{Applied: q.Apply}
 	for _, w := range wss {
 		if w.Kind != "worktree" || w.State == store.WSSettingUp {
+			continue
+		}
+		// A confirmed report binds the apply: a workspace the person did
+		// not see is not touched, not even asked about at the forge.
+		if len(q.Only) > 0 && !slices.Contains(q.Only, w.Ref()) {
 			continue
 		}
 		reason, mergedHeads := d.pruneReason(ctx, w, olderThan)

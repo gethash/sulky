@@ -352,6 +352,14 @@ type WorkspacePruneParams struct {
 	// Stop also archives a workspace whose agent waits for you, stopping
 	// it first; an agent mid-turn still keeps its workspace.
 	Stop bool `json:"stop,omitempty"`
+	// Only, when set, limits prune to these workspace refs (project/name):
+	// every other workspace is skipped and left out of the result, even if
+	// it is prunable now. A client sends the refs of the report the person
+	// confirmed, so an apply never archives (or, with stop, stops the agent
+	// of) a workspace that became prunable after the report was shown. Each
+	// listed one is still checked again and kept as today when it no
+	// longer qualifies. Empty: every workspace, as before.
+	Only []string `json:"only,omitempty"`
 }
 
 type PruneItem struct {
