@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -101,7 +102,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			nc.Close()
 			continue
 		}
-		c := &Conn{srv: s, nc: nc, enc: json.NewEncoder(nc)}
+		c := newConn(s, nc)
 		s.mu.Lock()
 		s.conns[c] = struct{}{}
 		s.mu.Unlock()
@@ -143,6 +144,10 @@ type Conn struct {
 	inflight map[string]context.CancelFunc
 }
 
+func newConn(s *Server, nc net.Conn) *Conn {
+	return &Conn{srv: s, nc: nc, enc: json.NewEncoder(nc)}
+}
+
 // OnClose registers fn to run when the client disconnects (e.g. to end a
 // terminal stream).
 func (c *Conn) OnClose(fn func()) {
@@ -174,8 +179,40 @@ func (c *Conn) Notify(method string, params any) error {
 	if err != nil {
 		return err
 	}
-	return c.write(acp.Message{JSONRPC: "2.0", Method: method, Params: p})
+	return c.notifyJSON(method, p)
 }
+
+// notifyJSON sends a notification whose params are already encoded, as
+// json.Marshal writes them (compact, HTML escaped). The line is byte for
+// byte what write(acp.Message{JSONRPC: "2.0", Method: method, Params:
+// params}) sends, without the encoder checking and copying params once
+// more; params is only read, so one encoding can go to every client.
+func (c *Conn) notifyJSON(method string, params []byte) error {
+	if method == "" || len(params) == 0 { // omitted fields: leave them to the encoder
+		return c.write(acp.Message{JSONRPC: "2.0", Method: method, Params: params})
+	}
+	head := eventHead
+	if method != NEvent {
+		m, err := json.Marshal(method)
+		if err != nil {
+			return err
+		}
+		head = slices.Concat([]byte(`{"jsonrpc":"2.0","method":`), m, []byte(`,"params":`))
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	_ = c.nc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	bufs := net.Buffers{head, params, notifyTail}
+	_, err := bufs.WriteTo(c.nc)
+	return err
+}
+
+// eventHead opens an "event" notification up to its params; notifyTail
+// closes every notification. Both are only read.
+var (
+	eventHead  = []byte(`{"jsonrpc":"2.0","method":"event","params":`)
+	notifyTail = []byte("}\n")
+)
 
 // MaxRequest caps one request line: room for a prompt with 20 MB of
 // pasted attachments, base64 in JSON. A longer line ends the connection.
@@ -352,7 +389,11 @@ func (s *Server) unsubscribe(ctx context.Context, c *Conn, params json.RawMessag
 
 func (c *Conn) pump(sub *bus.Sub) {
 	for e := range sub.C {
-		if err := c.Notify("event", e); err != nil {
+		p, err := e.JSON() // encoded once for every connection that gets e
+		if err == nil {
+			err = c.notifyJSON(NEvent, p)
+		}
+		if err != nil {
 			return
 		}
 	}

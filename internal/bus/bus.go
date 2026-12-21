@@ -4,6 +4,7 @@
 package bus
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,6 +69,28 @@ type Event struct {
 	WorkspaceID string `json:"workspace_id,omitempty"`
 	SessionID   string `json:"session_id,omitempty"`
 	Data        any    `json:"data,omitempty"`
+
+	// enc is shared by the copies of one published event that Publish
+	// hands to its subscribers, so the event is encoded once for all.
+	enc *encoding
+}
+
+type encoding struct {
+	once sync.Once
+	b    []byte
+	err  error
+}
+
+// JSON returns e encoded with encoding/json. An event that Publish
+// delivered is encoded once, by the first subscriber that asks, and every
+// subscriber gets the same bytes: callers must not modify them. Data must
+// not change after Publish (subscribers already share it).
+func (e *Event) JSON() ([]byte, error) {
+	if e.enc == nil {
+		return json.Marshal(e)
+	}
+	e.enc.once.Do(func() { e.enc.b, e.enc.err = json.Marshal(e) })
+	return e.enc.b, e.enc.err
 }
 
 // Matches reports whether e belongs to topic: "all" (everything except raw
@@ -114,9 +137,15 @@ func (b *Bus) Publish(e Event) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e.Rev = b.rev.Add(1)
+	// A fresh encoding for each publish: e may be a delivered event sent
+	// again, whose bytes carry the earlier revision.
+	e.enc = nil
 	for s := range b.subs {
 		if !s.match(&e) {
 			continue
+		}
+		if e.enc == nil {
+			e.enc = &encoding{}
 		}
 		// Publish is the only sender and the consumer can only free slots.
 		if len(s.C) < cap(s.C)-1 {
