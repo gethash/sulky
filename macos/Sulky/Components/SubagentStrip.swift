@@ -294,10 +294,7 @@ enum StripWords {
     /// Two units at most, narrow; German with a narrow no-break space
     /// before the unit, as `compactDuration` writes it.
     static func duration(_ seconds: Int) -> String {
-        let s = Duration.seconds(max(0, seconds)).formatted(
-            .units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
-        guard Locale.current.language.languageCode == .german else { return s }
-        return s.replacingOccurrences(of: #"(\d)(\p{L})"#, with: "$1\u{202F}$2", options: .regularExpression)
+        narrowDuration(seconds, units: [.hours, .minutes, .seconds], maximumUnitCount: 2)
     }
 
     /// The same time as VoiceOver says it: “2 minutes, 10 seconds”.

@@ -313,7 +313,7 @@ enum TranscriptBlock: Identifiable {
 
     /// Over, as far as anyone knows: everything but running and waiting.
     static func ended(_ status: String) -> Bool {
-        status != SubagentStatus.running && status != SubagentStatus.waits
+        SubagentTree.ended(status)
     }
 
     /// A branch is over by its subagent's status in `session.subagents`

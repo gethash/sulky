@@ -128,8 +128,15 @@ func spokenAge(since millis: Int, now: Date = AppClock.now) -> String {
 /// “40 s”, “12 min”, “2 h” (Localization: narrow units, a narrow no-break
 /// space where the language sets one, which the narrow style leaves out).
 func compactDuration(_ seconds: Int) -> String {
+    narrowDuration(seconds, units: [.days, .hours, .minutes, .seconds], maximumUnitCount: 1)
+}
+
+/// The narrow duration behind `compactDuration` and the two-unit durations
+/// (timeline, strip, sidebar foot): which units may show and how many vary,
+/// the narrow width and the German narrow no-break space do not.
+func narrowDuration(_ seconds: Int, units: Set<Duration.UnitsFormatStyle.Unit>, maximumUnitCount: Int) -> String {
     let s = Duration.seconds(max(0, seconds)).formatted(
-        .units(allowed: [.days, .hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 1))
+        .units(allowed: units, width: .narrow, maximumUnitCount: maximumUnitCount))
     guard Locale.current.language.languageCode == .german else { return s }
     return s.replacingOccurrences(of: #"(\d)(\p{L})"#, with: "$1\u{202F}$2", options: .regularExpression)
 }
