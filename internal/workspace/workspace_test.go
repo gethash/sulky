@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func gitInit(t *testing.T, dir string) {
+func gitInit(t testing.TB, dir string) {
 	t.Helper()
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "trunk"},
@@ -342,5 +342,116 @@ func TestConcurrentCreatesInOneRepo(t *testing.T) {
 		if err != nil {
 			t.Errorf("create w%d: %v", i, err)
 		}
+	}
+}
+
+// TestSyncProjectsParallel: SyncProjects reads every repo's git facts with
+// bounded parallelism and still writes the projects in order. Ten projects of
+// two git repos each — more repos than syncParallel, so the reads run in
+// several rounds: every fact lands with its own repo, and a project whose repo
+// folder is gone reports its error while the others still sync.
+func TestSyncProjectsParallel(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	layout := paths.Layout{Home: filepath.Join(tmp, "home")}
+	layout.Ensure()
+	st, err := store.Open(layout.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	m := &Manager{Layout: layout, Store: st}
+
+	cfg := &config.Config{Project: map[string]config.Project{}}
+	wantPath := map[string]string{}
+	for i := range 10 {
+		id := fmt.Sprintf("p%d", i)
+		var repos []config.Repo
+		for j := range 2 {
+			dir := filepath.Join(tmp, fmt.Sprintf("repo%d_%d", i, j))
+			os.MkdirAll(dir, 0o755)
+			gitInit(t, dir)
+			repos = append(repos, config.Repo{Name: fmt.Sprintf("r%d", j), Path: dir})
+			wantPath[fmt.Sprintf("%s/r%d", id, j)] = dir
+		}
+		cfg.Project[id] = config.Project{Name: strings.ToUpper(id), Harness: "claude", Repo: repos}
+	}
+	if err := m.SyncProjects(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for id, p := range cfg.Project {
+		got, err := st.Repos(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(p.Repo) {
+			t.Fatalf("%s: %d repos, want %d", id, len(got), len(p.Repo))
+		}
+		byID := map[string]store.Repo{}
+		for _, g := range got {
+			byID[g.ID] = g
+		}
+		for _, r := range p.Repo {
+			g := byID[id+"/"+r.Name]
+			if g.Path != wantPath[g.ID] || !g.IsGit || g.DefaultBranch != "trunk" {
+				t.Fatalf("%s repo %s: %+v, want path %s", id, r.Name, g, wantPath[g.ID])
+			}
+		}
+		if _, err := m.Resolve(id); err != nil {
+			t.Fatalf("%s main workspace: %v", id, err)
+		}
+	}
+
+	// A project whose repo folder is gone reports its error; the others
+	// still sync.
+	bad := &config.Config{Project: map[string]config.Project{
+		"good": {Name: "Good", Harness: "claude", Repo: []config.Repo{{Name: "r", Path: filepath.Join(tmp, "repo0_0")}}},
+		"bad":  {Name: "Bad", Harness: "claude", Repo: []config.Repo{{Name: "r", Path: filepath.Join(tmp, "missing")}}},
+	}}
+	err = m.SyncProjects(bad)
+	if err == nil || !strings.Contains(err.Error(), "project bad") {
+		t.Fatalf("want the bad project's error, got %v", err)
+	}
+	if _, err := m.Resolve("good"); err != nil {
+		t.Fatalf("good did not sync: %v", err)
+	}
+}
+
+// BenchmarkSyncProjects measures SyncProjects over many projects and repos,
+// the way a daemon start and every config write run it. The per-repo git
+// reads (three git processes per git repo without a default branch) are the
+// bulk; they run side by side (syncParallel) while the store writes stay in
+// project order.
+func BenchmarkSyncProjects(b *testing.B) {
+	for _, n := range []int{8, 30} {
+		b.Run(fmt.Sprintf("%d_projects_2_repos", n), func(b *testing.B) {
+			tmp := b.TempDir()
+			layout := paths.Layout{Home: filepath.Join(tmp, "home")}
+			layout.Ensure()
+			st, err := store.Open(layout.DB())
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer st.Close()
+			m := &Manager{Layout: layout, Store: st}
+			cfg := &config.Config{Project: map[string]config.Project{}}
+			for i := range n {
+				id := fmt.Sprintf("p%d", i)
+				var repos []config.Repo
+				for j := range 2 {
+					dir := filepath.Join(tmp, fmt.Sprintf("r%d_%d", i, j))
+					os.MkdirAll(dir, 0o755)
+					gitInit(b, dir)
+					repos = append(repos, config.Repo{Name: fmt.Sprintf("r%d", j), Path: dir})
+				}
+				cfg.Project[id] = config.Project{Name: id, Harness: "claude", Repo: repos}
+			}
+			b.ResetTimer()
+			for range b.N {
+				if err := m.SyncProjects(cfg); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
