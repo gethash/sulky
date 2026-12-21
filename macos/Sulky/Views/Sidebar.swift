@@ -48,61 +48,13 @@ struct Sidebar: View {
                             .font(.style(.meta)).foregroundStyle(Palette.dim)
                             .padding(.horizontal, Space.s2).padding(.vertical, Space.s1)
                     }
-                    // What finished today, while nothing waits.
-                    if model.needsYou.isEmpty, !model.doneToday.isEmpty, !searching {
-                        SectionHead(title: LocalizedStringResource("Done today", comment: "Sidebar section"), count: model.doneToday.count)
-                        ForEach(model.doneToday) { item in
-                            let dim = item.isArchived
-                            HStack(spacing: Space.s2) {
-                                Dot(color: Palette.gray, size: Layout.smallDot, hollow: true)
-                                // One text, as in the rows above: “Round tax per order · shop”. An archived
-                                // workspace is dim, as in the project tree.
-                                TextRuns().adding(model.title(of: item.ref), dim ? Palette.dim : Palette.ink)
-                                    .adding(" · " + projectID(ofRef: item.ref), Palette.dim).text
-                                    .lineLimit(1)
-                                Spacer(minLength: Space.s2)
-                                Text(verbatim: item.text).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
-                            }
-                            .font(.style(.body))
-                            .padding(.horizontal, Space.s2)
-                            .frame(minHeight: 28)
-                            .contentShape(Rectangle())
-                            .onTapGesture { model.openDone(item) }
-                            .contextMenu { doneMenu(item) }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityActions { doneMenu(item) }
-                        }
-                    }
+                    doneTodaySection
                     let snoozed = model.listedSnoozed
                     if !snoozed.isEmpty {
                         SectionHead(title: LocalizedStringResource("Snoozed", comment: "Sidebar section"), count: snoozed.count)
                         rows(snoozed)
                     }
-                    if searching {
-                        // The workspaces whose title or short name matches,
-                        // under their projects (folded ones too), then the
-                        // transcript hits.
-                        ForEach(model.projects.filter { !model.treeRows(of: $0.id).isEmpty }, id: \.id) { project in
-                            tree(project, searching: true, level: 0)
-                        }
-                        SearchResults(model: model)
-                    } else {
-                        SectionHead(title: LocalizedStringResource("Projects", comment: "Sidebar section"),
-                                    add: (AppCommand.command(.newProject).tooltip, { AppCommand.command(.newProject).run(model) }))
-                        let layout = model.sidebarLayout
-                        ForEach(layout.ungrouped, id: \.id) { project in
-                            tree(project, searching: false, level: 0)
-                        }
-                        ForEach(layout.groups, id: \.name) { group in
-                            groupHeader(group, layout: layout)
-                            if !model.foldedGroups.contains(group.name) {
-                                ForEach(group.projects, id: \.id) { project in
-                                    tree(project, searching: false, level: 1)
-                                }
-                            }
-                        }
-                        dropTail(layout)
-                    }
+                    projectsSection(searching: searching)
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, Space.s3)
@@ -125,28 +77,7 @@ struct Sidebar: View {
             // monitor (RoutedKeys) takes it first, as the list's scroll view
             // keeps this handler from seeing it.
             .onKeyPress(.space) { model.spaceFoldsSelectedProject() ? .handled : .ignored }
-            .onKeyPress(.return) {
-                // ↩ is the person's choice: New workspace makes way (its
-                // draft waits for the next ⌘N).
-                model.endCreating()
-                if case .project(let id) = model.selection {
-                    // The project row is the folder: ↩ opens what main opened.
-                    model.openFolder(of: id)
-                } else if case .group(let name) = model.selection {
-                    // ↩ on a group header folds it (no project to open).
-                    toggleGroup(name)
-                } else if case .archivedGroup(let p) = model.selection {
-                    toggleArchived(p)
-                } else if case .archived = model.selection {
-                    // ↩ opens the history; nothing there takes a prompt.
-                    model.view = .inbox
-                } else {
-                    // ↩ opens the row: a review item counts as looked at.
-                    if model.treeRef == nil, let e = model.currentEntry { model.open(e) } else { model.view = .inbox }
-                    NotificationCenter.default.post(name: .focusComposer, object: nil)
-                }
-                return .handled
-            }
+            .onKeyPress(.return) { openSelection() }
             // Esc leaves a multi-selection.
             .onKeyPress(.escape) {
                 guard model.multi.isMultiple else { return .ignored }
@@ -175,22 +106,7 @@ struct Sidebar: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Redrawn once a minute: the reading's age, a reset passing.
-            let _ = model.planTick
-            VStack(spacing: 0) {
-                if let undo = model.archiveUndo {
-                    ArchiveUndoNote(undo: undo) { Task { await model.undoArchive() } }
-                        // A new archive is a new note, announced again.
-                        .id(undo.entries.map(\.params.workspace))
-                }
-                SidebarFoot(accounts: model.planAccounts, silent: model.silentHarnesses, online: model.isOnline, connecting: model.connection == .connecting, daemon: model.footDaemonLine,
-                            working: model.working.count, waiting: model.needsYou.count, today: model.footUsage,
-                            expanded: model.footExpanded, toggle: model.footFits ? { model.footExpanded.toggle() } : nil,
-                            openUsage: { model.openUsageWindow?() },
-                            openDaemon: { model.settingsTab = .daemon; model.openSettings?() })
-            }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footInset }
         // The foot's details stay closed below 700 pt of window height: the
         // sidebar runs the window's full height.
         .onGeometryChange(for: Bool.self) { $0.size.height + $0.safeAreaInsets.top >= Self.footDetailsHeight } action: { fits in
@@ -209,6 +125,108 @@ struct Sidebar: View {
         .singleKeys()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Sidebar", comment: "Sidebar for VoiceOver"))
+    }
+
+    /// What finished today, while nothing waits.
+    @ViewBuilder private var doneTodaySection: some View {
+        if model.needsYou.isEmpty, !model.doneToday.isEmpty, !model.showsHits {
+            SectionHead(title: LocalizedStringResource("Done today", comment: "Sidebar section"), count: model.doneToday.count)
+            ForEach(model.doneToday) { item in
+                let dim = item.isArchived
+                HStack(spacing: Space.s2) {
+                    Dot(color: Palette.gray, size: Layout.smallDot, hollow: true)
+                    // One text, as in the rows above: “Round tax per order · shop”. An archived
+                    // workspace is dim, as in the project tree.
+                    TextRuns().adding(model.title(of: item.ref), dim ? Palette.dim : Palette.ink)
+                        .adding(" · " + projectID(ofRef: item.ref), Palette.dim).text
+                        .lineLimit(1)
+                    Spacer(minLength: Space.s2)
+                    Text(verbatim: item.text).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
+                }
+                .font(.style(.body))
+                .padding(.horizontal, Space.s2)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+                .onTapGesture { model.openDone(item) }
+                .contextMenu { doneMenu(item) }
+                .accessibilityElement(children: .combine)
+                .accessibilityActions { doneMenu(item) }
+            }
+        }
+    }
+
+    /// The projects: the whole tree, or while searching the matching
+    /// workspaces under their projects (folded ones too) and the
+    /// transcript hits.
+    @ViewBuilder private func projectsSection(searching: Bool) -> some View {
+        if searching {
+            // The workspaces whose title or short name matches,
+            // under their projects (folded ones too), then the
+            // transcript hits.
+            ForEach(model.projects.filter { !model.treeRows(of: $0.id).isEmpty }, id: \.id) { project in
+                tree(project, searching: true, level: 0)
+            }
+            SearchResults(model: model)
+        } else {
+            SectionHead(title: LocalizedStringResource("Projects", comment: "Sidebar section"),
+                        add: (AppCommand.command(.newProject).tooltip, { AppCommand.command(.newProject).run(model) }))
+            let layout = model.sidebarLayout
+            ForEach(layout.ungrouped, id: \.id) { project in
+                tree(project, searching: false, level: 0)
+            }
+            ForEach(layout.groups, id: \.name) { group in
+                groupHeader(group, layout: layout)
+                if !model.foldedGroups.contains(group.name) {
+                    ForEach(group.projects, id: \.id) { project in
+                        tree(project, searching: false, level: 1)
+                    }
+                }
+            }
+            dropTail(layout)
+        }
+    }
+
+    /// ↩ opens the selection: a project's folder, folds a group header,
+    /// opens the history, or the row itself.
+    private func openSelection() -> KeyPress.Result {
+        // ↩ is the person's choice: New workspace makes way (its
+        // draft waits for the next ⌘N).
+        model.endCreating()
+        if case .project(let id) = model.selection {
+            // The project row is the folder: ↩ opens what main opened.
+            model.openFolder(of: id)
+        } else if case .group(let name) = model.selection {
+            // ↩ on a group header folds it (no project to open).
+            toggleGroup(name)
+        } else if case .archivedGroup(let p) = model.selection {
+            toggleArchived(p)
+        } else if case .archived = model.selection {
+            // ↩ opens the history; nothing there takes a prompt.
+            model.view = .inbox
+        } else {
+            // ↩ opens the row: a review item counts as looked at.
+            if model.treeRef == nil, let e = model.currentEntry { model.open(e) } else { model.view = .inbox }
+            NotificationCenter.default.post(name: .focusComposer, object: nil)
+        }
+        return .handled
+    }
+
+    /// The foot: the archive undo note and the daemon's line.
+    @ViewBuilder private var footInset: some View {
+        // Redrawn once a minute: the reading's age, a reset passing.
+        let _ = model.planTick
+        VStack(spacing: 0) {
+            if let undo = model.archiveUndo {
+                ArchiveUndoNote(undo: undo) { Task { await model.undoArchive() } }
+                    // A new archive is a new note, announced again.
+                    .id(undo.entries.map(\.params.workspace))
+            }
+            SidebarFoot(accounts: model.planAccounts, silent: model.silentHarnesses, online: model.isOnline, connecting: model.connection == .connecting, daemon: model.footDaemonLine,
+                        working: model.working.count, waiting: model.needsYou.count, today: model.footUsage,
+                        expanded: model.footExpanded, toggle: model.footFits ? { model.footExpanded.toggle() } : nil,
+                        openUsage: { model.openUsageWindow?() },
+                        openDaemon: { model.settingsTab = .daemon; model.openSettings?() })
+        }
     }
 
     /// A project, and under it unless folded its facts line and its

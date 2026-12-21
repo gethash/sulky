@@ -827,6 +827,11 @@ import SwiftUI
         return started != nil
     }
 
+    /// The words of the daemon's BusyError that mark a prompt refused while
+    /// a turn runs. They must match the BusyError text in
+    /// internal/supervisor/supervisor.go, which has no error code yet.
+    private static let busyWords = "wait for the turn"
+
     /// ⌘↩ while a turn runs: interrupts it and sends at once, ahead of the
     /// queue. The daemon refuses a prompt until the cancelled turn has
     /// ended, so it tries again for a few seconds.
@@ -841,7 +846,7 @@ import SwiftUI
                 _ = try await client.call(SulkyMethods.sessionPrompt, params)
                 app.show(ok: true, String(localized: "turn interrupted – sent to \(ref ?? "")", comment: "Result line: ⌘↩ sent now"))
                 return true
-            } catch SulkyError.rpc(let e) where e.message.contains("wait for the turn") && attempt < 49 {
+            } catch SulkyError.rpc(let e) where e.message.contains(Self.busyWords) && attempt < 49 {
                 try? await Task.sleep(for: .milliseconds(100))
             } catch {
                 app.report(error)
