@@ -292,6 +292,9 @@ struct FileTreeView: View {
             guard let list = try? await model.client.call(SulkyMethods.workspaceFiles, WorkspaceFilesParams(workspace: ref, repo: repo.repoId, dir: dir, ignored: showIgnored)),
                   ref == row.ref else { return }
             children[FileTree.key(repo.path, dir)] = list.entries
+            // One tree for the whole pass: its build sorts the loaded
+            // folders' listings, and nothing below changes while it runs.
+            let tree = self.tree
             // Folders that hold changes open by themselves.
             for e in list.entries where e.dir && tree.changedCount(repo, under: e.path) > 0 {
                 let id = FileTree.key(repo.path, e.path)

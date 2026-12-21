@@ -38,6 +38,11 @@ struct PatchLines<Chrome: ViewModifier, Below: View, Accessory: View>: View {
     /// Changed words per line (Character offsets into the line's text),
     /// drawn on `add-strong`/`del-strong` behind added and removed lines.
     var marks: [DiffLine.Key: [Range<Int>]] = [:]
+    /// The rows to draw instead of computing them: the Diff window memoises
+    /// them per (file, layout, gaps) so a sideways scroll or a selection
+    /// change does not rebuild them for the whole file. Nil: computed from
+    /// `hunks`, `layout`, `cap` and the gap rows as below.
+    var rows: [PatchRow]? = nil
     /// Wrap Lines off in the Diff window: how far the code has
     /// moved sideways. Every line's code moves by it, clipped at the sign
     /// column, so all lines move as one block while numbers, signs, hunk
@@ -59,7 +64,7 @@ struct PatchLines<Chrome: ViewModifier, Below: View, Accessory: View>: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(PatchRows.rows(hunks, layout: layout, cap: cap, gaps: moreContext != nil), id: \.self) { row in
+            ForEach(rows ?? PatchRows.rows(hunks, layout: layout, cap: cap, gaps: moreContext != nil), id: \.self) { row in
                 switch row {
                 case .gap(let n, let lines):
                     gap(lines, above: n == 0)

@@ -119,13 +119,13 @@ struct DiffComment: Identifiable, Hashable {
     /// file or scope goes back to the default.
     private(set) var context = ContextSteps.default
     private var contextFile: DiffFile? {
-        didSet { reindex() }
+        didSet { invalidatePatchCaches(); reindex() }
     }
     /// Word marks per file id (`WordDiff`), computed with the parse.
     private var marksByFile: [String: [DiffLine.Key: [Range<Int>]]] = [:]
     private(set) var diffs: [RepoDiff]?
     private(set) var files: [DiffFile] = [] {
-        didSet { reindex() }
+        didSet { invalidatePatchCaches(); reindex() }
     }
     var selectedFile: String? {
         didSet {
@@ -316,6 +316,64 @@ struct DiffComment: Identifiable, Hashable {
     }
 
     @ObservationIgnored private var widestCache: [String: Int] = [:]
+
+    // MARK: Cached patch data
+
+    /// The patch rows of the file shown, per (file, layout, gaps): a
+    /// sideways scroll or a selection change re-runs the body and must not
+    /// rebuild the rows for the whole file (`PatchLines` draws them).
+    @ObservationIgnored private var patchRowsCache: [PatchRow]?
+    @ObservationIgnored private var patchRowsKey: String?
+    /// The file's +/− as shown, per file and Hide Whitespace: the scope
+    /// bar's summary and the file rows would count every line of every
+    /// file on every pass otherwise.
+    @ObservationIgnored private var shownStatCache: [String: FileStat] = [:]
+    /// A file's lines by key, per file id (see `lineIndex(_:)`).
+    @ObservationIgnored private var lineIndexCache: [String: [DiffLine.Key: Int]] = [:]
+    /// The session's transcript prompts, per session and its last event
+    /// seq (see `loadTurns()`).
+    @ObservationIgnored private var turnPrompts: [String: (seq: Int, prompts: [Entry])] = [:]
+
+    /// Drops what the patch data caches hold: the files were replaced or
+    /// the file shown grew with More Context, and their ids stay.
+    private func invalidatePatchCaches() {
+        patchRowsCache = nil
+        patchRowsKey = nil
+        shownStatCache = [:]
+        lineIndexCache = [:]
+    }
+
+    /// The rows of `f` in `layout`, with More Context's gap rows when
+    /// `gaps` (the Diff window's patch, uncapped).
+    func patchRows(_ f: DiffFile, layout: DiffLayout, gaps: Bool) -> [PatchRow] {
+        let key = "\(f.id)#\(layout.rawValue)#\(gaps)"
+        if patchRowsKey == key, let rows = patchRowsCache { return rows }
+        let rows = PatchRows.rows(f.hunks, layout: layout, gaps: gaps)
+        patchRowsKey = key
+        patchRowsCache = rows
+        return rows
+    }
+
+    /// The file's +/− as shown (`DiffFile.shownStat`), cached per file and
+    /// option.
+    func shownStat(_ f: DiffFile, ignoringWhitespace: Bool) -> FileStat {
+        let key = "\(f.id)#\(ignoringWhitespace)"
+        if let s = shownStatCache[key] { return s }
+        let s = f.shownStat(ignoringWhitespace: ignoringWhitespace)
+        shownStatCache[key] = s
+        return s
+    }
+
+    /// A file's lines by key, cached per file id: the comment marks, the
+    /// carried selection and an edited comment all index a file's lines
+    /// the same way, and rebuilding the dictionary per file selection
+    /// cost its lines every time.
+    private func lineIndex(_ f: DiffFile) -> [DiffLine.Key: Int] {
+        if let index = lineIndexCache[f.id] { return index }
+        let index = Dictionary(f.lines.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { a, _ in a })
+        lineIndexCache[f.id] = index
+        return index
+    }
 
     /// The word marks of the file shown.
     var marks: [DiffLine.Key: [Range<Int>]] {
@@ -572,18 +630,26 @@ struct DiffComment: Identifiable, Hashable {
     }
 
     /// The session's turns with their prompts (`session.context_history`,
-    /// the transcript's prompts).
+    /// the transcript's prompts). The transcript (limit 5000) is fetched
+    /// once per session state: stepping turns re-runs this, and while the
+    /// session has not moved its prompts are the same.
     func loadTurns() async {
         guard let app, !staged else { return }
         let target = archived.map { Target(session: $0.session.id) } ?? Target(workspace: ref)
         guard let h = try? await app.client.call(SulkyMethods.sessionContextHistory, target) else { return }
-        let t = try? await app.client.call(SulkyMethods.sessionTranscript, SessionTranscriptParams(session: h.session.id, limit: 5000))
-        let entries = t?.entries ?? []
-        turns = DiffTurn.list(h.turns, prompts: entries)
+        let prompts: [Entry]
+        if let cached = turnPrompts[h.session.id], cached.seq == h.session.lastEventSeq {
+            prompts = cached.prompts
+        } else {
+            let t = try? await app.client.call(SulkyMethods.sessionTranscript, SessionTranscriptParams(session: h.session.id, limit: 5000))
+            prompts = (t?.entries ?? []).filter { $0.kind == "prompt" }
+            turnPrompts[h.session.id] = (h.session.lastEventSeq, prompts)
+        }
+        turns = DiffTurn.list(h.turns, prompts: prompts)
         turnSession = h.session
         if let p = pickedTurn, turn(p) == nil { pickedTurn = nil }
         let last = turns.last?.seq ?? 0
-        runningPrompt = entries.last { $0.kind == "prompt" && $0.seq > last }
+        runningPrompt = prompts.last { $0.seq > last }
             .map { String($0.text.split(separator: "\n").first ?? "") } ?? ""
     }
 
@@ -646,7 +712,7 @@ struct DiffComment: Identifiable, Hashable {
     /// that are gone take it, and a comment being written, along.
     private func restore(_ c: Carried) {
         guard let f = file else { clearSelection(); return }
-        let index = Dictionary(f.lines.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let index = lineIndex(f)
         if let lo = c.lo, let hi = c.hi, let l = index[lo], let h = index[hi] {
             selection = min(l, h)...max(l, h)
             anchor = c.anchor.flatMap { index[$0] } ?? selection?.lowerBound
@@ -695,21 +761,25 @@ struct DiffComment: Identifiable, Hashable {
 
     /// Whether files changed since the load – their numbers or their lines
     /// (the patch, parsed off the main actor): the diff never moves under
-    /// your eyes, a bar offers Refresh.
+    /// your eyes, a bar offers Refresh. The comparison runs there too: it
+    /// used to walk every line of every file on the main actor every 5 s.
     func checkStale() async {
         lastStaleCheck = Date()
         guard let app, diffs != nil, !staged, !gone else { return }
         guard key == loadedKey, let d = try? await app.client.call(SulkyMethods.workspaceDiff, params) else { return }
-        let now = await Task.detached { PatchParser.files(d) }.value
         let before = Dictionary(files.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var changed = 0
-        var seen = Set<String>()
-        for f in now {
-            seen.insert(f.id)
-            if let b = before[f.id], b.stat == f.stat, b.lines == f.lines { continue }
-            changed += 1
-        }
-        changed += before.keys.filter { !seen.contains($0) }.count
+        let changed = await Task.detached { () -> Int in
+            let now = PatchParser.files(d)
+            var changed = 0
+            var seen = Set<String>()
+            for f in now {
+                seen.insert(f.id)
+                if let b = before[f.id], b.stat == f.stat, b.lines == f.lines { continue }
+                changed += 1
+            }
+            changed += before.keys.filter { !seen.contains($0) }.count
+            return changed
+        }.value
         if changed > 0, staleFiles == 0 {
             AccessibilityNotification.Announcement(String(localized: "\(changed) files changed while you read", comment: "Diff window: the stale bar")).post()
         }
@@ -738,7 +808,7 @@ struct DiffComment: Identifiable, Hashable {
             commentEnds = [:]
             return
         }
-        let index = Dictionary(f.lines.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let index = lineIndex(f)
         var marked = Set<Int>(), ends: [Int: [DiffComment]] = [:]
         for c in comments where c.fileID == f.id {
             let idx = c.lines.compactMap { index[$0.key] }
@@ -904,7 +974,7 @@ struct DiffComment: Identifiable, Hashable {
         guard files.contains(where: { $0.id == c.fileID }) else { return }
         if selectedFile != c.fileID { listMode = .changed; select(file: c.fileID) }
         guard let f = shown(c.fileID) else { return }
-        let index = Dictionary(f.lines.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let index = lineIndex(f)
         let idx = c.lines.compactMap { index[$0.key] }
         guard let lo = idx.min(), let hi = idx.max() else { return }
         remove(c)

@@ -313,7 +313,7 @@ private struct DiffSidebar: View {
                 .padding(.bottom, Space.s1)
                 .accessibilityAddTraits(.isHeader)
                 ForEach(files) { f in
-                    FileRow(file: f, stat: f.shownStat(ignoringWhitespace: diff.ignoreWhitespace), selected: diff.selectedFile == f.id, height: Density(rowSize).oneLine) { diff.select(file: f.id) }
+                    FileRow(file: f, stat: diff.shownStat(f, ignoringWhitespace: diff.ignoreWhitespace), selected: diff.selectedFile == f.id, height: Density(rowSize).oneLine) { diff.select(file: f.id) }
                 }
             }
         }
@@ -474,7 +474,7 @@ private struct DiffDetail: View {
             if ahead > 0 { runs.add(String(localized: "\(ahead) commits", comment: "Push sheet: a repo's commits") + " · ", Palette.dim) }
             runs.add(String(localized: "\(files.count) files", comment: "Inspector: number of changed files"), Palette.dim)
         }
-        let stats = files.map { $0.shownStat(ignoringWhitespace: diff.ignoreWhitespace) }
+        let stats = files.map { diff.shownStat($0, ignoringWhitespace: diff.ignoreWhitespace) }
         let added = stats.map(\.added).reduce(0, +), deleted = stats.map(\.deleted).reduce(0, +)
         if added > 0 || deleted > 0 { runs.add(" · ", Palette.dim) }
         if added > 0 { runs.add("+\(added)", Palette.add) }
@@ -750,6 +750,10 @@ struct PatchView: View {
         if !file.hunks.isEmpty {
             let marks = diff.marks
             PatchLines(hunks: file.hunks, path: file.path, layout: diff.effectiveLayout, wrap: diff.wraps, marks: marks,
+                       // The rows are memoised per (file, layout, gaps): a
+                       // sideways scroll or a selection change re-runs this
+                       // body and must not rebuild them for the whole file.
+                       rows: diff.patchRows(file, layout: diff.effectiveLayout, gaps: diff.showsGaps),
                        shift: diff.effectiveLayout == .unified ? shift : nil,
                        moreContext: diff.showsGaps ? { diff.moreContext() } : nil,
                        chrome: { i, l in LineChrome(diff: diff, index: i, voice: voice(l, index: i, marks: marks[l.key] ?? [])) },

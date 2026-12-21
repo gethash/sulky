@@ -566,12 +566,19 @@ final class FilePreviewTextView: NSTextView {
             (NSColor(named: "fill-2") ?? .selectedTextBackgroundColor).setFill()
             NSRect(x: visibleRect.minX, y: top + CGFloat(band.lowerBound - 1) * h, width: visibleRect.width, height: CGFloat(band.count) * h).fill()
         }
+        // The turn labels only where they show: as the gutter skips the
+        // marks outside the visible lines, a mark off-screen costs no
+        // attributed string to create and measure.
+        let visible = visibleRect
+        let first = max(1, Int((visible.minY - top) / h) + 1)
+        let last = Int((visible.maxY - top) / h) + 1
+        guard first <= last else { return }
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor(named: "dim") ?? .secondaryLabelColor]
-        for m in marks where !m.label.isEmpty {
+        for m in marks where !m.label.isEmpty && m.to >= first && m.from <= last {
             let s = NSAttributedString(string: m.label, attributes: attrs)
             let size = s.size()
             let y = top + CGFloat(m.from - 1) * h + (h - size.height) / 2
-            s.draw(at: NSPoint(x: visibleRect.maxX - size.width - 12, y: y))
+            s.draw(at: NSPoint(x: visible.maxX - size.width - 12, y: y))
         }
     }
 
