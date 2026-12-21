@@ -243,7 +243,7 @@ import SulkyKit
                 refusals[key] = nil
                 if c.harness != harness { await loadOptions() }
             } catch SulkyError.rpc(let e) where e.needsConfirm && again != nil {
-                guard let self else { return }
+                guard let self, let again else { return }
                 let name = config?.name ?? ""
                 if let confirmTitle {
                     pending = PendingChange(
@@ -251,10 +251,10 @@ import SulkyKit
                         message: String(localized: "New agents in \(name) run tools without asking, and nothing from them reaches your inbox. Running agents keep their settings.",
                                         comment: "Settings › Projects: alert when approvals are turned off"),
                         button: String(localized: "Stop Asking", comment: "Settings › Projects: alert button"),
-                        resend: again!)
+                        resend: again)
                 } else {
                     pending = PendingChange(title: String(localized: "Confirm"), message: e.message,
-                                            button: String(localized: "Continue"), resend: again!)
+                                            button: String(localized: "Continue"), resend: again)
                 }
             } catch {
                 guard let self, id == selected else { return }

@@ -21,6 +21,22 @@ struct ComposerTests {
         #expect(h.index == nil)
     }
 
+    /// The list is rebuilt from the session on every key press; if the
+    /// session changes mid-walk, ↓ must end the walk instead of reading
+    /// past the (now shorter) list.
+    @Test func testHistoryNewerWhenListShrinks() {
+        let long = ["p1", "p2", "p3", "p4", "p5"]
+        var h = PromptHistory()
+        _ = h.older(long, current: "draft")
+        _ = h.older(long, current: "p1")
+        _ = h.older(long, current: "p2")
+        _ = h.older(long, current: "p3")
+        #expect(h.index == 3)
+        let short = ["p1", "p2"]
+        #expect(h.newer(short) == nil, "a shorter list ends the walk, no crash")
+        #expect(h.index == nil, "the walk resets")
+    }
+
     @Test func testComposerDraftAndTokens() {
         let c = ComposerModel(ref: "shop/x", app: nil)
         c.type("look at @tot")

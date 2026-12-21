@@ -98,6 +98,10 @@ final class Notifier: NSObject {
     }
 
     func start(model: AppModel) {
+        // Safe to call twice: a second start replaces the digest timer and
+        // re-adds the workspace observers instead of stacking them.
+        digestTimer?.invalidate()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         self.model = model
         center.setDelegate(self)
         Task { await refreshPermission() }
