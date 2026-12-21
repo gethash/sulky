@@ -188,6 +188,74 @@ func TestRewindWhileRunning(t *testing.T) {
 	}
 }
 
+// startRunningTurn makes the run's session start a turn while the rewind
+// is open, the way a busy change would: the session runs (with files) and
+// a prompt lands after the last turn, so rewindList gains a running turn
+// at the top and every entry shifts by one.
+func startRunningTurn(t *testing.T, m *Model) {
+	t.Helper()
+	r := m.rew
+	ref, sid := r.it.ref, r.sessionID
+	found := false
+	for i := range m.status.Rows {
+		if s := m.status.Rows[i].Session; s != nil && s.ID == sid && m.status.Rows[i].Workspace.Ref() == ref {
+			s.State, s.TurnFiles = attention.Running, 2
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the board has no row for session %s", sid)
+	}
+	tr := m.transcripts[sid]
+	if tr == nil {
+		t.Fatal("the transcript is not loaded")
+	}
+	last := int64(0)
+	for _, tn := range r.turns {
+		if tn.Seq > last {
+			last = tn.Seq
+		}
+	}
+	tr.entries = append(tr.entries, attention.Entry{Seq: last + 1, Kind: attention.KindPrompt, Text: "Round the shipping too"})
+}
+
+// Selecting a turn and then the session starting one: the list gains a
+// running turn at the top and every entry shifts by one, but the confirm
+// still targets the turn that was selected, not its new neighbour.
+func TestRewindKeepsSelectionByTurn(t *testing.T) {
+	m, r := rewindModel(t, rewindDay())
+	_, turns := stagedRun(roundTaxTurns, time.Hour)
+	key(t, m, "z") // the run's turns, newest first
+	key(t, m, "j") // turn 7
+	startRunningTurn(t, m)
+	if list := m.rewindList(); len(list) != 9 || !list[0].running {
+		t.Fatalf("a running turn should lead a list of nine now: %+v", list)
+	}
+	key(t, m, "enter") // choose what goes back
+	key(t, m, "j")     // conversation only: files are not offered while a turn runs
+	key(t, m, "enter") // send it
+	p := r.find(api.MSessionFork)
+	if len(p) != 1 || !strings.Contains(p[0], fmt.Sprintf(`"after_turn":%d`, turns[5].Seq)) {
+		t.Fatalf("the fork should go back before turn 7 (after_turn %d), not its neighbour: %v", turns[5].Seq, p)
+	}
+}
+
+// The view reads the selection, it does not write it: rendering with an
+// out-of-range r.sel leaves it alone; the key handler clamps it.
+func TestRewindViewLeavesSelection(t *testing.T) {
+	m, _ := rewindModel(t, rewindDay())
+	key(t, m, "z")
+	m.rew.sel = 99 // out of range: the list has eight turns
+	m.render()
+	if m.rew.sel != 99 {
+		t.Fatalf("rendering clamped r.sel: %d", m.rew.sel)
+	}
+	key(t, m, "j")
+	if m.rew.sel != 7 {
+		t.Fatalf("the key handler clamps r.sel to the last turn: %d", m.rew.sel)
+	}
+}
+
 // When another workspace shares the folder, both the rewind menu and
 // the pane offer conversation-only rewind.
 func TestRewindShared(t *testing.T) {
