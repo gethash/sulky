@@ -287,6 +287,9 @@ type State struct {
 	// Unanswered: other agent→client requests not yet answered (id key → raw id).
 	Unanswered map[string]json.RawMessage
 	msgLine    msgSummary
+	// cur is the frame being folded, while Fold runs: what the fold
+	// decodes of it is decoded once (toolLocations, contentText).
+	cur *Frame
 }
 
 // New returns the initial state of a session.
@@ -316,6 +319,9 @@ func New(sessionID string, createdAt int64) *State {
 
 // Result describes what one envelope changed.
 type Result struct {
+	// Frame is the envelope's frame as the fold decoded it: whoever reads
+	// more of it than the Result says takes it from there (FrameOf).
+	Frame         *Frame `json:"-"`
 	Index         IndexEntry
 	StatusChanged bool
 	SummaryChange bool
@@ -471,7 +477,7 @@ func (s *State) noteTool(u *acp.SessionUpdate, r *Result) {
 	default:
 		return
 	}
-	for _, l := range acp.ToolLocations(u.Content, u.Locations) {
+	for _, l := range s.toolLocations(u) {
 		if l.Path != "" && !s.turnFiles[l.Path] && len(s.turnFiles) < 1000 {
 			s.turnFiles[l.Path] = true
 			s.TurnFiles = len(s.turnFiles)
@@ -604,7 +610,7 @@ func (s *State) noteSeen(u *acp.SessionUpdate, r *Result) {
 		return
 	}
 	have := s.seenPaths[u.ToolCallID]
-	for _, l := range acp.ToolLocations(u.Content, u.Locations) {
+	for _, l := range s.toolLocations(u) {
 		if !slices.Contains(have, l.Path) && len(have) < 100 {
 			have = append(have, l.Path)
 		}
@@ -671,16 +677,18 @@ func (s *State) closeApproval(key, decision string, r *Result) {
 // Fold applies one envelope.
 func (s *State) Fold(e eventlog.Envelope) Result {
 	if e.Seq <= s.LastSeq {
-		return Result{} // already applied
+		return Result{Frame: NewFrame(e.Frame)} // already applied
 	}
 	waits := s.waitKey()
+	s.cur = NewFrame(e.Frame)
 	r := s.fold(e)
+	s.cur = nil
 	r.WaitsChanged = s.waitKey() != waits
 	return r
 }
 
 func (s *State) fold(e eventlog.Envelope) Result {
-	var r Result
+	r := Result{Frame: s.cur}
 	s.LastSeq = e.Seq
 	s.LastTS = e.TS
 	if s.Ended && !isStarted(e) {
@@ -695,6 +703,7 @@ func (s *State) fold(e eventlog.Envelope) Result {
 		return r
 	}
 	msg, err := acp.Parse(e.Frame)
+	r.Frame.setMessage(msg, err)
 	if err != nil {
 		r.Index = IndexEntry{Kind: KindError, Summary: "unparseable frame"}
 		return r
@@ -953,6 +962,7 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 			r.Index.Kind = KindPrompt
 			var p acp.PromptRef // without image data and embedded text
 			_ = json.Unmarshal(m.Params, &p)
+			r.Frame.prompt = &p
 			r.From = promptFrom(p.Meta)
 			s.compactPrompt = !s.loading && isCompactPrompt(p.Prompt)
 			for _, b := range p.Prompt {
@@ -1231,9 +1241,11 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 
 func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 	var n acp.SessionNotification
-	_ = json.Unmarshal(m.Params, &n)
+	errN := json.Unmarshal(m.Params, &n)
 	var u acp.SessionUpdate
-	_ = json.Unmarshal(n.Update, &u)
+	if errU := json.Unmarshal(n.Update, &u); errN == nil && errU == nil {
+		r.Frame.setUpdate(u) // before the changes below
+	}
 	r.Index.Method = u.SessionUpdate
 	if (u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update") && s.rejected[u.ToolCallID] {
 		// A call the person rejected did not do its work, however the
@@ -1384,7 +1396,7 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 				s.foldChild(e, a, &u, r)
 				return
 			}
-			r.Index.Kind, r.Index.Summary = KindMessage, oneLine(u.ContentText(), 200)
+			r.Index.Kind, r.Index.Summary = KindMessage, oneLine(s.contentText(&u), 200)
 			if u.SessionUpdate == "agent_thought_chunk" {
 				r.Index.Kind = KindThought
 			}
@@ -1409,10 +1421,10 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		s.foldMessageChunk(&u, r)
 	case "agent_thought_chunk":
 		r.Index.Kind = KindThought
-		r.Index.Summary = oneLine(u.ContentText(), 200)
+		r.Index.Summary = oneLine(s.contentText(&u), 200)
 	case "user_message_chunk":
 		r.Index.Kind = KindPrompt
-		r.Index.Summary = oneLine(u.ContentText(), 200)
+		r.Index.Summary = oneLine(s.contentText(&u), 200)
 	case "tool_call":
 		s.foldToolCall(&u, r)
 	case "tool_call_update":
@@ -1466,7 +1478,7 @@ func (s *State) foldSessionInfoUpdate(e eventlog.Envelope, u *acp.SessionUpdate,
 // foldMessageChunk folds an agent_message_chunk: the text of a message
 // entry, accumulated into the running summary.
 func (s *State) foldMessageChunk(u *acp.SessionUpdate, r *Result) {
-	t := u.ContentText()
+	t := s.contentText(u)
 	r.Index.Kind = KindMessage
 	r.Index.Summary = oneLine(t, 200)
 	s.msgLine.write(t)
@@ -1800,10 +1812,70 @@ func (m *msgSummary) summary() string {
 	return m.done
 }
 
+// oneLine puts s on one line: its words (strings.Fields) joined by single
+// spaces, cut to max runes with "…" as the last. It runs for every chunk
+// a message streams in, so it reads no further than the cut and copies
+// nothing for a text that is one line already.
 func oneLine(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > max {
-		return string(r[:max-1]) + "…"
+	if isOneLine(s, max) {
+		return s
 	}
-	return s
+	var b []byte
+	n, gap := 0, false // runes in b; a space is due before the next word
+	for i := 0; i < len(s) && n <= max; {
+		r, w := rune(s[i]), 1
+		if r >= utf8.RuneSelf {
+			r, w = utf8.DecodeRuneInString(s[i:])
+		}
+		if unicode.IsSpace(r) {
+			gap = n > 0
+			i += w
+			continue
+		}
+		if gap {
+			b, n, gap = append(b, ' '), n+1, false
+		}
+		b, n = append(b, s[i:i+w]...), n+1
+		i += w
+	}
+	if n <= max {
+		return string(b)
+	}
+	// What b holds is more than max runes: the cut, as []rune gives it
+	// (a byte that is no rune becomes U+FFFD).
+	return string([]rune(string(b))[:max-1]) + "…"
+}
+
+// isOneLine reports whether oneLine(s, max) is s: no whitespace but
+// single spaces between words, at most max runes.
+func isOneLine(s string, max int) bool {
+	n, space := 0, true // a space at the start is not one line
+	for i := 0; i < len(s); n++ {
+		if n == max {
+			return false // a rune more than max
+		}
+		c := s[i]
+		if c < utf8.RuneSelf {
+			i++
+			if c == ' ' {
+				if space {
+					return false
+				}
+				space = true
+				continue
+			}
+			if c >= '\t' && c <= '\r' {
+				return false
+			}
+			space = false
+			continue
+		}
+		r, w := utf8.DecodeRuneInString(s[i:])
+		if unicode.IsSpace(r) {
+			return false
+		}
+		space = false
+		i += w
+	}
+	return n <= max && (len(s) == 0 || !space)
 }

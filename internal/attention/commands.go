@@ -67,13 +67,14 @@ func NewCommandFacts() *CommandFacts {
 // calls whose facts it may have changed (see Info). Feed it every envelope
 // in log order.
 func (f *CommandFacts) Add(e eventlog.Envelope, r Result) []string {
-	f.noteRoot(e)
+	fr := FrameOf(e, r)
+	f.noteRoot(e, fr)
 	if r.ToolCallID != "" && r.ToolKind != "" {
 		f.kinds[r.ToolCallID] = r.ToolKind
 	}
 	switch r.Index.Kind {
 	case KindToolCall, KindToolUpdate:
-		if f.noteCommand(e, r) {
+		if f.noteCommand(e, fr, r) {
 			return []string{r.ToolCallID}
 		}
 	case KindPermission:
@@ -100,11 +101,11 @@ func (f *CommandFacts) Info(id string) (CommandInfo, bool) {
 
 // noteRoot reads the working directory of the session a request of sulky's
 // opens (session/new, load, fork): a command's folder is worded against it.
-func (f *CommandFacts) noteRoot(e eventlog.Envelope) {
+func (f *CommandFacts) noteRoot(e eventlog.Envelope, fr *Frame) {
 	if e.Dir != eventlog.DirOut || !bytes.Contains(e.Frame, []byte(`"cwd"`)) {
 		return
 	}
-	m, err := acp.Parse(e.Frame)
+	m, err := fr.Message()
 	if err != nil {
 		return
 	}
@@ -122,16 +123,12 @@ func (f *CommandFacts) noteRoot(e eventlog.Envelope) {
 // noteCommand takes the command facts a tool call frame carries into the
 // call's record, and reports whether the call is a command. Only execute
 // calls with a command count; MCP calls (also kind execute in Codex) do not.
-func (f *CommandFacts) noteCommand(e eventlog.Envelope, r Result) bool {
+func (f *CommandFacts) noteCommand(e eventlog.Envelope, fr *Frame, r Result) bool {
 	id := r.ToolCallID
 	if id == "" || f.kinds[id] != "execute" {
 		return false
 	}
-	m, err := acp.Parse(e.Frame)
-	if err != nil {
-		return false
-	}
-	u, ok := frameUpdate(m)
+	u, ok := fr.Update()
 	if !ok || (u.SessionUpdate != "tool_call" && u.SessionUpdate != "tool_call_update") {
 		return false
 	}
@@ -398,7 +395,7 @@ func exitOf(u acp.SessionUpdate) (exit *int, final bool) {
 		return meta.Exit.Code, true
 	}
 	var str string
-	if json.Unmarshal(u.RawOutput, &str) == nil {
+	if isJSONString(u.RawOutput) && json.Unmarshal(u.RawOutput, &str) == nil {
 		if m := exitFirstLine.FindStringSubmatch(str); m != nil && u.Status == "failed" {
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				return &n, true

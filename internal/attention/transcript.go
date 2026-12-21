@@ -1,6 +1,7 @@
 package attention
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"slices"
@@ -253,6 +254,7 @@ type openText struct {
 	entry int
 	msgID string
 	ws    string // a thought's trailing whitespace, held back from its Text
+	text  *growingText
 }
 
 func NewTranscript(sessionID string) *TranscriptBuilder {
@@ -296,6 +298,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		b.LastSeq = e.Seq
 	}
 	r := b.state.Fold(e)
+	f := r.Frame
 	cmdCalls := b.cmds.Add(e, r)
 	k := r.Index.Kind
 	if r.StatusChanged {
@@ -333,7 +336,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		if r.Index.Method != acp.MethodSessionPrompt {
 			return // user_message_chunk echo
 		}
-		b.add(e, k, promptText(e.Frame))
+		b.add(e, k, f.Prompt())
 		b.Entries[len(b.Entries)-1].Attachments = r.Attachments
 		b.Entries[len(b.Entries)-1].From = r.From
 	case KindToolCall:
@@ -359,7 +362,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 // addMessageOrThought adds a message or thought entry, continuing the open
 // entry of the same speaker when the chunk belongs to it.
 func (b *TranscriptBuilder) addMessageOrThought(e eventlog.Envelope, kind string, r Result) {
-	text, msgID := ChunkOf(e.Frame)
+	text, msgID := r.Frame.Chunk()
 	// The entry right before goes on as ever; one further back only
 	// when the chunk names the same message, so two answers in a row
 	// with others' work between them stay two.
@@ -374,11 +377,17 @@ func (b *TranscriptBuilder) addMessageOrThought(e eventlog.Envelope, kind string
 				trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
 				o.ws = text[len(trimmed):]
 				text = trimmed
-				b.open[r.Subagent] = o
 			}
-			last.Text = cutText(last.Text + text)
+			if o.text == nil {
+				o.text = &growingText{}
+			}
+			last.Text = o.text.add(last.Text, text)
+			b.open[r.Subagent] = o
 		}
 		return
+	}
+	if ok {
+		b.closeText(o)
 	}
 	ws := ""
 	if kind == KindThought {
@@ -398,7 +407,7 @@ func (b *TranscriptBuilder) addMessageOrThought(e eventlog.Envelope, kind string
 
 // addToolCall adds a tool call entry and notes its files and output.
 func (b *TranscriptBuilder) addToolCall(e eventlog.Envelope, kind string, r Result, cmdCalls []string) {
-	b.noteFiles(e, r)
+	b.noteFiles(r)
 	b.calls[r.ToolCallID] = len(b.Entries)
 	b.addTool(e, kind, r.Index.Summary, r)
 	b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
@@ -409,7 +418,7 @@ func (b *TranscriptBuilder) addToolCall(e eventlog.Envelope, kind string, r Resu
 
 // addSubagent adds a subagent spawn entry and notes its files and output.
 func (b *TranscriptBuilder) addSubagent(e eventlog.Envelope, kind string, r Result) {
-	b.noteFiles(e, r)
+	b.noteFiles(r)
 	b.spawns[r.ToolCallID] = len(b.Entries)
 	b.calls[r.ToolCallID] = len(b.Entries)
 	b.addTool(e, kind, cmp.Or(r.Spawned, r.Index.Summary), r)
@@ -442,7 +451,7 @@ func (b *TranscriptBuilder) addToolUpdate(e eventlog.Envelope, r Result, cmdCall
 		b.Entries[i].Spawns = r.Spawns // merged into the subagent of its child session
 		b.starts[r.Spawns] = append(b.starts[r.Spawns], i)
 	}
-	if b.noteFiles(e, r) {
+	if b.noteFiles(r) {
 		if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) {
 			b.Entries[i].Files = b.files[r.ToolCallID]
 		}
@@ -458,7 +467,7 @@ func (b *TranscriptBuilder) addToolUpdate(e eventlog.Envelope, r Result, cmdCall
 
 // addPermission adds a permission request entry and notes its files.
 func (b *TranscriptBuilder) addPermission(e eventlog.Envelope, kind string, r Result) {
-	b.noteFiles(e, r)
+	b.noteFiles(r)
 	b.addTool(e, kind, PermissionText(r.Index.Summary, r.Opened), r)
 	if r.Opened != nil {
 		b.Entries[len(b.Entries)-1].MCP = r.Opened.MCP
@@ -510,9 +519,54 @@ func (b *TranscriptBuilder) notePlan(e eventlog.Envelope, r Result) {
 func (b *TranscriptBuilder) noteOpen(from int) {
 	for i := from; i < len(b.Entries); i++ {
 		if e := &b.Entries[i]; e.Kind != KindMessage && e.Kind != KindThought {
-			delete(b.open, e.Subagent)
+			if o, ok := b.open[e.Subagent]; ok {
+				b.closeText(o)
+				delete(b.open, e.Subagent)
+			}
 		}
 	}
+}
+
+// closeText gives the entry of an open text that grew chunk by chunk a
+// copy of its own, without the room the growing kept in reserve.
+func (b *TranscriptBuilder) closeText(o openText) {
+	if o.text != nil && o.entry < len(b.Entries) {
+		b.Entries[o.entry].Text = o.text.done(b.Entries[o.entry].Text)
+	}
+}
+
+// growingText is a text that grows chunk by chunk, as a message streams
+// in. Its bytes sit in a strings.Builder, whose String shares them: adding
+// a chunk copies the chunk, where cutText(text + chunk) per chunk copies
+// the whole text again each time.
+type growingText struct{ b *strings.Builder }
+
+// add returns cutText(text + more). text is what add returned last; any
+// other text starts the builder over from a copy of it.
+func (g *growingText) add(text, more string) string {
+	// When text is the builder's own, both share their bytes and the
+	// comparison ends at the pointer.
+	if g.b == nil || g.b.String() != text {
+		g.b = &strings.Builder{}
+		g.b.Grow(len(text) + len(more))
+		g.b.WriteString(text)
+	}
+	g.b.WriteString(more)
+	return cutText(g.b.String())
+}
+
+// done returns text (what add returned last) in a copy of its own when
+// the builder holds more room than text needs, and lets the builder go.
+func (g *growingText) done(text string) string {
+	if g.b == nil {
+		return text
+	}
+	c := g.b.Cap()
+	g.b = nil
+	if c-len(text) > 1024 && c-len(text) > len(text)/8 {
+		return strings.Clone(text)
+	}
+	return text
 }
 
 // noteAgents brings the subagent entries of the subagents that changed up
@@ -556,20 +610,37 @@ func (b *TranscriptBuilder) addTool(e eventlog.Envelope, kind, text string, r Re
 }
 
 // noteFiles adds the files a tool call frame names to what is known of
-// that call, and reports whether something new came.
-func (b *TranscriptBuilder) noteFiles(e eventlog.Envelope, r Result) bool {
+// that call, and reports whether something new came. An entry's Files
+// share their array with what is known: new files go into a new array.
+func (b *TranscriptBuilder) noteFiles(r Result) bool {
 	if r.ToolCallID == "" {
 		return false
 	}
 	have := b.files[r.ToolCallID]
 	added := false
-	for _, l := range FrameFiles(e.Frame) {
-		if len(have) >= maxEntryFiles || slices.ContainsFunc(have, func(x acp.Location) bool { return x.Path == l.Path }) {
+	var seen map[string]bool
+	for _, l := range r.Frame.Files() {
+		if len(have) >= maxEntryFiles {
+			break
+		}
+		if seen == nil {
+			seen = make(map[string]bool, len(have)+1)
+			for _, x := range have {
+				seen[x.Path] = true
+			}
+		}
+		if seen[l.Path] {
 			continue
 		}
-		have, added = append(slices.Clip(have), l), true
+		seen[l.Path] = true
+		if !added {
+			have = slices.Clip(have)
+		}
+		have, added = append(have, l), true
 	}
-	b.files[r.ToolCallID] = have
+	if added {
+		b.files[r.ToolCallID] = have
+	}
 	return added
 }
 
@@ -579,7 +650,7 @@ func (b *TranscriptBuilder) noteOutput(e eventlog.Envelope, r Result) {
 	if !ok || i >= len(b.Entries) {
 		return
 	}
-	text, appendTo, ok := ToolOutput(e.Frame)
+	text, appendTo, ok := r.Frame.Output()
 	if !ok {
 		return
 	}
@@ -610,49 +681,7 @@ func (b *TranscriptBuilder) noteOutput(e eventlog.Envelope, r Result) {
 // the whole text (Claude: ```console) is taken off, and so is the line
 // Claude's Bash adds at the end ("Shell cwd was reset to …").
 func ToolOutput(frame json.RawMessage) (text string, appendTo, ok bool) {
-	m, err := acp.Parse(frame)
-	if err != nil {
-		return "", false, false
-	}
-	u, ok := frameUpdate(m)
-	if !ok {
-		return "", false, false
-	}
-	switch u.SessionUpdate {
-	case "tool_call":
-		if u.Status != "completed" && u.Status != "failed" {
-			return "", false, false
-		}
-	case "tool_call_update":
-	default:
-		return "", false, false
-	}
-	if t, ok := contentText(u.Content); ok && !describes(u.RawInput, t) {
-		return dropCwdReset(unfence(t)), false, true
-	}
-	if t, ok := rawOutputText(u.RawOutput); ok {
-		return dropCwdReset(unfence(t)), false, true
-	}
-	// Codex' terminal output: terminal_output, and from codex-acp 2.13.0 on
-	// terminal_output_delta, each a piece to add.
-	var meta struct {
-		Out *struct {
-			Data string `json:"data"`
-		} `json:"terminal_output"`
-		Delta *struct {
-			Data string `json:"data"`
-		} `json:"terminal_output_delta"`
-	}
-	if json.Unmarshal(u.Meta, &meta) == nil {
-		for _, o := range []*struct {
-			Data string `json:"data"`
-		}{meta.Out, meta.Delta} {
-			if o != nil && o.Data != "" {
-				return o.Data, true, true
-			}
-		}
-	}
-	return "", false, false
+	return NewFrame(frame).Output()
 }
 
 // describes: text is only the description in a call's rawInput. Claude
@@ -693,9 +722,11 @@ func rawOutputText(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 {
 		return "", false
 	}
-	var str string
-	if json.Unmarshal(raw, &str) == nil {
-		return str, str != ""
+	if isJSONString(raw) {
+		var str string
+		if json.Unmarshal(raw, &str) == nil {
+			return str, str != ""
+		}
 	}
 	var o map[string]json.RawMessage
 	if json.Unmarshal(raw, &o) != nil {
@@ -706,11 +737,23 @@ func rawOutputText(raw json.RawMessage) (string, bool) {
 		_ = json.Unmarshal(o[k], &v)
 		return v
 	}
-	if t := cmp.Or(field("output"), field("formatted_output"), field("aggregated_output")); t != "" {
-		return t, true
+	// in turn: Codex sends the same output under several names
+	for _, k := range []string{"output", "formatted_output", "aggregated_output"} {
+		if t := field(k); t != "" {
+			return t, true
+		}
 	}
 	t := strings.Trim(field("stdout")+"\n"+field("stderr"), "\n")
 	return t, t != ""
+}
+
+// isJSONString reports whether raw holds a JSON string, as far as its
+// first byte tells: only then can it decode into a Go string (null aside,
+// which decodes into nothing). A rawOutput can be megabytes long, and a
+// decode that fails still reads all of it.
+func isJSONString(raw json.RawMessage) bool {
+	t := bytes.TrimLeft(raw, " \t\r\n")
+	return len(t) > 0 && t[0] == '"'
 }
 
 // unfence takes off a Markdown code fence around the whole text: an
@@ -806,29 +849,7 @@ func capOutput(text string) (string, int) {
 // tool_call_update or a permission request) names in its locations and
 // diff content; nil for other frames.
 func FrameFiles(frame json.RawMessage) []acp.Location {
-	m, err := acp.Parse(frame)
-	if err != nil {
-		return nil
-	}
-	var content, locations json.RawMessage
-	switch m.Method {
-	case acp.MethodRequestPermission:
-		var p acp.RequestPermissionParams
-		if json.Unmarshal(m.Params, &p) != nil {
-			return nil
-		}
-		content, locations = p.ToolCall.Content, p.ToolCall.Locations
-	case acp.MethodSessionUpdate, acp.MethodChildUpdate:
-		u, ok := frameUpdate(m)
-		if !ok {
-			return nil
-		}
-		content, locations = u.Content, u.Locations
-	}
-	if len(content) == 0 && len(locations) == 0 {
-		return nil
-	}
-	return acp.ToolLocations(content, locations)
+	return NewFrame(frame).Files()
 }
 
 // CallOutput returns the output of a tool call's entry (tool_call or
@@ -864,12 +885,7 @@ func (b *TranscriptBuilder) TailBefore(seq int64, n int) ([]Entry, bool) {
 
 // ChunkOf returns a message or thought chunk's text and its messageId.
 func ChunkOf(frame json.RawMessage) (text, msgID string) {
-	m, err := acp.Parse(frame)
-	if err != nil {
-		return "", ""
-	}
-	u, _ := frameUpdate(m)
-	return u.ContentText(), u.MessageID
+	return NewFrame(frame).Chunk()
 }
 
 // frameUpdate returns the session update a notification carries: a
@@ -915,22 +931,6 @@ func (b *TranscriptBuilder) TailBeforeFunc(seq int64, n int, keep func(*Entry) b
 		}
 	}
 	return out[start:], start > 0
-}
-
-func promptText(frame json.RawMessage) string {
-	m, err := acp.Parse(frame)
-	if err != nil {
-		return ""
-	}
-	var p acp.PromptRef
-	_ = json.Unmarshal(m.Params, &p)
-	var parts []string
-	for _, b := range p.Prompt {
-		if b.Type == "text" && !b.AgentOnly() {
-			parts = append(parts, b.Text)
-		}
-	}
-	return strings.Join(parts, "\n")
 }
 
 // PermissionText is the text of a permission entry: the request's summary

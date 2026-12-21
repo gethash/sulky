@@ -191,7 +191,7 @@ The shim (`internal/shim`) is deliberately small: it moves and records frames, a
 
 ## State: the fold
 
-`attention.Fold` (`internal/attention/fold.go`) turns the envelope stream into a `State`: status and since when, open approvals, the last summary and error, PID, exit code, the agent's session id and adapter version. It is a pure function. The live path and recovery run the same code: after every (re)attach the daemon folds the whole log again from `seq 1`.
+`attention.Fold` (`internal/attention/fold.go`) turns the envelope stream into a `State`: status and since when, open approvals, the last summary and error, PID, exit code, the agent's session id and adapter version. It is a pure function. The live path and recovery run the same code: after every (re)attach the daemon folds the whole log again from `seq 1`. Each envelope's frame is decoded once: `Result.Frame` hands what the fold decoded to the transcript builder, `CommandFacts` and the supervisor's live event and dispatch, which take the update, a chunk's text, a call's files and output from it instead of parsing the frame again (a command's last update can carry megabytes of output).
 
 The fold sets these states:
 

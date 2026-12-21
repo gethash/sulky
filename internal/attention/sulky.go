@@ -1,6 +1,7 @@
 package attention
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"regexp"
@@ -227,7 +228,7 @@ func openCodeCall(u *acp.SessionUpdate) (string, *SulkyInput, []SulkyCall, bool)
 			} `json:"toolCalls"`
 		} `json:"metadata"`
 	}
-	if len(u.RawOutput) > 0 && json.Unmarshal(u.RawOutput, &out) == nil {
+	if len(u.RawOutput) > 0 && mayHold(u.RawOutput, SulkyServer) && json.Unmarshal(u.RawOutput, &out) == nil {
 		for _, c := range out.Metadata.ToolCalls {
 			if t, ok := sulkyToolNamed(c.Tool); ok {
 				in := &SulkyInput{}
@@ -265,6 +266,14 @@ func openCodeCall(u *acp.SessionUpdate) (string, *SulkyInput, []SulkyCall, bool)
 		return "", nil, nil, false
 	}
 	return calls[0].Tool, calls[0].Input, slices.Clip(calls[1:]), true
+}
+
+// mayHold reports whether a JSON text can hold s (plain letters) in one of
+// its strings: s is in it as it stands, or a \u escape could spell it.
+// Every command's last frame carries its output, often megabytes, which a
+// decode reads whole before it finds no call of sulky's in it.
+func mayHold(raw json.RawMessage, s string) bool {
+	return bytes.Contains(raw, []byte(s)) || bytes.Contains(raw, []byte(`\u`))
 }
 
 // codeCall finds tools.sulky.<tool>( in OpenCode's code.

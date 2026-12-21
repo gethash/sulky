@@ -78,6 +78,11 @@ func TestSulkyCallPerHarness(t *testing.T) {
 			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"oc1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Changed:\nshop/tax-tests: turn ended\n\nshop/tax-tests · opencode"}}],
 				"rawOutput":{"metadata":{"toolCalls":[{"tool":"sulky.wait","status":"completed","input":{"workspaces":["tax-tests","docs"],"timeout_s":60}}],"truncated":false}}}`),
 		}, `{"tool":"wait","input":{"workspaces":["tax-tests","docs"],"timeout_s":60},"result":"Changed:\nshop/tax-tests: turn ended"}`},
+		{"opencode code mode, tool name escaped", []step{
+			upd(`{"sessionUpdate":"tool_call","toolCallId":"oc4","name":"execute","title":"execute","kind":"other","status":"pending","rawInput":{}}`),
+			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"oc4","status":"completed",
+				"rawOutput":{"metadata":{"toolCalls":[{"tool":"s\u0075lky.wait","status":"completed","input":{"workspaces":["docs"]}}]}}}`),
+		}, `{"tool":"wait","input":{"workspaces":["docs"]}}`},
 		{"opencode code mode, several calls", []step{
 			upd(`{"sessionUpdate":"tool_call","toolCallId":"oc3","name":"execute","title":"execute","kind":"other","status":"pending","rawInput":{}}`),
 			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"oc3","status":"in_progress","rawInput":{"code":"await tools.sulky.send_prompt({workspace: 'docs', text: 'go'});\nawait tools.github.list({});\nreturn tools.sulky.wait({workspaces: ['docs']});"}}`),

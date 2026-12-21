@@ -99,7 +99,7 @@ func (s *State) notePlanFile(u *acp.SessionUpdate, ts int64, r *Result) {
 	if u.Kind != "edit" || acp.Subagent(u.Meta) != (acp.SubagentMark{}) {
 		return
 	}
-	for _, l := range acp.ToolLocations(u.Content, u.Locations) {
+	for _, l := range s.toolLocations(u) {
 		switch {
 		case isClaudePlanFile(l.Path):
 			s.planFile, s.planFileTurn = l.Path, s.TurnStartSeq

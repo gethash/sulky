@@ -144,3 +144,21 @@ func lastLine(s string) string {
 	}
 	return ""
 }
+
+// FuzzOneLine: oneLine, which reads no further than its cut, gives what
+// joining all of strings.Fields and cutting the runes gave.
+func FuzzOneLine(f *testing.F) {
+	for _, s := range []string{"", " ", "a", " a", "a ", "a  b", "a\tb", "a b", "a\u0085b", "\xe2\x82 b", "\xe2\x82\xac", "\xff\xfe x",
+		strings.Repeat("ab ", 70), strings.Repeat("é", 200), strings.Repeat("é", 201), strings.Repeat("x", 199) + " \xe2\x82 y z"} {
+		f.Add(s, 200)
+		f.Add(s, 3)
+	}
+	f.Fuzz(func(t *testing.T, s string, max int) {
+		if max < 1 || max > 400 {
+			return
+		}
+		if g, w := oneLine(s, max), legacyOneLine(s, max); g != w {
+			t.Fatalf("oneLine(%q, %d) = %q, want %q", s, max, g, w)
+		}
+	})
+}
