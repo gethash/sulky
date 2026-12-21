@@ -585,6 +585,18 @@ type LineRange struct {
 // rest count as the same lines.
 const maxRangeFiles = 50
 
+// wholeFile reports whether a file's lines cannot be compared because its
+// change in d is no plain modification: added, deleted, renamed, binary or
+// unreadable. A rename's lines have no counterpart under its new name.
+func wholeFile(d RepoDiff, file string) bool {
+	for _, f := range d.Numstat {
+		if f.Path == file && (f.Binary || f.Status != "M") {
+			return true
+		}
+	}
+	return false
+}
+
 // ConflictLines fills SameLines and Ranges of the conflicts from
 // Conflicts: for each file both change, the base lines each changes
 // (git diff -U0 against its merge base, read like Diff: no filters, no
@@ -592,7 +604,9 @@ const maxRangeFiles = 50
 // workspaces compare only if the file is the same in both merge bases;
 // otherwise the file counts as the same lines. Each pair is compared once
 // (the other side gets the mirror), each file's hunks and each pair of
-// bases read once per call.
+// bases read once per call. The hunks of a workspace's shared files come
+// from one whole-tree diff per workspace and repo, split by file here, so
+// a conflict check costs one git diff per workspace, not one per file.
 func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[string][]Conflict) {
 	byRef := map[string]store.Workspace{}
 	for _, w := range wss {
@@ -623,31 +637,6 @@ func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[st
 	type hk struct{ ws, repo, file string }
 	hunks := map[hk][]hunk{}
 	whole := map[hk]bool{} // added, deleted, renamed, binary or unreadable: the whole file
-	read := func(wsID string, d RepoDiff, file string) {
-		k := hk{wsID, d.Repo, file}
-		if _, ok := hunks[k]; ok || whole[k] {
-			return
-		}
-		for _, f := range d.Numstat {
-			// a rename's lines have no counterpart under its new name
-			if f.Path == file && (f.Binary || f.Status != "M") {
-				whole[k] = true
-				return
-			}
-		}
-		env, ok := envFor(d.Path)
-		if !ok {
-			whole[k] = true
-			return
-		}
-		out, _, err := gitExec(d.Path, "", env, "diff", "-U0", "--inter-hunk-context=0", "--no-ext-diff", "--no-textconv",
-			"--ignore-submodules=dirty", "--no-color", d.MergeBase, "--", file)
-		if err != nil {
-			whole[k] = true
-			return
-		}
-		hunks[k] = parseHunks(out)
-	}
 	type bk struct{ path, a, b, file string }
 	sameBase := map[bk]bool{}
 	basesAgree := func(path, a, b, file string) bool {
@@ -670,6 +659,81 @@ func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[st
 		sameBase[k] = v
 		return v
 	}
+
+	// The files a comparison reads hunks for, per workspace and repo, with
+	// the same guards the comparison applies: one whole-tree diff per group
+	// then replaces a git diff per file. A file whose lines cannot be
+	// compared is marked whole at once. The comparison below reads a subset
+	// of these (a mirrored pair is compared once), so every file it looks
+	// at is either whole or has its hunks here.
+	type gk struct{ ws, repo string }
+	type group struct {
+		d     RepoDiff
+		files []string
+	}
+	groups := map[gk]*group{}
+	inGroup := map[hk]bool{}
+	for wsID, list := range cs {
+		for i := range list {
+			c := &list[i]
+			other, ok := byRef[c.With]
+			da, okA := repoDiff(wsID, c.Repo)
+			db, okB := repoDiff(other.ID, c.Repo)
+			for n, f := range c.Files {
+				if !ok || !okA || !okB || n >= maxRangeFiles || !basesAgree(da.Path, da.MergeBase, db.MergeBase, f) {
+					continue
+				}
+				for _, side := range []struct {
+					id string
+					d  RepoDiff
+				}{{wsID, da}, {other.ID, db}} {
+					k := hk{side.id, side.d.Repo, f}
+					if whole[k] || inGroup[k] {
+						continue
+					}
+					if wholeFile(side.d, f) {
+						whole[k] = true
+						continue
+					}
+					inGroup[k] = true
+					g := groups[gk{side.id, side.d.Repo}]
+					if g == nil {
+						g = &group{d: side.d}
+						groups[gk{side.id, side.d.Repo}] = g
+					}
+					g.files = append(g.files, f)
+				}
+			}
+		}
+	}
+	// One whole-tree diff per workspace and repo, limited to the shared
+	// paths, split by file: the hunks it gives each file are the ones a
+	// per-file diff gave. A diff that fails leaves its files whole, as a
+	// failed per-file diff did.
+	for gk, g := range groups {
+		env, ok := envFor(g.d.Path)
+		if !ok {
+			for _, f := range g.files {
+				whole[hk{gk.ws, gk.repo, f}] = true
+			}
+			continue
+		}
+		slices.Sort(g.files)
+		args := append([]string{"-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0", "--no-ext-diff", "--no-textconv",
+			"--ignore-submodules=dirty", "--no-color", g.d.MergeBase, "--"}, g.files...)
+		out, _, err := gitExec(g.d.Path, "", env, args...)
+		if err != nil {
+			for _, f := range g.files {
+				whole[hk{gk.ws, gk.repo, f}] = true
+			}
+			continue
+		}
+		byFile := splitDiffByFile(out, g.files)
+		for _, f := range g.files {
+			hunks[hk{gk.ws, gk.repo, f}] = byFile[f]
+		}
+	}
+
 	type pk struct{ a, b, repo string }
 	done := map[pk][]Conflict{} // a's result for the pair, mirrored for b
 	for wsID, list := range cs {
@@ -688,8 +752,6 @@ func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[st
 					c.SameLines = append(c.SameLines, f)
 					continue
 				}
-				read(wsID, da, f)
-				read(other.ID, db, f)
 				ka, kb := hk{wsID, c.Repo, f}, hk{other.ID, c.Repo, f}
 				if whole[ka] || whole[kb] {
 					c.SameLines = append(c.SameLines, f)
@@ -708,6 +770,40 @@ func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[st
 			}
 		}
 	}
+}
+
+// splitDiffByFile splits a whole-tree `git diff -U0` into the base-side
+// hunks of each of the given paths. A file's section starts at its
+// "diff --git" header, matched whole against the paths asked for (so a path
+// holding a space or " b/" stays its own, and the diff runs with
+// core.quotePath=false so names stay raw); the hunks belong to the section
+// they follow. A path the diff did not show gets no hunks, as an empty
+// per-file diff gave.
+func splitDiffByFile(out string, paths []string) map[string][]hunk {
+	byHeader := make(map[string]string, len(paths))
+	for _, p := range paths {
+		byHeader["diff --git a/"+p+" b/"+p] = p
+	}
+	res := map[string][]hunk{}
+	var section strings.Builder
+	cur := ""
+	flush := func() {
+		if cur != "" && section.Len() > 0 {
+			res[cur] = parseHunks(section.String())
+		}
+		section.Reset()
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "diff --git ") {
+			flush()
+			cur = byHeader[l] // "" for a path not asked for: its hunks are dropped
+			continue
+		}
+		section.WriteString(l)
+		section.WriteByte('\n')
+	}
+	flush()
+	return res
 }
 
 // hunk is the base side of a change as git's merge sees it: lines

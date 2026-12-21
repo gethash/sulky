@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gethash/sulky/internal/store"
 )
@@ -49,6 +50,12 @@ type TurnLines struct {
 
 // MaxBlameFiles caps how many files of one repo get a blame per diff.
 const MaxBlameFiles = 200
+
+// maxBlameParallel bounds how many per-file blames run at once. Each keeps
+// its own timeout and process group (gitExec), so a slow or hung blame
+// never stalls the others and none waits on a lock; the blames are reads of
+// the repository, which git handles concurrently.
+const maxBlameParallel = 4
 
 // ParseHunks reads the hunks of a patch in the form Diff writes it (a/ and
 // b/ prefixes, unquoted names).
@@ -173,51 +180,77 @@ func provenance(wsID string, r store.WorkspaceRepo, from, to, contentsOf string,
 	}
 	added, deleted := map[fileTurn]int{}, map[fileTurn]int{}
 	read := map[string]bool{} // files whose + lines blame read
-	for _, f := range files {
-		args := []string{"blame", "--porcelain", "--no-textconv"}
-		for _, i := range byFile[f] {
-			h := hunks[i]
-			args = append(args, "-L", strconv.Itoa(h.added[0])+","+strconv.Itoa(h.added[len(h.added)-1]))
-		}
-		stdin := ""
-		switch {
-		case contentsOf != "":
-			// cat-file blob applies no filter: the bytes as committed.
-			blob, _, err := gitExec(r.Path, "", env, "cat-file", "blob", contentsOf+":"+f)
-			if err != nil || blob == "" {
-				continue
+	// The per-file blames run a few at a time, each in its own goroutine
+	// with its own timeout and process group (gitExec) and the same env and
+	// args, so a slow or hung blame never stalls the others. A hunk belongs
+	// to one file alone, so the goroutine blaming that file is the only one
+	// touching its hunks; the per-turn counts are kept per goroutine and
+	// merged in file order, so the result is the serial one.
+	outs := make([]map[fileTurn]int, len(files))
+	sem := make(chan struct{}, maxBlameParallel)
+	var wg sync.WaitGroup
+	for i, f := range files {
+		wg.Add(1)
+		go func(i int, f string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			args := []string{"blame", "--porcelain", "--no-textconv"}
+			for _, j := range byFile[f] {
+				h := hunks[j]
+				args = append(args, "-L", strconv.Itoa(h.added[0])+","+strconv.Itoa(h.added[len(h.added)-1]))
 			}
-			args, stdin = append(args, "--contents", "-"), blob
-		case to == "":
-			args = append(args, "--contents", filepath.Join(r.Path, f))
-		}
-		args = append(args, tip, "--", f)
-		o, _, err := gitExec(r.Path, stdin, env, args...)
-		if err != nil {
-			continue // a file blame cannot follow (binary, gone): no provenance
-		}
-		read[f] = true
-		line := blameLines(o)
-		for _, i := range byFile[f] {
-			var turns []int64
-			var refs []TurnRef
-			for _, n := range hunks[i].added {
-				ref := turnOf[line[n]] // a commit outside the chain, or none: seq 0
-				if !slices.Contains(turns, ref.Seq) {
-					turns = append(turns, ref.Seq)
+			stdin := ""
+			switch {
+			case contentsOf != "":
+				// cat-file blob applies no filter: the bytes as committed.
+				blob, _, err := gitExec(r.Path, "", env, "cat-file", "blob", contentsOf+":"+f)
+				if err != nil || blob == "" {
+					return
 				}
-				if ref.Seq != 0 {
-					added[fileTurn{f, ref}]++
-					if !slices.Contains(refs, ref) {
-						refs = append(refs, ref)
+				args, stdin = append(args, "--contents", "-"), blob
+			case to == "":
+				args = append(args, "--contents", filepath.Join(r.Path, f))
+			}
+			args = append(args, tip, "--", f)
+			o, _, err := gitExec(r.Path, stdin, env, args...)
+			if err != nil {
+				return // a file blame cannot follow (binary, gone): no provenance
+			}
+			line := blameLines(o)
+			local := map[fileTurn]int{}
+			for _, j := range byFile[f] {
+				var turns []int64
+				var refs []TurnRef
+				for _, n := range hunks[j].added {
+					ref := turnOf[line[n]] // a commit outside the chain, or none: seq 0
+					if !slices.Contains(turns, ref.Seq) {
+						turns = append(turns, ref.Seq)
+					}
+					if ref.Seq != 0 {
+						local[fileTurn{f, ref}]++
+						if !slices.Contains(refs, ref) {
+							refs = append(refs, ref)
+						}
 					}
 				}
+				slices.Sort(turns)
+				slices.SortFunc(refs, func(a, b TurnRef) int {
+					return cmp.Or(cmp.Compare(a.Session, b.Session), cmp.Compare(a.Seq, b.Seq))
+				})
+				hunks[j].Turns, hunks[j].TurnRefs = turns, refs
 			}
-			slices.Sort(turns)
-			slices.SortFunc(refs, func(a, b TurnRef) int {
-				return cmp.Or(cmp.Compare(a.Session, b.Session), cmp.Compare(a.Seq, b.Seq))
-			})
-			hunks[i].Turns, hunks[i].TurnRefs = turns, refs
+			outs[i] = local
+		}(i, f)
+	}
+	wg.Wait()
+	for i, f := range files {
+		if outs[i] == nil {
+			continue
+		}
+		read[f] = true
+		for k, n := range outs[i] {
+			added[k] += n
 		}
 	}
 	if from == "" {
@@ -298,25 +331,55 @@ func removals(dir string, env []string, from, tip string, hunks []Hunk, turnOf m
 	if len(files) > MaxBlameFiles {
 		files = files[:MaxBlameFiles]
 	}
-	for _, f := range files {
-		args := []string{"blame", "--porcelain", "--no-textconv", "--reverse"}
-		for _, i := range byFile[f] {
-			h := hunks[i]
-			args = append(args, "-L", strconv.Itoa(h.removed[0])+","+strconv.Itoa(h.removed[len(h.removed)-1]))
-		}
-		o, _, err := gitExec(dir, "", env, append(args, from+".."+tip, "--", f)...)
-		if err != nil {
-			continue // binary, or a path blame cannot follow: unknown
-		}
-		line := blameLines(o)
-		for _, i := range byFile[f] {
-			for _, n := range hunks[i].removed {
-				// The line's last snapshot, and the one that dropped it.
-				if ref := turnOf[next[line[n]]]; ref.Seq != 0 {
-					count(hunks[i].Path, ref)
+	// The per-file blames run a few at a time, each with its own timeout and
+	// process group (gitExec) and the same env and args. The count callback
+	// and out are shared, so each goroutine keeps the lines it counted and
+	// the caller applies them in file order: the result is the serial one.
+	type removedLine struct {
+		path string
+		ref  TurnRef
+	}
+	outs := make([][]removedLine, len(files))
+	sem := make(chan struct{}, maxBlameParallel)
+	var wg sync.WaitGroup
+	for i, f := range files {
+		wg.Add(1)
+		go func(i int, f string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			args := []string{"blame", "--porcelain", "--no-textconv", "--reverse"}
+			for _, j := range byFile[f] {
+				h := hunks[j]
+				args = append(args, "-L", strconv.Itoa(h.removed[0])+","+strconv.Itoa(h.removed[len(h.removed)-1]))
+			}
+			o, _, err := gitExec(dir, "", env, append(args, from+".."+tip, "--", f)...)
+			if err != nil {
+				return // binary, or a path blame cannot follow: unknown
+			}
+			line := blameLines(o)
+			counted := []removedLine{} // non-nil even when nothing was counted: the blame read
+			for _, j := range byFile[f] {
+				for _, n := range hunks[j].removed {
+					// The line's last snapshot, and the one that dropped it.
+					if ref := turnOf[next[line[n]]]; ref.Seq != 0 {
+						counted = append(counted, removedLine{hunks[j].Path, ref})
+					}
 				}
 			}
-			out[hunks[i].Path] = true
+			outs[i] = counted
+		}(i, f)
+	}
+	wg.Wait()
+	for i, f := range files {
+		if outs[i] == nil {
+			continue
+		}
+		for _, c := range outs[i] {
+			count(c.path, c.ref)
+		}
+		for _, j := range byFile[f] {
+			out[hunks[j].Path] = true
 		}
 	}
 	return out

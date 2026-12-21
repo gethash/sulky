@@ -264,7 +264,7 @@ Where: `internal/workspace/`
 - `branches.go`
 - `runtime.go` – ports, `copy_files`, archive checks
 - `diff.go`
-- `gitcache.go` – filter and ref caches, `IsAncestor`
+- `gitcache.go` – filter and ref caches, the Log preamble cache, `IsAncestor`
 - `files.go`
 - `filesearch.go` – index, grep
 - `vcs.go` – commit, push, fetch, conflicts, landed

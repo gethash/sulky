@@ -1070,6 +1070,67 @@ func TestConflictLinesAcrossBases(t *testing.T) {
 	}
 }
 
+// The whole-tree diff ConflictLines reads, split by file, must give the
+// same base-side hunks as the per-file diffs it replaced: for every path
+// asked for, splitDiffByFile of the whole-tree diff equals parseHunks of
+// that file's own diff. A space, a folder, a non-ASCII letter and a
+// deletion are in the set; core.quotePath=false keeps the names raw, so the
+// "diff --git" headers match the paths git's numstat reported.
+func TestSplitDiffByFileMatchesPerFileDiff(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	repo := filepath.Join(tmp, "r")
+	os.MkdirAll(repo, 0o755)
+	gitInit(t, repo)
+	write := func(name, content string) {
+		t.Helper()
+		p := filepath.Join(repo, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("plain.txt", "l1\nl2\nl3\nl4\nl5\n")
+	write("sp ace.txt", "a\nb\nc\n")
+	write("sub/deep.txt", "x\ny\nz\n")
+	write("uniécode.txt", "ü\nö\n")
+	write("gone.txt", "g1\ng2\n")
+	write("oldname.txt", "o1\no2\no3\n")
+	run(t, repo, "add", ".")
+	run(t, repo, "commit", "-qm", "base")
+	mb := strings.TrimSpace(run(t, repo, "rev-parse", "HEAD"))
+	write("plain.txt", "l1\nl2\nCHANGED\nl4\nl5\n")
+	write("sp ace.txt", "a\nb\nCHANGED\n")
+	write("sub/deep.txt", "x\nCHANGED\nz\n")
+	write("uniécode.txt", "ü\nCHANGED\n")
+	os.Remove(filepath.Join(repo, "gone.txt"))
+	run(t, repo, "mv", "oldname.txt", "renamed.txt") // only the old path goes in the pathspec, as ConflictLines sends it
+
+	paths := []string{"plain.txt", "sp ace.txt", "sub/deep.txt", "uniécode.txt", "gone.txt", "oldname.txt"}
+	env, err := filtersOff(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "GIT_LITERAL_PATHSPECS=1")
+	diff := []string{"-c", "core.quotePath=false", "diff", "-U0", "--inter-hunk-context=0", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--no-color", mb}
+	wholeArgs := append(slices.Clip(diff), "--")
+	whole, _, err := gitExec(repo, "", env, append(wholeArgs, paths...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := splitDiffByFile(whole, paths)
+	for _, p := range paths {
+		out, _, err := gitExec(repo, "", env, append(slices.Clip(diff), "--", p)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := parseHunks(out)
+		if !slices.Equal(got[p], want) {
+			t.Errorf("%s: splitDiffByFile = %v, per-file diff = %v\nwhole tree:\n%s\none file:\n%s", p, got[p], want, whole, out)
+		}
+	}
+}
+
 // BranchCommits lists the branch's own commits newest first, each with its
 // files: counts, a rename, a delete, a binary file, a merge against its
 // first parent; a fresh branch has none, and the list is capped.
