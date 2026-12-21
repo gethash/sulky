@@ -429,11 +429,11 @@ func (d *Daemon) kickHolds() {
 	}
 }
 
-// holdLoop ends holds: it drops those that are over or whose entry left
-// the inbox, and tells clients when a snoozed entry comes back by itself
-// (its time, the reset, checks that finish, a session that is done), so
-// it shows without another event. It looks after state and workspace
-// changes and at the next time a snooze waits for.
+// holdLoop ends holds: it drops those that are over, and tells clients
+// when a snoozed entry comes back by itself (its time, the reset, checks
+// that finish, a session that is done), so it shows without another event.
+// It looks after state and workspace changes and at the next time a snooze
+// waits for.
 func (d *Daemon) holdLoop(ctx context.Context) {
 	sub := d.bus.Subscribe("all")
 	defer d.bus.Unsubscribe(sub)
@@ -463,11 +463,21 @@ func (d *Daemon) holdLoop(ctx context.Context) {
 
 // endHolds drops the holds that are over and returns how long until the
 // next one may end by its time.
+//
+// Only a hold that waits for a state can be told from the board. A snooze
+// that waits for a time alone ends by its time, so reading the board for
+// it would rebuild every workspace on every session and workspace change
+// for nothing; the inbox reads such a hold as over once its entry is gone
+// or its since moved anyway (applyHolds), so nothing shows differently.
 func (d *Daemon) endHolds() time.Duration {
 	wait := time.Hour
 	holds, err := d.store.InboxHolds()
 	if err != nil || len(holds) == 0 {
 		return wait
+	}
+	now := time.Now()
+	if !boardHolds(holds) {
+		return d.endTimedHolds(holds, now)
 	}
 	rows, err := d.board()
 	if err != nil {
@@ -477,7 +487,7 @@ func (d *Daemon) endHolds() time.Duration {
 	for _, e := range d.inboxOf(rows) {
 		entries[e.ID] = e
 	}
-	w, now, back := holdWorld(rows), time.Now(), false
+	w, back := holdWorld(rows), false
 	for id, h := range holds {
 		e, ok := entries[id]
 		if ok && !holdEnded(h, e, w, now) {
@@ -487,6 +497,44 @@ func (d *Daemon) endHolds() time.Duration {
 			continue
 		}
 		if dropped, err := d.store.DropInboxHoldIf(h); err == nil && dropped && ok && h.Kind == store.HoldSnooze {
+			back = true
+		}
+	}
+	if back {
+		d.bus.Publish(bus.Event{Type: bus.InboxChanged})
+	}
+	return max(wait, time.Second)
+}
+
+// boardHolds reports whether any hold needs the board to be told whether
+// it is over: an acknowledgement (until new activity), or a snooze that
+// waits for checks that finish or another session's turn ending.
+func boardHolds(holds map[string]store.InboxHold) bool {
+	for _, h := range holds {
+		if h.Kind != store.HoldSnooze {
+			return true // an acknowledgement ends with new activity
+		}
+		if h.UntilKind == api.UntilReset || h.UntilKind == api.UntilTime {
+			if h.UntilAt > 0 {
+				continue // a time alone ends it
+			}
+		}
+		return true // checks, another session, or a kind not known here
+	}
+	return false
+}
+
+// endTimedHolds drops the snoozes whose time has come and returns how long
+// until the next one. A hold whose entry is gone or whose since moved stays
+// until its time: the inbox leaves it out or reads it as over anyway.
+func (d *Daemon) endTimedHolds(holds map[string]store.InboxHold, now time.Time) time.Duration {
+	wait, back := time.Hour, false
+	for _, h := range holds {
+		if now.Unix() < h.UntilAt {
+			wait = min(wait, time.Until(time.Unix(h.UntilAt, 0))+time.Second)
+			continue
+		}
+		if dropped, err := d.store.DropInboxHoldIf(h); err == nil && dropped {
 			back = true
 		}
 	}

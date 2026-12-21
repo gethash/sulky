@@ -800,31 +800,48 @@ func (s *Store) workspacesWithRepos(q string, args ...any) ([]Workspace, error) 
 	return out, nil
 }
 
+// wrCols are the workspace_repo columns a workspace's repos are read with,
+// in the order scanWorkspaceRepo scans them.
+const wrCols = `repo_id,path,COALESCE(branch,''),COALESCE(base,''),is_worktree,COALESCE(pr_number,0),COALESCE(pr_url,''),COALESCE(pr_state,''),
+	COALESCE(pr_checks,''),pr_mergeable,COALESCE(pr_since,0),created_branch,COALESCE(pr_branch,''),COALESCE(head,''),
+	COALESCE((SELECT r.is_git FROM repo r WHERE r.id = workspace_repo.repo_id),0)`
+
 func (s *Store) workspaceRepos(wsID string) ([]WorkspaceRepo, error) {
-	rows, err := s.db.Query(`SELECT repo_id,path,COALESCE(branch,''),COALESCE(base,''),is_worktree,COALESCE(pr_number,0),COALESCE(pr_url,''),COALESCE(pr_state,''),
-		COALESCE(pr_checks,''),pr_mergeable,COALESCE(pr_since,0),created_branch,COALESCE(pr_branch,''),COALESCE(head,''),
-		COALESCE((SELECT r.is_git FROM repo r WHERE r.id = workspace_repo.repo_id),0) FROM workspace_repo WHERE workspace_id=? ORDER BY repo_id`, wsID)
+	rows, err := s.db.Query(`SELECT `+wrCols+` FROM workspace_repo WHERE workspace_id=? ORDER BY repo_id`, wsID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []WorkspaceRepo
 	for rows.Next() {
-		var r WorkspaceRepo
-		var wt int
-		var mergeable sql.NullBool
-		if err := rows.Scan(&r.RepoID, &r.Path, &r.Branch, &r.Base, &wt, &r.PRNumber, &r.PRURL, &r.PRState, &r.PRChecks, &mergeable, &r.PRSince,
-			&r.CreatedBranch, &r.PRBranch, &r.Head, &r.IsGit); err != nil {
+		r, err := scanWorkspaceRepo(rows)
+		if err != nil {
 			return nil, err
-		}
-		r.IsWorktree = wt != 0
-		r.IsGit = r.IsGit || r.IsWorktree
-		if mergeable.Valid {
-			r.PRMergeable = &mergeable.Bool
 		}
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// scanWorkspaceRepo reads one workspace_repo row in wrCols' order. lead
+// holds the destinations of the columns a query selects before them: the
+// board reads every workspace's repos in one query, so its rows carry the
+// workspace id along.
+func scanWorkspaceRepo(sc interface{ Scan(...any) error }, lead ...any) (WorkspaceRepo, error) {
+	var r WorkspaceRepo
+	var wt int
+	var mergeable sql.NullBool
+	dest := append(lead, &r.RepoID, &r.Path, &r.Branch, &r.Base, &wt, &r.PRNumber, &r.PRURL, &r.PRState, &r.PRChecks, &mergeable, &r.PRSince,
+		&r.CreatedBranch, &r.PRBranch, &r.Head, &r.IsGit)
+	if err := sc.Scan(dest...); err != nil {
+		return r, err
+	}
+	r.IsWorktree = wt != 0
+	r.IsGit = r.IsGit || r.IsWorktree
+	if mergeable.Valid {
+		r.PRMergeable = &mergeable.Bool
+	}
+	return r, nil
 }
 
 // SetRepoHead records the commit a workspace's worktree of repo had
@@ -1475,6 +1492,14 @@ type BoardRow struct {
 }
 
 // Board returns all active workspaces with their latest session.
+//
+// Every part is one set-based query — the projects, the pull request
+// proposals, all active workspaces, their repos, the latest session of
+// each workspace and the open approvals — joined here by id. The store
+// holds a single connection (Open sets SetMaxOpenConns(1)), so reading a
+// project's workspaces or a workspace's session on its own would cost a
+// round trip each, and the board is read by status, inbox.list, the digest
+// and the hold sweep.
 func (s *Store) Board() ([]BoardRow, error) {
 	projects, err := s.Projects()
 	if err != nil {
@@ -1484,29 +1509,133 @@ func (s *Store) Board() ([]BoardRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	byProject, err := s.boardWorkspaces()
+	if err != nil {
+		return nil, err
+	}
+	latest, err := s.boardLatestSessions()
+	if err != nil {
+		return nil, err
+	}
+	open, err := s.boardOpenApprovals()
+	if err != nil {
+		return nil, err
+	}
 	var out []BoardRow
 	for _, p := range projects {
-		wss, err := s.Workspaces(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, w := range wss {
+		for _, w := range byProject[p.ID] {
 			row := BoardRow{Project: p, Workspace: w}
 			if x, ok := proposals[w.ID]; ok {
 				row.Proposal = &x
 			}
-			if x, err := s.LatestSession(w.ID); err == nil {
+			if x, ok := latest[w.ID]; ok {
 				row.Session = &x
-				if row.Approvals, err = s.Approvals(true, x.ID); err != nil {
-					return nil, err
-				}
-			} else if !errors.Is(err, ErrNotFound) {
-				return nil, err
+				row.Approvals = open[x.ID]
 			}
 			out = append(out, row)
 		}
 	}
 	return out, nil
+}
+
+// boardWorkspaces lists the active workspaces of every project, each with
+// its repos, grouped by project in the order Workspaces gives them.
+func (s *Store) boardWorkspaces() (map[string][]Workspace, error) {
+	rows, err := s.db.Query(`SELECT ` + wsCols + ` FROM workspace WHERE archived_at IS NULL
+		ORDER BY project_id, kind!='main', created_at DESC, rowid DESC`)
+	if err != nil {
+		return nil, err
+	}
+	var all []Workspace
+	for rows.Next() {
+		w, err := scanWS(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, w)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The repos follow the closed rows: one connection serves one query at
+	// a time.
+	repos, err := s.boardRepos()
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		all[i].Repos = repos[all[i].ID]
+	}
+	out := map[string][]Workspace{}
+	for _, w := range all {
+		out[w.ProjectID] = append(out[w.ProjectID], w)
+	}
+	return out, nil
+}
+
+// boardRepos reads every active workspace's repos in one query, by
+// workspace and in the order workspaceRepos gives them.
+func (s *Store) boardRepos() (map[string][]WorkspaceRepo, error) {
+	rows, err := s.db.Query(`SELECT workspace_id, ` + wrCols + ` FROM workspace_repo
+		WHERE workspace_id IN (SELECT id FROM workspace WHERE archived_at IS NULL) ORDER BY workspace_id, repo_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]WorkspaceRepo{}
+	for rows.Next() {
+		var wsID string
+		r, err := scanWorkspaceRepo(rows, &wsID)
+		if err != nil {
+			return nil, err
+		}
+		out[wsID] = append(out[wsID], r)
+	}
+	return out, rows.Err()
+}
+
+// boardLatestSessions returns the newest session of every active workspace
+// that has one, by workspace: the one LatestSession gives for it. The
+// archived workspaces stay out: their sessions cost the same row read and
+// reach no board row.
+func (s *Store) boardLatestSessions() (map[string]Session, error) {
+	rows, err := s.db.Query(`SELECT ` + sessCols + ` FROM session WHERE rowid IN (
+		SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (PARTITION BY workspace_id ORDER BY created_at DESC, rowid DESC) AS rn
+			FROM session WHERE workspace_id IN (SELECT id FROM workspace WHERE archived_at IS NULL)) WHERE rn=1)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Session{}
+	for rows.Next() {
+		x, err := scanSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[x.WorkspaceID] = x
+	}
+	return out, rows.Err()
+}
+
+// boardOpenApprovals returns the undecided approvals by session, oldest
+// first as Approvals(true, …) lists them.
+func (s *Store) boardOpenApprovals() (map[string][]Approval, error) {
+	rows, err := s.db.Query(`SELECT ` + apCols + ` FROM approval WHERE decision IS NULL ORDER BY requested_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]Approval{}
+	for rows.Next() {
+		a, err := scanApproval(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[a.SessionID] = append(out[a.SessionID], a)
+	}
+	return out, rows.Err()
 }
 
 // ---- helpers ----
