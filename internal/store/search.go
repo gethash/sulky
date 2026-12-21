@@ -253,31 +253,68 @@ func (q SearchQuery) filters() (string, []any) {
 }
 
 // latest lists the newest entries of q's kinds, for a search not typed
-// yet (the composer's prompt history).
+// yet (the composer's prompt history). The rowids are picked first, with
+// the cheap select list: the turn count and the snippet are cut only for
+// the rows returned, not for every entry of the index.
 func (s *Store) latest(ctx context.Context, q SearchQuery) ([]SearchHit, error) {
 	f, args := q.filters()
-	rows, err := s.db.QueryContext(ctx, `SELECT d.session_id, w.project_id || '/' || w.name, w.id, w.archived_at IS NOT NULL, w.project_id,
-		COALESCE(s.title,''), d.seq, d.ts, d.kind, (SELECT COUNT(*) FROM session_turn t WHERE t.session_id = d.session_id AND t.seq < d.seq) + 1, substr(d.text, 1, 400)
-		FROM search_doc d JOIN session s ON s.id = d.session_id JOIN workspace w ON w.id = s.workspace_id WHERE 1`+f+`
+	rows, err := s.db.QueryContext(ctx, `SELECT d.rowid FROM search_doc d JOIN session s ON s.id = d.session_id JOIN workspace w ON w.id = s.workspace_id WHERE 1`+f+`
 		ORDER BY d.ts DESC, d.rowid DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []SearchHit{}
+	var ids []int64
 	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []SearchHit{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	byID := map[int64]SearchHit{}
+	in := make([]any, len(ids))
+	for i, id := range ids {
+		in[i] = id
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT d.rowid, d.session_id, w.project_id || '/' || w.name, w.id, w.archived_at IS NOT NULL, w.project_id,
+		COALESCE(s.title,''), d.seq, d.ts, d.kind, (SELECT COUNT(*) FROM session_turn t WHERE t.session_id = d.session_id AND t.seq < d.seq) + 1, substr(d.text, 1, 400)
+		FROM search_doc d JOIN session s ON s.id = d.session_id JOIN workspace w ON w.id = s.workspace_id WHERE d.rowid IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, in...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
 		var h SearchHit
 		var text string
-		if err := rows.Scan(&h.SessionID, &h.Workspace, &h.WorkspaceID, &h.Archived, &h.ProjectID, &h.Title, &h.Seq, &h.TS, &h.Kind, &h.Turn, &text); err != nil {
+		if err := rows.Scan(&id, &h.SessionID, &h.Workspace, &h.WorkspaceID, &h.Archived, &h.ProjectID, &h.Title, &h.Seq, &h.TS, &h.Kind, &h.Turn, &text); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		h.Snippet, _ = highlights(text)
 		if utf8.RuneCountInString(text) >= 400 {
 			h.Snippet += "…"
 		}
-		out = append(out, h)
+		byID[id] = h
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if h, ok := byID[id]; ok {
+			out = append(out, h)
+		}
+	}
+	return out, nil
 }
 
 // highlights turns the marks of snippet() into ranges and the text into
