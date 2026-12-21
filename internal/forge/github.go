@@ -162,7 +162,7 @@ func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error)
 	base := fmt.Sprintf("/repos/%s/%s/commits/%s", url.PathEscape(r.Owner), url.PathEscape(r.Name), url.PathEscape(sha))
 	var runs struct {
 		TotalCount int `json:"total_count"`
-		CheckRuns []struct {
+		CheckRuns  []struct {
 			Status     string `json:"status"`
 			Conclusion string `json:"conclusion"`
 		} `json:"check_runs"`
