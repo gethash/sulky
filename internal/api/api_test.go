@@ -273,6 +273,58 @@ func TestSubscribe(t *testing.T) {
 	}
 }
 
+// A slow consumer must not lose events silently: once the Events channel
+// has dropped one, the next event that fits is preceded by a Resync, as
+// the daemon's bus does for its own slow subscribers.
+func TestClientResyncAfterDrop(t *testing.T) {
+	// "push" writes n event notifications to the calling client and then
+	// answers, so when the Call returns the client's reader has already
+	// processed every event: they were written before the answer.
+	sock := serve(t, bus.New(), map[string]Handler{
+		"push": func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
+			var n int
+			if err := Decode(p, &n); err != nil {
+				return nil, err
+			}
+			for i := 1; i <= n; i++ {
+				if err := c.Notify(NEvent, bus.Event{Rev: int64(i), Type: "test.event"}); err != nil {
+					return nil, err
+				}
+			}
+			return struct{}{}, nil
+		},
+	})
+	c, err := Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx := context.Background()
+
+	buf := cap(c.Events)
+	// More events than the buffer, and the consumer reads none: the first
+	// buf fill the channel, the rest are dropped.
+	if err := c.Call(ctx, "push", buf+2, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The buffered events arrive in order, no Resync among them.
+	for i := 0; i < buf; i++ {
+		if e := <-c.Events; e.Type != "test.event" {
+			t.Fatalf("buffered event %d: %+v", i, e)
+		}
+	}
+	// One more event: the drop is marked with a Resync ahead of it.
+	if err := c.Call(ctx, "push", 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e := <-c.Events; e.Type != bus.Resync {
+		t.Fatalf("after the drops: %+v, want a resync", e)
+	}
+	if e := <-c.Events; e.Type != "test.event" {
+		t.Fatalf("after the resync: %+v", e)
+	}
+}
+
 // The client hands the structured message on in Error.Msg, whether the
 // error carries a partial result or not; an error without one has none.
 func TestClientErrorMessage(t *testing.T) {

@@ -353,6 +353,9 @@ type transcriptMsg struct {
 	options   *api.SessionOptionsResult // nil for a session that does not run
 	subagents []attention.Subagent
 }
+// subscribeFailedMsg: a session's subscribe failed, so the pane keeps no
+// live events; Update drops the mark and the next rebuild subscribes again.
+type subscribeFailedMsg struct{ id string }
 type eventMsg struct{ e api.Event }
 type refreshMsg struct{}
 type tickMsg struct{}
@@ -473,7 +476,12 @@ func (m *Model) loadTranscript(sessionID string) tea.Cmd {
 	m.subscribed[sessionID] = true
 	return func() tea.Msg {
 		if subscribe {
-			_ = m.call(api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + sessionID}}, nil)
+			if err := m.call(api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + sessionID}}, nil); err != nil {
+				// Without the subscribe the pane would keep no live
+				// events: report it so Update drops the mark and the
+				// next rebuild subscribes again.
+				return subscribeFailedMsg{id: sessionID}
+			}
 		}
 		var res api.SessionTranscriptResult
 		if err := m.call(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Session: sessionID}, Limit: 300}, &res); err != nil {
@@ -885,6 +893,10 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 			o.reload = false
 			return m.fetchOuts(msg.sid, []string{msg.call}), true
 		}
+		return nil, true
+
+	case subscribeFailedMsg:
+		delete(m.subscribed, msg.id) // the next rebuild subscribes again
 		return nil, true
 
 	case transcriptMsg:
