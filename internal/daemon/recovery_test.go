@@ -507,6 +507,29 @@ func TestEndedWithSystem(t *testing.T) {
 	}
 }
 
+// TestSystemEndsSettledAtStartup: the system-ends read runs while the daemon
+// starts (concurrently with the project sync) and its result is applied
+// before the API serves: a session the system took down is stopped, not an
+// error, as soon as the daemon is up.
+func TestSystemEndsSettledAtStartup(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "app")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf("[harness.fake]\ncommand = [%q]\nauth = \"provider\"\n\n[project.app]\nharness = \"fake\"\n[[project.app.repo]]\nname = \"app\"\npath = %q\n", fakeBin, repo))
+	e.startDaemon()
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "CRASH"}, nil)
+	crashed := e.waitState("app", attention.Error)
+	e.stopDaemon()
+	// A shutdown a second after the crash: the next daemon, started with the
+	// read running from the beginning, settles the session before it serves.
+	e.extraEnv = []string{fmt.Sprintf("SULKY_TEST_SYSTEM_ENDS=shutdown@%d", crashed.StateSince+1000)}
+	e.startDaemon()
+	got := e.session("app")
+	if got.State != attention.Stopped || got.LastErrorMessage == nil || got.LastErrorMessage.ID != msg.EndedWithSystem {
+		t.Fatalf("session not settled at startup: %+v", got)
+	}
+}
+
 // TestFirstPromptLostInRestart: a daemon that ends between the handshake
 // and the first prompt leaves the session starting for a prompt that will
 // not come. The next daemon sees that and lets the session wait for input.

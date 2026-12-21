@@ -35,12 +35,16 @@ type Manager struct {
 }
 
 // SyncProjects writes all projects from cfg into the store, archives removed
-// ones and ensures every project has a main workspace.
+// ones and ensures every project has a main workspace. The per-repo git reads
+// run with bounded parallelism (syncParallel); the store writes stay serial
+// and in project order. Nothing is cached between syncs: origin/HEAD and HEAD
+// can move, so every read runs again.
 func (m *Manager) SyncProjects(cfg *config.Config) error {
 	ids := cfg.ProjectIDs()
+	facts := readRepoFactsAll(cfg, ids)
 	var errs []error
-	for _, id := range ids {
-		if err := m.SyncProject(id, cfg.Project[id]); err != nil {
+	for i, id := range ids {
+		if err := m.syncProject(id, cfg.Project[id], facts[i]); err != nil {
 			errs = append(errs, fmt.Errorf("project %s: %w", id, err))
 		}
 	}
@@ -50,27 +54,98 @@ func (m *Manager) SyncProjects(cfg *config.Config) error {
 
 // SyncProject upserts one project and its repos.
 func (m *Manager) SyncProject(id string, p config.Project) error {
+	facts := make([]repoFacts, len(p.Repo))
+	for j, r := range p.Repo {
+		facts[j] = readRepoFacts(r)
+	}
+	return m.syncProject(id, p, facts)
+}
+
+// syncProject writes one project's repos and its main workspace from the
+// facts readRepoFacts read for them, in the repos' config order.
+func (m *Manager) syncProject(id string, p config.Project, facts []repoFacts) error {
 	var repos []store.Repo
-	for _, r := range p.Repo {
-		path, err := filepath.Abs(r.Path)
-		if err != nil {
-			return err
+	for j, r := range p.Repo {
+		f := facts[j]
+		if f.err != nil {
+			return f.err
 		}
-		if st, err := os.Stat(path); err != nil || !st.IsDir() {
-			return fmt.Errorf("repo %s: %s is not a directory", r.Name, path)
-		}
-		isGit := gitTopLevel(path) == canonical(path)
-		branch := r.DefaultBranch
-		if isGit && branch == "" {
-			branch = DefaultBranch(path)
-		}
-		repos = append(repos, store.Repo{ID: id + "/" + r.Name, ProjectID: id, Name: r.Name, Path: path, IsGit: isGit, DefaultBranch: branch})
+		repos = append(repos, store.Repo{ID: id + "/" + r.Name, ProjectID: id, Name: r.Name, Path: f.path, IsGit: f.isGit, DefaultBranch: f.branch})
 	}
 	if err := m.Store.UpsertProject(store.Project{ID: id, Name: p.Name, Harness: p.Harness, Model: p.Model, Mode: p.Mode}, repos); err != nil {
 		return err
 	}
 	_, err := m.EnsureMain(id)
 	return err
+}
+
+// syncParallel bounds how many of SyncProjects' per-repo git reads run at
+// once. Each read is a git process with its own GitTimeout; the reads are
+// independent of one another, the store writes are not.
+const syncParallel = 8
+
+// repoFacts is what SyncProjects reads from one repo's folder before it
+// writes the project: the repo's absolute path, whether it is a git repo
+// (its top level is the folder itself), and its default branch.
+type repoFacts struct {
+	path   string
+	isGit  bool
+	branch string
+	err    error
+}
+
+// readRepoFacts reads one repo's facts. Every call is read-only (stat,
+// rev-parse, symbolic-ref), so the reads may run side by side.
+func readRepoFacts(r config.Repo) repoFacts {
+	path, err := filepath.Abs(r.Path)
+	if err != nil {
+		return repoFacts{err: err}
+	}
+	if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		return repoFacts{err: fmt.Errorf("repo %s: %s is not a directory", r.Name, path)}
+	}
+	isGit := gitTopLevel(path) == canonical(path)
+	branch := r.DefaultBranch
+	if isGit && branch == "" {
+		branch = DefaultBranch(path)
+	}
+	return repoFacts{path: path, isGit: isGit, branch: branch}
+}
+
+// readRepoFactsAll reads every repo of every project, at most syncParallel
+// git reads at a time, into one slice per project in the order of ids.
+func readRepoFactsAll(cfg *config.Config, ids []string) [][]repoFacts {
+	facts := make([][]repoFacts, len(ids))
+	type job struct{ pi, ri int }
+	var jobs []job
+	for i, id := range ids {
+		repos := cfg.Project[id].Repo
+		facts[i] = make([]repoFacts, len(repos))
+		for j := range repos {
+			jobs = append(jobs, job{pi: i, ri: j})
+		}
+	}
+	if len(jobs) == 0 {
+		return facts
+	}
+	work := make(chan job)
+	var wg sync.WaitGroup
+	for range min(syncParallel, len(jobs)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for jb := range work {
+				id := ids[jb.pi]
+				facts[jb.pi][jb.ri] = readRepoFacts(cfg.Project[id].Repo[jb.ri])
+			}
+		}()
+	}
+	for _, jb := range jobs {
+		work <- jb
+	}
+	close(work)
+	wg.Wait()
+	return facts
 }
 
 // EnsureMain creates the "main" workspace (main checkouts) if missing.

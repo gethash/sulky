@@ -194,6 +194,13 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	defer unlock()
 
+	// The system-end read (syslog on macOS, ~22 ms, up to 5 s) starts here
+	// and overlaps the rest of the start-up, the project sync above all;
+	// its result is waited for only where it is first needed, before
+	// SettleSystemEnds below.
+	ends := make(chan []service.SystemEnd, 1)
+	go func() { ends <- service.SystemEnds(ctx) }()
+
 	if len(opts.ShimCommand) == 0 {
 		exe, err := os.Executable()
 		if err != nil {
@@ -258,8 +265,8 @@ func Run(ctx context.Context, opts Options) error {
 	// Sessions the Mac took down when it shut down or logged the person
 	// out are stopped, not in error: settled before any client or the
 	// notifier sees them. Recover applies the same rule to the sessions it
-	// finalises.
-	d.sup.SystemEnds = service.SystemEnds(ctx)
+	// finalises. The read started at the beginning of Run; wait for it here.
+	d.sup.SystemEnds = <-ends
 	d.sup.SettleSystemEnds()
 
 	// The API serves before the sessions are reattached: with many of them
