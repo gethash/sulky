@@ -74,11 +74,29 @@ func Version(h config.Harness) string {
 	return v
 }
 
+// cliVersionTTL: how long CLIVersion's answer is used again. Finding it
+// globs npm's npx cache and reads package files, and harness.list asks at
+// every client connect; npx installs a pinned version at its first
+// session, which should show within moments.
+const cliVersionTTL = 30 * time.Second
+
+type cliAnswer struct {
+	version string
+	at      time.Time
+}
+
+var (
+	cliMu    sync.Mutex
+	cliCache = map[string]cliAnswer{}
+	cliNow   = time.Now // tests
+)
+
 // CLIVersion is the version of the agent an npx adapter bundles (Claude
 // Code in the Claude adapter), read from its installation in npm's npx
 // cache as h.CLIVersion says: "<file under node_modules>:<JSON key>". ""
 // when the harness says nothing or the pinned version was not installed
-// yet (npx installs it at the first session).
+// yet (npx installs it at the first session). Cached for cliVersionTTL
+// per npx cache, package@version and h.CLIVersion.
 func CLIVersion(h config.Harness) string {
 	pkg, ver := PinnedPackage(h.Command)
 	file, key, ok := strings.Cut(h.CLIVersion, ":")
@@ -89,6 +107,23 @@ func CLIVersion(h config.Harness) string {
 	if cache == "" {
 		cache = paths.ExpandHome("~/.npm")
 	}
+	ck := cache + "\x00" + pkg + "@" + ver + "\x00" + h.CLIVersion
+	cliMu.Lock()
+	a, ok := cliCache[ck]
+	cliMu.Unlock()
+	if ok && cliNow().Sub(a.at) < cliVersionTTL {
+		return a.version
+	}
+	v := npxCLIVersion(cache, pkg, ver, file, key)
+	cliMu.Lock()
+	cliCache[ck] = cliAnswer{version: v, at: cliNow()}
+	cliMu.Unlock()
+	return v
+}
+
+// npxCLIVersion looks for the installation of pkg@ver in the npx cache
+// and reads key of file there.
+func npxCLIVersion(cache, pkg, ver, file, key string) string {
 	dirs, _ := filepath.Glob(filepath.Join(cache, "_npx", "*", "node_modules"))
 	for _, dir := range dirs {
 		if jsonField(filepath.Join(dir, pkg, "package.json"), "version") != ver {
@@ -303,6 +338,12 @@ var KeychainHas = func(service string) bool {
 // at here (a keychain item outside macOS counts as none, so a harness that
 // keeps its login only there is not reported as logged out on Linux).
 func Login(h config.Harness) (found string, checked bool) {
+	return LoginWith(h, KeychainHas)
+}
+
+// LoginWith is Login with has looking for keychain items, e.g. KeychainHas
+// behind a cache.
+func LoginWith(h config.Harness, has func(service string) bool) (found string, checked bool) {
 	for _, l := range h.Login {
 		kind, where, _ := strings.Cut(l, ":")
 		switch kind {
@@ -311,7 +352,7 @@ func Login(h config.Harness) (found string, checked bool) {
 				continue
 			}
 			checked = true
-			if KeychainHas(where) {
+			if has(where) {
 				return "keychain item " + where, true
 			}
 		case "file":

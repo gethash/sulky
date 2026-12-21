@@ -8,6 +8,7 @@ import (
 	"github.com/zalando/go-keyring"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gethash/sulky/internal/config"
 )
@@ -210,6 +211,41 @@ func TestCLIVersion(t *testing.T) {
 	h.Command[2], h.CLIVersion = "@x/adapter@1.1.0", "../../etc/passwd:x"
 	if v := CLIVersion(h); v != "" {
 		t.Fatalf("a path out of node_modules: %q", v)
+	}
+}
+
+// CLIVersion is cached per package@version for cliVersionTTL: harness.list
+// asks at every client connect, and the answer needs a glob of the npx
+// cache. A version npx installs later shows after the TTL.
+func TestCLIVersionCached(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("npm_config_cache", cache)
+	now := time.Unix(1000, 0)
+	cliNow = func() time.Time { return now }
+	t.Cleanup(func() { cliNow = time.Now })
+	install := func(dir, adapter, cli string) {
+		nm := filepath.Join(cache, "_npx", dir, "node_modules")
+		os.MkdirAll(filepath.Join(nm, "@y/adapter"), 0o755)
+		os.MkdirAll(filepath.Join(nm, "@y/sdk"), 0o755)
+		os.WriteFile(filepath.Join(nm, "@y/adapter/package.json"), []byte(`{"version":"`+adapter+`"}`), 0o644)
+		os.WriteFile(filepath.Join(nm, "@y/sdk/package.json"), []byte(`{"version":"0.3","cliVersion":"`+cli+`"}`), 0o644)
+	}
+	h := config.Harness{Command: []string{"npx", "-y", "@y/adapter@2.0.0"}, CLIVersion: "@y/sdk/package.json:cliVersion"}
+	if v := CLIVersion(h); v != "" {
+		t.Fatalf("not installed: %q", v)
+	}
+	install("ccc", "2.0.0", "3.0.1")
+	if v := CLIVersion(h); v != "" {
+		t.Fatalf("within the TTL: %q", v)
+	}
+	other := config.Harness{Command: []string{"npx", "-y", "@y/adapter@2.0.1"}, CLIVersion: h.CLIVersion}
+	install("ddd", "2.0.1", "3.0.2")
+	if v := CLIVersion(other); v != "3.0.2" {
+		t.Fatalf("another version has its own entry: %q", v)
+	}
+	now = now.Add(cliVersionTTL)
+	if v := CLIVersion(h); v != "3.0.1" {
+		t.Fatalf("after the TTL: %q", v)
 	}
 }
 

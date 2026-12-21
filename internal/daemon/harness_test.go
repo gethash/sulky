@@ -11,6 +11,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/eventlog"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/store"
 )
@@ -473,5 +474,106 @@ command = ["/bin/cat"]
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "hi"}, &s)
 	if !slices.ContainsFunc(s.Warnings, func(w string) bool { return strings.Contains(w, "sulky's name") }) {
 		t.Fatalf("start warnings: %v", s.Warnings)
+	}
+}
+
+// harnessByName is one entry of harness.list.
+func (e *env) harnessByName(name string) api.HarnessInfo {
+	e.t.Helper()
+	var hs []api.HarnessInfo
+	e.must(api.MHarnessList, nil, &hs)
+	for _, h := range hs {
+		if h.Name == name {
+			return h
+		}
+	}
+	e.t.Fatalf("no harness %q in %+v", name, hs)
+	return api.HarnessInfo{}
+}
+
+// TestHarnessListFollowsLog: harness.list's options follow the newest
+// session's log as it grows (the fold continues from where it stopped)
+// and equal a fold of the whole log, with the harness's asking modes.
+func TestHarnessListFollowsLog(t *testing.T) {
+	e := optionsEnv(t)
+	optionOf := func(opts []attention.SessionOption, kind string) attention.SessionOption {
+		for _, o := range opts {
+			if o.Kind == kind {
+				return o
+			}
+		}
+		return attention.SessionOption{}
+	}
+	// what a fold of the whole log of the harness's newest session offers
+	fullFold := func(s store.Session) []attention.SessionOption {
+		st := attention.New(s.ID, s.CreatedAt)
+		if err := eventlog.Read(e.layout.Events(s.ID), 0, func(env eventlog.Envelope) error { st.Fold(env); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return attention.Views(st.Options, func(m string) bool { return m == "default" || m == "plan" })
+	}
+
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "free"}, &s)
+	e.eventually(5*time.Second, "effort recorded", func() bool { return e.session("free").Effort == "low" })
+	if o := optionOf(e.harnessByName("fake").Options, attention.OptionMode); o.Current != "auto" {
+		t.Fatalf("mode after start: %+v", o)
+	}
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "free"}, Text: "hi"}, nil)
+	e.waitSummary("free", "echo: hi")
+	e.must(api.MSessionConfigure, api.SessionConfigureParams{Target: api.Target{Workspace: "free"}, Mode: "plan", Effort: "max"}, nil)
+	h := e.harnessByName("fake")
+	mode := optionOf(h.Options, attention.OptionMode)
+	if mode.Current != "plan" || optionOf(h.Options, attention.OptionModel).Current != "m1" {
+		t.Fatalf("options after configure: %+v", h.Options)
+	}
+	for _, v := range mode.Values {
+		if v.Asks != (v.Value == "default" || v.Value == "plan") {
+			t.Fatalf("asking modes: %+v", mode.Values)
+		}
+	}
+	if want := fullFold(e.session("free")); !slices.EqualFunc(h.Options, want, func(a, b attention.SessionOption) bool {
+		return fmt.Sprintf("%+v", a) == fmt.Sprintf("%+v", b)
+	}) {
+		t.Fatalf("harness.list differs from a full fold:\n%+v\n%+v", h.Options, want)
+	}
+	// a second call with nothing appended gives the same
+	if again := e.harnessByName("fake").Options; fmt.Sprintf("%+v", again) != fmt.Sprintf("%+v", h.Options) {
+		t.Fatalf("second call: %+v", again)
+	}
+}
+
+// TestHarnessListKeychainCached: harness.list keeps what the keychain said
+// about stored keys and login items for a while (each look runs
+// /usr/bin/security on macOS), while a key stored or removed through the
+// daemon shows at once.
+func TestHarnessListKeychainCached(t *testing.T) {
+	e := newEnv(t)
+	keyfile := filepath.Join(e.layout.Home, "keys.json")
+	os.WriteFile(keyfile, []byte(`{"keyed":"sk-test-1","keyed-login":"x"}`), 0o600)
+	e.writeConfig(fmt.Sprintf(`
+[harness.keyed]
+command = [%q]
+auth    = "api_key"
+login   = ["keychain:keyed-login"]
+`, fakeBin))
+	e.startDaemon()
+	if h := e.harnessByName("keyed"); !h.KeyStored || h.Login != "keychain item keyed-login" {
+		t.Fatalf("before: %+v", h)
+	}
+	// Changed behind sulky's back (the CLI writes the keychain itself, a
+	// harness's own login tool its item): the answers stay for a while.
+	os.WriteFile(keyfile, []byte(`{}`), 0o600)
+	if h := e.harnessByName("keyed"); !h.KeyStored || h.Login != "keychain item keyed-login" {
+		t.Fatalf("cached: %+v", h)
+	}
+	var info api.HarnessInfo
+	e.must(api.MHarnessDeleteKey, api.HarnessKeyParams{Name: "keyed"}, &info)
+	if info.KeyStored || e.harnessByName("keyed").KeyStored {
+		t.Fatalf("a removed key still shows: %+v", info)
+	}
+	e.must(api.MHarnessSetKey, api.HarnessKeyParams{Name: "keyed", Key: "sk-test-2"}, &info)
+	if !info.KeyStored || !e.harnessByName("keyed").KeyStored {
+		t.Fatalf("a stored key does not show: %+v", info)
 	}
 }

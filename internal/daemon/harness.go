@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
@@ -104,10 +105,9 @@ func (d *Daemon) harnessInfo(n string) api.HarnessInfo {
 		info.Ask = "env " + strings.Join(keys, ",")
 	}
 	if hc.Auth == "api_key" {
-		_, err := harness.APIKey(harness.OSKeychain, n)
-		info.KeyStored = err == nil
+		info.KeyStored = d.keyStored(n)
 	}
-	info.Login, info.LoginChecked = harness.Login(hc)
+	info.Login, info.LoginChecked = harness.LoginWith(hc, d.keychainHas)
 	info.LoginProvider = hc.LoginProvider
 	return info
 }
@@ -247,10 +247,11 @@ func planAccounts(ws []store.PlanWindow, harnesses map[string]config.Harness, ra
 
 // harnessOptions are the options the newest session of a harness was last
 // offered, folded from its log (the source of truth, also for an ended
-// session). The fold is kept per session and log size: harness.list runs
-// whenever settings open, and a log can be long. A harness without a
-// session has what a probe of it found, if one ran (probe.go); this
-// never starts one.
+// session). harness.list runs whenever a client connects, settings open or
+// the composer asks, and an active session's log grows with every event,
+// so the fold is kept per harness and continued from the byte offset it
+// reached (optionsFold). A harness without a session has what a probe of
+// it found, if one ran (probe.go); this never starts one.
 func (d *Daemon) harnessOptions(name string) []attention.SessionOption {
 	s, err := d.store.LatestSessionOfHarness(name)
 	if errors.Is(err, store.ErrNotFound) {
@@ -259,27 +260,151 @@ func (d *Daemon) harnessOptions(name string) []attention.SessionOption {
 	if err != nil {
 		return nil
 	}
-	path := d.opts.Layout.Events(s.ID)
-	st, err := os.Stat(path)
+	v, _ := d.optionsCache.LoadOrStore(name, &optionsFold{})
+	// Which modes ask is the harness's (ask_modes), not the session's: a
+	// client marks them for a project that asks before a session runs.
+	opts, err := v.(*optionsFold).options(s.ID, s.CreatedAt, d.opts.Layout.Events(s.ID), d.config().Harness[name].Asks)
 	if err != nil {
 		return nil
 	}
-	key := fmt.Sprintf("%s:%d", s.ID, st.Size())
-	if v, ok := d.optionsCache.Load(name); ok && v.(harnessOpts).key == key {
-		return v.(harnessOpts).options
-	}
-	fold := attention.New(s.ID, s.CreatedAt)
-	if err := eventlog.Read(path, 0, func(e eventlog.Envelope) error { fold.Fold(e); return nil }); err != nil {
-		return nil
-	}
-	// Which modes ask is the harness's (ask_modes), not the session's: a
-	// client marks them for a project that asks before a session runs.
-	opts := attention.Views(fold.Options, d.config().Harness[name].Asks)
-	d.optionsCache.Store(name, harnessOpts{key: key, options: opts})
 	return opts
 }
 
-type harnessOpts struct {
-	key     string
-	options []attention.SessionOption
+// optionsFold is one session's attention fold up to a byte offset of its
+// events.jsonl. Continuing it equals a full fold: the fold is a pure
+// function of the envelope stream and the log only grows (the writer cuts
+// a partial last line only beyond what a reader counted as complete). A
+// new session, a shorter or replaced file, or bytes after the offset that
+// do not continue the folded seqs fold again from the start. Memory only,
+// rebuilt from the log.
+type optionsFold struct {
+	mu   sync.Mutex // one reader at a time
+	id   string
+	st   *attention.State
+	off  int64       // end of the last complete line folded into st
+	file os.FileInfo // the file folded, to notice a replaced one
+}
+
+// options returns the session's options as its log at path has them now,
+// with the modes asks names marked.
+func (f *optionsFold) options(id string, createdAt int64, path string, asks func(mode string) bool) ([]attention.SessionOption, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.id != id {
+		f.reset(id)
+	}
+	if err := f.catchUp(createdAt, path); err != nil {
+		// fold again from the start, once: a replaced or broken file
+		f.reset(id)
+		if err = f.catchUp(createdAt, path); err != nil {
+			f.reset("")
+			return nil, err
+		}
+	}
+	return attention.Views(f.st.Options, asks), nil
+}
+
+func (f *optionsFold) reset(id string) { f.id, f.st, f.off, f.file = id, nil, 0, nil }
+
+// catchUp folds what the log gained since the last call. An error leaves
+// the fold half done: the caller resets it.
+func (f *optionsFold) catchUp(createdAt int64, path string) error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if f.st != nil && (fi.Size() < f.off || !os.SameFile(fi, f.file)) {
+		return errOtherLog
+	}
+	if f.st == nil {
+		f.st, f.off = attention.New(f.id, createdAt), 0
+	}
+	if fi.Size() == f.off {
+		f.file = fi
+		return nil
+	}
+	st, first := f.st, f.off > 0
+	off, err := eventlog.ReadOffset(path, f.off, 0, func(e eventlog.Envelope) error {
+		// The first envelope after the offset must continue the seqs
+		// folded; later ones go to Fold as in a full fold, which skips
+		// what it already applied.
+		if first && e.Seq <= st.LastSeq {
+			return errOtherLog
+		}
+		first = false
+		st.Fold(e)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	f.off, f.file = off, fi
+	return nil
+}
+
+// keychainTTL: how long harness.list uses an answer of the keychain (an
+// item there or none) again. Every lookup on macOS runs
+// /usr/bin/security, and harness.list asks for each harness at every
+// client connect; a login made in a harness's own tool should still show
+// within moments. Keys sulky stores or removes itself show at once
+// (keychainSeen.forget).
+const keychainTTL = 30 * time.Second
+
+// presenceCache remembers, per key, whether something was found, for
+// keychainTTL. It holds no secrets: only whether a keychain item exists.
+type presenceCache struct {
+	mu  sync.Mutex // one lookup at a time: a burst asks once
+	m   map[string]presence
+	now func() time.Time // tests
+}
+
+type presence struct {
+	found bool
+	at    time.Time
+}
+
+// has returns the cached answer for key, or look's answer, kept.
+func (c *presenceCache) has(key string, look func() bool) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	if c.now != nil {
+		now = c.now()
+	}
+	if p, ok := c.m[key]; ok && now.Sub(p.at) < keychainTTL {
+		return p.found
+	}
+	found := look()
+	if c.m == nil {
+		c.m = map[string]presence{}
+	}
+	c.m[key] = presence{found: found, at: now}
+	return found
+}
+
+// forget drops the answer for key, so the next lookup asks again.
+func (c *presenceCache) forget(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, key)
+}
+
+// keyStoredKey and loginItemKey are presenceCache keys: sulky's API key
+// for a harness (service KeychainService, account the harness), and a
+// keychain item a harness's own login keeps (by service).
+func keyStoredKey(harnessName string) string { return "key\x00" + harnessName }
+func loginItemKey(service string) string     { return "login\x00" + service }
+
+// keyStored reports whether the keychain holds sulky's API key for the
+// harness. The key itself is read and dropped at once, never kept.
+func (d *Daemon) keyStored(harnessName string) bool {
+	return d.keychainSeen.has(keyStoredKey(harnessName), func() bool {
+		_, err := harness.APIKey(harness.OSKeychain, harnessName)
+		return err == nil
+	})
+}
+
+// keychainHas is harness.KeychainHas, cached.
+func (d *Daemon) keychainHas(service string) bool {
+	return d.keychainSeen.has(loginItemKey(service), func() bool { return harness.KeychainHas(service) })
 }

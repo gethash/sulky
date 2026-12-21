@@ -46,7 +46,7 @@ Where: `internal/daemon/`
 - `forge.go` – forge accounts, commit, push, `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
 - `ghtoken.go` – the token from `gh`
 - `editor.go` – the installed editors (cached 30 s), `config.editor`, `config.set_editor`, what `workspace.open` runs
-- `harness.go` – harnesses, `account.usage`
+- `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
 - `system.go`
 - `settings.go`
@@ -88,6 +88,7 @@ Where: `internal/daemon/`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
 - `options_test.go` – also the approvals guard
+- `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache, `BenchmarkHarnessOptions*`
 - `facts_test.go` – subagents, status facts, attachments, tool output and titles
 - `preview_test.go` – also cost
 - `turns_test.go` – reviews, digest
