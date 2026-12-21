@@ -18,15 +18,20 @@ import (
 
 // ---- ws new ----
 
+// wsNewFlags are the flags of `ws new`.
+type wsNewFlags struct {
+	prompt, place, branch, base  string
+	harness, model, mode, effort string
+	attach                       []string
+	noSession, dryRun            bool
+}
+
 // wsNewCmd creates a workspace and, unless --no-session, starts its first
 // session. Forms: `ws new <project> <name> [first prompt…]` and
 // `ws new <project> [name] -p <prompt>` (no name: the daemon makes one from
 // the prompt).
 func wsNewCmd() *cobra.Command {
-	var harness, model, mode, effort string
-	var attach []string
-	var noSession, dryRun bool
-	var prompt, place, branch, base string
+	var flags wsNewFlags
 	c := &cobra.Command{
 		Use:   "new <project> [<name>] [<prompt>…]",
 		Short: "Create a workspace and start a session in it",
@@ -46,133 +51,139 @@ func wsNewCmd() *cobra.Command {
 		),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var name string
-			var words []string
-			if len(args) > 1 {
-				name, words = args[1], args[2:]
-			}
-			text := strings.Join(words, " ")
-			if prompt != "" {
-				if text != "" {
-					return fmt.Errorf("give the first prompt either with -p or after the name, not both")
-				}
-				text = prompt
-			}
-			if name == "" && text == "" {
-				return fmt.Errorf("a workspace needs a name, or a prompt (-p) to take one from")
-			}
-			if noSession && name == "" && text == "" {
-				return fmt.Errorf("--no-session needs a name or a prompt to name the workspace after")
-			}
-			switch place {
-			case "", api.PlaceNew, api.PlaceBranch, api.PlaceDirect:
-			default:
-				return fmt.Errorf("--place must be new, branch or direct, got %q", place)
-			}
-			// --branch alone means the existing branch; the daemon names a new
-			// one itself (sulky/<name>), so a branch name with place new or
-			// direct has no meaning.
-			if branch != "" && place == "" {
-				place = api.PlaceBranch
-			}
-			if branch != "" && place != api.PlaceBranch {
-				return fmt.Errorf("--branch is the existing branch of --place branch; a new workspace's own branch is sulky/<name>")
-			}
-			if place == api.PlaceBranch && branch == "" {
-				return fmt.Errorf("--place branch needs --branch <existing branch> (see `sulky project branches`)")
-			}
-			if base != "" && (place == api.PlaceBranch || place == api.PlaceDirect) {
-				return fmt.Errorf("--base is the branch --place new starts from")
-			}
-			atts, err := attachments(attach)
-			if err != nil {
-				return err
-			}
-			q := api.WorkspaceCreateParams{Project: args[0], Name: name, Place: place, Branch: branch, Base: base}
-
-			if dryRun {
-				q.DryRun, q.Prompt, q.Harness, q.Model, q.Effort = true, text, harness, model, effort
-				var w store.Workspace
-				if err := call(api.MWorkspaceCreate, q, &w); err != nil {
-					return err
-				}
-				printPreview(w, place)
-				return nil
-			}
-
-			// The daemon starts the session itself when the create call carries
-			// the prompt, but only after the workspace's setup ended well; a
-			// start it cannot make then waits as start_failed (waitStarted says
-			// so, `ws setup` tries again). So the prompt goes along only
-			// when a setup runs (the dry run says: setting_up) and the session
-			// has no mode to set (workspace.create takes harness, model and
-			// effort, no mode). Otherwise the CLI calls session.start itself,
-			// so a refusal and the start's warnings come back here. Either way
-			// exactly one side starts the session.
-			candidate := !noSession && (text != "" || len(atts) > 0) && mode == ""
-			var w store.Workspace
-			var handOver bool
-			// A name made from the prompt may be taken by another create in the
-			// meantime: ask again and create again (up to three times).
-			for attempt := 0; ; attempt++ {
-				q.Name = name
-				handOver = false
-				if name == "" || candidate {
-					// Only the daemon knows the name a prompt gives. The dry run
-					// carries the prompt for that and starts nothing.
-					pq := q
-					pq.DryRun, pq.Prompt = true, text
-					var pw store.Workspace
-					if err := call(api.MWorkspaceCreate, pq, &pw); err != nil {
-						return err
-					}
-					q.Name = pw.Name
-					handOver = candidate && pw.State == store.WSSettingUp
-				}
-				q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = "", "", "", "", nil
-				if handOver {
-					q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = text, harness, model, effort, atts
-				}
-				err := call(api.MWorkspaceCreate, q, &w)
-				if err != nil && name == "" && attempt < 2 && strings.Contains(err.Error(), "already exists") {
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				break
-			}
-			fmt.Printf("workspace %s created at %s", w.Ref(), w.Path)
-			if w.PortBase > 0 {
-				fmt.Printf(" (PORT=%d)", w.PortBase)
-			}
-			fmt.Println()
-			if w.State == store.WSSettingUp {
-				if err := followSetup(w); err != nil {
-					if handOver {
-						fmt.Printf("the first prompt waits and starts after `sulky ws setup %s` succeeds\n", w.Ref())
-					}
-					return err
-				}
-			}
-			switch {
-			case noSession:
-				return nil
-			case handOver:
-				return waitStarted(w, model, effort)
-			}
-			return startSession(w.Ref(), harness, model, mode, effort, text, attach)
+			return runWsNew(args, &flags)
 		},
 	}
-	c.Flags().StringVarP(&prompt, "prompt", "p", "", "the first prompt; without a name the workspace is named after it")
-	c.Flags().StringVar(&place, "place", "", "where it works: new, branch or direct (default: the project's branching)")
-	c.Flags().StringVar(&branch, "branch", "", "the existing branch for --place branch (local, or a remote's)")
-	c.Flags().StringVar(&base, "base", "", "the branch --place new starts from (default: each repo's default branch)")
-	dryRunFlag(c, &dryRun)
-	agentFlags(c, &harness, &model, &mode, &effort, "the project's")
-	c.Flags().BoolVar(&noSession, "no-session", false, "only create the workspace, start no session")
-	attachFlag(c, &attach)
+	c.Flags().StringVarP(&flags.prompt, "prompt", "p", "", "the first prompt; without a name the workspace is named after it")
+	c.Flags().StringVar(&flags.place, "place", "", "where it works: new, branch or direct (default: the project's branching)")
+	c.Flags().StringVar(&flags.branch, "branch", "", "the existing branch for --place branch (local, or a remote's)")
+	c.Flags().StringVar(&flags.base, "base", "", "the branch --place new starts from (default: each repo's default branch)")
+	dryRunFlag(c, &flags.dryRun)
+	agentFlags(c, &flags.harness, &flags.model, &flags.mode, &flags.effort, "the project's")
+	c.Flags().BoolVar(&flags.noSession, "no-session", false, "only create the workspace, start no session")
+	attachFlag(c, &flags.attach)
 	return c
+}
+
+// runWsNew creates the workspace the arguments and flags name and starts its
+// first session in it, unless --no-session says otherwise.
+func runWsNew(args []string, flags *wsNewFlags) error {
+	var name string
+	var words []string
+	if len(args) > 1 {
+		name, words = args[1], args[2:]
+	}
+	text := strings.Join(words, " ")
+	if flags.prompt != "" {
+		if text != "" {
+			return fmt.Errorf("give the first prompt either with -p or after the name, not both")
+		}
+		text = flags.prompt
+	}
+	if name == "" && text == "" {
+		return fmt.Errorf("a workspace needs a name, or a prompt (-p) to take one from")
+	}
+	if flags.noSession && name == "" && text == "" {
+		return fmt.Errorf("--no-session needs a name or a prompt to name the workspace after")
+	}
+	switch flags.place {
+	case "", api.PlaceNew, api.PlaceBranch, api.PlaceDirect:
+	default:
+		return fmt.Errorf("--place must be new, branch or direct, got %q", flags.place)
+	}
+	// --branch alone means the existing branch; the daemon names a new
+	// one itself (sulky/<name>), so a branch name with place new or
+	// direct has no meaning.
+	if flags.branch != "" && flags.place == "" {
+		flags.place = api.PlaceBranch
+	}
+	if flags.branch != "" && flags.place != api.PlaceBranch {
+		return fmt.Errorf("--branch is the existing branch of --place branch; a new workspace's own branch is sulky/<name>")
+	}
+	if flags.place == api.PlaceBranch && flags.branch == "" {
+		return fmt.Errorf("--place branch needs --branch <existing branch> (see `sulky project branches`)")
+	}
+	if flags.base != "" && (flags.place == api.PlaceBranch || flags.place == api.PlaceDirect) {
+		return fmt.Errorf("--base is the branch --place new starts from")
+	}
+	atts, err := attachments(flags.attach)
+	if err != nil {
+		return err
+	}
+	q := api.WorkspaceCreateParams{Project: args[0], Name: name, Place: flags.place, Branch: flags.branch, Base: flags.base}
+
+	if flags.dryRun {
+		q.DryRun, q.Prompt, q.Harness, q.Model, q.Effort = true, text, flags.harness, flags.model, flags.effort
+		var w store.Workspace
+		if err := call(api.MWorkspaceCreate, q, &w); err != nil {
+			return err
+		}
+		printPreview(w, flags.place)
+		return nil
+	}
+
+	// The daemon starts the session itself when the create call carries
+	// the prompt, but only after the workspace's setup ended well; a
+	// start it cannot make then waits as start_failed (waitStarted says
+	// so, `ws setup` tries again). So the prompt goes along only
+	// when a setup runs (the dry run says: setting_up) and the session
+	// has no mode to set (workspace.create takes harness, model and
+	// effort, no mode). Otherwise the CLI calls session.start itself,
+	// so a refusal and the start's warnings come back here. Either way
+	// exactly one side starts the session.
+	candidate := !flags.noSession && (text != "" || len(atts) > 0) && flags.mode == ""
+	var w store.Workspace
+	var handOver bool
+	// A name made from the prompt may be taken by another create in the
+	// meantime: ask again and create again (up to three times).
+	for attempt := 0; ; attempt++ {
+		q.Name = name
+		handOver = false
+		if name == "" || candidate {
+			// Only the daemon knows the name a prompt gives. The dry run
+			// carries the prompt for that and starts nothing.
+			pq := q
+			pq.DryRun, pq.Prompt = true, text
+			var pw store.Workspace
+			if err := call(api.MWorkspaceCreate, pq, &pw); err != nil {
+				return err
+			}
+			q.Name = pw.Name
+			handOver = candidate && pw.State == store.WSSettingUp
+		}
+		q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = "", "", "", "", nil
+		if handOver {
+			q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = text, flags.harness, flags.model, flags.effort, atts
+		}
+		err := call(api.MWorkspaceCreate, q, &w)
+		if err != nil && name == "" && attempt < 2 && strings.Contains(err.Error(), "already exists") {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		break
+	}
+	fmt.Printf("workspace %s created at %s", w.Ref(), w.Path)
+	if w.PortBase > 0 {
+		fmt.Printf(" (PORT=%d)", w.PortBase)
+	}
+	fmt.Println()
+	if w.State == store.WSSettingUp {
+		if err := followSetup(w); err != nil {
+			if handOver {
+				fmt.Printf("the first prompt waits and starts after `sulky ws setup %s` succeeds\n", w.Ref())
+			}
+			return err
+		}
+	}
+	switch {
+	case flags.noSession:
+		return nil
+	case handOver:
+		return waitStarted(w, flags.model, flags.effort)
+	}
+	return startSession(w.Ref(), flags.harness, flags.model, flags.mode, flags.effort, text, flags.attach)
 }
 
 // printPreview is workspace.create's dry run in words.

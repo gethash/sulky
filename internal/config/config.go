@@ -970,85 +970,7 @@ func (c *Config) applyDefaults() {
 	}
 	for name, b := range builtinHarness {
 		h, ok := c.Harness[name]
-		if !ok {
-			b.Env = maps.Clone(b.Env)
-			c.Harness[name] = b
-			continue
-		}
-		if len(h.Command) == 0 {
-			h.Command = b.Command
-		}
-		if h.Auth == "" {
-			h.Auth = b.Auth
-		}
-		if h.KeyEnv == "" {
-			h.KeyEnv = b.KeyEnv
-		}
-		if h.AskMode == "" && h.AskEnv == nil {
-			h.AskMode, h.AskEnv = b.AskMode, b.AskEnv
-			if h.AskModes == nil {
-				h.AskModes = b.AskModes
-			}
-			if h.AskMCPEnv == nil {
-				h.AskMCPEnv = b.AskMCPEnv
-			}
-		}
-		// What the harness does not ask for stays so with an ask_env of
-		// one's own, unless one's own ask_mcp_env covers it or
-		// ask_skips_mcp = false says that one's own ask_env does: the
-		// built-in ask_mcp_env is written for the built-in ask_env and is
-		// not merged into another.
-		if h.AskSkipsMCP == nil {
-			h.AskSkipsMCP = b.AskSkipsMCP
-		}
-		if h.Resume == "" {
-			h.Resume = b.Resume
-		}
-		if h.ResumeInstall == "" {
-			h.ResumeInstall = b.ResumeInstall
-		}
-		if h.InUseReason == "" {
-			h.InUseReason, h.InUseFix = b.InUseReason, b.InUseFix
-		}
-		if h.Login == nil {
-			h.Login = b.Login
-		}
-		if h.LoginProvider == "" {
-			h.LoginProvider = b.LoginProvider
-		}
-		if h.LoginFix == "" {
-			h.LoginFix = b.LoginFix
-		}
-		if h.ProcessDir == "" {
-			h.ProcessDir = b.ProcessDir
-		}
-		if h.CLIVersion == "" {
-			h.CLIVersion = b.CLIVersion
-		}
-		if h.Stops == nil {
-			h.Stops = b.Stops
-		}
-		if h.MCPToolName == "" {
-			h.MCPToolName = b.MCPToolName
-		}
-		if h.WaitMax == 0 {
-			h.WaitMax = b.WaitMax
-		}
-		if h.MCPConfigEnv == "" {
-			h.MCPConfigEnv = b.MCPConfigEnv
-		}
-		if h.LimitsArgs == nil { // limits_args = [] turns them off
-			h.LimitsArgs = b.LimitsArgs
-		}
-		if h.LimitsCommand == nil { // limits_command = [] turns it off
-			h.LimitsCommand = b.LimitsCommand
-		}
-		if len(b.Env) > 0 {
-			env := maps.Clone(b.Env)
-			maps.Copy(env, h.Env) // one's own values win
-			h.Env = env
-		}
-		c.Harness[name] = h
+		c.Harness[name] = mergeBuiltin(h, ok, b)
 	}
 	for name, h := range c.Harness {
 		if h.Auth == "" {
@@ -1102,6 +1024,89 @@ func (c *Config) applyDefaults() {
 	}
 }
 
+// mergeBuiltin fills the gaps of a configured harness entry with the built-in defaults.
+func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
+	if !ok {
+		builtin.Env = maps.Clone(builtin.Env)
+		return builtin
+	}
+	h := have
+	if len(h.Command) == 0 {
+		h.Command = builtin.Command
+	}
+	if h.Auth == "" {
+		h.Auth = builtin.Auth
+	}
+	if h.KeyEnv == "" {
+		h.KeyEnv = builtin.KeyEnv
+	}
+	if h.AskMode == "" && h.AskEnv == nil {
+		h.AskMode, h.AskEnv = builtin.AskMode, builtin.AskEnv
+		if h.AskModes == nil {
+			h.AskModes = builtin.AskModes
+		}
+		if h.AskMCPEnv == nil {
+			h.AskMCPEnv = builtin.AskMCPEnv
+		}
+	}
+	// What the harness does not ask for stays so with an ask_env of
+	// one's own, unless one's own ask_mcp_env covers it or
+	// ask_skips_mcp = false says that one's own ask_env does: the
+	// built-in ask_mcp_env is written for the built-in ask_env and is
+	// not merged into another.
+	if h.AskSkipsMCP == nil {
+		h.AskSkipsMCP = builtin.AskSkipsMCP
+	}
+	if h.Resume == "" {
+		h.Resume = builtin.Resume
+	}
+	if h.ResumeInstall == "" {
+		h.ResumeInstall = builtin.ResumeInstall
+	}
+	if h.InUseReason == "" {
+		h.InUseReason, h.InUseFix = builtin.InUseReason, builtin.InUseFix
+	}
+	if h.Login == nil {
+		h.Login = builtin.Login
+	}
+	if h.LoginProvider == "" {
+		h.LoginProvider = builtin.LoginProvider
+	}
+	if h.LoginFix == "" {
+		h.LoginFix = builtin.LoginFix
+	}
+	if h.ProcessDir == "" {
+		h.ProcessDir = builtin.ProcessDir
+	}
+	if h.CLIVersion == "" {
+		h.CLIVersion = builtin.CLIVersion
+	}
+	if h.Stops == nil {
+		h.Stops = builtin.Stops
+	}
+	if h.MCPToolName == "" {
+		h.MCPToolName = builtin.MCPToolName
+	}
+	if h.WaitMax == 0 {
+		h.WaitMax = builtin.WaitMax
+	}
+	if h.MCPConfigEnv == "" {
+		h.MCPConfigEnv = builtin.MCPConfigEnv
+	}
+	if h.LimitsArgs == nil { // limits_args = [] turns them off
+		h.LimitsArgs = builtin.LimitsArgs
+	}
+	if h.LimitsCommand == nil { // limits_command = [] turns it off
+		h.LimitsCommand = builtin.LimitsCommand
+	}
+	if len(builtin.Env) > 0 {
+		env := maps.Clone(builtin.Env)
+		maps.Copy(env, h.Env) // one's own values win
+		h.Env = env
+	}
+	return h
+}
+
 // validate: a host belongs to one forge, an API override to one host.
 func (f Forges) validate() []string {
 	var errs []string
@@ -1140,120 +1145,133 @@ func (c *Config) Validate() error {
 		errs = append(errs, "editor.command needs an editor.name: the editor decides how a folder and a line are passed")
 	}
 	for name, h := range c.Harness {
-		if len(h.Command) == 0 {
-			errs = append(errs, fmt.Sprintf("harness.%s: command is empty", name))
-		}
-		switch h.Auth {
-		case "subscription", "api_key", "provider":
-		default:
-			errs = append(errs, fmt.Sprintf("harness.%s: unknown auth %q", name, h.Auth))
-		}
-		switch h.ProcessDir {
-		case "", ProcessDirWorkspace, ProcessDirSession:
-		default:
-			errs = append(errs, fmt.Sprintf("harness.%s: process_dir must be %q or %q, not %q", name, ProcessDirWorkspace, ProcessDirSession, h.ProcessDir))
-		}
-		if h.WaitMax < 0 {
-			errs = append(errs, fmt.Sprintf("harness.%s: wait_max must not be negative", name))
-		}
-		for stop := range h.Stops {
-			if !slices.Contains(StopIDs, stop) {
-				errs = append(errs, fmt.Sprintf("harness.%s: stops: %q is not a stop (%s)", name, stop, strings.Join(StopIDs, ", ")))
-			}
-			for _, st := range h.StopSettings(stop) {
-				if st.Value == "" {
-					errs = append(errs, fmt.Sprintf("harness.%s: stops.%s: an entry without a value", name, stop))
-				}
-			}
-		}
+		errs = append(errs, validateHarness(name, h)...)
 	}
 	errs = append(errs, c.Forge.validate()...)
 	errs = append(errs, c.Sidebar.validate()...)
 	for _, id := range c.ProjectIDs() {
-		p := c.Project[id]
-		if !ids.ValidProjectID(id) {
-			errs = append(errs, fmt.Sprintf("project.%s: id must match [a-z0-9][a-z0-9_-]* (no dots)", id))
-		}
-		if _, ok := c.Harness[p.Harness]; !ok {
-			errs = append(errs, fmt.Sprintf("project.%s: unknown harness %q", id, p.Harness))
-		}
-		if len(p.Repo) == 0 {
-			errs = append(errs, fmt.Sprintf("project.%s: at least one [[project.%s.repo]] required", id, id))
-		}
-		switch p.AgentPRs {
-		case "", AgentPRsPropose, AgentPRsOpen:
-		default:
-			errs = append(errs, fmt.Sprintf("project.%s: agent_prs must be %q or %q, not %q", id, AgentPRsPropose, AgentPRsOpen, p.AgentPRs))
-		}
-		switch p.AgentWorkspaces {
-		case "", AgentWorkspacesPropose, AgentWorkspacesStart, AgentWorkspacesOff:
-		default:
-			errs = append(errs, fmt.Sprintf("project.%s: agent_workspaces must be %q, %q or %q, not %q", id, AgentWorkspacesPropose, AgentWorkspacesStart, AgentWorkspacesOff, p.AgentWorkspaces))
-		}
-		if p.MaxAgentWorkspaces != nil && *p.MaxAgentWorkspaces < 0 {
-			errs = append(errs, fmt.Sprintf("project.%s: max_agent_workspaces must be 0 (no limit) or more, not %d", id, *p.MaxAgentWorkspaces))
-		}
-		switch p.Branching {
-		case "", BranchingNew, BranchingPick, BranchingDirect:
-		default:
-			errs = append(errs, fmt.Sprintf("project.%s: branching must be %q, %q or %q, not %q", id, BranchingNew, BranchingPick, BranchingDirect, p.Branching))
-		}
-		if v := p.ArchiveLandedOrDefault(); v != ArchiveLandedNever && v != ArchiveLandedNow {
-			if _, err := ParseAge(v); err != nil {
-				errs = append(errs, fmt.Sprintf("project.%s: archive_landed must be %q, %q or an age like 7d or 36h, not %q", id, ArchiveLandedNever, ArchiveLandedNow, v))
-			}
-		}
-		seen := map[string]bool{}
-		for _, r := range p.Repo {
-			if !ids.ValidSlug(r.Name) {
-				errs = append(errs, fmt.Sprintf("project.%s: repo name %q invalid", id, r.Name))
-			}
-			if seen[r.Name] {
-				errs = append(errs, fmt.Sprintf("project.%s: duplicate repo %q", id, r.Name))
-			}
-			seen[r.Name] = true
-			if r.Path == "" {
-				errs = append(errs, fmt.Sprintf("project.%s.repo.%s: path missing", id, r.Name))
-			}
-			// The branch name ends up in git arguments; one starting with
-			// "-" would be read as an option.
-			if b := r.DefaultBranch; b != "" && (strings.HasPrefix(b, "-") || strings.ContainsAny(b, " \t\n~^:?*[\\") || strings.Contains(b, "..")) {
-				errs = append(errs, fmt.Sprintf("project.%s.repo.%s: default_branch %q is not a valid branch name", id, r.Name, b))
-			}
-		}
-		switch p.Approvals {
-		case "", "ask", "harness":
-		default:
-			errs = append(errs, fmt.Sprintf("project.%s: approvals must be ask or harness", id))
-		}
-		if p.Stop != "" && !slices.Contains(StopIDs, p.Stop) {
-			errs = append(errs, fmt.Sprintf("project.%s: stop must be one of %s, not %q", id, strings.Join(StopIDs, ", "), p.Stop))
-		}
-		for i, pol := range p.Policy {
-			switch pol.Action {
-			case "allow", "deny", "ask":
-			default:
-				errs = append(errs, fmt.Sprintf("project.%s.policy[%d]: action must be allow|deny|ask", id, i))
-			}
-			for _, re := range []string{pol.Command, pol.Path} {
-				if re == "" {
-					continue
-				}
-				if _, err := regexp.Compile(re); err != nil {
-					errs = append(errs, fmt.Sprintf("project.%s.policy[%d]: %v", id, i, err))
-				}
-			}
-		}
-		for _, m := range p.MCP {
-			if m.Name == "" || (m.Type == "" && len(m.Command) == 0) || (m.Type != "" && m.URL == "") {
-				errs = append(errs, fmt.Sprintf("project.%s: mcp %q incomplete", id, m.Name))
-			}
-		}
+		errs = append(errs, validateProject(id, c.Project[id], c.Harness)...)
 	}
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+// validateHarness reports the problems of one [harness.<name>] entry.
+func validateHarness(name string, h Harness) []string {
+	var errs []string
+	if len(h.Command) == 0 {
+		errs = append(errs, fmt.Sprintf("harness.%s: command is empty", name))
+	}
+	switch h.Auth {
+	case "subscription", "api_key", "provider":
+	default:
+		errs = append(errs, fmt.Sprintf("harness.%s: unknown auth %q", name, h.Auth))
+	}
+	switch h.ProcessDir {
+	case "", ProcessDirWorkspace, ProcessDirSession:
+	default:
+		errs = append(errs, fmt.Sprintf("harness.%s: process_dir must be %q or %q, not %q", name, ProcessDirWorkspace, ProcessDirSession, h.ProcessDir))
+	}
+	if h.WaitMax < 0 {
+		errs = append(errs, fmt.Sprintf("harness.%s: wait_max must not be negative", name))
+	}
+	for stop := range h.Stops {
+		if !slices.Contains(StopIDs, stop) {
+			errs = append(errs, fmt.Sprintf("harness.%s: stops: %q is not a stop (%s)", name, stop, strings.Join(StopIDs, ", ")))
+		}
+		for _, st := range h.StopSettings(stop) {
+			if st.Value == "" {
+				errs = append(errs, fmt.Sprintf("harness.%s: stops.%s: an entry without a value", name, stop))
+			}
+		}
+	}
+	return errs
+}
+
+// validateProject reports the problems of one [project.<id>] entry.
+func validateProject(id string, p Project, harness map[string]Harness) []string {
+	var errs []string
+	if !ids.ValidProjectID(id) {
+		errs = append(errs, fmt.Sprintf("project.%s: id must match [a-z0-9][a-z0-9_-]* (no dots)", id))
+	}
+	if _, ok := harness[p.Harness]; !ok {
+		errs = append(errs, fmt.Sprintf("project.%s: unknown harness %q", id, p.Harness))
+	}
+	if len(p.Repo) == 0 {
+		errs = append(errs, fmt.Sprintf("project.%s: at least one [[project.%s.repo]] required", id, id))
+	}
+	switch p.AgentPRs {
+	case "", AgentPRsPropose, AgentPRsOpen:
+	default:
+		errs = append(errs, fmt.Sprintf("project.%s: agent_prs must be %q or %q, not %q", id, AgentPRsPropose, AgentPRsOpen, p.AgentPRs))
+	}
+	switch p.AgentWorkspaces {
+	case "", AgentWorkspacesPropose, AgentWorkspacesStart, AgentWorkspacesOff:
+	default:
+		errs = append(errs, fmt.Sprintf("project.%s: agent_workspaces must be %q, %q or %q, not %q", id, AgentWorkspacesPropose, AgentWorkspacesStart, AgentWorkspacesOff, p.AgentWorkspaces))
+	}
+	if p.MaxAgentWorkspaces != nil && *p.MaxAgentWorkspaces < 0 {
+		errs = append(errs, fmt.Sprintf("project.%s: max_agent_workspaces must be 0 (no limit) or more, not %d", id, *p.MaxAgentWorkspaces))
+	}
+	switch p.Branching {
+	case "", BranchingNew, BranchingPick, BranchingDirect:
+	default:
+		errs = append(errs, fmt.Sprintf("project.%s: branching must be %q, %q or %q, not %q", id, BranchingNew, BranchingPick, BranchingDirect, p.Branching))
+	}
+	if v := p.ArchiveLandedOrDefault(); v != ArchiveLandedNever && v != ArchiveLandedNow {
+		if _, err := ParseAge(v); err != nil {
+			errs = append(errs, fmt.Sprintf("project.%s: archive_landed must be %q, %q or an age like 7d or 36h, not %q", id, ArchiveLandedNever, ArchiveLandedNow, v))
+		}
+	}
+	seen := map[string]bool{}
+	for _, r := range p.Repo {
+		if !ids.ValidSlug(r.Name) {
+			errs = append(errs, fmt.Sprintf("project.%s: repo name %q invalid", id, r.Name))
+		}
+		if seen[r.Name] {
+			errs = append(errs, fmt.Sprintf("project.%s: duplicate repo %q", id, r.Name))
+		}
+		seen[r.Name] = true
+		if r.Path == "" {
+			errs = append(errs, fmt.Sprintf("project.%s.repo.%s: path missing", id, r.Name))
+		}
+		// The branch name ends up in git arguments; one starting with
+		// "-" would be read as an option.
+		if b := r.DefaultBranch; b != "" && (strings.HasPrefix(b, "-") || strings.ContainsAny(b, " \t\n~^:?*[\\") || strings.Contains(b, "..")) {
+			errs = append(errs, fmt.Sprintf("project.%s.repo.%s: default_branch %q is not a valid branch name", id, r.Name, b))
+		}
+	}
+	switch p.Approvals {
+	case "", "ask", "harness":
+	default:
+		errs = append(errs, fmt.Sprintf("project.%s: approvals must be ask or harness", id))
+	}
+	if p.Stop != "" && !slices.Contains(StopIDs, p.Stop) {
+		errs = append(errs, fmt.Sprintf("project.%s: stop must be one of %s, not %q", id, strings.Join(StopIDs, ", "), p.Stop))
+	}
+	for i, pol := range p.Policy {
+		switch pol.Action {
+		case "allow", "deny", "ask":
+		default:
+			errs = append(errs, fmt.Sprintf("project.%s.policy[%d]: action must be allow|deny|ask", id, i))
+		}
+		for _, re := range []string{pol.Command, pol.Path} {
+			if re == "" {
+				continue
+			}
+			if _, err := regexp.Compile(re); err != nil {
+				errs = append(errs, fmt.Sprintf("project.%s.policy[%d]: %v", id, i, err))
+			}
+		}
+	}
+	for _, m := range p.MCP {
+		if m.Name == "" || (m.Type == "" && len(m.Command) == 0) || (m.Type != "" && m.URL == "") {
+			errs = append(errs, fmt.Sprintf("project.%s: mcp %q incomplete", id, m.Name))
+		}
+	}
+	return errs
 }
 
 // AppendProject appends a [project.<id>] block to the config file without
