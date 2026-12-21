@@ -328,41 +328,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 	b.notePlan(e, r)
 	switch k {
 	case KindMessage, KindThought:
-		text, msgID := ChunkOf(e.Frame)
-		// The entry right before goes on as ever; one further back only
-		// when the chunk names the same message, so two answers in a row
-		// with others' work between them stay two.
-		o, ok := b.open[r.Subagent]
-		if ok && b.Entries[o.entry].Kind == k && (o.entry == len(b.Entries)-1 || msgID != "" && msgID == o.msgID) {
-			last := &b.Entries[o.entry]
-			if len(last.Text) < MaxEntryText {
-				if k == KindThought {
-					// Trailing whitespace waits beside the entry: the next
-					// chunk may need it ("…done.\n\n" then "Next").
-					text = o.ws + text
-					trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
-					o.ws = text[len(trimmed):]
-					text = trimmed
-					b.open[r.Subagent] = o
-				}
-				last.Text = cutText(last.Text + text)
-			}
-			return
-		}
-		ws := ""
-		if k == KindThought {
-			// Codex starts a thought with a chunk of blank lines: the entry
-			// waits for its first real text.
-			text = dropBlankLines(text)
-			trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
-			text, ws = trimmed, text[len(trimmed):]
-			if text == "" {
-				return
-			}
-		}
-		b.add(e, k, text)
-		b.Entries[len(b.Entries)-1].Subagent, b.Entries[len(b.Entries)-1].Parent = r.Subagent, r.Parent
-		b.open[r.Subagent] = openText{entry: len(b.Entries) - 1, msgID: msgID, ws: ws}
+		b.addMessageOrThought(e, k, r)
 	case KindPrompt:
 		if r.Index.Method != acp.MethodSessionPrompt {
 			return // user_message_chunk echo
@@ -371,84 +337,151 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		b.Entries[len(b.Entries)-1].Attachments = r.Attachments
 		b.Entries[len(b.Entries)-1].From = r.From
 	case KindToolCall:
-		b.noteFiles(e, r)
-		b.calls[r.ToolCallID] = len(b.Entries)
-		b.addTool(e, k, r.Index.Summary, r)
-		b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
-		b.Entries[len(b.Entries)-1].Sulky = r.Sulky
-		b.noteOutput(e, r)
-		b.applyCommands(cmdCalls)
+		b.addToolCall(e, k, r, cmdCalls)
 	case KindSubagent:
-		b.noteFiles(e, r)
-		b.spawns[r.ToolCallID] = len(b.Entries)
-		b.calls[r.ToolCallID] = len(b.Entries)
-		b.addTool(e, k, cmp.Or(r.Spawned, r.Index.Summary), r)
-		b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
-		b.Entries[len(b.Entries)-1].Spawns = r.Spawns
-		b.noteOutput(e, r)
+		b.addSubagent(e, k, r)
 	case KindToolUpdate:
-		if i, ok := b.calls[r.ToolCallID]; ok && r.ToolStatus != "" && i < len(b.Entries) {
-			b.Entries[i].ToolStatus = r.ToolStatus
-		}
-		if i, ok := b.calls[r.ToolCallID]; ok && r.Sulky != nil && i < len(b.Entries) {
-			b.Entries[i].Sulky = r.Sulky
-		}
-		if i, ok := b.calls[r.ToolCallID]; ok && r.ToolTitle != "" && i < len(b.Entries) && b.Entries[i].Kind == KindToolCall {
-			// The latest title names the call: Claude opens a Bash call as
-			// "Terminal" and names the command only in updates. A
-			// subagent's entry keeps its task (Spawned).
-			b.Entries[i].Text = cutText(r.ToolTitle)
-		}
-		b.noteOutput(e, r)
-		b.applyCommands(cmdCalls)
-		if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawned != "" && i < len(b.Entries) {
-			b.Entries[i].Text = r.Spawned // the task's description came later
-		}
-		if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawns != "" && i < len(b.Entries) && b.Entries[i].Spawns != r.Spawns {
-			b.Entries[i].Spawns = r.Spawns // merged into the subagent of its child session
-			b.starts[r.Spawns] = append(b.starts[r.Spawns], i)
-		}
-		if b.noteFiles(e, r) {
-			if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) {
-				b.Entries[i].Files = b.files[r.ToolCallID]
-			}
-		}
-		if strings.HasPrefix(r.Index.Summary, "failed") {
-			text := r.Index.Summary
-			if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) && b.Entries[i].Text != "" {
-				text = "failed " + b.Entries[i].Text // the call as it now reads
-			}
-			b.addTool(e, EntryToolFailed, text, r)
-		}
+		b.addToolUpdate(e, r, cmdCalls)
 	case KindPermission:
-		b.noteFiles(e, r)
-		b.addTool(e, k, PermissionText(r.Index.Summary, r.Opened), r)
-		if r.Opened != nil {
-			b.Entries[len(b.Entries)-1].MCP = r.Opened.MCP
-			if r.Opened.MCP != "" {
-				b.mcps[r.Opened.ID] = r.Opened.MCP
-			}
-		}
+		b.addPermission(e, k, r)
 	case KindDecision:
-		b.applyCommands(cmdCalls)
-		if r.Index.Summary != "" {
-			b.add(e, k, r.Index.Summary)
-			last := &b.Entries[len(b.Entries)-1]
-			last.Subagent, last.Parent = r.Subagent, r.Parent // of the request
-			for id := range r.Closed {                        // a response closes one request
-				last.Approval, last.MCP = id, b.mcps[id]
-				delete(b.mcps, id)
-			}
-			if r.Reviewer {
-				last.DecidedBy, last.Rule = DecidedByReviewer, r.ReviewerRisk
-			}
-		}
+		b.addDecision(e, k, r, cmdCalls)
 	case KindTurnEnd, KindError, KindSystem:
 		if r.Index.Summary != "" {
 			b.add(e, k, r.Index.Summary)
 			if sys, ok := eventlog.ParseSys(e.Frame); ok && e.Dir == eventlog.DirSys && sys.Event == eventlog.SysStartWarnings {
 				b.Entries[len(b.Entries)-1].Warning = true
 			}
+		}
+	}
+}
+
+// addMessageOrThought adds a message or thought entry, continuing the open
+// entry of the same speaker when the chunk belongs to it.
+func (b *TranscriptBuilder) addMessageOrThought(e eventlog.Envelope, kind string, r Result) {
+	text, msgID := ChunkOf(e.Frame)
+	// The entry right before goes on as ever; one further back only
+	// when the chunk names the same message, so two answers in a row
+	// with others' work between them stay two.
+	o, ok := b.open[r.Subagent]
+	if ok && b.Entries[o.entry].Kind == kind && (o.entry == len(b.Entries)-1 || msgID != "" && msgID == o.msgID) {
+		last := &b.Entries[o.entry]
+		if len(last.Text) < MaxEntryText {
+			if kind == KindThought {
+				// Trailing whitespace waits beside the entry: the next
+				// chunk may need it ("…done.\n\n" then "Next").
+				text = o.ws + text
+				trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
+				o.ws = text[len(trimmed):]
+				text = trimmed
+				b.open[r.Subagent] = o
+			}
+			last.Text = cutText(last.Text + text)
+		}
+		return
+	}
+	ws := ""
+	if kind == KindThought {
+		// Codex starts a thought with a chunk of blank lines: the entry
+		// waits for its first real text.
+		text = dropBlankLines(text)
+		trimmed := strings.TrimRightFunc(text, unicode.IsSpace)
+		text, ws = trimmed, text[len(trimmed):]
+		if text == "" {
+			return
+		}
+	}
+	b.add(e, kind, text)
+	b.Entries[len(b.Entries)-1].Subagent, b.Entries[len(b.Entries)-1].Parent = r.Subagent, r.Parent
+	b.open[r.Subagent] = openText{entry: len(b.Entries) - 1, msgID: msgID, ws: ws}
+}
+
+// addToolCall adds a tool call entry and notes its files and output.
+func (b *TranscriptBuilder) addToolCall(e eventlog.Envelope, kind string, r Result, cmdCalls []string) {
+	b.noteFiles(e, r)
+	b.calls[r.ToolCallID] = len(b.Entries)
+	b.addTool(e, kind, r.Index.Summary, r)
+	b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
+	b.Entries[len(b.Entries)-1].Sulky = r.Sulky
+	b.noteOutput(e, r)
+	b.applyCommands(cmdCalls)
+}
+
+// addSubagent adds a subagent spawn entry and notes its files and output.
+func (b *TranscriptBuilder) addSubagent(e eventlog.Envelope, kind string, r Result) {
+	b.noteFiles(e, r)
+	b.spawns[r.ToolCallID] = len(b.Entries)
+	b.calls[r.ToolCallID] = len(b.Entries)
+	b.addTool(e, kind, cmp.Or(r.Spawned, r.Index.Summary), r)
+	b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
+	b.Entries[len(b.Entries)-1].Spawns = r.Spawns
+	b.noteOutput(e, r)
+}
+
+// addToolUpdate updates an existing tool call entry with the status, title
+// and output of an update, and adds a failed entry when the call failed.
+func (b *TranscriptBuilder) addToolUpdate(e eventlog.Envelope, r Result, cmdCalls []string) {
+	if i, ok := b.calls[r.ToolCallID]; ok && r.ToolStatus != "" && i < len(b.Entries) {
+		b.Entries[i].ToolStatus = r.ToolStatus
+	}
+	if i, ok := b.calls[r.ToolCallID]; ok && r.Sulky != nil && i < len(b.Entries) {
+		b.Entries[i].Sulky = r.Sulky
+	}
+	if i, ok := b.calls[r.ToolCallID]; ok && r.ToolTitle != "" && i < len(b.Entries) && b.Entries[i].Kind == KindToolCall {
+		// The latest title names the call: Claude opens a Bash call as
+		// "Terminal" and names the command only in updates. A
+		// subagent's entry keeps its task (Spawned).
+		b.Entries[i].Text = cutText(r.ToolTitle)
+	}
+	b.noteOutput(e, r)
+	b.applyCommands(cmdCalls)
+	if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawned != "" && i < len(b.Entries) {
+		b.Entries[i].Text = r.Spawned // the task's description came later
+	}
+	if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawns != "" && i < len(b.Entries) && b.Entries[i].Spawns != r.Spawns {
+		b.Entries[i].Spawns = r.Spawns // merged into the subagent of its child session
+		b.starts[r.Spawns] = append(b.starts[r.Spawns], i)
+	}
+	if b.noteFiles(e, r) {
+		if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) {
+			b.Entries[i].Files = b.files[r.ToolCallID]
+		}
+	}
+	if strings.HasPrefix(r.Index.Summary, "failed") {
+		text := r.Index.Summary
+		if i, ok := b.calls[r.ToolCallID]; ok && i < len(b.Entries) && b.Entries[i].Text != "" {
+			text = "failed " + b.Entries[i].Text // the call as it now reads
+		}
+		b.addTool(e, EntryToolFailed, text, r)
+	}
+}
+
+// addPermission adds a permission request entry and notes its files.
+func (b *TranscriptBuilder) addPermission(e eventlog.Envelope, kind string, r Result) {
+	b.noteFiles(e, r)
+	b.addTool(e, kind, PermissionText(r.Index.Summary, r.Opened), r)
+	if r.Opened != nil {
+		b.Entries[len(b.Entries)-1].MCP = r.Opened.MCP
+		if r.Opened.MCP != "" {
+			b.mcps[r.Opened.ID] = r.Opened.MCP
+		}
+	}
+}
+
+// addDecision adds a decision entry (the agent's or a rule's answer to a
+// permission request) and applies the commands it closes.
+func (b *TranscriptBuilder) addDecision(e eventlog.Envelope, kind string, r Result, cmdCalls []string) {
+	b.applyCommands(cmdCalls)
+	if r.Index.Summary != "" {
+		b.add(e, kind, r.Index.Summary)
+		last := &b.Entries[len(b.Entries)-1]
+		last.Subagent, last.Parent = r.Subagent, r.Parent // of the request
+		for id := range r.Closed {                        // a response closes one request
+			last.Approval, last.MCP = id, b.mcps[id]
+			delete(b.mcps, id)
+		}
+		if r.Reviewer {
+			last.DecidedBy, last.Rule = DecidedByReviewer, r.ReviewerRisk
 		}
 	}
 }

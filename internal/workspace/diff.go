@@ -171,234 +171,239 @@ func emptyTree(dir string) (string, error) {
 func Diff(w store.Workspace, o DiffOptions) []RepoDiff {
 	var out []RepoDiff
 	for _, r := range w.Repos {
-		d := RepoDiff{Repo: r.RepoID, Path: r.Path, Branch: r.Branch, Base: r.Base}
-		if real, err := filepath.EvalSymlinks(r.Path); err == nil && real != filepath.Clean(r.Path) {
-			d.RealPath = real
-		}
-		if d.Base == "" {
-			d.Base = "HEAD"
-		}
-		// One git process resolves what the merge base and the position
-		// depend on; while none of it moves, both come from the cache.
-		names := []string{"HEAD", d.Base}
-		withPos := r.Branch != "" && r.Base != ""
-		if withPos {
-			names = append(names, tip(r), "refs/remotes/origin/"+r.Base, "refs/remotes/origin/"+r.Branch)
-		}
-		shas, err := resolveRefs(r.Path, names)
-		if err != nil {
-			continue // plain folder
-		}
-		facts := cachedFacts(r.Path, factsKey(names, shas))
-		to := o.To[r.RepoID]
-		if o.Committed && to == "" {
-			if shas[0] == "" {
-				d.Error = "HEAD: no commit yet"
-				out = append(out, d)
-				continue
-			}
-			to = shas[0]
-		}
-		if o.From != nil {
-			from, ok := o.From[r.RepoID]
-			if !ok {
-				continue
-			}
-			d.MergeBase = from
-		} else {
-			if !facts.mbOK && shas[0] == "" {
-				// No commit yet (an unborn HEAD): everything in the folder is
-				// new, so the base is the empty tree.
-				t, err := emptyTree(r.Path)
-				if err != nil {
-					d.Error = err.Error()
-					out = append(out, d)
-					continue
-				}
-				facts.mergeBase = t
-			} else if !facts.mbOK {
-				mb, err := gitOut(r.Path, "merge-base", cmp.Or(shas[0], "HEAD"), cmp.Or(shas[1], d.Base))
-				if err != nil {
-					d.Error = "merge-base: " + strings.TrimSpace(mb)
-					out = append(out, d)
-					continue
-				}
-				facts.mergeBase, facts.mbOK = strings.TrimSpace(mb), shas[0] != "" && shas[1] != ""
-			}
-			d.MergeBase = facts.mergeBase
-		}
-		// The commits (or commit and working tree) compared.
-		revs := []string{d.MergeBase}
-		if to != "" {
-			revs = append(revs, to)
-		}
-		if withPos {
-			if !facts.posOK {
-				facts.pos, facts.posOK = position(r.Path, shas[1], shas[2], shas[3])
-			}
-			d.Ahead, d.Behind, d.BehindOrigin = facts.pos[0], facts.pos[1], facts.pos[2]
-			d.BranchTip, d.OriginTip, d.UpstreamTip = shas[2], shas[3], shas[4]
-		}
-		storeFacts(r.Path, facts)
-		// Reads of the working tree run without the repo's filters, and do
-		// not look into submodules (that would be a git run under their own
-		// config); a submodule moved to another commit still shows.
-		env, err := filtersOff(r.Path)
-		if err != nil {
-			d.Error = err.Error()
+		if d, ok := diffRepo(w, r, o); ok {
 			out = append(out, d)
-			continue
 		}
-		// read runs one git read of the diff and keeps its first failure:
-		// dropping it would report a clean repo. `git diff --no-index`
-		// exits 1 when the files differ, its normal case for an untracked
-		// file's patch, so that status is no failure.
-		read := func(args ...string) string {
-			o, e, err := gitExec(r.Path, "", env, args...)
-			if err != nil && d.Error == "" && !(exitCode(err) == 1 && slices.Contains(args, "--no-index")) {
-				d.Error = fmt.Sprintf("git %s: %v", gitVerb(args), err)
-				if s := strings.TrimSpace(e); s != "" {
-					d.Error += ": " + s
-				}
-			}
-			return o
-		}
-		diff := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"}
-		// -M explicitly: a person's diff.renames=false must not turn a
-		// rename into a delete and an add here.
-		numstat := append(diff, "--raw", "--numstat", "-z", "-M")
-		// With a Path the summary needs the pathspec, which needs the
-		// numstat first (a rename's other side): its own run then.
-		oneRun := !o.NoStat && o.Path == ""
-		if oneRun {
-			// The summary comes from the same run, after the last NUL of the
-			// numstat records (it has none: -z does not change it). With -M
-			// like the counts, whatever the person's diff.renames says.
-			numstat = append(numstat, "--stat")
-		}
-		raw := read(append(numstat, revs...)...)
-		if oneRun {
-			i := strings.LastIndexByte(raw, 0)
-			raw, d.Stat = raw[:i+1], raw[i+1:]
-		}
-		d.Numstat = parseNumstat(raw)
-		// The pathspec that keeps git to Path: literal (no glob), and a
-		// rename's both sides, so -M still pairs them.
-		var only []string
-		if o.Path != "" {
-			only = []string{"--", ":(literal)" + o.Path}
-			d.Numstat = slices.DeleteFunc(d.Numstat, func(f FileStat) bool {
-				return !underPath(f.Path, o.Path) && (f.OldPath == "" || !underPath(f.OldPath, o.Path))
-			})
-			for _, f := range d.Numstat {
-				for _, p := range []string{f.Path, f.OldPath} {
-					if p != "" && !underPath(p, o.Path) {
-						only = append(only, ":(literal)"+p)
-					}
-				}
-			}
-		}
-		for _, f := range d.Numstat {
-			d.Files = append(d.Files, f.Path)
-		}
-		tracked := len(d.Numstat) > 0
-		if o.Path != "" && !o.NoStat && tracked {
-			d.Stat = read(append(append(append(slices.Clip(diff), "--stat", "-M"), revs...), only...)...)
-		}
-		if to == "" {
-			d.Untracked = zlines(read(append([]string{"ls-files", "-z", "--others", "--exclude-standard"}, only...)...))
-		}
-		budget := int64(maxCount)
-		for _, f := range d.Untracked {
-			n, bin := countLines(filepath.Join(r.Path, f), &budget)
-			d.Numstat = append(d.Numstat, FileStat{Path: f, Added: n, Binary: bin, Status: "A"})
-		}
-		d.Files = append(d.Files, d.Untracked...)
-		switch {
-		case !o.Uncommitted || o.Committed || len(d.Numstat) == 0:
-		case to == "" && shas[0] != "" && d.MergeBase == shas[0]:
-			// Compared with HEAD itself: every file listed differs from the
-			// last commit, which is all git status would add.
-			for i := range d.Numstat {
-				d.Numstat[i].Uncommitted = true
-			}
-		default:
-			changed := map[string]bool{}
-			for _, e := range parseStatusEntries(read("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=dirty")) {
-				changed[e.path] = true
-				if e.old != "" {
-					changed[e.old] = true
-				}
-			}
-			for i, f := range d.Numstat {
-				d.Numstat[i].Uncommitted = changed[f.Path] || (f.OldPath != "" && changed[f.OldPath])
-			}
-		}
-		if len(o.CopyFiles) > 0 {
-			// git's own pathspec matching, as in Commit, so the diff marks
-			// exactly what a commit leaves out. Each list only narrows one
-			// Diff already has, so an empty one needs no run.
-			specs := copySpecs(o.CopyFiles, false)
-			if tracked {
-				d.CopyFiles = zlines(read(append(append(append(diff, "--name-only", "-z"), revs...), append([]string{"--"}, specs...)...)...))
-			}
-			if len(d.Untracked) > 0 {
-				d.CopyFiles = append(d.CopyFiles, zlines(read(append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, specs...)...))...)
-			}
-			if o.Path != "" {
-				d.CopyFiles = slices.DeleteFunc(d.CopyFiles, func(f string) bool { return !slices.Contains(d.Files, f) })
-			}
-		}
-		if len(d.Untracked) > 0 && !o.NoStat {
-			d.Stat += strings.Join(prefix("?? ", d.Untracked), "\n") + "\n"
-		}
-		if o.Patch {
-			// Fixed a/ and b/ prefixes, unquoted names and renames, whatever
-			// the person's diff.noprefix, diff.mnemonicPrefix, core.quotePath
-			// or diff.renames say: clients parse this patch.
-			patch := append(append([]string{"-c", "core.quotePath=false"}, diff...), "-M", "--src-prefix=a/", "--dst-prefix=b/")
-			if o.IgnoreWhitespace {
-				patch = append(patch, "-w")
-			}
-			if o.Context > 0 {
-				patch = append(patch, "-U"+strconv.Itoa(min(o.Context, MaxContext)))
-			}
-			var buf bytes.Buffer
-			if o.Path == "" || tracked {
-				buf.WriteString(read(append(append(slices.Clip(patch), revs...), only...)...))
-			}
-			for _, f := range d.Untracked {
-				if buf.Len() > MaxPatch {
-					break
-				}
-				// git reads the whole file for its patch: one that cannot fit
-				// what is left of MaxPatch stays out (truncated says so).
-				if fi, err := os.Lstat(filepath.Join(r.Path, f)); err == nil && fi.Mode().IsRegular() && fi.Size() > int64(MaxPatch-buf.Len()) {
-					d.Truncated = true
-					continue
-				}
-				// --no-index exits 1 when files differ; output is still the patch.
-				buf.WriteString(read(append(slices.Clip(patch), "--no-index", "--", "/dev/null", f)...))
-			}
-			d.Patch = buf.String()
-			if len(d.Patch) > MaxPatch {
-				d.Patch, d.Truncated = d.Patch[:MaxPatch], true
-			}
-			if o.TurnOf != nil && o.Committed {
-				d.Hunks, d.TurnLines = provenance(w.ID, r, d.MergeBase, "", to, ParseHunks(d.Patch), o.TurnOf)
-			} else if o.TurnOf != nil {
-				d.Hunks, d.TurnLines = provenance(w.ID, r, d.MergeBase, to, "", ParseHunks(d.Patch), o.TurnOf)
-			}
-			if n := len(d.Hunks); d.Truncated && n > 0 {
-				// The patch may end inside its last file: its counts would
-				// be short.
-				cut := d.Hunks[n-1].Path
-				d.TurnLines = slices.DeleteFunc(d.TurnLines, func(t TurnLines) bool { return t.Path == cut })
-			}
-		}
-		out = append(out, d)
 	}
 	return out
+}
+
+// diffRepo diffs one repo of the workspace and reports whether it belongs
+// in the result (false for a plain folder or a repo DiffOptions.From leaves
+// out).
+func diffRepo(w store.Workspace, r store.WorkspaceRepo, o DiffOptions) (RepoDiff, bool) {
+	d := RepoDiff{Repo: r.RepoID, Path: r.Path, Branch: r.Branch, Base: r.Base}
+	if real, err := filepath.EvalSymlinks(r.Path); err == nil && real != filepath.Clean(r.Path) {
+		d.RealPath = real
+	}
+	if d.Base == "" {
+		d.Base = "HEAD"
+	}
+	// One git process resolves what the merge base and the position
+	// depend on; while none of it moves, both come from the cache.
+	names := []string{"HEAD", d.Base}
+	withPos := r.Branch != "" && r.Base != ""
+	if withPos {
+		names = append(names, tip(r), "refs/remotes/origin/"+r.Base, "refs/remotes/origin/"+r.Branch)
+	}
+	shas, err := resolveRefs(r.Path, names)
+	if err != nil {
+		return d, false // plain folder
+	}
+	facts := cachedFacts(r.Path, factsKey(names, shas))
+	to := o.To[r.RepoID]
+	if o.Committed && to == "" {
+		if shas[0] == "" {
+			d.Error = "HEAD: no commit yet"
+			return d, true
+		}
+		to = shas[0]
+	}
+	if o.From != nil {
+		from, ok := o.From[r.RepoID]
+		if !ok {
+			return d, false
+		}
+		d.MergeBase = from
+	} else {
+		if !facts.mbOK && shas[0] == "" {
+			// No commit yet (an unborn HEAD): everything in the folder is
+			// new, so the base is the empty tree.
+			t, err := emptyTree(r.Path)
+			if err != nil {
+				d.Error = err.Error()
+				return d, true
+			}
+			facts.mergeBase = t
+		} else if !facts.mbOK {
+			mb, err := gitOut(r.Path, "merge-base", cmp.Or(shas[0], "HEAD"), cmp.Or(shas[1], d.Base))
+			if err != nil {
+				d.Error = "merge-base: " + strings.TrimSpace(mb)
+				return d, true
+			}
+			facts.mergeBase, facts.mbOK = strings.TrimSpace(mb), shas[0] != "" && shas[1] != ""
+		}
+		d.MergeBase = facts.mergeBase
+	}
+	// The commits (or commit and working tree) compared.
+	revs := []string{d.MergeBase}
+	if to != "" {
+		revs = append(revs, to)
+	}
+	if withPos {
+		if !facts.posOK {
+			facts.pos, facts.posOK = position(r.Path, shas[1], shas[2], shas[3])
+		}
+		d.Ahead, d.Behind, d.BehindOrigin = facts.pos[0], facts.pos[1], facts.pos[2]
+		d.BranchTip, d.OriginTip, d.UpstreamTip = shas[2], shas[3], shas[4]
+	}
+	storeFacts(r.Path, facts)
+	// Reads of the working tree run without the repo's filters, and do
+	// not look into submodules (that would be a git run under their own
+	// config); a submodule moved to another commit still shows.
+	env, err := filtersOff(r.Path)
+	if err != nil {
+		d.Error = err.Error()
+		return d, true
+	}
+	// read runs one git read of the diff and keeps its first failure:
+	// dropping it would report a clean repo. `git diff --no-index`
+	// exits 1 when the files differ, its normal case for an untracked
+	// file's patch, so that status is no failure.
+	read := func(args ...string) string {
+		o, e, err := gitExec(r.Path, "", env, args...)
+		if err != nil && d.Error == "" && !(exitCode(err) == 1 && slices.Contains(args, "--no-index")) {
+			d.Error = fmt.Sprintf("git %s: %v", gitVerb(args), err)
+			if s := strings.TrimSpace(e); s != "" {
+				d.Error += ": " + s
+			}
+		}
+		return o
+	}
+	diff := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"}
+	// -M explicitly: a person's diff.renames=false must not turn a
+	// rename into a delete and an add here.
+	numstat := append(diff, "--raw", "--numstat", "-z", "-M")
+	// With a Path the summary needs the pathspec, which needs the
+	// numstat first (a rename's other side): its own run then.
+	oneRun := !o.NoStat && o.Path == ""
+	if oneRun {
+		// The summary comes from the same run, after the last NUL of the
+		// numstat records (it has none: -z does not change it). With -M
+		// like the counts, whatever the person's diff.renames says.
+		numstat = append(numstat, "--stat")
+	}
+	raw := read(append(numstat, revs...)...)
+	if oneRun {
+		i := strings.LastIndexByte(raw, 0)
+		raw, d.Stat = raw[:i+1], raw[i+1:]
+	}
+	d.Numstat = parseNumstat(raw)
+	// The pathspec that keeps git to Path: literal (no glob), and a
+	// rename's both sides, so -M still pairs them.
+	var only []string
+	if o.Path != "" {
+		only = []string{"--", ":(literal)" + o.Path}
+		d.Numstat = slices.DeleteFunc(d.Numstat, func(f FileStat) bool {
+			return !underPath(f.Path, o.Path) && (f.OldPath == "" || !underPath(f.OldPath, o.Path))
+		})
+		for _, f := range d.Numstat {
+			for _, p := range []string{f.Path, f.OldPath} {
+				if p != "" && !underPath(p, o.Path) {
+					only = append(only, ":(literal)"+p)
+				}
+			}
+		}
+	}
+	for _, f := range d.Numstat {
+		d.Files = append(d.Files, f.Path)
+	}
+	tracked := len(d.Numstat) > 0
+	if o.Path != "" && !o.NoStat && tracked {
+		d.Stat = read(append(append(append(slices.Clip(diff), "--stat", "-M"), revs...), only...)...)
+	}
+	if to == "" {
+		d.Untracked = zlines(read(append([]string{"ls-files", "-z", "--others", "--exclude-standard"}, only...)...))
+	}
+	budget := int64(maxCount)
+	for _, f := range d.Untracked {
+		n, bin := countLines(filepath.Join(r.Path, f), &budget)
+		d.Numstat = append(d.Numstat, FileStat{Path: f, Added: n, Binary: bin, Status: "A"})
+	}
+	d.Files = append(d.Files, d.Untracked...)
+	switch {
+	case !o.Uncommitted || o.Committed || len(d.Numstat) == 0:
+	case to == "" && shas[0] != "" && d.MergeBase == shas[0]:
+		// Compared with HEAD itself: every file listed differs from the
+		// last commit, which is all git status would add.
+		for i := range d.Numstat {
+			d.Numstat[i].Uncommitted = true
+		}
+	default:
+		changed := map[string]bool{}
+		for _, e := range parseStatusEntries(read("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=dirty")) {
+			changed[e.path] = true
+			if e.old != "" {
+				changed[e.old] = true
+			}
+		}
+		for i, f := range d.Numstat {
+			d.Numstat[i].Uncommitted = changed[f.Path] || (f.OldPath != "" && changed[f.OldPath])
+		}
+	}
+	if len(o.CopyFiles) > 0 {
+		// git's own pathspec matching, as in Commit, so the diff marks
+		// exactly what a commit leaves out. Each list only narrows one
+		// Diff already has, so an empty one needs no run.
+		specs := copySpecs(o.CopyFiles, false)
+		if tracked {
+			d.CopyFiles = zlines(read(append(append(append(diff, "--name-only", "-z"), revs...), append([]string{"--"}, specs...)...)...))
+		}
+		if len(d.Untracked) > 0 {
+			d.CopyFiles = append(d.CopyFiles, zlines(read(append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, specs...)...))...)
+		}
+		if o.Path != "" {
+			d.CopyFiles = slices.DeleteFunc(d.CopyFiles, func(f string) bool { return !slices.Contains(d.Files, f) })
+		}
+	}
+	if len(d.Untracked) > 0 && !o.NoStat {
+		d.Stat += strings.Join(prefix("?? ", d.Untracked), "\n") + "\n"
+	}
+	if o.Patch {
+		// Fixed a/ and b/ prefixes, unquoted names and renames, whatever
+		// the person's diff.noprefix, diff.mnemonicPrefix, core.quotePath
+		// or diff.renames say: clients parse this patch.
+		patch := append(append([]string{"-c", "core.quotePath=false"}, diff...), "-M", "--src-prefix=a/", "--dst-prefix=b/")
+		if o.IgnoreWhitespace {
+			patch = append(patch, "-w")
+		}
+		if o.Context > 0 {
+			patch = append(patch, "-U"+strconv.Itoa(min(o.Context, MaxContext)))
+		}
+		var buf bytes.Buffer
+		if o.Path == "" || tracked {
+			buf.WriteString(read(append(append(slices.Clip(patch), revs...), only...)...))
+		}
+		for _, f := range d.Untracked {
+			if buf.Len() > MaxPatch {
+				break
+			}
+			// git reads the whole file for its patch: one that cannot fit
+			// what is left of MaxPatch stays out (truncated says so).
+			if fi, err := os.Lstat(filepath.Join(r.Path, f)); err == nil && fi.Mode().IsRegular() && fi.Size() > int64(MaxPatch-buf.Len()) {
+				d.Truncated = true
+				continue
+			}
+			// --no-index exits 1 when files differ; output is still the patch.
+			buf.WriteString(read(append(slices.Clip(patch), "--no-index", "--", "/dev/null", f)...))
+		}
+		d.Patch = buf.String()
+		if len(d.Patch) > MaxPatch {
+			d.Patch, d.Truncated = d.Patch[:MaxPatch], true
+		}
+		if o.TurnOf != nil && o.Committed {
+			d.Hunks, d.TurnLines = provenance(w.ID, r, d.MergeBase, "", to, ParseHunks(d.Patch), o.TurnOf)
+		} else if o.TurnOf != nil {
+			d.Hunks, d.TurnLines = provenance(w.ID, r, d.MergeBase, to, "", ParseHunks(d.Patch), o.TurnOf)
+		}
+		if n := len(d.Hunks); d.Truncated && n > 0 {
+			// The patch may end inside its last file: its counts would
+			// be short.
+			cut := d.Hunks[n-1].Path
+			d.TurnLines = slices.DeleteFunc(d.TurnLines, func(t TurnLines) bool { return t.Path == cut })
+		}
+	}
+	return d, true
 }
 
 // position counts the commits between the workspace branch (tip) and its
