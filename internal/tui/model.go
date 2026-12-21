@@ -186,8 +186,11 @@ type Model struct {
 	// is every project. The Inbox is never narrowed.
 	scope    string
 	boardSel int // the Board's focused pane
-	git      *gitState
-	act      *activityState
+	// boardSelRef names the workspace the Board's focus is on; the panes
+	// re-sort by urgency, so the focus follows its workspace, not its index.
+	boardSelRef string
+	git         *gitState
+	act         *activityState
 
 	transcripts map[string]*transcript
 	options     map[string]api.SessionOptionsResult // by session id: what its agent offers, current values
@@ -1442,8 +1445,22 @@ func (m *Model) rebuild() {
 	if m.sel < 0 && len(items) > 0 {
 		m.sel = 0 // every project folded, nothing waits: a project's line
 	}
-	if n := min(len(m.boardItems()), 4); m.boardSel >= n {
+	// The Board's focus follows its workspace across re-sorts: boardSelRef
+	// names the pane the person focused, so a snapshot that re-orders the
+	// panes keeps boardSel on that workspace instead of sliding to another.
+	its := m.boardItems()
+	if m.boardSelRef != "" {
+		if i := slices.IndexFunc(its, func(it item) bool { return it.ref == m.boardSelRef }); i >= 0 && i < 4 {
+			m.boardSel = i
+		}
+	}
+	if n := min(len(its), 4); m.boardSel >= n {
 		m.boardSel = max(0, n-1)
+	}
+	// When the focused workspace fell away or off the shown panes, the
+	// clamp above moved boardSel; the ref follows the pane now focused.
+	if m.boardSelRef != "" && len(its) > 0 && m.boardSel < len(its) && its[m.boardSel].ref != m.boardSelRef {
+		m.boardSelRef = its[m.boardSel].ref
 	}
 }
 
@@ -1609,9 +1626,11 @@ func (m *Model) afterSelection() tea.Cmd {
 
 func (m *Model) move(dir int) {
 	if m.view == viewBoard {
-		n := min(len(m.boardItems()), 4)
+		its := m.boardItems()
+		n := min(len(its), 4)
 		if n > 0 {
 			m.boardSel = (m.boardSel + dir + n) % n
+			m.boardSelRef = its[m.boardSel].ref
 		}
 		return
 	}
@@ -1794,12 +1813,22 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if it, ok := m.selectedAny(); ok && it.groupHead {
 				return m, m.foldGroup(it.group)
 			} else if ok {
+				prevScope := m.scope
 				m.scope = it.projectID
-				m.boardSel = 0
-				for i, d := range m.boardItems() {
-					if d.ref == it.ref {
-						m.boardSel = min(i, 3)
-					}
+				its := m.boardItems()
+				i := slices.IndexFunc(its, func(d item) bool { return d.ref == it.ref })
+				if i > 3 {
+					// The Board shows the four most urgent; this one is
+					// not among them: stay in the Inbox and say why.
+					m.scope = prevScope
+					return m, flash(wsTitle(it.ws)+" is not among the 4 most urgent – open it from the list", true)
+				}
+				if i < 0 {
+					i = 0 // a project's line or an archived row: the Board opens on its first pane
+				}
+				m.boardSel = i
+				if i < len(its) {
+					m.boardSelRef = its[i].ref
 				}
 				m.view = viewBoard
 				return m, m.afterSelection()
