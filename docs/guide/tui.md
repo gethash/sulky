@@ -485,7 +485,7 @@ purge history for 3 archives? their sessions, turn history and snapshots go for 
 prune 4 and purge 3?  [y/N]
 ```
 
-With archives to purge only `y` confirms, as for `D`; without, `y` or `enter` does. Prune runs first, then the purges one after the other, never all-or-nothing. The status line counts what went (`pruned: 4 archived · purged history for 3 archives`) or names what failed in red (`… · not purged: Cart icons: some repositories of shop/c…`); an archive that failed to purge stays archived. `esc` closes the screen.
+With archives to purge only `y` confirms, as for `D`; without, `y` or `enter` does. The prune archives only the workspaces the report showed as going: one that could go only since the report was read (an agent that started waiting, a workspace shown as kept) stays, and its agent keeps running; one of the shown that no longer qualifies (new changes, an agent at work again) is still kept. Prune runs first, then the purges one after the other, never all-or-nothing. The status line counts what went (`pruned: 4 archived · purged history for 3 archives`) or names what failed in red (`… · not purged: Cart icons: some repositories of shop/c…`); an archive that failed to purge stays archived. `esc` closes the screen.
 
 ## Subagents and terminals
 

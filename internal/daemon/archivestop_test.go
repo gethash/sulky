@@ -175,3 +175,80 @@ path = %q
 		t.Fatal("prune stopped an agent mid-turn")
 	}
 }
+
+// TestPruneOnlyShown: an apply bound to the refs of a report touches only
+// those. A workspace that became prunable after the report was taken
+// (here: started afterwards, its agent now waiting) is neither archived
+// nor is its agent stopped, though stop is set and it would go now.
+func TestPruneOnlyShown(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "web")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos = false
+
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "web"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+
+	refs := func(res api.WorkspacePruneResult) map[string]api.PruneItem {
+		m := map[string]api.PruneItem{}
+		for _, it := range res.Items {
+			m[it.Workspace] = it
+		}
+		return m
+	}
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "seen"}, nil)
+	var report api.WorkspacePruneResult
+	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{OlderThan: "0d", Project: "web", Stop: true}, &report)
+	var only []string
+	for ref, it := range refs(report) {
+		if it.Keep == "" {
+			only = append(only, ref)
+		}
+	}
+	if len(only) != 1 || only[0] != "web/seen" {
+		t.Fatalf("report: %+v", report.Items)
+	}
+
+	// After the report: a new workspace whose agent only waits.
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "late", Prompt: "hello"}, nil)
+	e.waitSession("web/late")
+	e.waitState("web/late", attention.AwaitingInput)
+	var now api.WorkspacePruneResult
+	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{OlderThan: "0d", Project: "web", Stop: true}, &now)
+	if it, ok := refs(now)["web/late"]; !ok || it.Keep != "" || !it.Stops {
+		t.Fatalf("web/late is not prunable now, the test proves nothing: %+v", now.Items)
+	}
+
+	var res api.WorkspacePruneResult
+	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{OlderThan: "0d", Project: "web", Stop: true, Apply: true, Only: only}, &res)
+	got := refs(res)
+	if it := got["web/seen"]; !it.Done || it.Error != "" {
+		t.Fatalf("the shown workspace: %+v", res.Items)
+	}
+	if _, ok := got["web/late"]; ok || len(res.Items) != 1 {
+		t.Fatalf("apply looked past the shown refs: %+v", res.Items)
+	}
+	if s := e.session("web/late"); s.EndedAt != 0 {
+		t.Fatal("prune stopped the agent of a workspace the person did not see")
+	}
+	var wss []store.Workspace
+	e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "web"}, &wss)
+	names := map[string]bool{}
+	for _, w := range wss {
+		names[w.Name] = true
+	}
+	if !names["late"] || names["seen"] {
+		t.Fatalf("workspaces after the apply: %v", names)
+	}
+}

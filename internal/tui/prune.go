@@ -168,6 +168,22 @@ func (p *pruneState) prunable() int {
 	return n
 }
 
+// prunableRefs are the refs of the rows the question counts: the apply
+// is bound to them, so a workspace that became prunable after the report
+// was shown (or a row shown as kept) is not archived, nor its agent
+// stopped.
+func (p *pruneState) prunableRefs() []string {
+	var refs []string
+	if p.report != nil {
+		for _, it := range p.report.Items {
+			if it.Keep == "" {
+				refs = append(refs, it.Workspace)
+			}
+		}
+	}
+	return refs
+}
+
 // purging are the archives y purges: the section's list when it is on.
 func (p *pruneState) purging() []api.PurgeItem {
 	if !p.purge || !p.listed {
@@ -186,7 +202,7 @@ func (m *Model) askPrune() tea.Cmd {
 		return nil
 	}
 	var lines, steps []string
-	pp := api.WorkspacePruneParams{OlderThan: ageWord(p.age), Stop: p.stop, Project: p.project, Apply: true}
+	pp := api.WorkspacePruneParams{OlderThan: ageWord(p.age), Stop: p.stop, Project: p.project, Apply: true, Only: p.prunableRefs()}
 	if n > 0 {
 		lines = append(lines, sAccent.Render(fmt.Sprintf("archive %d %s?", n, pluralWord(n, "workspace")))+sDim.Render(" landed branches are deleted; restore brings a workspace back"))
 		steps = append(steps, fmt.Sprintf("prune %d", n))
@@ -214,8 +230,9 @@ func (m *Model) askPrune() tea.Cmd {
 	return cmd
 }
 
-// applyPrune runs the confirmed steps: workspace.prune with apply, then
-// the listed archives one call each, so one that fails is named and stays
+// applyPrune runs the confirmed steps: workspace.prune with apply, bound
+// to the shown report's refs (pp.Only), then the listed archives one call
+// each, so one that fails is named and stays
 // archived while the others go. A prune that fails as a whole stops
 // before anything is purged.
 func (m *Model) applyPrune(pp api.WorkspacePruneParams, doPrune bool, archives []api.PurgeItem) tea.Cmd {

@@ -7411,6 +7411,15 @@
         "older_than": {
           "type": "string"
         },
+        "only": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "project": {
           "type": "string"
         },

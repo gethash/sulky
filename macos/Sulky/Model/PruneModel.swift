@@ -4,8 +4,9 @@ import SulkyKit
 
 /// Workspace › Prune… without its sheet: the report (`workspace.prune`
 /// without apply), the purge section's list (`workspace.purge` without
-/// confirm), and the run – prune first, then exactly the listed archives,
-/// one `workspace.purge` each. The sheet binds to it; the tests drive it.
+/// confirm), and the run – prune first, bound to the report's refs
+/// (`only`), then exactly the listed archives, one `workspace.purge` each.
+/// The sheet binds to it; the tests drive it.
 @Observable final class PruneModel {
     private unowned let model: AppModel
     /// The gallery's throwaway model, held here because nothing else does.
@@ -76,7 +77,7 @@ import SulkyKit
     /// Controls are off while a report is made or the run goes.
     var locked: Bool { applied || running || (reporting && report != nil) }
     /// What Prune archives: an item nothing keeps.
-    var prunable: Int { (report?.items ?? []).filter { $0.keep.isEmpty }.count }
+    var prunable: Int { PruneChoices.prunableRefs(report?.items ?? []).count }
     /// The archives the purge would take: the list, with the section on.
     var purgeable: Int { purgeList?.count ?? 0 }
 
@@ -158,10 +159,12 @@ import SulkyKit
         purgeLoading = false
         defer { running = false; purging = nil }
         let listed = action.purges ? (purgeList ?? []) : []
+        // The rows the sheet showed as going: the apply touches no other.
+        let shown = PruneChoices.prunableRefs(report?.items ?? [])
         var outcome = PruneChoices.Outcome()
         if action.prunes {
             do {
-                let r = try await model.client.call(SulkyMethods.workspacePrune, WorkspacePruneParams(olderThan: "\(days)d", apply: true, project: project, stop: stop))
+                let r = try await model.client.call(SulkyMethods.workspacePrune, WorkspacePruneParams(olderThan: "\(days)d", apply: true, project: project, stop: stop, only: shown))
                 report = r
                 refusal = nil
                 outcome.pruned = true
