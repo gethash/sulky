@@ -236,7 +236,9 @@ func (m *Model) submitTerm(mode inputMode, text string) tea.Cmd {
 type attachMsg struct{ ref, name, id string }
 
 // termsView is the picker: one row per terminal with its name, running or
-// its exit, what it runs and its age.
+// its exit, what it runs and its age. The rows window around the selection
+// (as rewindView does) so it stays in view; the header and the new-terminal
+// line stay.
 func (m *Model) termsView(h int) string {
 	p := m.terms
 	w := m.width
@@ -248,6 +250,7 @@ func (m *Model) termsView(h int) string {
 	if len(p.terms) == 0 && p.err == "" {
 		lines = append(lines, sDim.Render("  no terminals yet – n opens one (nothing typed: a shell)"))
 	}
+	rows := make([]string, len(p.terms))
 	for i, t := range p.terms {
 		st, style := exitWords(t), sDim
 		switch {
@@ -263,20 +266,26 @@ func (m *Model) termsView(h int) string {
 		age := ago(t.StartedAt, m.now())
 		switch {
 		case m.mode == inputTermRename && i == p.sel:
-			lines = append(lines, truncate(sBold.Render("▶ ")+cell(m.input.View(), 12)+style.Render(cell(st, 12))+sDim.Render(cell(what, 30)+fmt.Sprintf("%4s", age)), w))
+			rows[i] = truncate(sBold.Render("▶ ")+cell(m.input.View(), 12)+style.Render(cell(st, 12))+sDim.Render(cell(what, 30)+fmt.Sprintf("%4s", age)), w)
 		case i == p.sel:
 			row := "▶ " + cell(termTitle(t), 12) + cell(st, 12) + cell(what, 30) + fmt.Sprintf("%4s", age)
 			if gutter {
-				lines = append(lines, "> "+truncate(row[len("▶ "):], w-2))
+				rows[i] = "> " + truncate(row[len("▶ "):], w-2)
 			} else {
-				lines = append(lines, sSel.Render(padRight(ansi.Strip(truncate(row, w)), w)))
+				rows[i] = sSel.Render(padRight(ansi.Strip(truncate(row, w)), w))
 			}
 		default:
-			lines = append(lines, truncate("  "+cell(termTitle(t), 12)+style.Render(cell(st, 12))+sDim.Render(cell(what, 30)+fmt.Sprintf("%4s", age)), w))
+			rows[i] = truncate("  "+cell(termTitle(t), 12)+style.Render(cell(st, 12))+sDim.Render(cell(what, 30)+fmt.Sprintf("%4s", age)), w)
 		}
 	}
+	var foot []string
 	if m.mode == inputTermNew {
-		lines = append(lines, "", sSection.Render("new terminal")+sDim.Render(" · a command, or nothing for a shell"), m.input.View())
+		foot = []string{"", sSection.Render("new terminal") + sDim.Render(" · a command, or nothing for a shell"), m.input.View()}
 	}
-	return strings.Join(lines, "\n")
+	// Keep the selected terminal in view: the window ends on it, as in
+	// rewindView.
+	room := max(1, h-len(lines)-len(foot))
+	top := clamp(p.sel-room+1, 0, max(0, len(rows)-room))
+	lines = append(lines, rows[top:min(len(rows), top+room)]...)
+	return strings.Join(append(lines, foot...), "\n")
 }

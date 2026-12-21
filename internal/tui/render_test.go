@@ -235,6 +235,15 @@ func TestShortRef(t *testing.T) {
 	}
 }
 
+// A column of width zero or less prints nothing, not the full word.
+func TestTruncateZeroWidth(t *testing.T) {
+	for _, w := range []int{0, -1} {
+		if got := truncate("State", w); got != "" {
+			t.Errorf("truncate(%q, %d) = %q, want %q", "State", w, got, "")
+		}
+	}
+}
+
 // A failed setup is an inbox entry; its pane ends with the setup output.
 func TestSetupFailureScreen(t *testing.T) {
 	v := ansi.Strip(sceneView(t, "overview-ws-error"))

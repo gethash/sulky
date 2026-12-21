@@ -2372,8 +2372,13 @@ func wrap(s string, w int) string {
 	return lipgloss.NewStyle().Width(w).Render(cellbuf.Wrap(s, w, ""))
 }
 
+// truncate cuts s to w cells. A width of zero or less shows nothing: a
+// column that is gone prints no text.
 func truncate(s string, w int) string {
-	if w <= 0 || lipgloss.Width(s) <= w {
+	if w <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) <= w {
 		return s
 	}
 	return ansi.Truncate(s, w, "…")
