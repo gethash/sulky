@@ -490,7 +490,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `WorkspaceOrder.swift` – main first, then newest first
   - `FolderRow.swift` – whether the tree lists a workspace (a fresh main is hidden) and the folder's facts (branch, changed)
   - `EditorAction.swift` – Open in Editor: on or off, its title, the argv for a lone file, the Settings pop-up's choices
-  - `Diff.swift` – the patch parser, `WordDiff`, `DiffPrefs`, `ContextSteps`
+  - `Diff.swift` – the patch parser, `WordDiff`, `DiffPrefs`, `ContextSteps`, `projectID(ofRef:)`, `DiffLine.rangeLabel`
   - `PatchRows.swift` – a patch's rows, gap rows, the widest line
   - `EditHunks.swift` – the hunks an edit wrote
   - `TurnChanges.swift` – what a turn changed, the fetch queue

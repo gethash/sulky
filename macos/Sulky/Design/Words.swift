@@ -102,6 +102,4 @@ func prStateWord(_ state: String) -> String {
 }
 
 /// The workspace part of a ref (“shop/checkout-v2” → “checkout-v2”).
-func shortName(_ ref: String) -> String {
-    ref.split(separator: "/", maxSplits: 1).last.map(String.init) ?? ref
-}
+func shortName(_ ref: String) -> String { DoneToday.name(ofRef: ref) }

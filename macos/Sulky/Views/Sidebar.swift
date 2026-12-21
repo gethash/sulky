@@ -58,7 +58,7 @@ struct Sidebar: View {
                                 // One text, as in the rows above: “Round tax per order · shop”. An archived
                                 // workspace is dim, as in the project tree.
                                 TextRuns().adding(model.title(of: item.ref), dim ? Palette.dim : Palette.ink)
-                                    .adding(" · " + String(item.ref.split(separator: "/").first ?? ""), Palette.dim).text
+                                    .adding(" · " + projectID(ofRef: item.ref), Palette.dim).text
                                     .lineLimit(1)
                                 Spacer(minLength: Space.s2)
                                 Text(verbatim: item.text).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)

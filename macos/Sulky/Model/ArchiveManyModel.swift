@@ -183,7 +183,7 @@ import SwiftUI
         model.show(ok: failed.isEmpty && teardown.isEmpty,
                    Self.result(archived: outcome.archived.count, stayed: titles(outcome.stayed),
                                failed: failed.isEmpty ? nil : failed.values.sorted().first, teardown: teardown))
-        let project = model.row(for: outcome.archived.first ?? "")?.project.id ?? String((outcome.archived.first ?? "").split(separator: "/").first ?? "")
+        let project = model.row(for: outcome.archived.first ?? "")?.project.id ?? projectID(ofRef: outcome.archived.first ?? "")
         model.archivedMany(archived: outcome.archived, fresh: fresh, stayed: outcome.stayed, project: project)
         return true
     }

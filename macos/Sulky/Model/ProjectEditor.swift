@@ -71,7 +71,7 @@ import SulkyKit
         bases = [:]
         if let main = model.status?.rows.first(where: { $0.project.id == id && $0.workspace.kind == "main" }) {
             for r in main.workspace.repos {
-                let name = r.repoId.split(separator: "/").last.map(String.init) ?? r.repoId
+                let name = repoShortName(r.repoId)
                 bases[name] = r.base
             }
         }

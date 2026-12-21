@@ -95,6 +95,16 @@ nonisolated public struct DiffLine: Hashable, Sendable {
         }
     }
 
+    /// The range a set of lines reads as: “19–20”, or “19” for one line.
+    /// The new side's numbers when there are any: that is the file now;
+    /// a removed line's old ones else.
+    public static func rangeLabel(_ lines: [DiffLine]) -> String {
+        let new = lines.compactMap(\.new)
+        let numbers = new.isEmpty ? lines.compactMap(\.old) : new
+        guard let lo = numbers.min(), let hi = numbers.max() else { return "" }
+        return lo == hi ? "\(lo)" : "\(lo)–\(hi)"
+    }
+
     /// A line's leading whitespace, tabs as four spaces (SF Mono: the
     /// spaces' width is the indent), and the rest. A line of only
     /// whitespace keeps it as text: nothing wraps there.
@@ -203,6 +213,12 @@ nonisolated public struct DiffFile: Identifiable, Equatable, Sendable {
 nonisolated public func repoShortName(_ id: String, path: String = "") -> String {
     if let last = id.split(separator: "/").last, !last.isEmpty { return String(last) }
     return (path as NSString).lastPathComponent
+}
+
+/// The project id of a workspace ref (“project/name”): the part before
+/// the first “/”; the whole ref without one, “” for an empty ref.
+nonisolated public func projectID(ofRef ref: String) -> String {
+    String(ref.split(separator: "/").first ?? "")
 }
 
 /// Reads a unified patch (`git diff`, one or more files) into files with
