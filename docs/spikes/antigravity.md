@@ -113,3 +113,12 @@ Probe: `spike/m0` with `SULKY_PROBE`, `SULKY_SESSION_ID`, `SULKY_TURN_FILE` and 
 Observed in sulky's own `events.jsonl` logs (74 `run_command` calls, no probe). `name: "run_command"`, `kind: execute`; `rawInput` (and `args`) is `{CommandLine, WaitMsBeforeAsync: 5000, toolSummary[, BypassSandbox]}`: the full command (multi-line kept, equal to the title), the agent's one-line description in `toolSummary`, no working directory. The completed update has `rawOutput {output, exit_code}`; `exit_code` is an integer on all 73 (0 x63, 1 x8, 2, 128) and the status stays `completed` for a non-zero one. `output` starts `Command exited with code N.` or, for a long output, `The tool's output was truncated due to being too long…` with a `file://` path to the full text. After a permission request the call goes `in_progress`, `pending`, request, `in_progress` (the real start, 4 to 13 s later), `completed` within 60 ms; a call the person did not allow ended `failed` without `rawOutput`. Not seen: a command running past `WaitMsBeforeAsync`, a `Cwd` field.
 
 - **Implemented:** `Entry.command` (`CommandLine`), `exit_code` (`rawOutput.exit_code`), `started_ts` (the second `in_progress` frame after a `pending` one) and `ended_ts`.
+
+## Compaction (agy 1.6.1, 2026-12-21)
+
+`spike/m0 -agent "agy acp" -opt thought_level=low -prompts 'Reply with the single word ok.|/compact'`, free tier, model `gemini-helium` (the start model now; `gemini-4-hydrogen` is the second option).
+
+- `available_commands_update` lists `compact` ("Compact the conversation now (summarize history to free up the context window)").
+- `/compact` as prompt text runs for about 2.7 s and reports nothing of its own: no tool call, no text, no `session_info_update`; only a `usage_update` whose `used` grew (11751 → 13052, `turnUsage` 3121 input + 9540 cached read, 391 output), then `end_turn`. The context number therefore does not show the compaction.
+- **Implemented:** the fold counts a person's `/compact` prompt (alone or with words after it) that ends with `end_turn` as a compaction when the turn reported none (`Session.compacted_at`), for every harness. A compaction Antigravity starts on its own stays unseen.
+

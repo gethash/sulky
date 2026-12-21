@@ -978,6 +978,15 @@ func TestAttachmentsAndReports(t *testing.T) {
 	if c := e.session("web/feat").CompactedAt; c != at {
 		t.Fatalf("compacted_at after a restart: %d, want %d", c, at)
 	}
+
+	// Codex reports it without Claude's mark; a harness that reports
+	// nothing has compacted when its /compact prompt ends normally.
+	for _, c := range []struct{ text, reply string }{{"CODEXCOMPACT", "codex compacted"}, {"/compact", "echo: /compact"}} {
+		before := e.session("web/feat").CompactedAt
+		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/feat"}, Text: c.text}, nil)
+		e.waitSummary("web/feat", c.reply)
+		e.eventually(5*time.Second, c.text+" compacted_at", func() bool { return e.session("web/feat").CompactedAt > before })
+	}
 }
 
 // TestEditFiles: the files an edit names reach the transcript entry as the

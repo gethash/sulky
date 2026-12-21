@@ -213,12 +213,12 @@ final class WindowTourUITests: XCTestCase {
         await selectAlpha()
         await shot("session")
         await surface("agent-popover", open: { app.typeKey("i", modifierFlags: .command) })
-        // ⌃⌘K did not open it: the gauge is a button.
-        let gauge = t.element("header.context")
+        // ⌃⌘K did not open it: the ring in the composer is a button.
+        let gauge = t.element("composer.context")
         if gauge.waitForExistence(timeout: 3) {
             await surface("context-popover", open: { gauge.click() })
         } else {
-            note("header.context (no context usage reported, so no gauge)")
+            note("composer.context (no context usage reported, so no ring)")
         }
         await surface("model-effort-popover", open: { app.typeKey("m", modifierFlags: [.command, .shift]) })
         for chip in ["header.run", "header.subagents", "header.started", "header.pr", "header.more", "header.branch"] {

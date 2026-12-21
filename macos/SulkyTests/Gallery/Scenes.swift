@@ -69,13 +69,15 @@ enum Scenes {
     /// (Claude Code, Opus 5.5, the stop Edits), for the composer's scenes.
     /// `ring`: right after ⇧⇥, the mode ring shows.
     @MainActor static func composerApp(state: String = SessionState.awaitingInput, queued: [QueuedPrompt] = [], ring: Bool = false,
+                                       contextUsed: Int = 34_000, compactedAt: Int = 0,
                                        _ setup: (ComposerModel) -> Void) -> AppModel {
         let m = AppModel.staged(status: Fixtures.status, inbox: [])
-        var s = Fixtures.session("s1", state: state, since: Fixtures.ago(60), harness: "claude", model: "Opus 5.5")
+        var s = Fixtures.session("s1", state: state, since: Fixtures.ago(60), harness: "claude", model: "Opus 5.5", used: contextUsed, size: 200_000)
+        s.compactedAt = compactedAt
         s.promptsQueued = queued
         s.stop = StopID.edits
         let row = Fixtures.row(Fixtures.shop, "checkout-v2", s, repos: [Fixtures.webRepo])
-        m.session.stage(row: row, entries: [], options: Fixtures.claudeStops, ring: ring)
+        m.session.stage(row: row, entries: [], options: Fixtures.claudeStops, ring: ring, commands: [AgentCommand(name: "compact", description: "Free up context")])
         setup(m.composer(for: row.ref))
         return m
     }
@@ -1302,12 +1304,12 @@ enum Scenes {
                 .frame(width: 300)
             }.padding(16))
         },
-        GalleryScene(id: "ContextGauge", source: .component, title: "Context as a bar with numbers", width: 1000) {
+        GalleryScene(id: "ContextGauge", source: .component, title: "Context as a ring with numbers", width: 1000) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
-                Caption("In the session header · Light")
+                Caption("In the composer's status line, before Compact")
                 ForEach([("checkout-v2", "below 75 % · neutral", ContextFill(used: 34_000, size: 200_000)),
-                         ("search-ui", "75–90 % · yellow bar, the percentage appears", ContextFill(used: 156_000, size: 200_000)),
-                         ("tf-upgrade", "90 % and more · red bar, the label says why", ContextFill(used: 186_000, size: 200_000)),
+                         ("search-ui", "75–90 % · yellow ring, the percentage appears", ContextFill(used: 156_000, size: 200_000)),
+                         ("tf-upgrade", "90 % and more · red ring, the label says why", ContextFill(used: 186_000, size: 200_000)),
                          ("api-v2", "1M model · the scale is in the label", ContextFill(used: 92_000, size: 1_000_000)),
                          // Fifth band: the agent reported a compaction.
                          ("rss-fix", "after compaction · says so once", ContextFill(used: 41_000, size: 200_000, compactedAt: Date(timeIntervalSince1970: TimeInterval(Fixtures.today(14, 2)))))],
@@ -1315,7 +1317,7 @@ enum Scenes {
                     HStack(spacing: 16) {
                         Text(verbatim: ws).frame(width: 110, alignment: .leading)
                         Text(verbatim: note).font(.style(.meta)).foregroundStyle(Palette.dim).frame(width: 280, alignment: .leading)
-                        ContextGauge(fill: fill)
+                        ContextReadout(fill: fill)
                     }
                 }
                 Caption("Sidebar row: a ring from 60 %, before the age; a rate-limited row shows a clock instead").padding(.top, 8)
@@ -1327,16 +1329,16 @@ enum Scenes {
                 .frame(width: 300)
             }.padding(16))
         },
-        GalleryScene(id: "SessionHeader", source: .component, title: "Title, state, gauge, one pill", width: 860) {
+        GalleryScene(id: "SessionHeader", source: .component, title: "Title, state, one pill", width: 860) {
             // The real chips of checkout-v2 (Branch, Run, Subagents) in a
             // narrow column: the tail folds into “+n”.
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", subagents: Fixtures.subagents)
             let row = Fixtures.rows[0]
             return AnyView(VStack(alignment: .leading, spacing: 12) {
-                Caption("Subscription, below 75 %")
+                Caption("Subscription")
                 SessionHeader(workspace: "checkout-v2", project: "shop", session: Fixtures.checkout)
                     .background(Palette.window)
-                Caption("API key, approvals off, 75–90 %")
+                Caption("API key, approvals off")
                 SessionHeader(workspace: "search-ui", project: "shop",
                               session: { var s = Fixtures.searchUI; s.contextUsed = 156_000; return s }(),
                               options: SessionOptions(approvalsOff: true))
@@ -1476,6 +1478,12 @@ enum Scenes {
                 Composer().environment(composerApp(state: SessionState.running) { $0.stage() })
                 Caption("Empty: the hints fade once each key was used three times")
                 Composer().environment(composerApp { $0.stage() })
+                Caption("Context from 75 %: yellow ring, the percentage in the numbers")
+                Composer().environment(composerApp(contextUsed: 156_000) { $0.stage() })
+                Caption("Context from 90 %: red ring, the label says why")
+                Composer().environment(composerApp(contextUsed: 186_000) { $0.stage() })
+                Caption("After a reported compaction: said once")
+                Composer().environment(composerApp(contextUsed: 41_000, compactedAt: Fixtures.today(14, 2) * 1000) { $0.stage() })
                 Caption("Before the agent starts: mode, model and effort where they stay once it runs")
                 Composer().environment(startApp())
                 Caption("Attachments")

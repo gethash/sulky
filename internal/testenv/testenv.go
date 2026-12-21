@@ -147,6 +147,26 @@ func GitIdentityAll() {
 	}
 }
 
+// LeaveSession drops what a sulky session hands its agent's shell, for a
+// test process that agent started (make check run by an agent in sulky):
+// GIT_CONFIG_COUNT/KEY_n/VALUE_n point core.hooksPath at sulky's hooks,
+// which add the session's Sulky-Session, Sulky-Turn and Assisted-by lines
+// to every commit a test makes itself, and the SULKY_* variables name the
+// person's own home and session. A package whose tests run git in process
+// calls it from TestMain; daemons under test get Env anyway.
+func LeaveSession() {
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "GIT_CONFIG_KEY_") || strings.HasPrefix(k, "GIT_CONFIG_VALUE_") {
+			os.Unsetenv(k)
+		}
+	}
+	for _, k := range []string{"GIT_CONFIG_COUNT", "SULKY_HOME", "SULKY_SESSION_ID", "SULKY_TURN_FILE", "SULKY_ASSISTED_FILE",
+		"SULKY_WORKSPACE", "SULKY_WORKSPACE_PATH", "SULKY_PROJECT", "SULKY_PORT_BASE", "SULKY_PORT_COUNT"} {
+		os.Unsetenv(k)
+	}
+}
+
 // PortRange returns a random range [from, from+n) whose block bases (every
 // block-th port) are free right now, so tests neither collide with local
 // services nor with each other: a range handed out stays reserved for the

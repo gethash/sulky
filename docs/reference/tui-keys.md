@@ -32,6 +32,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `A` | allow the pending approval always | Inbox, Board, workspace beside a subagent |
 | `x` | deny the pending approval | Inbox, Board, workspace beside a subagent |
 | `p` | write to the agent: answer, prompt, start an idle one, bring a crashed one back | Inbox, Board, workspace beside a subagent |
+| `Z` | compact the agent's context: sends the harness's /compact (only while it offers the command and no turn runs) | Inbox, Board, workspace beside a subagent |
 | `c` | cancel the turn | Inbox, Board |
 | `s` | stop the agent (dismiss a run that ended), after a confirm | Inbox, Board |
 | `H` | hand off to the terminal, after a confirm | Inbox, Board |

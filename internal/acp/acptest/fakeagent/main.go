@@ -555,6 +555,7 @@ var keywords = []struct {
 	{has("PERMIT"), onPermit},
 	{has("LONG:"), onLong},
 	{has("TITLE:"), onTitle},
+	{has("CODEXCOMPACT"), onCodexCompact},
 	{has("COMPACT"), onCompact},
 	{has("TOOLOUT:"), onToolOut},
 	{has("CLAUDEBASH"), onClaudeBash},
@@ -1010,6 +1011,15 @@ func onCompact(t *turn) bool {
 	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed",
 		"rawOutput": map[string]any{"trigger": "manual", "preTokens": 150000, "postTokens": 30000}})
 	chunk(sid, "compacted")
+	return false
+}
+
+// onCodexCompact compacts like codex-acp 2.13.0: the same think call
+// without _meta, its completing update naming only the id.
+func onCodexCompact(t *turn) bool {
+	update(t.sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "k1", "title": "Compact conversation", "kind": "think", "status": "in_progress"})
+	update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "k1", "status": "completed"})
+	chunk(t.sid, "codex compacted")
 	return false
 }
 

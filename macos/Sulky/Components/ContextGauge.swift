@@ -28,8 +28,8 @@ struct ContextFill: Equatable {
 
     /// A compaction to say once (ContextGauge README): the one the agent
     /// reported (`Session.compacted_at`, unix ms) while it falls in the
-    /// last turn or after it. Nothing is guessed from a falling fill: a
-    /// harness that never reports a compaction (Codex) shows none.
+    /// last turn or after it. Nothing is guessed from a falling fill: the
+    /// daemon knows one only from the harness or the person's `/compact`.
     static func compaction(in turns: [Turn], reported: Int) -> Date? {
         guard reported > 0 else { return nil }
         let since = turns.count >= 2 ? turns[turns.count - 2].ts : 0
@@ -50,6 +50,13 @@ struct ContextFill: Equatable {
         case .filling: return base + " · " + percentText
         case .full: return base + " · " + String(localized: "next turn may compact", comment: "Context gauge from 90 %")
         }
+    }
+
+    /// The label where the whole one does not fit: the words go, the
+    /// percentage stays from 75 % (“186k / 200k · 93 %”).
+    var shortLabel: String {
+        let base = "\(Self.tokens(used)) / \(Self.tokens(size))"
+        return band == .normal ? base : base + " · " + percentText
     }
 
     /// “34k”, “1M”, “1.2M”.
@@ -73,25 +80,29 @@ struct ContextFill: Equatable {
     }
 }
 
-/// The gauge in the session header: a 72 × 4 pt bar and the numbers beside
-/// it. No tick for where the harness compacts: none reports it. Color only
-/// past 75 %; the label turns `ink` from 90 %, never yellow or red.
-struct ContextGauge: View {
+/// The context readout in the composer's status line: the 14 pt ring and
+/// the numbers beside it, `dim` (`ink` from 90 %, never yellow or red). No
+/// tick for where the harness compacts: none reports it. The numbers go
+/// first when the line is narrow; the ring stays.
+struct ContextReadout: View {
+    /// How much of the numbers a line has room for.
+    enum Numbers { case whole, short, none }
+
     let fill: ContextFill
+    var numbers = Numbers.whole
 
     var body: some View {
-        HStack(spacing: Space.s2) {
-            ZStack(alignment: .leading) {
-                Capsule().fill(Palette.fill2)
-                Capsule().fill(fill.color)
-                    .frame(width: Layout.gaugeW * fill.fraction)
+        HStack(spacing: 6) {
+            // Differentiate Without Color: the percentage as text, unless
+            // the numbers carry it already (from 75 %).
+            ContextRing(fill: fill, showsPercent: !(numbers != .none && fill.band != .normal))
+            if numbers != .none {
+                Text(verbatim: numbers == .whole ? fill.label : fill.shortLabel)
+                    .font(.style(.meta))
+                    .monospacedDigit()
+                    .foregroundStyle(fill.band == .full ? Palette.ink : Palette.dim)
+                    .lineLimit(1)
             }
-            .frame(width: Layout.gaugeW, height: Layout.gaugeH)
-            Text(verbatim: fill.label)
-                .font(.style(.meta))
-                .monospacedDigit()
-                .foregroundStyle(fill.band == .full ? Palette.ink : Palette.dim)
-                .lineLimit(1)
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
@@ -121,6 +132,8 @@ struct ContextBar: View {
 /// `fill-2` track. Part of the row's label, never its own element.
 struct ContextRing: View {
     let fill: ContextFill
+    /// Whether Differentiate Without Color adds the percentage as text.
+    var showsPercent = true
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColor
 
     var body: some View {
@@ -134,7 +147,7 @@ struct ContextRing: View {
             .padding(1.75)
             .frame(width: Layout.ring, height: Layout.ring)
             // Differentiate Without Color: the percentage as text.
-            if noColor { Text(verbatim: fill.percentText).font(.style(.meta)).foregroundStyle(Palette.dim) }
+            if noColor, showsPercent { Text(verbatim: fill.percentText).font(.style(.meta)).foregroundStyle(Palette.dim) }
         }
         .accessibilityHidden(true)
     }

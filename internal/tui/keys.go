@@ -84,6 +84,7 @@ var keyTable = []keyRow{
 	{show: "A", keys: []string{"A"}, scopes: inBeside, section: "Agent", what: "allow the pending approval always", foot: "A always"},
 	{show: "x", keys: []string{"x"}, scopes: inBeside, section: "Agent", what: "deny the pending approval", foot: "x deny"},
 	{show: "p", keys: []string{"p"}, scopes: inBeside, section: "Agent", what: "write to the agent: answer, prompt, start an idle one, bring a crashed one back", foot: "p prompt"},
+	{show: "Z", keys: []string{"Z"}, scopes: inBeside, section: "Agent", what: "compact the agent's context: sends the harness's /compact (only while it offers the command and no turn runs)", foot: "Z compact"},
 	{show: "c", keys: []string{"c"}, scopes: inList, section: "Agent", what: "cancel the turn", foot: "c cancel"},
 	{show: "s", keys: []string{"s"}, scopes: inList, section: "Agent", what: "stop the agent (dismiss a run that ended), after a confirm", foot: "s stop"},
 	{show: "H", keys: []string{"H"}, scopes: inList, section: "Agent", what: "hand off to the terminal, after a confirm"},

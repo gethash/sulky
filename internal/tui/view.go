@@ -646,11 +646,56 @@ func (m *Model) composerView() string {
 	for _, n := range notes {
 		b.WriteString(truncate(n, m.width) + "\n")
 	}
-	b.WriteString(composerRule(m.composeLabel, keys, m.width) + "\n" + m.ta.View())
+	b.WriteString(composerRule(m.composeLabel, m.composerContext(), keys, m.width) + "\n" + m.ta.View())
 	if m.attaching {
 		b.WriteString("\n" + m.input.View())
 	}
 	return b.String()
+}
+
+// composerContext is the context of the session the composer writes to,
+// for its first line: "context 61%", from 90 % "context 93% · next turn
+// may compact", after a compaction since the last prompt "context 21% ·
+// compacted 14:02". The commit composer and a prompt that starts an agent
+// have no session to speak of.
+func (m *Model) composerContext() string {
+	if m.mode != inputPrompt {
+		return ""
+	}
+	return m.contextWords(m.currentItem(m.inputTarget).session)
+}
+
+// contextWords: the context line of s; "" while it reports no context.
+func (m *Model) contextWords(s *store.Session) string {
+	if s == nil || s.ContextSize <= 0 {
+		return ""
+	}
+	pct := min(100, int(s.ContextUsed*100/s.ContextSize))
+	out := fmt.Sprintf("context %d%%", pct)
+	switch {
+	case m.compactedSincePrompt(s):
+		out += " · compacted " + time.UnixMilli(s.CompactedAt).In(m.now().Location()).Format("15:04")
+	case pct >= 90:
+		out += " · next turn may compact"
+	}
+	return out
+}
+
+// compactedSincePrompt: the agent reported a compaction during or after
+// the turn of the person's last prompt, so it is said once (the app's
+// ContextFill.compaction). Without the transcript loaded nothing is said.
+func (m *Model) compactedSincePrompt(s *store.Session) bool {
+	tr := m.transcripts[s.ID]
+	if s.CompactedAt == 0 || tr == nil || !tr.loaded {
+		return false
+	}
+	var last int64
+	for _, e := range tr.entries {
+		if e.Kind == attention.KindPrompt && e.Subagent == "" {
+			last = e.TS
+		}
+	}
+	return s.CompactedAt >= last
 }
 
 // offlineHelp fills the screen while the daemon cannot be reached.
@@ -1423,6 +1468,9 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 		}
 		if wsLanded(it.ws) && !agentLive(it) {
 			keys = append([]string{k("w", "clean", "up")}, keys...)
+		}
+		if m.canCompact(s) && len(keys) < 5 {
+			keys = append(keys, k("Z"))
 		}
 		if s != nil && m.subagentCount(s.ID) > 0 && len(keys) < 5 {
 			keys = append(keys, k("v"))

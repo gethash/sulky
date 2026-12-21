@@ -177,6 +177,7 @@ The keys follow the selection:
 - `space fold · enter narrow · N new workspace` on a project line;
 - `d diff · R restore · D purge` on an archived workspace;
 - `w clean up` leads on a landed workspace;
+- `Z compact` follows while the agent idles and offers `/compact` (it sends that command, see [Composer](#composer));
 - `v subagents` follows when the run has some.
 
 - Navigation is `? help · 1–4 view`, then in the Inbox `n next waiting` (when something waits), `space fold · enter narrow` and `q quit`;
@@ -215,7 +216,9 @@ Prompts and commit messages are written in a composer that grows to six lines.
 - `enter` sends, `alt+enter` (or `ctrl+j`) starts a new line, and so does `shift+enter` in terminals that tell it from `enter`, `esc` cancels;
 - The first line of a commit message is its subject;
 - `ctrl+o` attaches a file (an image, a spec; a path dragged in from the Finder works); attached files are named above the composer, `ctrl+x` removes them;
-- After `/` the composer suggests the agent's slash commands and skills; `tab` completes.
+- After `/` the composer suggests the agent's slash commands and skills; `tab` completes;
+- A prompt's first line names the session's context after the label (`context 61%`, from 90 % `context 93% · next turn may compact`, after a compaction since your last prompt `context 21% · compacted 14:02`); on a narrow line the rule shrinks first, then the context goes;
+- `Z` in the lists sends the agent's `/compact` without opening the composer, only while the agent offers the command and no turn runs (during a turn it says `Z waits until the turn ends`).
 
 ### Failed setup
 

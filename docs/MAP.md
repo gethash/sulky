@@ -430,7 +430,7 @@ Tests: `*_test.go`
 Where: `internal/testenv/`
 
 - `build.go` – builds sulky and fakeagent once
-- `testenv.go` – minimal environment, `Eventually`
+- `testenv.go` – minimal environment, `Eventually`, `LeaveSession` (drops a surrounding sulky session's git hooks and variables)
 
 Tests: used by the daemon and TUI tests
 
@@ -503,6 +503,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `TurnChanges.swift` – what a turn changed, the fetch queue
   - `RewindTurns.swift` – the turns a rewind offers
   - `Composer.swift`
+  - `CompactAvailability.swift` – whether the composer's Compact is hidden, waiting or live, and when the context readout shows
   - `Files.swift` – references, grep, code shading
   - `PaletteLayout.swift`
   - `GrepCursor.swift`

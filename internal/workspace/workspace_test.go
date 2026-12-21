@@ -20,6 +20,7 @@ import (
 // that change package state (filterTTL, RemoteTimeout, PATH or the
 // environment) stay sequential and so never overlap them.
 func TestMain(m *testing.M) {
+	testenv.LeaveSession()
 	testenv.GitIdentityAll()
 	os.Exit(m.Run())
 }

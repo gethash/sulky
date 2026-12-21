@@ -594,7 +594,7 @@ func (m *Model) formView() string {
 		keys = []string{hint(scopeForm, "enter", "goes there")}
 	}
 	keys = append(keys, hint(scopeForm, "tab"), hint(scopeForm, "esc"))
-	lines = append(lines, composerRule(label, strings.Join(keys, " · "), w))
+	lines = append(lines, composerRule(label, "", strings.Join(keys, " · "), w))
 	var b strings.Builder
 	for _, l := range lines {
 		b.WriteString(truncate(l, w) + "\n")
@@ -628,12 +628,23 @@ func branchNote(b workspace.Branch, m *Model) string {
 	return strings.Join(parts, " · ")
 }
 
-// composerRule: the label, a rule and the keys on one line.
-func composerRule(label, hint string, w int) string {
+// composerRule: the label, the context of the session it writes to (when
+// there is one), a rule and the keys on one line. The rule gives way
+// first: when it would be shorter than minRule, the context is dropped
+// and the line is label, rule and keys as before.
+func composerRule(label, context, hint string, w int) string {
+	const minRule = 3
 	l := sAccent.Render(label)
 	h := sDim.Render(hint)
+	rule := func(n int) string { return lipgloss.NewStyle().Foreground(cBorder).Render(strings.Repeat("─", n)) }
+	if context != "" {
+		c := sDim.Render(context)
+		if fill := w - lipgloss.Width(l) - lipgloss.Width(c) - lipgloss.Width(h) - 4; fill >= minRule {
+			return l + " " + c + "  " + rule(fill) + " " + h
+		}
+	}
 	fill := w - lipgloss.Width(l) - lipgloss.Width(h) - 2
-	return truncate(l+" "+lipgloss.NewStyle().Foreground(cBorder).Render(strings.Repeat("─", max(1, fill)))+" "+h, w)
+	return truncate(l+" "+rule(max(1, fill))+" "+h, w)
 }
 
 // titleOfRef is the title of the workspace ref, or the ref.
