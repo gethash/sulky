@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -15,6 +16,48 @@ import (
 // maxActivityWindow bounds project.activity: the status history is read
 // whole for the window, commits per repo.
 const maxActivityWindow = 31 * 24 * time.Hour
+
+// activityLogCache keeps the activity log of each repo: the commits of its
+// range (workspace.ActivityLog), newest first, with the range they were read
+// at. The Activity tab asks project.activity at least once a second and
+// every answer used to run one git log per repo (~20 ms); the log changes
+// only when the range's refs move, so a repeated request whose refs did not
+// move reads the cache and applies the window itself — no git log. The
+// window is not part of the key: it slides with every request (to is "now"),
+// and keying on it would miss every time. The daemon serves many
+// connections at once, so the map is guarded; one entry per repo path, the
+// newest range read for it.
+type activityLogCache struct {
+	mu sync.Mutex
+	m  map[string]activityLogEntry
+}
+
+type activityLogEntry struct {
+	base, tip string
+	log       []workspace.CommitInfo
+}
+
+// activityCommits are the repo's commits in [from, to): the cached log when
+// its range still is the repo's, else a fresh git log. A range that does not
+// resolve (a deleted branch) reads the log anyway, which then fails as it
+// always did.
+func (d *Daemon) activityCommits(r store.WorkspaceRepo, from, to time.Time) []workspace.CommitInfo {
+	base, tip, ok := workspace.ActivityRange(r)
+	if !ok {
+		return workspace.Commits(r, from, to)
+	}
+	d.actLogs.mu.Lock()
+	defer d.actLogs.mu.Unlock()
+	if d.actLogs.m == nil {
+		d.actLogs.m = map[string]activityLogEntry{}
+	}
+	if e, ok := d.actLogs.m[r.Path]; ok && e.base == base && e.tip == tip {
+		return workspace.ActivityIn(e.log, from, to)
+	}
+	log := workspace.ActivityLog(r)
+	d.actLogs.m[r.Path] = activityLogEntry{base: base, tip: tip, log: log}
+	return workspace.ActivityIn(log, from, to)
+}
 
 // projectActivity serves the app's Activity tab: per workspace the time
 // its sessions spent in each status and its commits, so the client does
@@ -62,7 +105,7 @@ func (d *Daemon) projectActivity(ctx context.Context, c *api.Conn, p json.RawMes
 				if ctx.Err() != nil {
 					break
 				}
-				l.Commits = append(l.Commits, workspace.Commits(r, from, to)...)
+				l.Commits = append(l.Commits, d.activityCommits(r, from, to)...)
 			}
 			sort.Slice(l.Commits, func(i, j int) bool { return l.Commits[i].Time > l.Commits[j].Time })
 		}

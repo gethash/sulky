@@ -82,6 +82,26 @@ type mdRenderer struct {
 	depth int // list nesting
 }
 
+// mdCache memoises renderMarkdown's lines. The key is everything the output
+// depends on: the text, the width, whether the terminal draws OSC 8 and the
+// look (setLook's colours and profile, counted by lookGen). A finished
+// message is drawn once per width and then hits; a streaming message's text
+// grows every chunk, so it misses every frame, as it must. The TUI draws on
+// one goroutine, so the map needs no lock.
+var mdCache = map[mdKey][]string{}
+
+// mdCacheMax bounds the memo: the pane shows a handful of messages at one
+// width, the pagers one at theirs; past the bound the cache starts over
+// rather than grow without end.
+const mdCacheMax = 256
+
+type mdKey struct {
+	text string
+	w    int
+	osc8 bool
+	look uint64
+}
+
 // renderMarkdown lays md out for w cells, one string per line.
 func renderMarkdown(md string, w int) []string {
 	md = strings.ReplaceAll(strings.TrimRight(md, "\n "), "\r\n", "\n")
@@ -89,6 +109,10 @@ func renderMarkdown(md string, w int) []string {
 		return nil
 	}
 	w = max(w, 8)
+	key := mdKey{text: md, w: w, osc8: mdOSC8, look: lookGen}
+	if lines, ok := mdCache[key]; ok {
+		return lines
+	}
 	src := []byte(md)
 	doc := mdParser.Parse(text.NewReader(src))
 	r := &mdRenderer{src: src, osc8: mdOSC8}
@@ -96,6 +120,10 @@ func renderMarkdown(md string, w int) []string {
 	for i, l := range lines {
 		lines[i] = truncate(l, w) // only a pane too narrow for the indents gets here
 	}
+	if len(mdCache) >= mdCacheMax {
+		mdCache = map[mdKey][]string{}
+	}
+	mdCache[key] = lines
 	return lines
 }
 

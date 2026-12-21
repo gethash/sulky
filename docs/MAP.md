@@ -55,7 +55,7 @@ Where: `internal/daemon/`
 - `preferences.go`
 - `search.go` – the index pass
 - `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`)
-- `activity.go`
+- `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log`
 - `snapshots.go`
 - `files.go`
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
@@ -395,6 +395,7 @@ Tests:
 - `timeline_test.go` – the Timeline's keys, lease and reloads
 - `plan_test.go` – the pager's keys, decisions and read-only states
 - `markdown_test.go` – the renderer (board 107's message, every construct, widths)
+- `perf_test.go` – the render path's benchmarks: a long transcript's frame, streaming chunks, the Markdown renderer, the trail's blocks
 
 ## Paths, ids
 

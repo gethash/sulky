@@ -143,6 +143,12 @@ type transcript struct {
 	// the agent) is still writing, as attention.TranscriptBuilder keeps it:
 	// a running subagent's entries may come between its chunks.
 	open map[string]openText
+	// builds are the streaming messages' builders, by the entry's seq: a
+	// chunk joins the message in constant time instead of copying its whole
+	// text every time. The entry's text aliases the builder's buffer, so
+	// the builders cost no memory beyond the messages themselves; the trim
+	// drops the ones of the entries it lets go.
+	builds map[int64]*strings.Builder
 }
 
 // openText is a speaker's message or thought entry, by seq, and the
@@ -1303,13 +1309,13 @@ func appendEntry(t *transcript, e attention.Entry, msgID string) {
 	text := e.Kind == attention.KindMessage || e.Kind == attention.KindThought
 	if text {
 		if n := len(t.entries); n > 0 && t.entries[n-1].Kind == e.Kind && t.entries[n-1].Subagent == e.Subagent {
-			t.entries[n-1].Text += e.Text
+			joinText(t, &t.entries[n-1], e.Text)
 			return
 		}
 		if o, ok := t.open[e.Subagent]; ok && msgID != "" && msgID == o.msgID {
 			for i := len(t.entries) - 1; i >= 0 && t.entries[i].Seq >= o.seq; i-- {
 				if t.entries[i].Seq == o.seq && t.entries[i].Kind == e.Kind {
-					t.entries[i].Text += e.Text
+					joinText(t, &t.entries[i], e.Text)
 					return
 				}
 			}
@@ -1325,8 +1331,33 @@ func appendEntry(t *transcript, e attention.Entry, msgID string) {
 	}
 	t.entries = append(t.entries, e)
 	if len(t.entries) > 1000 {
-		t.entries = t.entries[len(t.entries)-1000:]
+		drop := len(t.entries) - 1000
+		for _, old := range t.entries[:drop] {
+			delete(t.builds, old.Seq)
+		}
+		t.entries = t.entries[drop:]
 	}
+}
+
+// joinText adds a chunk to a message or thought entry. The entry's text is
+// kept in a builder (by its seq) so a streaming message joins in constant
+// time per chunk instead of copying its whole text every time: the builder
+// grows amortised, and the entry's text aliases its buffer, which is never
+// written again once the message is closed (a new builder per message, no
+// Reset). Readers see the same text as before, one string per chunk.
+func joinText(t *transcript, e *attention.Entry, chunk string) {
+	b := t.builds[e.Seq]
+	if b == nil {
+		b = &strings.Builder{}
+		b.Grow(len(e.Text) + len(chunk))
+		b.WriteString(e.Text)
+		if t.builds == nil {
+			t.builds = map[int64]*strings.Builder{}
+		}
+		t.builds[e.Seq] = b
+	}
+	b.WriteString(chunk)
+	e.Text = b.String()
 }
 
 // waiting is what the TUI's inbox lists of the whole one: what waits,
