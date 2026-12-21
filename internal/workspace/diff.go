@@ -249,8 +249,18 @@ func Diff(w store.Workspace, o DiffOptions) []RepoDiff {
 			out = append(out, d)
 			continue
 		}
+		// read runs one git read of the diff and keeps its first failure:
+		// dropping it would report a clean repo. `git diff --no-index`
+		// exits 1 when the files differ, its normal case for an untracked
+		// file's patch, so that status is no failure.
 		read := func(args ...string) string {
-			o, _, _ := gitExec(r.Path, "", env, args...)
+			o, e, err := gitExec(r.Path, "", env, args...)
+			if err != nil && d.Error == "" && !(exitCode(err) == 1 && slices.Contains(args, "--no-index")) {
+				d.Error = fmt.Sprintf("git %s: %v", gitVerb(args), err)
+				if s := strings.TrimSpace(e); s != "" {
+					d.Error += ": " + s
+				}
+			}
 			return o
 		}
 		diff := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"}
