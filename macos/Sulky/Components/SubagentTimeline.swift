@@ -44,10 +44,7 @@ struct TimelineTurnChoice: Equatable, Identifiable {
 enum SubagentTimelineWords {
     /// “2m 10s”, “40s”, “1h 3m”: two units at most.
     static func duration(_ seconds: Double) -> String {
-        let s = Duration.seconds(max(0, Int(seconds.rounded(.down)))).formatted(
-            .units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
-        guard Locale.current.language.languageCode == .german else { return s }
-        return s.replacingOccurrences(of: #"(\d)(\p{L})"#, with: "$1\u{202F}$2", options: .regularExpression)
+        narrowDuration(Int(seconds.rounded(.down)), units: [.hours, .minutes, .seconds], maximumUnitCount: 2)
     }
 
     /// “turn 4”; nil without a number.

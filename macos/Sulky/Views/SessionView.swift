@@ -1164,9 +1164,7 @@ struct SetupView: View {
 
     /// The last lines of terminal output, without escape sequences.
     static func lastLines(_ s: String, _ n: Int) -> String {
-        let plain = s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[ -/]*[@-~]", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        return plain.split(separator: "\n", omittingEmptySubsequences: false).suffix(n).joined(separator: "\n")
+        ShellRun.plain(s).split(separator: "\n", omittingEmptySubsequences: false).suffix(n).joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

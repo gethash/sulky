@@ -9,6 +9,9 @@ struct CaughtUpView: View {
     @Environment(AppModel.self) private var model
     @State private var digest: DigestResult?
     @State private var prunable: [PruneItem] = []
+    /// Bumped when the window becomes key again; the task id carries it, so
+    /// SwiftUI cancels a load still running and starts a new one.
+    @State private var reloadTick = 0
 
     var body: some View {
         let working = model.working
@@ -24,9 +27,10 @@ struct CaughtUpView: View {
                  awaySince: digest.map { _ in clockTime(unixSeconds: Int(since.timeIntervalSince1970)) },
                  away: away,
                  next: next)
-            .task(id: model.needsYou.isEmpty) { await load() }
-            // Back at the window: what happened meanwhile.
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in Task { await load() } }
+            .task(id: "\(model.needsYou.isEmpty)#\(reloadTick)") { await load() }
+            // Back at the window: what happened meanwhile; the tick changes
+            // the task id, so a load still running is cancelled.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in reloadTick += 1 }
     }
 
     /// Next: the first workspace to prune with its key, then

@@ -61,9 +61,7 @@ struct FootUsage: Equatable {
     }
 
     static func duration(_ seconds: Int) -> String {
-        let s = Duration.seconds(max(0, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .narrow, maximumUnitCount: 2))
-        guard Locale.current.language.languageCode == .german else { return s }
-        return s.replacingOccurrences(of: #"(\d)(\p{L})"#, with: "$1\u{202F}$2", options: .regularExpression)
+        narrowDuration(seconds, units: [.hours, .minutes], maximumUnitCount: 2)
     }
 
     static func tokens(_ n: Int) -> String {
