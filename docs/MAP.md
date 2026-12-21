@@ -87,6 +87,7 @@ Where: `internal/daemon/`
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch and its leases, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
+- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the keychain read once per TTL, a login drops it) and a pull request the poll saw open (mergedHeads skips it)
 - `options_test.go` – also the approvals guard
 - `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache, `BenchmarkHarnessOptions*`
 - `facts_test.go` – subagents, status facts, attachments, tool output and titles
