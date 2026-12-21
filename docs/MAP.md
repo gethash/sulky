@@ -127,7 +127,7 @@ Where: `internal/shim/`
 
 - `shim.go` – the harness's stdio, `events.jsonl`, the socket protocol
 - `spawn.go` – `Spawn`, the one way a shim is started: its own session, output to a log, GOCOVERDIR/GORACE passed on
-- `turns.go` – `SULKY_TURN_FILE`, the running turn's number for the git hooks
+- `turns.go` – `SULKY_TURN_FILE`, the running turn's number for the git hooks, folded on its own goroutine (`turnFeed`)
 
 Tests: `*_test.go`
 
@@ -187,7 +187,7 @@ Tests: `*_test.go`
 
 Where: `internal/eventlog/`
 
-- `eventlog.go` – append, read, repair
+- `eventlog.go` – append (one-pass encoding, the bytes `json.Marshal` wrote), read, repair (from the end)
 
 Tests: `*_test.go`
 

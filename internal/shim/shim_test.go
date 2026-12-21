@@ -545,3 +545,68 @@ func TestAttachWhileStreaming(t *testing.T) {
 		t.Fatal("shim did not end")
 	}
 }
+
+// Daemons encode what they send the shim without HTML escaping, and the
+// shim encodes what it sends them the same way. Old and new peers must
+// read the same from it: a shim decodes either form of a send to frames
+// that mean the same and log to the same bytes, and the envelopes a shim
+// sends are byte for byte what Go's default encoder made of them.
+func TestSocketEncodingInterop(t *testing.T) {
+	frames := []string{
+		`{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"prompt":[{"type":"text","text":"a < b && c > d"}]}}`,
+		"{\"t\":\"raw \xe2\x80\xa8 sep \xe2\x80\xa9 para \xe2\x82\xac “q”\"}",
+		`{"t":"escaped <&>  "}`,
+		`{"jsonrpc":"2.0","id":4,"result":{"outcome":{"outcome":"selected","optionId":"allow<&>"}}}`,
+	}
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	w, err := eventlog.OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	noEscape := func(v any) []byte {
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(v); err != nil {
+			t.Fatal(err)
+		}
+		return []byte(b.String())
+	}
+	for _, f := range frames {
+		m := ClientMsg{Op: "send", Frame: json.RawMessage(f), Logged: json.RawMessage(f)}
+		old, _ := json.Marshal(m)
+		var a, b ClientMsg
+		if err := json.Unmarshal(old, &a); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(noEscape(m), &b); err != nil {
+			t.Fatal(err)
+		}
+		var va, vb any
+		json.Unmarshal(a.Frame, &va)
+		json.Unmarshal(b.Frame, &vb)
+		if fmt.Sprint(va) != fmt.Sprint(vb) {
+			t.Fatalf("the harness gets another frame: %s / %s", a.Frame, b.Frame)
+		}
+		ea, _ := w.Append(eventlog.DirOut, a.Logged)
+		eb, _ := w.Append(eventlog.DirOut, b.Logged)
+		if string(ea.Frame) != string(eb.Frame) {
+			t.Fatalf("logged differently: %s / %s", ea.Frame, eb.Frame)
+		}
+		sm := ServerMsg{Type: "event", Env: &eb}
+		want, _ := json.Marshal(sm)
+		if got := noEscape(sm); string(got) != string(want)+"\n" {
+			t.Fatalf("an envelope on the socket changed:\n got %s\nwant %s", got, want)
+		}
+	}
+	// Replayed envelopes are the log's own bytes as well.
+	eventlog.Read(path, 0, func(e eventlog.Envelope) error {
+		sm := ServerMsg{Type: "event", Env: &e}
+		want, _ := json.Marshal(sm)
+		if got := noEscape(sm); string(got) != string(want)+"\n" {
+			t.Fatalf("a replayed envelope changed:\n got %s\nwant %s", got, want)
+		}
+		return nil
+	})
+}

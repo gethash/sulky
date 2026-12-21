@@ -5,6 +5,7 @@ package supervisor
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -181,18 +182,25 @@ func (l *liveSession) Send(frame []byte) error {
 	return l.sendMsg(m)
 }
 
+// sendMsg queues m for the shim. It is encoded without HTML escaping:
+// the shim decodes a frame the same either way, passes it to the harness
+// as JSON and logs it through eventlog.Append, which escapes as before,
+// so events.jsonl is the same for shims of every version.
 func (l *liveSession) sendMsg(m shim.ClientMsg) error {
-	b, err := json.Marshal(m)
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil { // ends the line with '\n'
 		return err
 	}
+	b := buf.Bytes()
 	select {
 	case <-l.done:
 		return errors.New("connection to the shim is closed")
 	default:
 	}
 	l.outMu.Lock()
-	l.out = append(l.out, append(b, '\n'))
+	l.out = append(l.out, b)
 	l.outMu.Unlock()
 	select {
 	case l.outWake <- struct{}{}:
