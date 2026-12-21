@@ -52,8 +52,15 @@ struct ContextFill: Equatable {
         }
     }
 
-    /// “34k”, “1M”, “1.2M”: the app's language, as UsageMeasured.compact.
-    static func tokens(_ n: Int) -> String { UsageMeasured.compact(n, locale: PlanPace.appLocale) }
+    /// “34k”, “1M”, “1.2M”.
+    static func tokens(_ n: Int) -> String {
+        if n >= 1_000_000 {
+            let m = Double(n) / 1_000_000
+            return m == m.rounded() ? "\(Int(m))M" : m.formatted(.number.precision(.fractionLength(1)).locale(PlanPace.appLocale).grouping(.never)) + "M"
+        }
+        if n >= 1000 { return "\(Int((Double(n) / 1000).rounded()))k" }
+        return "\(n)"
+    }
 
     var accessibilityLabel: Text {
         var t = Text("Context \(Self.spoken(used)) of \(Self.spoken(size)) tokens, \(percent) percent")

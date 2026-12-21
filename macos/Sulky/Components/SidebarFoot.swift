@@ -309,7 +309,7 @@ struct SidebarFoot: View {
         }
     }
 
-    /// “today 37 turns · 3h 12m · 1.2M tok”.
+    /// “today 37 turns · 3h 12m · 1.24M tok”.
     private func compactToday(_ t: FootUsage) -> some View {
         TextRuns()
             .adding(String(localized: "today", comment: "Sidebar foot: before today's turns, agent time and tokens over every project") + " ", Palette.dim)
