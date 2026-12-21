@@ -198,6 +198,12 @@ extension HunkChip {
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var changesTask: Task<Void, Never>?
     @ObservationIgnored private var scrollToken = 0
+    /// The search's ranges in the shown file's text, cached per (repo,
+    /// path) and the lines and match they were found with: the preview's
+    /// body re-runs on every selection change and must not rescan the
+    /// file's text. It goes when the preview's content is read again
+    /// (`loadPreview`, `stage`) or the search changes.
+    @ObservationIgnored private var grepRangeCache: (key: String, lines: [Int], match: GrepMatch, ranges: [NSRange])?
 
     init(app: AppModel? = nil) {
         self.app = app
@@ -244,6 +250,7 @@ extension HunkChip {
         staleOnly = false
         lensSelected = nil
         preview = nil
+        grepRangeCache = nil
         lineSelection = nil
         dismissed = []
         quickOpen = false
@@ -281,6 +288,7 @@ extension HunkChip {
         self.seen = seen
         self.lens = lens
         self.preview = preview
+        grepRangeCache = nil
         selected = preview?.id
         lineSelection = selection
         tabsByRef[ref] = nil
@@ -596,6 +604,8 @@ extension HunkChip {
             if preview?.content != r {
                 preview?.content = r
                 preview?.error = ""
+                // The text the search's ranges were found in changed.
+                grepRangeCache = nil
             }
         }
     }
@@ -1272,11 +1282,18 @@ extension HunkChip {
     var canStepHits: Bool { !search.query.isEmpty && !search.cursor.hits.isEmpty }
 
     /// The search's matches in a file the preview shows, as ranges in its
-    /// text: the preview underlines them as the lens's rows do.
+    /// text: the preview underlines them as the lens's rows do. The ranges
+    /// are cached per (repo, path) and the lines and match they were found
+    /// with; the text they were found in goes with the preview's content
+    /// (`loadPreview`, `stage` drop the cache).
     func grepRanges(_ repo: WorkspaceRepo, _ path: String, text: String) -> [NSRange] {
         guard !search.query.isEmpty else { return [] }
         let lines = grepHits.filter { $0.path == path && FileBrowsing.repo($0.repo, in: repos)?.path == repo.path }.map(\.line)
-        return search.match.ranges(in: text, lines: lines)
+        let key = repo.path + "\u{0}" + path
+        if let c = grepRangeCache, c.key == key, c.lines == lines, c.match == search.match { return c.ranges }
+        let ranges = search.match.ranges(in: text, lines: lines)
+        grepRangeCache = (key, lines, search.match, ranges)
+        return ranges
     }
 
     /// “hit 3 of 7” for the tab that shows the hit opened from the lens
