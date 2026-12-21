@@ -89,18 +89,41 @@ var Linger = 10 * time.Second
 // dropped (and logged), so one runaway line cannot stop the shim.
 var MaxFrame = 64 << 20
 
+// clientWriteTimeout is how long one write to the client may take before
+// the client is dropped (it then reattaches and replays from its offset).
+// The harness never waits on it: writes run on the client's own goroutine.
+var clientWriteTimeout = 30 * time.Second
+
+// clientQueueMax bounds the frame bytes queued for a client that reads
+// slower than the harness writes. A client whose queue would grow past it
+// is dropped rather than letting the shim's memory grow without bound or
+// blocking the harness: everything is in events.jsonl, so the client
+// reattaches and replays what it missed. A single envelope larger than the
+// bound is still queued when the queue is empty.
+var clientQueueMax = 64 << 20
+
 // KillGrace is the time between SIGTERM and SIGKILL.
 var KillGrace = 5 * time.Second
 
 // harnessStarting, when set (tests), runs just before the harness starts.
 var harnessStarting func()
 
+// clientStalled, when set (tests), runs when a client is dropped for a full
+// queue or a failed write.
+var clientStalled func()
+
+// attachStep, when set (tests), runs after step 1 and after step 2 of
+// attach, so a test can let the harness write in between.
+var attachStep func(step int)
+
 type shim struct {
 	layout paths.Layout
 	id     string
 	log    *log.Logger
 
-	mu     sync.Mutex // serialises append+broadcast and client attach
+	// mu serialises append, the enqueue to the client and its
+	// registration. Nothing writes to a socket while holding it.
+	mu     sync.Mutex
 	w      *eventlog.Writer
 	client *client
 	stdin  *stdinQueue
@@ -109,11 +132,110 @@ type shim struct {
 	closed chan struct{} // closed when a client acknowledged the exit
 	once   sync.Once
 	turns  *turnFile // SULKY_TURN_FILE, kept under mu
+
+	writeTimeout time.Duration // clientWriteTimeout at start
+	queueMax     int           // clientQueueMax at start
+	stalled      func()        // clientStalled at start
+	attachStep   func(int)     // attachStep at start
 }
 
+// client is an attached daemon. Envelopes for it are queued under shim.mu
+// and written by its own goroutine (writeLoop), so a client that stops
+// reading never holds up the harness's output or the shim's lock.
 type client struct {
-	conn net.Conn
-	enc  *json.Encoder
+	conn    net.Conn
+	enc     *json.Encoder
+	timeout time.Duration
+
+	mu     sync.Mutex
+	out    []*eventlog.Envelope
+	queued int // frame bytes in out
+	wake   chan struct{}
+	done   chan struct{} // closed by drop
+	once   sync.Once
+}
+
+func newClient(conn net.Conn, timeout time.Duration) *client {
+	return &client{conn: conn, enc: json.NewEncoder(conn), timeout: timeout, wake: make(chan struct{}, 1), done: make(chan struct{})}
+}
+
+// push queues env and reports whether it fit within max bytes.
+func (c *client) push(env *eventlog.Envelope, max int) bool {
+	c.mu.Lock()
+	n := len(env.Frame)
+	if len(c.out) > 0 && c.queued+n > max {
+		c.mu.Unlock()
+		return false
+	}
+	c.out = append(c.out, env)
+	c.queued += n
+	c.mu.Unlock()
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+// write sends one message with the client's write deadline.
+func (c *client) write(m ServerMsg) error {
+	_ = c.conn.SetWriteDeadline(time.Now().Add(c.timeout))
+	return c.enc.Encode(m)
+}
+
+// drop closes the connection and stops writeLoop. A write cut off by it
+// leaves at most a broken last line, after which nothing else is written.
+func (c *client) drop() {
+	c.once.Do(func() {
+		close(c.done)
+		c.conn.Close()
+	})
+}
+
+// writeLoop writes the queued envelopes in order until the client is
+// dropped. A failed or timed-out write drops the client; it reattaches and
+// replays from the log.
+func (s *shim) writeLoop(c *client) {
+	for {
+		c.mu.Lock()
+		batch := c.out
+		c.out, c.queued = nil, 0
+		c.mu.Unlock()
+		for _, env := range batch {
+			if err := c.write(ServerMsg{Type: "event", Env: env}); err != nil {
+				stalled := false
+				select {
+				case <-c.done: // dropped on purpose; already logged
+				default:
+					s.log.Printf("client write failed, dropping: %v", err)
+					stalled = true
+				}
+				s.dropClient(c)
+				if stalled && s.stalled != nil {
+					s.stalled()
+				}
+				return
+			}
+		}
+		if len(batch) > 0 {
+			continue
+		}
+		select {
+		case <-c.wake:
+		case <-c.done:
+			return
+		}
+	}
+}
+
+// dropClient drops c and unregisters it if it is still the live client.
+func (s *shim) dropClient(c *client) {
+	c.drop()
+	s.mu.Lock()
+	if s.client == c {
+		s.client = nil
+	}
+	s.mu.Unlock()
 }
 
 // Run executes the shim for session id until the harness exits.
@@ -138,7 +260,9 @@ func Run(layout paths.Layout, id string) error {
 		return err
 	}
 	defer w.Close()
-	s := &shim{layout: layout, id: id, log: logger, w: w, closed: make(chan struct{})}
+	s := &shim{layout: layout, id: id, log: logger, w: w, closed: make(chan struct{}),
+		writeTimeout: clientWriteTimeout, queueMax: clientQueueMax, stalled: clientStalled,
+		attachStep: attachStep}
 	s.turns = newTurnFile(os.Getenv("SULKY_TURN_FILE"), id, layout.Events(id), logger)
 
 	sock := layout.ShimSocket(id)
@@ -186,7 +310,8 @@ func Run(layout paths.Layout, id string) error {
 	ln.Close()
 	s.mu.Lock()
 	if s.client != nil {
-		s.client.conn.Close()
+		s.client.drop()
+		s.client = nil
 	}
 	s.mu.Unlock()
 	return nil
@@ -256,7 +381,7 @@ func (s *shim) runHarness(spec Spec, started func()) (int, error) {
 	return code, nil
 }
 
-// append logs a frame and broadcasts it to the attached client.
+// append logs a frame and queues it for the attached client.
 func (s *shim) append(dir string, frame []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -269,15 +394,21 @@ func (s *shim) append(dir string, frame []byte) {
 	s.turns.add(env, true)
 }
 
+// broadcastLocked queues env for the client; the caller holds s.mu and
+// has just appended env to the log, so the queue is in log order. A client
+// whose queue is full is dropped (see clientQueueMax).
 func (s *shim) broadcastLocked(env *eventlog.Envelope) {
-	if s.client == nil {
+	c := s.client
+	if c == nil {
 		return
 	}
-	_ = s.client.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	if err := s.client.enc.Encode(ServerMsg{Type: "event", Env: env}); err != nil {
-		s.log.Printf("client write failed, dropping: %v", err)
-		s.client.conn.Close()
+	if !c.push(env, s.queueMax) {
+		s.log.Printf("client queue over %d bytes, dropping", s.queueMax)
+		c.drop()
 		s.client = nil
+		if s.stalled != nil {
+			s.stalled()
+		}
 	}
 }
 
@@ -307,11 +438,13 @@ func (s *shim) serve(conn net.Conn) {
 		s.log.Printf("bad hello: %s", sc.Bytes())
 		return
 	}
-	c := &client{conn: conn, enc: json.NewEncoder(conn)}
+	c := newClient(conn, s.writeTimeout)
+	defer s.dropClient(c)
 	if err := s.attach(c, hello.FromSeq); err != nil {
 		s.log.Printf("attach: %v", err)
 		return
 	}
+	go s.writeLoop(c)
 	s.log.Printf("client attached from seq %d", hello.FromSeq)
 	for sc.Scan() {
 		var m ClientMsg
@@ -344,43 +477,66 @@ func (s *shim) serve(conn net.Conn) {
 	if err := sc.Err(); err != nil {
 		s.log.Printf("client stream: %v", err)
 	}
-	s.mu.Lock()
-	if s.client == c {
-		s.client = nil
-	}
-	s.mu.Unlock()
 }
 
-// attach replays the log and registers c as the live client. Most of the
-// replay runs without the lock, so a long log does not hold up the
-// harness's output; the rest is caught up under the lock, atomically with
-// respect to append, so no envelope is lost or duplicated.
+// attach replays the log from fromSeq, sends live and registers c as the
+// live client; serve starts c's writeLoop afterwards. No step writes to
+// the socket under s.mu:
+//
+//  1. Without the lock, the log is replayed up to its end at that moment.
+//  2. Under the lock, c becomes the live client (the newest client wins)
+//     and upto, the last seq written so far, is noted. Every later
+//     append queues its envelope for c, in log order.
+//  3. Without the lock, the envelopes appended during step 1 (seq ≤
+//     upto) are replayed from where step 1 stopped, then live is sent.
+//
+// The replay ends at upto and the queue starts after it, so the client
+// sees every envelope once and in order. The queue is written only once
+// attach returned; until then it fills, bounded by clientQueueMax.
 func (s *shim) attach(c *client, fromSeq int64) error {
 	_ = c.conn.SetWriteDeadline(time.Now().Add(60 * time.Second))
 	last := fromSeq - 1
+	var upto int64 = -1 // < 0: no bound (step 1)
 	replay := func(e eventlog.Envelope) error {
+		if upto >= 0 && e.Seq > upto {
+			return errReplayDone
+		}
 		last = e.Seq
 		return c.enc.Encode(ServerMsg{Type: "event", Env: &e})
 	}
-	off, err := eventlog.ReadOffset(s.layout.Events(s.id), 0, last, replay)
+	path := s.layout.Events(s.id)
+	off, err := eventlog.ReadOffset(path, 0, last, replay)
 	if err != nil {
 		return err
 	}
+	if s.attachStep != nil {
+		s.attachStep(1)
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.client != nil {
-		s.client.conn.Close() // newest client wins
-		s.client = nil
-	}
-	if _, err := eventlog.ReadOffset(s.layout.Events(s.id), off, last, replay); err != nil {
-		return err
-	}
-	if err := c.enc.Encode(ServerMsg{Type: "live"}); err != nil {
-		return err
+		s.client.drop() // newest client wins
 	}
 	s.client = c
-	return nil
+	upto = s.w.Seq()
+	s.mu.Unlock()
+	if s.attachStep != nil {
+		s.attachStep(2)
+	}
+	// Lines up to upto were complete before the lock was released; later
+	// ones may be half written, and the queue holds them anyway.
+	if last < upto {
+		if _, err := eventlog.ReadOffset(path, off, last, replay); err != nil && !errors.Is(err, errReplayDone) {
+			return err
+		}
+	}
+	if last < upto { // the queue starts after upto: a gap
+		return fmt.Errorf("replay stopped at seq %d of %d", last, upto)
+	}
+	return c.enc.Encode(ServerMsg{Type: "live"})
 }
+
+// errReplayDone stops attach's catch-up at the first queued envelope.
+var errReplayDone = errors.New("replay done")
 
 func (s *shim) send(frame, logged json.RawMessage) {
 	s.mu.Lock()

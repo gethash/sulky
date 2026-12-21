@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -366,6 +367,170 @@ func TestSendWhileHarnessStarts(t *testing.T) {
 		if m.Env == nil {
 			continue
 		}
+		if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+			break
+		}
+	}
+	c.enc.Encode(ClientMsg{Op: "close"})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shim did not end")
+	}
+}
+
+// readSeqs reads envelopes until "live" (untilLive) or until n more
+// envelopes arrived, and checks that their seqs follow on from next.
+// It returns the seq the next envelope must have.
+func (c *testClient) readSeqs(t *testing.T, next int64, untilLive bool, n int) int64 {
+	t.Helper()
+	for i := 0; untilLive || i < n; i++ {
+		m := c.next(t, 10*time.Second)
+		if m.Type == "live" {
+			if !untilLive {
+				t.Fatal("a second live")
+			}
+			return next
+		}
+		if m.Env == nil || m.Env.Seq != next {
+			t.Fatalf("want seq %d, got %+v", next, m)
+		}
+		next++
+	}
+	return next
+}
+
+// A client that stops reading must not stop the harness: its output keeps
+// going into events.jsonl, the client is dropped (its queue overflows, or a
+// write times out), and a fresh attach replays the whole log in order.
+func TestStalledClientDoesNotBlockHarness(t *testing.T) {
+	const lines = 4000
+	pad := strings.Repeat("p", 400)
+	script := fmt.Sprintf(`read x; i=0; while [ $i -lt %d ]; do echo '{"jsonrpc":"2.0","method":"x","params":{"pad":"%s"}}'; i=$((i+1)); done; echo '{"jsonrpc":"2.0","method":"done"}'; read y`, lines, pad)
+	for _, tc := range []struct {
+		name     string
+		queueMax int
+		timeout  time.Duration
+	}{
+		{"queue full", 64 << 10, time.Hour},
+		{"write timeout", 1 << 30, 200 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldMax, oldTimeout := clientQueueMax, clientWriteTimeout
+			clientQueueMax, clientWriteTimeout = tc.queueMax, tc.timeout
+			stalled := make(chan struct{}, 1)
+			clientStalled = func() { stalled <- struct{}{} }
+			t.Cleanup(func() { clientQueueMax, clientWriteTimeout, clientStalled = oldMax, oldTimeout, nil })
+			id := "st" + strings.ReplaceAll(tc.name, " ", "")[:4]
+			layout, done := startShim(t, id, "/bin/sh", "-c", script)
+
+			a := dial(t, layout, id, 1)
+			a.readSeqs(t, 1, true, 0)
+			a.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"go"}`)})
+			// a reads no more. The harness still writes all its output.
+			testenv.Eventually(t, 10*time.Second, "harness output in the log", func() bool {
+				b, _ := os.ReadFile(layout.Events(id))
+				return strings.Contains(string(b), `"method":"done"`)
+			})
+			select {
+			case <-stalled:
+			case <-time.After(10 * time.Second):
+				t.Fatal("stalled client not dropped")
+			}
+			// What a got is a gap-free prefix, then EOF (a write cut off
+			// by the drop may leave a broken last line).
+			a.conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+			next := int64(2)
+			for a.sc.Scan() {
+				var m ServerMsg
+				if json.Unmarshal(a.sc.Bytes(), &m) != nil {
+					continue
+				}
+				if m.Env == nil || m.Env.Seq != next {
+					t.Fatalf("stalled client: want seq %d, got %+v", next, m)
+				}
+				next++
+			}
+			if err := a.sc.Err(); err != nil {
+				t.Fatalf("dropped client not closed: %v", err)
+			}
+			if next >= lines {
+				t.Fatalf("stalled client got %d envelopes: it never stalled", next-1)
+			}
+
+			var logged int64
+			eventlog.Read(layout.Events(id), 0, func(e eventlog.Envelope) error { logged = e.Seq; return nil })
+			b := dial(t, layout, id, 1)
+			if got := b.readSeqs(t, 1, true, 0) - 1; got != logged {
+				t.Fatalf("replay ended at seq %d, log at %d", got, logged)
+			}
+			b.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"bye"}`)})
+			for {
+				m := b.next(t, 10*time.Second)
+				if m.Env == nil || m.Env.Seq != logged+1 {
+					t.Fatalf("want seq %d, got %+v", logged+1, m)
+				}
+				logged++
+				if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+					break
+				}
+			}
+			b.enc.Encode(ClientMsg{Op: "close"})
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("shim did not end")
+			}
+		})
+	}
+}
+
+// Clients that attach while the harness streams see replay and live
+// envelopes as one gap-free sequence: the replay ends where the queue
+// starts. attach is held after its unlocked replay (so the catch-up has a
+// tail to read) and after registering the client (so envelopes queue up
+// before the catch-up is written) until the harness wrote more.
+func TestAttachWhileStreaming(t *testing.T) {
+	var events atomic.Pointer[string] // set once the shim runs
+	attachStep = func(int) {
+		lines := func() int { b, _ := os.ReadFile(*events.Load()); return strings.Count(string(b), "\n") }
+		until := lines() + 10
+		for deadline := time.Now().Add(5 * time.Second); lines() < until && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	t.Cleanup(func() { attachStep = nil })
+	script := `while :; do echo '{"jsonrpc":"2.0","method":"x"}'; echo '{"jsonrpc":"2.0","method":"y"}'; sleep 0.002; done`
+	layout, done := startShim(t, "s11", "/bin/sh", "-c", script)
+	path := layout.Events("s11")
+	events.Store(&path)
+	// Each client replays from 1 or from a little before where the one
+	// before it stopped, so its replay crosses into the live stream.
+	var c *testClient
+	next := int64(1)
+	for i := range 6 {
+		from := max(1, next-int64(30*i))
+		if i%3 == 0 {
+			from = 1
+		}
+		c = dial(t, layout, "s11", from)
+		next = c.readSeqs(t, from, true, 0)
+		next = c.readSeqs(t, next, false, 100)
+	}
+	c.enc.Encode(ClientMsg{Op: "terminate"})
+	var last int64
+	for {
+		m := c.next(t, 10*time.Second)
+		if m.Env == nil || (last != 0 && m.Env.Seq != last+1) {
+			t.Fatalf("after seq %d: %+v", last, m)
+		}
+		last = m.Env.Seq
 		if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
 			break
 		}
