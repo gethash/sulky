@@ -162,15 +162,18 @@ struct TranscriptView: View {
     /// A click or Tab gives the transcript focus: ⇧⇥ then moves through the
     /// mode ring as in the composer (scope `.composer`).
     @FocusState private var focused: Bool
+    /// The activity line and the folded transcript, kept per change of
+    /// their inputs (`TranscriptMemo`).
+    @State private var memo = TranscriptMemo()
 
     var body: some View {
         let entries = model.session.entries
         let blocks = model.session.blocks
         let stale = model.session.isStale && !entries.isEmpty
-        let activity = model.session.row.flatMap { row in ActivityRow.activity(model.session, workspace: row.workspace.displayTitle, modelName: { model.modelName(harness: $0, value: $1) }) }
+        let activity = model.session.row.flatMap { row in memo.activity(model.session, workspace: row.workspace.displayTitle, modelName: { model.modelName(harness: $0, value: $1) }) }
         // Finished turns folded, the activity line at the running turn's end.
-        let folded = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, runs: model.session.turnFolds.runs, info: model.session.subagentsByID,
-                                            keepOpen: model.session.expandToolOutput, activity: activity != nil)
+        let folded = memo.folded(blocks, open: model.session.turnFolds.open, runs: model.session.turnFolds.runs, info: model.session.subagentsByID,
+                                 keepOpen: model.session.expandToolOutput, activity: activity != nil)
         // Every plan once, at the end of its turn (`TranscriptBlock.blocks`);
         // the last one with its outcome and Read Plan. An older daemon
         // writes no plan entries: the last plan is placed by its turn.
@@ -214,7 +217,8 @@ struct TranscriptView: View {
                 // the scroll, and the band stands for the shown run.
                 ForEach(model.session.earlierRuns.reversed()) { run in
                     EarlierRunView(run: run, session: model.session,
-                                   divider: run.id != model.session.earlierRuns.first?.id ? model.session.divider(run) : nil)
+                                   divider: run.id != model.session.earlierRuns.first?.id ? model.session.divider(run) : nil,
+                                   open: model.session.turnFolds.open, runs: model.session.turnFolds.runs)
                 }
                 if let first = model.session.earlierRuns.first {
                     RunDividerView(text: model.session.divider(first))
@@ -412,6 +416,67 @@ struct TranscriptView: View {
         Text("turn ended – a background subagent keeps working, so the agent stays running and still takes a prompt", comment: "Transcript: a subagent outlives the turn")
             .font(.style(.meta)).foregroundStyle(Palette.dim)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The transcript's derived state, computed once per change of its inputs
+/// instead of in every body pass: the activity line (`ActivityLine`) and
+/// the folded transcript (`TranscriptBlock.folded`, a TurnSummary per turn).
+/// A pass an unrelated observable triggers – a reveal, a fact landing, the
+/// scroll's geometry – finds both keys unchanged and reuses what they hold.
+@MainActor final class TranscriptMemo {
+    /// The activity line's inputs: the entries, the session's turn state,
+    /// the open approval, the workspace, and the model name sulky's own
+    /// words resolve for the last entry's call.
+    private struct ActivityKey: Equatable {
+        var entries: [Entry]
+        var state: String?
+        var turnStartedAt: Int?
+        var turnTools: Int?
+        var approval: Approval?
+        var workspace: String
+        var model: String?
+    }
+
+    private var activityKey: ActivityKey?
+    private var activityValue: ActivityLine.Activity?
+
+    /// The folded transcript's inputs: the blocks, the fold choices, the
+    /// subagents, ⌥⌘O and whether the activity line stands.
+    private struct FoldKey: Equatable {
+        var blocks: [TranscriptBlock]
+        var open: [String: Bool]
+        var runs: [String: Bool]
+        var info: [String: Subagent]
+        var keepOpen: Bool
+        var activity: Bool
+    }
+
+    private var foldKey: FoldKey?
+    private var foldValue: [TranscriptBlock] = []
+
+    /// `ActivityRow.activity`, kept per change of its inputs.
+    func activity(_ session: SessionModel, workspace: String, modelName: ((String, String) -> String?)?) -> ActivityLine.Activity? {
+        let last = session.entries.last
+        let key = ActivityKey(entries: session.entries, state: session.session?.state, turnStartedAt: session.session?.turnStartedAt,
+                              turnTools: session.session?.turnTools, approval: session.openApprovals.first, workspace: workspace,
+                              model: last?.sulky.flatMap { modelName?($0.input?.harness ?? "", $0.input?.model ?? "") })
+        if let cached = activityKey, cached == key { return activityValue }
+        let value = ActivityRow.activity(session, workspace: workspace, modelName: modelName)
+        activityKey = key
+        activityValue = value
+        return value
+    }
+
+    /// `TranscriptBlock.folded`, kept per change of its inputs.
+    func folded(_ blocks: [TranscriptBlock], open: [String: Bool], runs: [String: Bool], info: [String: Subagent],
+                keepOpen: Bool, activity: Bool) -> [TranscriptBlock] {
+        let key = FoldKey(blocks: blocks, open: open, runs: runs, info: info, keepOpen: keepOpen, activity: activity)
+        if let cached = foldKey, cached == key { return foldValue }
+        let value = TranscriptBlock.folded(blocks, open: open, runs: runs, info: info, keepOpen: keepOpen, activity: activity)
+        foldKey = key
+        foldValue = value
+        return value
     }
 }
 
@@ -739,14 +804,24 @@ private struct EarlierLoader: View {
 /// run after it – except after the newest, whose divider stands before the
 /// shown run's entries. The session and the divider are passed in: a lazy
 /// row SwiftUI updates after detaching it has no environment to read.
-private struct EarlierRunView: View {
+/// Equatable on the run, the divider and the fold choices, so a body pass
+/// that changed none of them skips the row and its run is not folded again.
+private struct EarlierRunView: View, Equatable {
     let run: EarlierRun
     let session: SessionModel
     let divider: String?
+    /// The fold choices the run's blocks fold with (`TurnFolds`), passed in
+    /// so equality sees a fold the person made in this run.
+    let open: [String: Bool]
+    let runs: [String: Bool]
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.run == b.run && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.session === b.session
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: StepTrail.blockGap) {
-            ForEach(TranscriptBlock.folded(run.blocks, open: session.turnFolds.open, runs: session.turnFolds.runs, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
+            ForEach(TranscriptBlock.folded(run.blocks, open: open, runs: runs, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
         }
         .environment(\.markdownMemo, session.markdown)
         .environment(\.turnFolds, session.turnFolds)

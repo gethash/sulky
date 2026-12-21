@@ -1146,8 +1146,9 @@ import SwiftUI
 
 /// One earlier run of the shown workspace: its session, the
 /// last page of its transcript, and the run after it, which its divider
-/// names (“restarted · OpenCode · today 14:02”).
-struct EarlierRun: Identifiable {
+/// names (“restarted · OpenCode · today 14:02”). Equatable so the row that
+/// shows it can be skipped while none of it changed.
+struct EarlierRun: Identifiable, Equatable {
     let session: Session
     let next: Session
     let blocks: [TranscriptBlock]

@@ -128,7 +128,9 @@ struct MessageBlocks: View {
     @Environment(\.proseSelection) private var selection
 
     var body: some View {
-        let segments = MessageProse.segments(MessageProse.leaves(blocks))
+        // The layout is kept per message (`ProseLayoutMemo`), not rebuilt
+        // in every body pass.
+        let (_, segments) = ProseLayoutMemo.layout(blocks, message: message, entry: entry)
         let joined = entry != nil && selection != nil
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.offset) { i, s in

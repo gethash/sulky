@@ -7,7 +7,9 @@ import Foundation
 /// its one spine (`StepTrail`); each knows whether the spine goes on
 /// before and after it (`TrailLink`). Your prompt and the daemon's own
 /// lines stand between spines; a turn end is its spine's last node.
-public enum TranscriptBlock: Identifiable, Sendable {
+/// Equatable by its entries and spine, so a transcript's memo can tell an
+/// unchanged fold from a changed one without rebuilding it.
+public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     case prompt(Entry)
     case message(Entry, trail: TrailLink = .none)
     case thought(Entry, trail: TrailLink = .none)
