@@ -19,7 +19,7 @@ struct ToolGlyph: View {
 
     var body: some View {
         let moving = running && !reduceMotion && AppClock.fixed == nil
-        TimelineView(.animation(paused: !moving || !shown)) { ctx in
+        TimelineView(.animation(minimumInterval: ActivityLine.frameInterval, paused: !moving || !shown)) { ctx in
             Canvas { g, sz in
                 Self.draw(kind, at: moving ? ToolMotion.clock(ctx.date) : nil, in: &g, size: sz,
                           color: running ? Palette.ink : Palette.dim)
