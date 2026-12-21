@@ -718,7 +718,7 @@ func (m *Model) activityDiff(a *activityState) tea.Cmd {
 	}
 }
 
-func activityFoot(a *activityState) (keys, nav string) {
+func activityFoot() (keys, nav string) {
 	return hints(scopeActivity, "enter", "d"), hints(scopeActivity, "j", "t")
 }
 

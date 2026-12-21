@@ -1333,18 +1333,18 @@ func SetKey(path, table, key string, value any) error {
 // (project add, harness update).
 var fileMu sync.Mutex
 
-// LockFile holds the config file lock for a read-modify-write; call the
+// lockFile holds the config file lock for a read-modify-write; call the
 // returned function to release it.
-func LockFile() func() {
+func lockFile() func() {
 	fileMu.Lock()
 	return fileMu.Unlock
 }
 
-// WriteFile replaces path atomically (temporary file and rename), so a
+// writeFile replaces path atomically (temporary file and rename), so a
 // crash or a concurrent reader never sees a half-written config. A
 // symlinked config.toml (kept in a dotfiles repo) stays a link: the file
 // it points to is replaced.
-func WriteFile(path string, data []byte) error {
+func writeFile(path string, data []byte) error {
 	if target, err := filepath.EvalSymlinks(path); err == nil {
 		path = target
 	}

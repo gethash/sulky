@@ -15,7 +15,7 @@ import (
 // It holds the file lock throughout and writes atomically, so comments and
 // layout outside what fn touches survive and nobody sees half a change.
 func Edit(path string, fn func(cfg []byte) ([]byte, error)) error {
-	defer LockFile()()
+	defer lockFile()()
 	old, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -27,7 +27,7 @@ func Edit(path string, fn func(cfg []byte) ([]byte, error)) error {
 	if _, err := Parse(updated); err != nil {
 		return fmt.Errorf("updated config invalid: %w", err)
 	}
-	return WriteFile(path, updated)
+	return writeFile(path, updated)
 }
 
 // The editors read TOML's layout line by line, not as a full parser:

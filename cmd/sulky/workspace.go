@@ -851,7 +851,7 @@ func wsPurgeCmd() *cobra.Command {
 				return fmt.Errorf("purge either one archive or by --all / --archived-before, not both")
 			}
 			if len(args) == 0 {
-				return purgeFiltered(cmd, all, before, project, yes)
+				return purgeFiltered(all, before, project, yes)
 			}
 			if !yes {
 				return fmt.Errorf("purging archive history requires --yes")
@@ -876,7 +876,7 @@ func wsPurgeCmd() *cobra.Command {
 
 // purgeFiltered is ws purge with --all or --archived-before: a report, or
 // with yes the purge, one line per archive.
-func purgeFiltered(cmd *cobra.Command, all bool, before, project string, yes bool) error {
+func purgeFiltered(all bool, before, project string, yes bool) error {
 	q := api.WorkspacePurgeParams{All: all, Project: project, Confirm: yes}
 	switch {
 	case all && before != "":
