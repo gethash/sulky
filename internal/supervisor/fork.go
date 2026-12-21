@@ -179,6 +179,7 @@ func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, err
 	var copied []eventlog.Envelope
 	if res.Method != ForkNew {
 		if err := s.Store.SetForkedFrom(id, src.ID); err != nil {
+			s.failSession(id, "fork: "+err.Error())
 			return res, err
 		}
 		if copied, err = s.writeForkLog(id, src.ID, envs, cut, st.Usable()); err != nil {
@@ -219,7 +220,9 @@ func (s *Supervisor) Fork(ctx context.Context, req ForkRequest) (ForkResult, err
 		if err := l.acp.Call(hctx, acp.MethodSessionFork, fp, &opened); err != nil {
 			res.Method, res.Note = ForkTranscript, fmt.Sprintf("session/fork failed (%v): a new session, whose first prompt carries the transcript", err)
 			if text := transcriptText(src.ID, copied); text != "" {
-				_ = os.WriteFile(filepath.Join(s.Layout.SessionDir(id), forkPrefix), []byte(text), 0o600)
+				if err := os.WriteFile(filepath.Join(s.Layout.SessionDir(id), forkPrefix), []byte(text), 0o600); err != nil {
+					warnings = append(warnings, "the fork transcript could not be written ("+err.Error()+"): the first prompt carries no transcript")
+				}
 			}
 		}
 	}

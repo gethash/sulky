@@ -217,7 +217,9 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 		if err := s.Store.SetDriver(id, "external"); err != nil {
 			return HandoffResult{}, err
 		}
-		_ = s.Store.SetState(id, attention.External)
+		if err := s.Store.SetState(id, attention.External); err != nil {
+			s.Log.Error("handoff: state", "session", id, "err", err)
+		}
 		sess, _ = s.Store.Session(id)
 		return s.handedOff(sess), nil
 	}
@@ -230,11 +232,18 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 	if err := s.Store.SetDriver(id, "external"); err != nil {
 		return HandoffResult{}, err
 	}
-	revert := func() {
+	// revert gives the session back to sulky and returns the error Handoff
+	// fails with; a store that refuses the switch is logged and joined to
+	// it (the session then stays external while its harness runs).
+	revert := func(orig error) error {
 		l.mu.Lock()
 		l.handoff = false
 		l.mu.Unlock()
-		_ = s.Store.SetDriver(id, "sulky")
+		if err := s.Store.SetDriver(id, "sulky"); err != nil {
+			s.Log.Error("handoff: revert driver", "session", id, "err", err)
+			return errors.Join(orig, err)
+		}
+		return orig
 	}
 	for {
 		l.mu.Lock()
@@ -245,16 +254,14 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 			break
 		}
 		if st == attention.NeedsApproval {
-			revert()
-			return HandoffResult{}, errors.New("session waits for an approval – answer it first")
+			return HandoffResult{}, revert(errors.New("session waits for an approval – answer it first"))
 		}
 		if st != attention.Running && st != attention.Stalled && st != attention.Starting {
 			break
 		}
 		select {
 		case <-ctx.Done():
-			revert()
-			return HandoffResult{}, fmt.Errorf("waiting for turn end: %w", ctx.Err())
+			return HandoffResult{}, revert(fmt.Errorf("waiting for turn end: %w", ctx.Err()))
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
@@ -262,24 +269,20 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 	l.handoff = true
 	l.mu.Unlock()
 	if err := l.sendMsg(shim.ClientMsg{Op: "terminate"}); err != nil {
-		revert()
-		return HandoffResult{}, err
+		return HandoffResult{}, revert(err)
 	}
 	select {
 	case <-l.done:
 	case <-time.After(15 * time.Second):
-		revert()
-		return HandoffResult{}, errors.New("harness did not exit within 15s – the session stays with sulky")
+		return HandoffResult{}, revert(errors.New("harness did not exit within 15s – the session stays with sulky"))
 	case <-ctx.Done():
-		revert()
-		return HandoffResult{}, ctx.Err()
+		return HandoffResult{}, revert(ctx.Err())
 	}
 	if sess, err = s.Store.Session(id); err != nil {
 		return HandoffResult{}, err
 	}
 	if sess.EndedAt == 0 {
-		revert()
-		return HandoffResult{}, errors.New("harness exit was not confirmed – the session stays with sulky")
+		return HandoffResult{}, revert(errors.New("harness exit was not confirmed – the session stays with sulky"))
 	}
 	return s.handedOff(sess), nil
 }
