@@ -479,16 +479,12 @@ func (m *Model) histOnEvent(e api.Event) tea.Cmd {
 
 // eventHas reports whether an event's data is an object with key.
 func eventHas(data any, key string) bool {
-	b, err := json.Marshal(data)
-	if err != nil {
+	v, ok := decodeData[map[string]json.RawMessage](data)
+	if !ok {
 		return false
 	}
-	var v map[string]json.RawMessage
-	if json.Unmarshal(b, &v) != nil {
-		return false
-	}
-	_, ok := v[key]
-	return ok
+	_, has := v[key]
+	return has
 }
 
 // histFollowFile is ]/[ with History open: History follows the repo of the
@@ -616,27 +612,11 @@ func (h *histState) selectedCommit() (api.HistoryCommit, bool) {
 }
 
 func (h *histState) move(by int) bool {
-	var keys []string
-	at := -1
-	for _, r := range h.rows() {
-		if r.selectable() {
-			if h.key(r) == h.sel {
-				at = len(keys)
-			}
-			keys = append(keys, h.key(r))
-		}
-	}
-	if len(keys) == 0 {
+	k := nextKey(h.rows(), h.key, histRow.selectable, h.sel, by)
+	if k == "" || k == h.sel {
 		return false
 	}
-	next := clamp(at+by, 0, len(keys)-1)
-	if at < 0 {
-		next = 0
-	}
-	if keys[next] == h.sel {
-		return false
-	}
-	h.sel = keys[next]
+	h.sel = k
 	return true
 }
 
@@ -749,13 +729,24 @@ func (m *Model) histPatch(q api.WorkspaceDiffParams, p *histPane) tea.Cmd {
 	h.paneGen++
 	gen := h.paneGen
 	return func() tea.Msg {
-		var diffs []workspace.RepoDiff
-		if err := m.call(api.MWorkspaceDiff, q, &diffs); err != nil {
+		lines, err := sidePatch(m, q)
+		if err != nil {
 			return histPaneMsg{h: h, gen: gen, err: err.Error()}
 		}
-		p.lines = patchLines(diffs)
+		p.lines = lines
 		return histPaneMsg{h: h, gen: gen, pane: p}
 	}
+}
+
+// sidePatch asks for a diff and renders it as the side panels' patch
+// lines: History and the Timeline load their patch the same way, only the
+// message that carries it back differs.
+func sidePatch(m *Model, q api.WorkspaceDiffParams) ([]string, error) {
+	var diffs []workspace.RepoDiff
+	if err := m.call(api.MWorkspaceDiff, q, &diffs); err != nil {
+		return nil, err
+	}
+	return patchLines(diffs), nil
 }
 
 // patchLines are renderDiff's lines without its repo heads: History names

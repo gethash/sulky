@@ -1436,16 +1436,9 @@ func (m *Model) archiveMany(msg archiveManyMsg, idx []int, force bool) tea.Cmd {
 				bad++
 			}
 		}
-		text := fmt.Sprintf("archived %d workspace", len(done))
-		if len(done) != 1 {
-			text += "s"
-		}
+		text := "archived " + plural(len(done), "workspace")
 		if stopped > 0 {
-			text += fmt.Sprintf(" · %d agent", stopped)
-			if stopped != 1 {
-				text += "s"
-			}
-			text += " stopped"
+			text += " · " + plural(stopped, "agent") + " stopped"
 		}
 		if left := len(msg.its) - len(done); left > 0 && len(failed) == 0 {
 			var names []string

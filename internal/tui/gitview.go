@@ -413,16 +413,12 @@ func (m *Model) gitOnEvent(g *gitState, e api.Event) tea.Cmd {
 // gitTerminalOnly: a workspace.changed that only says a terminal changed
 // (a dev server started, a shell ended) – nothing of git.
 func gitTerminalOnly(data any) bool {
-	b, err := json.Marshal(data)
-	if err != nil {
+	v, ok := decodeData[map[string]json.RawMessage](data)
+	if !ok {
 		return false
 	}
-	var v map[string]json.RawMessage
-	if json.Unmarshal(b, &v) != nil {
-		return false
-	}
-	_, ok := v["terminal"]
-	return ok && len(v) == 1
+	_, has := v["terminal"]
+	return has && len(v) == 1
 }
 
 // ---- keys ----
@@ -684,10 +680,7 @@ func (s gitSection) facts() string {
 		return func(r gitRow) bool { t, _ := gitStateWords(r); return strings.HasPrefix(t, word) }
 	}
 	n := count(func(gitRow) bool { return true })
-	parts := []string{fmt.Sprintf("%d workspaces", n)}
-	if n == 1 {
-		parts[0] = "1 workspace"
-	}
+	parts := []string{plural(n, "workspace")}
 	for _, f := range []struct{ word, label string }{{"overlaps", "overlap"}, {"behind", "behind"}, {"landed", "landed"}} {
 		if k := count(is(f.word)); k > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", k, f.label))

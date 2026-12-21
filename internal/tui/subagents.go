@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -614,12 +613,4 @@ func relPath(p, root string) string {
 		}
 	}
 	return p
-}
-
-// subagentPlural: "2 subagents".
-func subagentChip(n int) string {
-	if n == 1 {
-		return "1 subagent"
-	}
-	return fmt.Sprintf("%d subagents", n)
 }
