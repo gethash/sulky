@@ -245,6 +245,32 @@ func Files(r store.WorkspaceRepo, dir string, ignored bool) (FileList, error) {
 	if dir != "" {
 		spec, prefix = dir+"/", dir+"/"
 	}
+	tracked, err := listTrackedFiles(r, env, spec)
+	if err != nil {
+		return out, err
+	}
+	ign, err := listIgnoredFiles(r, env, spec, ignored)
+	if err != nil {
+		return out, err
+	}
+	read := func(args ...string) (string, error) {
+		o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
+		if err != nil {
+			return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
+		}
+		return o, nil
+	}
+	st, err := read("status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=dirty")
+	if err != nil {
+		return out, err
+	}
+	entries := parseStatusEntries(st)
+	return buildFileList(r, out, prefix, tracked, ign, entries)
+}
+
+// listTrackedFiles returns the tracked files of a repo at dir, from HEAD's
+// tree or, when there is no commit, from the index.
+func listTrackedFiles(r store.WorkspaceRepo, env []string, spec string) ([]string, error) {
 	read := func(args ...string) (string, error) {
 		o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
 		if err != nil {
@@ -270,23 +296,36 @@ func Files(r store.WorkspaceRepo, dir string, ignored bool) (FileList, error) {
 		// repo without a commit is small).
 		o, err := read("ls-files", "-z", "--cached")
 		if err != nil {
-			return out, err
+			return nil, err
 		}
 		tracked = zlines(o)
 	}
-	var ign []string
-	if ignored {
-		o, err := read("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	return tracked, nil
+}
+
+// listIgnoredFiles returns the ignored files of a repo at dir, or nil when
+// ignored is false.
+func listIgnoredFiles(r store.WorkspaceRepo, env []string, spec string, ignored bool) ([]string, error) {
+	if !ignored {
+		return nil, nil
+	}
+	read := func(args ...string) (string, error) {
+		o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
 		if err != nil {
-			return out, err
+			return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
 		}
-		ign = zlines(o)
+		return o, nil
 	}
-	st, err := read("status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=dirty")
+	o, err := read("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	entries := parseStatusEntries(st)
+	return zlines(o), nil
+}
+
+// buildFileList returns the file list for a repo at dir, with entries for
+// the tracked, ignored and status entries, sorted and capped.
+func buildFileList(r store.WorkspaceRepo, out FileList, prefix string, tracked, ign []string, entries []statusEntry) (FileList, error) {
 	status := map[string]string{}
 	for _, s := range entries {
 		status[strings.TrimSuffix(s.path, "/")] = s.letter()
@@ -294,7 +333,6 @@ func Files(r store.WorkspaceRepo, dir string, ignored bool) (FileList, error) {
 			status[s.old] = "D" // moved away: still in HEAD's tree, gone here
 		}
 	}
-
 	byName := map[string]*FileEntry{}
 	add := func(p, untracked string) {
 		rest, ok := strings.CutPrefix(p, prefix)

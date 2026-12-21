@@ -1318,28 +1318,7 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		}
 		return
 	case "session_info_update":
-		r.Index.Kind = KindInfo
-		if info, ok := u.CodexError(); ok && s.promptID != "" && !s.loading && acp.CodexLimit(info) {
-			s.turnLimit = true
-		}
-		if u.SystemError() && !s.loading {
-			// Codex sends it before the error text and the prompt's
-			// answer; should it come after the
-			// answer, the turn that just ended is the one that failed.
-			if s.promptID != "" {
-				s.sysErr = true
-			} else if s.Status == AwaitingInput {
-				s.failTurn(e.TS, r)
-			}
-		}
-		if _, done := u.Compaction(); done && !s.loading {
-			s.CompactedAt = e.TS
-			r.ReportChanged = true
-		}
-		if t := oneLine(u.Title, 200); t != "" && t != s.Title {
-			s.Title = t
-			r.ReportChanged = true
-		}
+		s.foldSessionInfoUpdate(e, &u, r)
 		return
 	}
 	if rl := u.RateLimit(); rl != nil {
@@ -1417,13 +1396,7 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 	}
 	switch u.SessionUpdate {
 	case "agent_message_chunk":
-		t := u.ContentText()
-		r.Index.Kind = KindMessage
-		r.Index.Summary = oneLine(t, 200)
-		s.msgLine.write(t)
-		if last := s.msgLine.summary(); last != "" {
-			s.setSummary(last, r)
-		}
+		s.foldMessageChunk(&u, r)
 	case "agent_thought_chunk":
 		r.Index.Kind = KindThought
 		r.Index.Summary = oneLine(u.ContentText(), 200)
@@ -1431,27 +1404,9 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		r.Index.Kind = KindPrompt
 		r.Index.Summary = oneLine(u.ContentText(), 200)
 	case "tool_call":
-		s.msgLine = msgSummary{}
-		r.Index.Kind = KindToolCall
-		r.Index.Summary = u.Title
-		if u.Title != "" {
-			s.setSummary("⚙ "+u.Title, r)
-			s.summaryCall = u.ToolCallID
-		}
+		s.foldToolCall(&u, r)
 	case "tool_call_update":
-		r.Index.Kind = KindToolUpdate
-		title := u.Title
-		if title == "" && u.Status == "failed" {
-			// The failure names its call: Claude's last update carries
-			// no title. toolInfo still holds the call's latest one
-			// (noteToolInfo drops it only below).
-			title = s.toolInfo[u.ToolCallID].Title
-		}
-		r.Index.Summary = strings.TrimSpace(u.Status + " " + title)
-		if u.Title != "" && u.ToolCallID != "" && u.ToolCallID == s.summaryCall {
-			s.setSummary("⚙ "+u.Title, r)
-			s.summaryCall = u.ToolCallID
-		}
+		s.foldToolCallUpdate(&u, r)
 	case "plan", "plan_update", "plan_removed":
 		r.Index.Kind = KindPlan
 		if acp.Subagent(u.Meta) == (acp.SubagentMark{}) {
@@ -1468,6 +1423,74 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 		s.noteTool(&u, r)
 		s.notePlanFile(&u, e.TS, r)
 		s.foldSubagent(e, &u, nil, r)
+	}
+}
+
+// foldSessionInfoUpdate folds a session_info_update: Codex errors, system
+// errors, compaction and the session title.
+func (s *State) foldSessionInfoUpdate(e eventlog.Envelope, u *acp.SessionUpdate, r *Result) {
+	r.Index.Kind = KindInfo
+	if info, ok := u.CodexError(); ok && s.promptID != "" && !s.loading && acp.CodexLimit(info) {
+		s.turnLimit = true
+	}
+	if u.SystemError() && !s.loading {
+		// Codex sends it before the error text and the prompt's
+		// answer; should it come after the
+		// answer, the turn that just ended is the one that failed.
+		if s.promptID != "" {
+			s.sysErr = true
+		} else if s.Status == AwaitingInput {
+			s.failTurn(e.TS, r)
+		}
+	}
+	if _, done := u.Compaction(); done && !s.loading {
+		s.CompactedAt = e.TS
+		r.ReportChanged = true
+	}
+	if t := oneLine(u.Title, 200); t != "" && t != s.Title {
+		s.Title = t
+		r.ReportChanged = true
+	}
+}
+
+// foldMessageChunk folds an agent_message_chunk: the text of a message
+// entry, accumulated into the running summary.
+func (s *State) foldMessageChunk(u *acp.SessionUpdate, r *Result) {
+	t := u.ContentText()
+	r.Index.Kind = KindMessage
+	r.Index.Summary = oneLine(t, 200)
+	s.msgLine.write(t)
+	if last := s.msgLine.summary(); last != "" {
+		s.setSummary(last, r)
+	}
+}
+
+// foldToolCall folds a tool_call: the start of a tool call entry.
+func (s *State) foldToolCall(u *acp.SessionUpdate, r *Result) {
+	s.msgLine = msgSummary{}
+	r.Index.Kind = KindToolCall
+	r.Index.Summary = u.Title
+	if u.Title != "" {
+		s.setSummary("⚙ "+u.Title, r)
+		s.summaryCall = u.ToolCallID
+	}
+}
+
+// foldToolCallUpdate folds a tool_call_update: the status and title of an
+// existing tool call entry.
+func (s *State) foldToolCallUpdate(u *acp.SessionUpdate, r *Result) {
+	r.Index.Kind = KindToolUpdate
+	title := u.Title
+	if title == "" && u.Status == "failed" {
+		// The failure names its call: Claude's last update carries
+		// no title. toolInfo still holds the call's latest one
+		// (noteToolInfo drops it only below).
+		title = s.toolInfo[u.ToolCallID].Title
+	}
+	r.Index.Summary = strings.TrimSpace(u.Status + " " + title)
+	if u.Title != "" && u.ToolCallID != "" && u.ToolCallID == s.summaryCall {
+		s.setSummary("⚙ "+u.Title, r)
+		s.summaryCall = u.ToolCallID
 	}
 }
 
