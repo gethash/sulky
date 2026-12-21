@@ -805,7 +805,7 @@ path = %q
 	// daemon settings
 	var dc api.DaemonConfig
 	e.must(api.MConfigDaemon, nil, &dc)
-	if dc.StalledAfter != "20m" || dc.ConflictCheck != "30s" || dc.PortBlock != 10 || len(dc.PortRange) != 2 || dc.PortRange[0] != from || dc.ConfigFile != e.layout.Config() {
+	if dc.StalledAfter != "20m" || dc.ConflictCheck != "5m" || dc.PortBlock != 10 || len(dc.PortRange) != 2 || dc.PortRange[0] != from || dc.ConfigFile != e.layout.Config() {
 		t.Fatalf("daemon defaults: %+v", dc)
 	}
 	// workspaces hold ports (the main one and feat, side by side): new

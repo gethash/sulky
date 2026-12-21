@@ -14,7 +14,7 @@ path          = "/opt/homebrew/bin:/usr/bin:/bin"   # PATH for harnesses, git an
 stalled_after = "10m"           # running without any event this long → "stalled"
 port_range    = [20000, 29999]
 port_block    = 10              # ports per workspace: $PORT … $PORT+9
-conflict_check = "30s"          # how often the git check runs: overlapping changes, ahead/behind, change size ("0" turns it off)
+conflict_check = "5m"           # how often the git check runs: overlapping changes, ahead/behind, change size ("0" turns it off)
 
 [editor]
 name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
@@ -132,7 +132,7 @@ Durations use Go syntax (`90s`, `10m`, `1h30m`).
 | `stalled_after` | `"10m"` | a running session without any message for this long counts as stalled; a planner's `wait` stays 120 s below it (see `wait_max`) |
 | `port_range` | `[20000, 29999]` | ports handed out to workspaces |
 | `port_block` | `10` | ports per workspace |
-| `conflict_check` | `"30s"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace when a turn there ends; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
+| `conflict_check` | `"5m"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace when a turn there ends; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
 
 ## `[editor]`
 

@@ -207,7 +207,7 @@ func TestValidateErrors(t *testing.T) {
 }
 
 func TestDurations(t *testing.T) {
-	for in, want := range map[string]time.Duration{"": 30 * time.Second, "5s": 5 * time.Second, "0": 0, "bad": 30 * time.Second, "-1s": 30 * time.Second} {
+	for in, want := range map[string]time.Duration{"": 5 * time.Minute, "5s": 5 * time.Second, "0": 0, "bad": 5 * time.Minute, "-1s": 5 * time.Minute} {
 		if got := (Daemon{ConflictCheck: in}).ConflictCheckInterval(); got != want {
 			t.Errorf("conflict_check %q: %v, want %v", in, got, want)
 		}
