@@ -1215,10 +1215,18 @@ func (s *Store) Apply(a Apply) error {
 			return err
 		}
 	}
-	for _, e := range a.Events {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO event(session_id,seq,ts,direction,method,kind,summary) VALUES(?,?,?,?,?,?,?)`,
-			a.SessionID, e.Seq, e.TS, e.Direction, nullStr(e.Method), nullStr(e.Kind), nullStr(e.Summary)); err != nil {
+	if len(a.Events) > 0 {
+		// One statement for the batch: preparing it per row costs more
+		// than the insert.
+		ins, err := tx.Prepare(`INSERT OR IGNORE INTO event(session_id,seq,ts,direction,method,kind,summary) VALUES(?,?,?,?,?,?,?)`)
+		if err != nil {
 			return err
+		}
+		defer ins.Close()
+		for _, e := range a.Events {
+			if _, err := ins.Exec(a.SessionID, e.Seq, e.TS, e.Direction, nullStr(e.Method), nullStr(e.Kind), nullStr(e.Summary)); err != nil {
+				return err
+			}
 		}
 	}
 	for _, ap := range a.Opened {

@@ -147,11 +147,11 @@ func (s *Supervisor) CheckStalled(now time.Time, threshold time.Duration) {
 		// Since the last event, not since the threshold passed: clients
 		// say "no output for" from this time.
 		l.stallSince = l.state.LastTS
-		snap, prog := l.snapshot(), l.progress()
+		snap := l.snapshot()
 		l.mu.Unlock()
-		if err := s.Store.Apply(store.Apply{SessionID: l.id, Progress: prog}); err != nil {
-			s.Log.Error("stalled: store", "session", l.id, "err", err)
-		}
+		// with the rows the read loop has not written yet: the progress
+		// names their last seq
+		l.batch.flush()
 		s.Bus.Publish(bus.Event{Type: bus.SessionStateChanged, ProjectID: l.projectID, WorkspaceID: l.wsID, SessionID: l.id, Data: snap})
 	}
 }

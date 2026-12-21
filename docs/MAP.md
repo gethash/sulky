@@ -97,6 +97,7 @@ Where: `internal/daemon/`
 - `agentws_test.go` – agent workspaces
 - `archivestop_test.go` – archive and prune stopping the agent, archiving main
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
+- `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
 - `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so
 
 Tests: none.
@@ -136,6 +137,7 @@ Tests: `*_test.go`
 Where: `internal/supervisor/`
 
 - `supervisor.go` – start, handshake, `Recover`, sulky's MCP server
+- `storebatch.go` – a read loop's store writes: batches, what is written at once, the replay's skip of indexed rows
 - `lifecycle.go` – policies, stops, stalled, handoff
 - `options.go` – also the approvals guard
 - `stops.go`
@@ -148,6 +150,7 @@ Where: `internal/supervisor/`
 Tests:
 
 - `*_test.go`
+- `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's; benchmarks of a live and a replayed event
 - the daemon tests
 
 ## State
@@ -214,6 +217,7 @@ Tests:
 
 - `*_test.go`
 - `passstate_test.go` – the index pass
+- `apply_bench_test.go` – `Apply` per event and in batches
 - `notice_test.go` – `HoldNotice`
 
 ## Config

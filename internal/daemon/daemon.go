@@ -245,6 +245,13 @@ func Run(ctx context.Context, opts Options) error {
 		OnWriter:    d.onWriter,
 		Terminal:    d.terminalOutput,
 	}
+	// tests: how long an attach's replay may read nothing, and a pause
+	// before each replayed envelope, for a replay that outlasts that limit
+	for k, v := range map[string]*time.Duration{"SULKY_TEST_REPLAY_IDLE": &d.sup.ReplayIdle, "SULKY_TEST_REPLAY_PACE": &d.sup.ReplayPace} {
+		if t, err := time.ParseDuration(os.Getenv(k)); err == nil && t > 0 {
+			*v = t
+		}
+	}
 	// Without its hooks an agent's own commits name no session; that is
 	// all that is lost.
 	if err := supervisor.WriteGitHooks(l.GitHooks()); err != nil {

@@ -22,7 +22,7 @@ import (
 // and one session (s1) of it, as the lifecycle tests need. It returns the
 // store and the database's path, for a second connection that steers what
 // the store's own calls meet.
-func newTestStore(t *testing.T) (*store.Store, string) {
+func newTestStore(t testing.TB) (*store.Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "sulky.db")
 	st, err := store.Open(path)
