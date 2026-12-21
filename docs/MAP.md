@@ -155,6 +155,7 @@ Tests:
 Where: `internal/attention/`
 
 - `fold.go` – `Fold`
+- `frame.go` – an envelope's frame decoded once (`Frame`, `Result.Frame`): the update, a chunk's text, a call's files and output, a prompt's text, for the transcript, `CommandFacts` and the supervisor's live events
 - `lastplan.go` – the last markdown plan, plan files, a plan's heading and length:
   - `PlanHeading`, `PlanLines`
   - also an Approve Plan request's detail
@@ -169,6 +170,8 @@ Where: `internal/attention/`
 - `commands.go` – an execute call's command facts on its entry (command, cwd, exit status, start and end) per harness (`CommandFacts`, shared by the transcript builder and the supervisor's live events)
 
 Tests: `*_test.go`
+- `equivalence_test.go` – the fold, transcript and live path against `testdata/equivalence.golden` (logs of the fake agent's REPLAY scripts in `testdata/replay`, the bench logs) and the decoders as they were before `Frame`
+- `transcript_bench_test.go` – `BenchmarkNewTranscript`, `BenchmarkLivePath`, `BenchmarkLargeToolOutput`; a chat log and one with Claude- and Codex-shaped tool output
 
 ## ACP client
 

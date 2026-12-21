@@ -99,6 +99,7 @@ type Subagent struct {
 
 	msg       string // its last message so far (Report at the end, without a reply)
 	msgID     string // the messageId of msg's chunks (Claude: one per message)
+	msgText   *growingText
 	early     string // a launch reply that came before its end (see foldSessionMessage)
 	synthetic bool   // its subagent entry is sulky's, not a tool call
 	children  bool   // OpenCode sends its updates as child_update
@@ -424,16 +425,19 @@ func (s *State) foldChild(e eventlog.Envelope, a *Subagent, u *acp.SessionUpdate
 			}
 		}
 	case "agent_message_chunk":
-		t := u.ContentText()
+		t := s.contentText(u)
 		r.Index.Kind, r.Index.Summary = KindMessage, oneLine(t, 200)
 		if u.MessageID != "" && u.MessageID != a.msgID {
 			a.msg, a.msgID = "", u.MessageID // a new message: the last one is what counts
 		}
 		if len(a.msg) < MaxEntryText {
-			a.msg = cutText(a.msg + t)
+			if a.msgText == nil {
+				a.msgText = &growingText{}
+			}
+			a.msg = a.msgText.add(a.msg, t)
 		}
 	case "agent_thought_chunk":
-		r.Index.Kind, r.Index.Summary = KindThought, oneLine(u.ContentText(), 200)
+		r.Index.Kind, r.Index.Summary = KindThought, oneLine(s.contentText(u), 200)
 	case "tool_call", "tool_call_update":
 		if u.SessionUpdate == "tool_call" {
 			r.Index.Kind, r.Index.Summary = KindToolCall, u.Title
@@ -667,7 +671,7 @@ func (s *State) countAgentTool(a *Subagent, u *acp.SessionUpdate, r *Result) {
 	case "edit", "delete", "move":
 		edit = true
 	}
-	for _, l := range acp.ToolLocations(u.Content, u.Locations) {
+	for _, l := range s.toolLocations(u) {
 		if l.Path == "" {
 			continue
 		}

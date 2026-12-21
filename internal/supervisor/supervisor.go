@@ -1162,7 +1162,9 @@ func (l *liveSession) readLoop() {
 			l.writer(WriterEvent{Seq: env.Seq, TS: env.TS, Drop: DropAll})
 		}
 		if env.Dir == eventlog.DirIn {
-			if msg, err := acp.Parse(env.Frame); err == nil {
+			// The message the fold decoded: the fold and the handlers
+			// only read it.
+			if msg, err := attention.FrameOf(env, res).Message(); err == nil {
 				l.acp.Dispatch(msg)
 			}
 		}
@@ -1535,11 +1537,11 @@ func (l *liveSession) publish(env eventlog.Envelope, res attention.Result, plan 
 	if res.Reviewer {
 		ev.DecidedBy, ev.Rule = attention.DecidedByReviewer, res.ReviewerRisk
 	}
-	switch res.Index.Kind {
+	switch f := attention.FrameOf(env, res); res.Index.Kind {
 	case attention.KindMessage, attention.KindThought:
-		ev.Text, ev.MessageID = attention.ChunkOf(env.Frame)
+		ev.Text, ev.MessageID = f.Chunk()
 	case attention.KindToolCall, attention.KindToolUpdate, attention.KindSubagent, attention.KindPermission:
-		ev.Files = attention.FrameFiles(env.Frame)
+		ev.Files = f.Files()
 	case attention.KindDecision:
 		ev.MCP = decidedMCP
 	}

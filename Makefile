@@ -134,7 +134,7 @@ linux-systemd:
 
 # Fuzz every target for FUZZTIME (plain go test runs only their seeds).
 FUZZTIME ?= 20s
-FUZZ_TARGETS := ./internal/attention:FuzzFold ./internal/attention:FuzzMsgSummary ./internal/attention:FuzzCompoundNeverAllowed ./internal/attention:FuzzJSArgs \
+FUZZ_TARGETS := ./internal/attention:FuzzFold ./internal/attention:FuzzMsgSummary ./internal/attention:FuzzOneLine ./internal/attention:FuzzCompoundNeverAllowed ./internal/attention:FuzzJSArgs \
 	./internal/eventlog:FuzzReadFrom ./internal/forge:FuzzParseRemote \
 	./internal/config:FuzzParse ./internal/config:FuzzEditText ./internal/acp:FuzzParse ./internal/workspace:FuzzGitParsers \
 	./internal/store:FuzzSearchQuery ./internal/harness:FuzzParseCodexLimits
