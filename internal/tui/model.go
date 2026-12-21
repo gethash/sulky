@@ -195,6 +195,9 @@ type Model struct {
 	transcripts map[string]*transcript
 	options     map[string]api.SessionOptionsResult // by session id: what its agent offers, current values
 	commands    map[string][]acp.Command            // by session id: the agent's slash commands and skills
+	// commandsAsked: sessions whose commands were asked for on selection
+	// (Z's footer hint needs them), so a failing ask is not repeated.
+	commandsAsked map[string]bool
 	// attachments: files for the prompt in the composer (ctrl+o adds one
 	// through the path line, attaching = that line is open).
 	attachments []string
@@ -332,9 +335,10 @@ func New(dial Dialer, execFn ExecFunc) *Model {
 	return &Model{
 		dial: dial, exec: execFn, after: tea.Tick, now: time.Now, input: ti, ta: newComposer(),
 		transcripts: map[string]*transcript{}, subscribed: map[string]bool{}, details: map[string]*wsDetail{},
-		options:  map[string]api.SessionOptionsResult{},
-		commands: map[string][]acp.Command{},
-		folded:   map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
+		options:       map[string]api.SessionOptionsResult{},
+		commands:      map[string][]acp.Command{},
+		commandsAsked: map[string]bool{},
+		folded:        map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
 		turns:    map[string]*turnFacts{},
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
 	}
@@ -1663,7 +1667,7 @@ func (m *Model) afterSelection() tea.Cmd {
 		if it.session != nil && !it.setup {
 			cmds = append(cmds, m.loadTranscript(it.session.ID), m.loadTurns(it), m.loadEditLines(it.session.ID, it.ref))
 		}
-		cmds = append(cmds, m.loadHistory(it))
+		cmds = append(cmds, m.loadHistory(it), m.loadCommandsOnce(it.session))
 		if it.ws.State == store.WSError && m.details[it.wsID] == nil {
 			cmds = append(cmds, m.loadDetail(it))
 		}
@@ -1953,7 +1957,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if it.archived || it.archHead {
 		switch key {
-		case "y", "a", "A", "x", "m", "p", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "u", "t", "r", "o", "w", "i", "I":
+		case "y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "u", "t", "r", "o", "w", "i", "I":
 			return m, flash("archived – read only: "+hints(scopeArchived, "d", "R", "D"), true)
 		}
 		return m, nil
@@ -1977,7 +1981,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.argsOpen(it)
 	case "O":
 		return m, m.walkStart(it)
-	case "m", "p", "e", "v", "z", "c", "shift+tab", "s", "H", "R":
+	case "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "R":
 		return m, m.agentKey(key, it)
 	case "C", "P", "u", "t", "r", "o", "d", "w":
 		return m, m.workspaceKey(key, it)
@@ -2045,6 +2049,16 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 			return flash(pendingWords(wsTitle(it.ws)), true)
 		}
 		return m.startInput(inputStart, it, "")
+	case "Z":
+		switch {
+		case sess != nil && sess.State == attention.External:
+			return flash("handed off to the terminal – R takes it back into sulky first", true)
+		case !active:
+			return flash("Z needs a running agent – p starts it", true)
+		case busy(sess):
+			return flash("Z waits until the turn ends", true)
+		}
+		return m.compact(sess, wsTitle(it.ws))
 	case "e":
 		cmd := m.startInput(inputRename, it, "rename "+wsTitle(it.ws)+" (empty: the agent's title): ")
 		m.input.SetValue(it.ws.Title)
@@ -2544,6 +2558,53 @@ func (m *Model) loadCommands(sessionID string) tea.Cmd {
 		}
 		return commandsMsg{sessionID, v.Commands}
 	}
+}
+
+// hasCommand reports whether the agent offers the slash command name.
+func hasCommand(cmds []acp.Command, name string) bool {
+	return slices.ContainsFunc(cmds, func(c acp.Command) bool { return c.Name == name })
+}
+
+// canCompact: Z would send /compact now: the agent runs, no turn does and
+// it offers the command (as far as the commands are known).
+func (m *Model) canCompact(s *store.Session) bool {
+	return s != nil && s.EndedAt == 0 && s.State != attention.External && !busy(s) && hasCommand(m.commands[s.ID], "compact")
+}
+
+// compact is Z: the harness's /compact, sent as the composer sends a
+// prompt. Compaction deletes nothing, so there is no confirm. Commands
+// not known yet are asked first.
+func (m *Model) compact(s *store.Session, title string) tea.Cmd {
+	id := s.ID
+	cmds, known := m.commands[id]
+	return func() tea.Msg {
+		if !known {
+			var v api.SessionCommandsResult
+			if err := m.call(api.MSessionCommands, api.Target{Session: id}, &v); err == nil {
+				cmds = v.Commands
+			}
+		}
+		if !hasCommand(cmds, "compact") {
+			return flashMsg{"this agent offers no /compact", true}
+		}
+		if err := m.call(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Session: id}, Text: "/compact", AfterTurn: true}, nil); err != nil {
+			return flashMsg{err.Error(), true}
+		}
+		return flashMsg{"compacting the context in " + title, false}
+	}
+}
+
+// loadCommandsOnce asks a live session's commands the first time its row
+// is shown, so the footer knows whether Z works.
+func (m *Model) loadCommandsOnce(s *store.Session) tea.Cmd {
+	if s == nil || s.EndedAt != 0 || s.State == attention.External {
+		return nil
+	}
+	if _, known := m.commands[s.ID]; known || m.commandsAsked[s.ID] {
+		return nil
+	}
+	m.commandsAsked[s.ID] = true
+	return m.loadCommands(s.ID)
 }
 
 // suggestions: the commands matching a composer text that is "/" plus the

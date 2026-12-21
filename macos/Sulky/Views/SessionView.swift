@@ -138,31 +138,14 @@ struct SessionHeaderView: View {
             },
             configure: { kind, value in Task { await model.session.configure(kind: kind, value: value) } },
             showInfo: Binding(get: { model.showAgent }, set: { model.showAgent = $0 }),
-            showContext: Binding(get: { model.showContext }, set: { model.showContext = $0 }),
-            contextPopover: {
-                guard let s = session else { return AnyView(EmptyView()) }
-                let compact = model.session.commands.first { $0.name == "compact" }
-                return AnyView(ContextPopover(workspace: row.workspace.displayTitle, session: s, turns: model.session.history, canCompact: compact != nil && s.isActive) {
-                    model.showContext = false
-                    Task { _ = await model.session.send("/compact", attachments: []) }
-                }
-                .task { await model.session.loadHistory() })
-            },
             // The mode button lives in the composer's status line.
             focusMenu: model.agentFocusesMenu,
-            compactedAt: ContextFill.compaction(in: model.session.history, reported: session?.compactedAt ?? 0),
             weekSpend: { await model.weekSpend(project: row.project.id) },
             loading: model.session.isStale && !model.session.entries.isEmpty,
             chips: { AnyView(HeaderChips(row: row)) },
             renaming: Binding(get: { model.renamingRef == row.ref }, set: { model.renamingRef = $0 ? row.ref : nil }),
             shortName: row.workspace.name,
             rename: { t in Task { await model.rename(ref: row.ref, title: t) } })
-        // The turns' context, for “compacted 14:02”: again when a report
-        // changes it. A new session's snapshot loads it already.
-        .task(id: session?.contextUsed ?? 0) {
-            guard session?.contextSize ?? 0 > 0, !model.session.loading else { return }
-            await model.session.loadHistory()
-        }
     }
 }
 

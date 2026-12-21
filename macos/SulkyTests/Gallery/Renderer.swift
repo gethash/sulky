@@ -66,7 +66,7 @@ enum Renderer {
         host.display()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
         host.cacheDisplay(in: host.bounds, to: rep)
-        window.close()
+        release(window)
         return rep.representation(using: .png, properties: [:])
     }
 }
@@ -103,8 +103,21 @@ extension Renderer {
         frame.display()
         guard let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return nil }
         frame.cacheDisplay(in: frame.bounds, to: rep)
-        window.close()
+        release(window)
         return rep.representation(using: .png, properties: [:])
+    }
+
+    /// Closes the window and tears its SwiftUI graph down now. A closed
+    /// window kept its hosting view, and with it the view's attribute
+    /// graph: over the whole gallery (every scene in four themes)
+    /// AttributeGraph's table ran out of room and aborted the run
+    /// (precondition_failure in AG::data::table::grow_region).
+    private static func release(_ window: NSWindow) {
+        window.orderOut(nil)
+        window.contentViewController = nil
+        window.contentView = nil
+        window.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 }
 

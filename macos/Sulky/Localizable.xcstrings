@@ -7744,11 +7744,23 @@
       }
     },
     "Compact": {
+      "comment": "Composer: sends the agent's /compact",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kompakt"
+            "value": "Kompaktieren"
+          }
+        }
+      }
+    },
+    "Compact Context": {
+      "comment": "Menu",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontext kompaktieren"
           }
         }
       }
@@ -7760,6 +7772,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jetzt kompaktieren"
+          }
+        }
+      }
+    },
+    "Compact context": {
+      "comment": "Composer: Compact for VoiceOver",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontext kompaktieren"
+          }
+        }
+      }
+    },
+    "Compact the context · sends /compact": {
+      "comment": "Composer: Compact's tooltip",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontext kompaktieren · sendet /compact"
+          }
+        }
+      }
+    },
+    "Compact waits until the turn ends": {
+      "comment": "Composer: Compact's tooltip while a turn runs",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kompaktieren wartet, bis der Turn endet"
           }
         }
       }

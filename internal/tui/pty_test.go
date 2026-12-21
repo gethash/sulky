@@ -584,7 +584,7 @@ env     = { FAKE_CODEX_LIMITS = "8,2", FAKE_CODEX_LIMITS_BY_ID = "codex_spark,GP
 		var u api.AccountUsageResult
 		return d.call(api.MAccountUsage, nil, &u) == nil && len(u.Windows) >= 3
 	})
-	for _, w := range []int{160, 200} {
+	for _, w := range []int{180, 200} { // the footer's keys win; Z compact takes room at 160
 		s := d.openUI(t, w, 24, color.Black)
 		s.waitFor("GPT-5.3-Codex-Spark 5h 50%")
 		s.frameHolds()

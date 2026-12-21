@@ -2,10 +2,10 @@ import SulkyKit
 import SwiftUI
 
 /// The top of the workspace (SessionHeader, HeaderChips): line 1 the title
-/// and “· project”, the context gauge and icon buttons; line 2 the state as
-/// a dot and word with its age, then one row of chips – Agent · Branch |
-/// PR · Plan · Run · Subagents – each with a popover, the capsule only on
-/// a live one. The Agent chip is the old facts
+/// and “· project” and the icon buttons; line 2 the state as a dot and
+/// word with its age, then one row of chips – Agent · Branch | PR · Plan ·
+/// Run · Subagents – each with a popover, the capsule only on a live one.
+/// The Agent chip is the old facts
 /// pill (⌘I); the chips after it come from `chips`.
 struct SessionHeader: View {
     /// The workspace's title (its short name while it has none).
@@ -18,19 +18,14 @@ struct SessionHeader: View {
     var buttons: [HeaderButton] = [.diff, .handOff]
     var perform: (HeaderButton) -> Void = { _ in }
     var configure: (String, String) -> Void = { _, _ in }
-    /// The Agent chip's popover (⌘I) and the context popover (⌃⌘K), owned
-    /// by the window so the menu commands open them too.
+    /// The Agent chip's popover (⌘I), owned by the window so the menu
+    /// command opens it too.
     var showInfo: Binding<Bool> = .constant(false)
-    var showContext: Binding<Bool> = .constant(false)
-    var contextPopover: () -> AnyView = { AnyView(EmptyView()) }
     /// The mode button (`StopButton`) until the composer's
     /// status line takes it.
     var modeButton: () -> AnyView = { AnyView(EmptyView()) }
     /// The Agent popover opens with its first menu focused.
     var focusMenu = false
-    /// When the context last dropped by half or more between two turns: a
-    /// compaction (ContextGauge README), shown once until the next report.
-    var compactedAt: Date? = nil
     /// What API keys cost the project this week, loaded when
     /// the Agent popover opens.
     var weekSpend: () async -> String? = { nil }
@@ -70,15 +65,6 @@ struct SessionHeader: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-                if let session, session.contextSize > 0 {
-                    Button { showContext.wrappedValue.toggle() } label: {
-                        ContextGauge(fill: ContextFill(used: session.contextUsed, size: session.contextSize, compactedAt: compactedAt))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("header.context")
-                    .help(Text(verbatim: AppCommand.command(.showContext).tooltip))
-                    .popover(isPresented: showContext, arrowEdge: .bottom) { contextPopover() }
-                }
                 if session?.isActive == true {
                     modeButton()
                 }

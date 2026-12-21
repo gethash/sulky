@@ -1075,6 +1075,18 @@ func pick(m *Model, section, ref string) {
 	}
 }
 
+// contextOf selects the waiting search-ui session and gives it a context
+// fill (and, when compactedAt is not 0, a compaction at that unix ms).
+func contextOf(t *testing.T, m *Model, used, size, compactedAt int64) {
+	t.Helper()
+	pick(m, "inbox", "shop/search-ui")
+	it, ok := m.selected()
+	if !ok || it.session == nil {
+		t.Fatal("no session on shop/search-ui")
+	}
+	it.session.ContextUsed, it.session.ContextSize, it.session.CompactedAt = used, size, compactedAt
+}
+
 // pickEntry selects an inbox entry by its id (a workspace can list a
 // session and a proposal).
 func pickEntry(m *Model, id string) {
@@ -1361,6 +1373,19 @@ var scenes = []scene{
 			key(t, m, "p")
 			typeText(m, "/co")
 		}},
+	{id: "input-context", group: "Input", title: "p: the composer's first line names the session's context (always, not only from 60 %)", cols: 140, rows: 40,
+		setup: func(t *testing.T, m *Model) { contextOf(t, m, 122000, 200000, 0); key(t, m, "p") }},
+	{id: "input-context-full", group: "Input", title: "From 90 % the composer says the next turn may compact", cols: 140, rows: 40,
+		setup: func(t *testing.T, m *Model) { contextOf(t, m, 186000, 200000, 0); key(t, m, "p") }},
+	{id: "input-context-compacted", group: "Input", title: "After a compaction the composer says when, once", cols: 140, rows: 40,
+		setup: func(t *testing.T, m *Model) {
+			contextOf(t, m, 42000, 200000, galleryNow.Add(-4*time.Minute).UnixMilli())
+			key(t, m, "p")
+		}},
+	{id: "input-context-80", group: "Input", title: "At 80 columns the rule shrinks first, then the context goes", cols: 80, rows: 24,
+		setup: func(t *testing.T, m *Model) { contextOf(t, m, 122000, 200000, 0); key(t, m, "p") }},
+	{id: "footer-compact", group: "Agent", title: "Z compact in the footer: the agent idles and offers /compact", cols: 140, rows: 40,
+		setup: func(t *testing.T, m *Model) { contextOf(t, m, 122000, 200000, 0) }},
 	{id: "input-commit", group: "Input", title: "C: commit message", cols: 160, rows: 46,
 		setup: func(t *testing.T, m *Model) {
 			openBoard(m, "shop", "shop/checkout-v2")

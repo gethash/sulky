@@ -1064,3 +1064,46 @@ func TestFirstPromptFollows(t *testing.T) {
 		t.Fatalf("new process: status %s", s.Status)
 	}
 }
+
+// TestCompactionOfEveryHarness: CompactedAt as each harness reports it
+// (docs/spikes): Claude's compact tool, Codex's think call whose update
+// names only the id, OpenCode's info update; Antigravity reports nothing,
+// so its /compact prompt counts once it ends normally.
+func TestCompactionOfEveryHarness(t *testing.T) {
+	prompt := func(text string) step {
+		return step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"` + text + `"}]}}`}
+	}
+	const endTurn = `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"end_turn"}}`
+	answer := step{"in", endTurn}
+	for _, c := range []struct {
+		name  string
+		steps []step
+		want  int64 // the step's TS (100 + index), 0: none
+	}{
+		{"claude", []step{prompt("/compact"),
+			upd(`{"sessionUpdate":"tool_call","toolCallId":"c","kind":"think","title":"Compact conversation","status":"in_progress","_meta":{"claudeCode":{"toolName":"compact"}}}`),
+			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"completed","_meta":{"claudeCode":{"toolName":"compact"}}}`),
+			answer}, 107},
+		{"codex", []step{prompt("/compact"),
+			upd(`{"sessionUpdate":"tool_call","toolCallId":"k","kind":"think","title":"Compact conversation","status":"in_progress"}`),
+			upd(`{"sessionUpdate":"tool_call_update","toolCallId":"k","status":"completed"}`),
+			answer}, 107},
+		{"opencode", []step{prompt("/compact"),
+			upd(`{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"status":"started","reason":"manual"}}}`),
+			upd(`{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"status":"completed","reason":"manual"}}}`),
+			answer}, 107},
+		{"antigravity", []step{prompt("/compact"),
+			upd(`{"sessionUpdate":"usage_update","used":13052,"size":1048576}`),
+			answer}, 107},
+		{"with instructions", []step{prompt("/compact keep the plan"), answer}, 106},
+		{"another command", []step{prompt("/compactify"), answer}, 0},
+		{"plain prompt", []step{prompt("compact the code"), answer}, 0},
+		{"cancelled", []step{prompt("/compact"), step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"cancelled"}}`}}, 0},
+		{"failed", []step{prompt("/compact"), step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"boom"}}`}}, 0},
+	} {
+		s, _ := run(t, append(append([]step{}, handshake...), c.steps...))
+		if s.CompactedAt != c.want {
+			t.Errorf("%s: compacted at %d, want %d", c.name, s.CompactedAt, c.want)
+		}
+	}
+}

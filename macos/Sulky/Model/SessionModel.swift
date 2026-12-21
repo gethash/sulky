@@ -220,13 +220,27 @@ import SwiftUI
         return [SessionState.running, SessionState.needsApproval, SessionState.stalled, SessionState.starting].contains(s.state)
     }
 
+    /// Compact in the composer and the menu: there while the agent offers
+    /// `/compact` and the session runs here, live between turns.
+    var compactState: CompactAvailability {
+        let live = session.map { $0.isActive && $0.state != SessionState.external } ?? false
+        return CompactAvailability.of(offered: commands.contains { $0.name == "compact" }, active: live, turnRunning: turnRunning)
+    }
+
+    /// Sends the agent's `/compact` (never queued: only between turns).
+    func compact() async {
+        guard compactState == .enabled else { return }
+        _ = await send("/compact", attachments: [])
+    }
+
     /// The gallery's sessions: shown without a daemon.
     func stage(row: BoardRow, entries: [Entry], approvals: [Approval] = [], options: SessionOptions? = nil, history: [Turn] = [],
                reveal: Int? = nil, words: [String] = [], editHunks: [String: Int] = [:], editPatches: [String: EditHunks.Patch] = [:],
-               ring: Bool = false, subagents: [Subagent] = []) {
+               ring: Bool = false, subagents: [Subagent] = [], commands: [AgentCommand] = []) {
         self.editHunks = editHunks
         self.editPatches = editPatches
         self.subagents = subagents
+        self.commands = commands
         feedTask?.cancel()
         revealSeq = reveal
         revealWords = words

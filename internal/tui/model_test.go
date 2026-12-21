@@ -1920,3 +1920,115 @@ func TestEnterLowRankKeepsBoardFocus(t *testing.T) {
 		t.Fatalf("flash %q", m.flash)
 	}
 }
+
+// compactSetup is the fixture with shop/feat's agent idle at 61 % context
+// and the commands it offers.
+func compactSetup(t *testing.T, commands ...string) (*Model, *fakeConn) {
+	t.Helper()
+	f := fixture()
+	st := f.data[api.MStatus].(api.StatusResult)
+	s := st.Rows[1].Session
+	s.State, s.ContextUsed, s.ContextSize = attention.AwaitingInput, 61000, 100000
+	var cmds []acp.Command
+	for _, c := range commands {
+		cmds = append(cmds, acp.Command{Name: c})
+	}
+	f.data[api.MSessionCommands] = api.SessionCommandsResult{SessionID: "s2", Commands: cmds}
+	m := newTestModel(func() (Conn, error) { return f, nil })
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	drive(t, m, m.Init(), 0)
+	selectRef(t, m, "shop/feat")
+	drive(t, m, m.afterSelection(), 0)
+	return m, f
+}
+
+// Z sends /compact as a prompt to an idle agent that offers it, and the
+// footer offers the key only then.
+func TestCompactKey(t *testing.T) {
+	m, f := compactSetup(t, "compact", "context")
+	if !strings.Contains(plain(m), "Z compact") {
+		t.Fatalf("the footer misses Z compact:\n%s", plain(m))
+	}
+	key(t, m, "Z")
+	if c := f.find(api.MSessionPrompt); len(c) != 1 || !strings.Contains(c[0], `"text":"/compact"`) || !strings.Contains(c[0], `"session":"s2"`) || strings.Contains(c[0], "attachments") {
+		t.Fatalf("prompt calls: %q", c)
+	}
+	if !strings.Contains(m.flash, "compacting") {
+		t.Fatalf("flash = %q", m.flash)
+	}
+}
+
+// While a turn runs Z waits: nothing is sent, the footer does not offer it.
+func TestCompactWaitsForTheTurn(t *testing.T) {
+	m, f := compactSetup(t, "compact")
+	m.status.Rows[1].Session.State = attention.Running
+	m.rebuild()
+	if strings.Contains(plain(m), "Z compact") {
+		t.Fatal("the footer offers Z while a turn runs")
+	}
+	key(t, m, "Z")
+	if n := len(f.find(api.MSessionPrompt)); n != 0 {
+		t.Fatalf("%d prompts sent while the turn runs", n)
+	}
+	if m.flash != "Z waits until the turn ends" {
+		t.Fatalf("flash = %q", m.flash)
+	}
+}
+
+// An agent without /compact gets nothing and says so.
+func TestCompactNotOffered(t *testing.T) {
+	m, f := compactSetup(t, "context")
+	if strings.Contains(plain(m), "Z compact") {
+		t.Fatal("the footer offers Z without the command")
+	}
+	key(t, m, "Z")
+	if n := len(f.find(api.MSessionPrompt)); n != 0 {
+		t.Fatalf("%d prompts sent", n)
+	}
+	if m.flash != "this agent offers no /compact" {
+		t.Fatalf("flash = %q", m.flash)
+	}
+}
+
+// The composer's first line names the context of the session it writes
+// to; the rule shrinks first, then the context goes.
+func TestComposerRuleContext(t *testing.T) {
+	m, _ := compactSetup(t, "compact")
+	first := func() string {
+		for _, l := range strings.Split(plain(m), "\n") {
+			if strings.Contains(l, "answer → Add the header") {
+				return l
+			}
+		}
+		t.Fatalf("no composer rule:\n%s", plain(m))
+		return ""
+	}
+	key(t, m, "p")
+	if l := first(); !strings.Contains(l, "answer → Add the header context 61%  ──") || !strings.Contains(l, "enter send") {
+		t.Fatalf("rule: %q", l)
+	}
+	s := m.status.Rows[1].Session
+	s.ContextUsed = 93000
+	if l := first(); !strings.Contains(l, "context 93% · next turn may compact") {
+		t.Fatalf("rule at 93 %%: %q", l)
+	}
+	s.ContextUsed, s.CompactedAt = 21000, galleryNow.UnixMilli()
+	m.rebuild()
+	want := "context 21% · compacted " + galleryNow.Format("15:04")
+	if l := first(); !strings.Contains(l, want) {
+		t.Fatalf("rule after a compaction: %q, want %q", l, want)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 85, Height: 40})
+	if l := first(); strings.Contains(l, "context") || !strings.Contains(l, "enter send") {
+		t.Fatalf("narrow rule: %q", l)
+	}
+}
+
+// No context line on the commit composer.
+func TestComposerRuleContextNotInCommit(t *testing.T) {
+	m, _ := compactSetup(t, "compact")
+	key(t, m, "C")
+	if strings.Contains(plain(m), "context 61%  ─") { // the pane's chip says "context 61%" too
+		t.Fatalf("the commit composer shows a context:\n%s", plain(m))
+	}
+}

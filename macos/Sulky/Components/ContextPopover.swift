@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 
 /// What a session's context number means for the next turns,
-/// opened from the gauge in the header or with ⌃⌘K: the number, one bar,
+/// opened from the ring in the composer's status line or with ⌃⌘K: the number, one bar,
 /// the context after each turn, average and largest turn, money, the
 /// harness's compact command, and where the numbers come from.
 ///

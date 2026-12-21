@@ -132,6 +132,7 @@ After these, Go › Project lists All Projects and every project, a checkmark on
 | rewind | – | – | main | Rewind… | – |
 | editInEditor | ⌥⌘E | – | main | Edit in Editor | – |
 | showContext | ⌃⌘K | – | main | Show Context | – |
+| compactContext | – | – | main | Compact Context | – |
 | sendAtReset | – | – | main | Send at Reset… | – |
 
 ### Inbox menu

@@ -240,7 +240,7 @@ enum CommandID: String, CaseIterable, Sendable {
     case nextWaiting, projectDetail, back
     // Session
     case allowOnce, allowAlways, deny, denyWithReason, reply, removeQueued, cancelTurn, attach, dictate
-    case stopSession, handOff, reclaim, sessionInfo, showSubagents, stopSubagent, changeOptions, showContext, sendAtReset
+    case stopSession, handOff, reclaim, sessionInfo, showSubagents, stopSubagent, changeOptions, showContext, compactContext, sendAtReset
     // The Subagents popover's List | Timeline, in no menu.
     case subagentsView
     // A subagent's lane beside the transcript.

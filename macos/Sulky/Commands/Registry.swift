@@ -298,6 +298,9 @@ extension AppCommand {
                    perform: { m in m.session.canCycleStop(forward: false) ? m.session.cycleStop(forward: false) : m.cycleStartStop(forward: false) }),
         AppCommand(id: .showContext, title: LocalizedStringResource("Show Context", comment: "Menu"), shortcut: Shortcut("k", [.command, .control]), menu: .session,
                    isEnabled: { ($0.session.session?.contextSize ?? 0) > 0 }, perform: { $0.view = .inbox; $0.showContext.toggle() }),
+        // The composer's Compact button, by menu: only between turns.
+        AppCommand(id: .compactContext, title: LocalizedStringResource("Compact Context", comment: "Menu"), menu: .session,
+                   isEnabled: { $0.session.compactState == .enabled }, perform: { m in Task { await m.session.compact() } }),
         AppCommand(id: .sendAtReset, title: LocalizedStringResource("Send at Reset…", comment: "Menu"), menu: .session,
                    isEnabled: { $0.session.session.map { $0.state == SessionState.rateLimited && $0.rateLimitResetsAt > 0 } ?? false },
                    perform: { _ in NotificationCenter.default.post(name: .sendComposer, object: nil) }),

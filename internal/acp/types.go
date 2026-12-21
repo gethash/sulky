@@ -939,10 +939,15 @@ func (u *SessionUpdate) SpawnsSubagent() (bool, string) {
 // Compaction tells whether an update reports a compaction of the
 // context, and whether it has finished. Claude's adapter, for a client
 // without the session.compaction capability, runs it as a tool call
-// ("Compact conversation", _meta.claudeCode.toolName "compact"); OpenCode
-// sends session_info_update with _meta["opencode/compaction"].status
-// started and completed.
+// ("Compact conversation", _meta.claudeCode.toolName "compact"); Codex
+// (codex-acp 2.13.0) runs the same title as a think tool call without
+// _meta, its completing update naming only the id; OpenCode sends
+// session_info_update with _meta["opencode/compaction"].status started
+// and completed (docs/spikes).
 func (u *SessionUpdate) Compaction() (compact, done bool) {
+	if u.SessionUpdate == "tool_call" && u.Kind == "think" && u.Title == "Compact conversation" {
+		return true, u.Status == "completed"
+	}
 	if len(u.Meta) == 0 {
 		return false, false
 	}

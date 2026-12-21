@@ -211,15 +211,35 @@ struct R2SessionTests {
         }
     }
 
-    /// Compact Now is offered when the agent has /compact and sends it.
+    /// Compact (the composer's button, Session › Compact Context) is offered
+    /// when the agent has /compact and sends it between turns.
     @Test func compactSendsSlashCommand() async throws {
         try await withApp { d, model, api in
             try await startSession(api, workspace: "web/a", prompt: "hello")
             try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
             model.select(ref: "web/a")
             try await waitUntil("the agent's commands") { model.session.commands.contains { $0.name == "compact" } }
-            #expect(await model.session.send("/compact", attachments: []))
+            #expect(model.session.compactState == .enabled)
+            let compact = try #require(AppCommand.all.first { $0.id == .compactContext })
+            #expect(compact.isEnabled(model))
+            compact.run(model)
             try await waitUntil("the command went out") { model.session.entries.contains { $0.text == "echo: /compact" } }
+        }
+    }
+
+    /// While a turn runs Compact waits: dimmed, never queued.
+    @Test func compactWaitsWhileATurnRuns() async throws {
+        try await withApp { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "PERMIT")
+            model.select(ref: "web/a")
+            try await waitUntil("the approval") { !model.session.openApprovals.isEmpty }
+            try await waitUntil("the agent's commands") { model.session.commands.contains { $0.name == "compact" } }
+            #expect(model.session.compactState == .waiting)
+            let compact = try #require(AppCommand.all.first { $0.id == .compactContext })
+            #expect(!compact.isEnabled(model))
+            compact.run(model)
+            await model.session.compact()
+            #expect(model.session.queued.isEmpty, "Compact never queues")
         }
     }
 

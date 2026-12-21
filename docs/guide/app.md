@@ -119,7 +119,7 @@ Drag through an agent’s answer to select paragraphs, headings, lists and quote
 
 Press ⌘C to copy the selection as plain text. Task boxes become `[ ]` and `[x]`. A blank line separates messages and blocks. To copy an entire answer with its original Markdown, right-click it and choose **Copy Message**. VoiceOver offers the same action.
 
-Links read as links: `ink` text with a `dim` underline, never blue; a search hit's underline is `ink`. Bare `http(s)://` addresses in the agent's words, thoughts, your prompt and tool output are links too. A click opens the browser, ⌘-click copies the address. The context shows “compacted 14:02” only when the harness reported a compaction (Claude Code and OpenCode do, Codex does not).
+Links read as links: `ink` text with a `dim` underline, never blue; a search hit's underline is `ink`. Bare `http(s)://` addresses in the agent's words, thoughts, your prompt and tool output are links too. A click opens the browser, ⌘-click copies the address. The context shows “compacted 14:02” after a compaction: Claude Code, Codex and OpenCode report it, also when they compact on their own; with Antigravity sulky sees only the `/compact` you sent.
 
 #### Calls of sulky's own tools
 
@@ -389,7 +389,7 @@ Wrap Lines and Hide Whitespace are remembered with the layout; selection and com
 
 ### Search (⌘F)
 
-Search (⌘F) finds words in every transcript, also of earlier runs and archived workspaces. ⌃⌘K shows how full the agent's context is after each turn.
+Search (⌘F) finds words in every transcript, also of earlier runs and archived workspaces. The ring and numbers in the composer's status line show how full the agent's context is after each turn (yellow from 75 %, red from 90 %); a click or ⌃⌘K opens the details above the composer. Compact, beside it, sends the agent's own `/compact` between turns (Session › Compact Context does the same); while a turn runs it waits.
 
 ## Commit and pull request
 

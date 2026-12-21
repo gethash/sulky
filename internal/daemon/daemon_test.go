@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 	if addr := os.Getenv(devServerEnv); addr != "" {
 		serveDev(addr)
 	}
+	testenv.LeaveSession()
 	var err error
 	if bins, err = testenv.Build(); err != nil {
 		panic(err)

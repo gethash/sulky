@@ -307,6 +307,12 @@ private struct ComposerBody: View {
         .disabled(c.sending || !model.isOnline)
         .modifier(ComposerEvents(c: c, f: f, start: start, focused: focused))
         .sheet(isPresented: Bindable(s).showRewind) { RewindSheet() }
+        // The turns' context, for “compacted 14:02”: again when a report
+        // changes it. A new session's snapshot loads it already.
+        .task(id: s.session?.contextUsed ?? 0) {
+            guard s.session?.contextSize ?? 0 > 0, !s.loading else { return }
+            await s.loadHistory()
+        }
     }
 }
 
@@ -499,17 +505,12 @@ private struct ComposerStatusLine: View {
     @Binding var choice: StartChoice?
 
     var body: some View {
-        // Whole or not at all: hints cut to “/ co… @ …” say nothing, so
-        // a line too narrow for them drops them and keeps the rest whole.
-        ViewThatFits(in: .horizontal) {
-            line(hints: true)
-            line(hints: false)
-        }
-        .font(.style(.meta))
-        .foregroundStyle(Palette.dim)
+        line
+            .font(.style(.meta))
+            .foregroundStyle(Palette.dim)
     }
 
-    private func line(hints: Bool) -> some View {
+    private var line: some View {
         let s = model.session
         return HStack(spacing: Space.s2) {
             switch c.mode {
@@ -528,12 +529,17 @@ private struct ComposerStatusLine: View {
                 }
             }
             if c.dictation.listening { LevelBars(levels: c.dictation.levels) }
-            Spacer(minLength: Space.s2)
-            if f.startsHere, c.mode != .shell, c.mode != .memory {
-                startPickers(.harness)
-                StartAuth(harness: model.harnesses.first { $0.name == start.harness }).lineLimit(1).fixedSize()
+            // Whole or not at all: hints cut to “/ co… @ …” say nothing, so
+            // the room left beside the mode, model and Send picks the first
+            // that fits. The key hints go first, then the context's words,
+            // then its numbers: the ring and Compact stay.
+            ViewThatFits(in: .horizontal) {
+                tail(hints: true, numbers: .whole)
+                tail(hints: false, numbers: .whole)
+                tail(hints: false, numbers: .short)
+                tail(hints: false, numbers: .none)
             }
-            trailing(hints: hints)
+            .frame(maxWidth: .infinity, alignment: .trailing)
             // ⇧⌘D for the mouse; the field takes nothing while it is in an
             // editor or handed off.
             if c.editorApp == nil, !f.handedOff {
@@ -596,6 +602,22 @@ private struct ComposerStatusLine: View {
         return name.isEmpty ? folder : folder + "/" + name
     }
 
+    /// Everything right of the mode and model up to the mic: before the
+    /// start the harness and how it bills (in every variant: they never
+    /// drop), then the hints and the context.
+    private func tail(hints: Bool, numbers: ContextReadout.Numbers) -> some View {
+        HStack(spacing: Space.s2) {
+            if f.startsHere, c.mode != .shell, c.mode != .memory {
+                startPickers(.harness)
+                StartAuth(harness: model.harnesses.first { $0.name == start.harness }).lineLimit(1).fixedSize()
+            }
+            trailing(hints: hints)
+            if ContextControls.shows(model.session, f) {
+                ContextControls(numbers: numbers)
+            }
+        }
+    }
+
     @ViewBuilder private func trailing(hints: Bool) -> some View {
         if let app = c.editorApp {
             Text("editing in \(app)…", comment: "Composer: the draft is open in an editor").lineLimit(1)
@@ -606,6 +628,9 @@ private struct ComposerStatusLine: View {
             EmptyView()
         } else if f.resets > 0 {
             Text("sends at \(clockTime(unixSeconds: f.resets)), when the limit resets · Esc cancels", comment: "Composer hint while rate limited").lineLimit(1)
+        } else if !hints {
+            // What follows only names keys: a narrow line drops it first.
+            EmptyView()
         } else if c.mode == .shell {
             Text("Esc leaves · ↩ runs", comment: "Composer: ! mode keys")
         } else if c.mode == .memory {
@@ -616,7 +641,7 @@ private struct ComposerStatusLine: View {
             Text("⌘↩ send now, interrupts", comment: "Composer: while a turn runs").lineLimit(1)
         } else if !c.text.isEmpty {
             Text("⇧↩ new line", comment: "Composer: while you type")
-        } else if hints {
+        } else {
             HintKeys(keys: ComposerHints.shown(model.settings.composerHintUses))
         }
     }
@@ -633,6 +658,65 @@ private struct ComposerStatusLine: View {
 
     /// ↩ starts too (K-Q7): an idle composer sends like any other.
     private var sendSymbol: String { "↩" }
+}
+
+/// The context in the status line, behind a thin separator: the ring and
+/// the numbers (one button, opening the context popover above the composer)
+/// and Compact. Compact sends the agent's own `/compact` between turns;
+/// while a turn runs it waits, dimmed, and never queues.
+private struct ContextControls: View {
+    @Environment(AppModel.self) private var model
+    let numbers: ContextReadout.Numbers
+
+    /// Something to show: a context size the harness reported, or a
+    /// `/compact` to offer, for a session that runs here.
+    @MainActor static func shows(_ s: SessionModel, _ f: ComposerFacts) -> Bool {
+        guard !f.handedOff, let session = s.session else { return false }
+        return CompactAvailability.showsContext(size: session.contextSize, active: session.isActive) || s.compactState != .hidden
+    }
+
+    var body: some View {
+        let s = model.session
+        return HStack(spacing: Space.s2) {
+            Rectangle().fill(Palette.line).frame(width: 1, height: 14)
+                .accessibilityHidden(true)
+            if let session = s.session, CompactAvailability.showsContext(size: session.contextSize, active: session.isActive) {
+                let fill = ContextFill(used: session.contextUsed, size: session.contextSize,
+                                       compactedAt: ContextFill.compaction(in: s.history, reported: session.compactedAt))
+                Button { model.showContext.toggle() } label: {
+                    ContextReadout(fill: fill, numbers: numbers)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("composer.context")
+                .help(Text(verbatim: AppCommand.command(.showContext).tooltip))
+                .popover(isPresented: Bindable(model).showContext, arrowEdge: .top) { popover(session) }
+            }
+            let compact = s.compactState
+            if compact != .hidden {
+                Button { Task { await s.compact() } } label: { Text("Compact", comment: "Composer: sends the agent's /compact") }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .fixedSize() // never “Co…”: the hints and numbers make room first
+                    .disabled(compact == .waiting)
+                    .help(compact == .waiting ? Text("Compact waits until the turn ends", comment: "Composer: Compact's tooltip while a turn runs")
+                                              : Text("Compact the context · sends /compact", comment: "Composer: Compact's tooltip"))
+                    .accessibilityLabel(Text("Compact context", comment: "Composer: Compact for VoiceOver"))
+                    .accessibilityIdentifier("composer.compact")
+            }
+        }
+    }
+
+    /// The popover's own “Compact Now” keeps its old way: it sends `/compact`
+    /// whenever the agent offers it (during a turn the prompt queues).
+    private func popover(_ session: Session) -> some View {
+        let s = model.session
+        return ContextPopover(workspace: model.session.row?.workspace.displayTitle ?? "", session: session, turns: s.history,
+                              canCompact: s.compactState != .hidden) {
+            model.showContext = false
+            Task { _ = await s.send("/compact", attachments: []) }
+        }
+        .task { await s.loadHistory() }
+    }
 }
 
 /// The mode's own words in `!` and `#` mode.

@@ -95,6 +95,9 @@ func (m *Model) besideFoot() string {
 	default:
 		keys = append(keys, hint(scopeBeside, "p"))
 	}
+	if m.canCompact(it.session) {
+		keys = append(keys, hint(scopeBeside, "Z"))
+	}
 	style := sDim
 	if f.wsSide {
 		style = sBold
@@ -117,8 +120,8 @@ func (m *Model) besideKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.afterSelection()
 	case "a", "A", "x":
 		return m, m.decideKey(key, m.currentItem(f.it))
-	case "p":
-		return m, m.agentKey("p", m.currentItem(f.it))
+	case "p", "Z":
+		return m, m.agentKey(key, m.currentItem(f.it))
 	}
 	return m, nil
 }

@@ -110,8 +110,9 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
-// Compaction: Claude's "compact" tool call, OpenCode's info update;
-// finished only when completed.
+// Compaction: Claude's "compact" tool call, Codex's think call of the same
+// title (its update names only the id: the fold remembers it), OpenCode's
+// info update; finished only when completed.
 func TestCompaction(t *testing.T) {
 	for _, c := range []struct {
 		raw           string
@@ -120,6 +121,9 @@ func TestCompaction(t *testing.T) {
 		{`{"sessionUpdate":"tool_call","toolCallId":"c","status":"in_progress","_meta":{"claudeCode":{"toolName":"compact"}}}`, true, false},
 		{`{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"completed","_meta":{"claudeCode":{"toolName":"compact"}}}`, true, true},
 		{`{"sessionUpdate":"tool_call","toolCallId":"x","status":"completed","_meta":{"claudeCode":{"toolName":"Bash"}}}`, false, false},
+		{`{"sessionUpdate":"tool_call","toolCallId":"k","kind":"think","title":"Compact conversation","status":"in_progress"}`, true, false},
+		{`{"sessionUpdate":"tool_call_update","toolCallId":"k","status":"completed"}`, false, false},
+		{`{"sessionUpdate":"tool_call","toolCallId":"t","kind":"think","title":"Thinking","status":"completed"}`, false, false},
 		{`{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"status":"started","reason":"manual"}}}`, true, false},
 		{`{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"status":"completed","reason":"manual"}}}`, true, true},
 		{`{"sessionUpdate":"session_info_update","title":"x"}`, false, false},

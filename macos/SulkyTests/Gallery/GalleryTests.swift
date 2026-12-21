@@ -20,9 +20,12 @@ struct GalleryTests {
             for theme in Renderer.Theme.allCases {
                 let dir = root.appending(path: theme.rawValue)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                let rendered = scene.window
-                    ? Renderer.windowPNG(scene.view(), width: scene.width, height: scene.height ?? 700, theme: theme)
-                    : Renderer.png(scene.view(), width: scene.width, height: scene.height, theme: theme, ground: scene.ground)
+                // The pool drops each render's views before the next one.
+                let rendered = autoreleasepool {
+                    scene.window
+                        ? Renderer.windowPNG(scene.view(), width: scene.width, height: scene.height ?? 700, theme: theme)
+                        : Renderer.png(scene.view(), width: scene.width, height: scene.height, theme: theme, ground: scene.ground)
+                }
                 let data = try #require(rendered, "\(scene.id) did not render")
                 try data.write(to: dir.appending(path: scene.id + ".png"))
             }

@@ -188,6 +188,10 @@ type State struct {
 	// compacts: tool calls that compact (Claude: the "compact" tool), by
 	// id, since the update that finishes one may not name the tool.
 	compacts map[string]bool
+	// compactPrompt: the running prompt is the agent's /compact. A
+	// harness that reports no compaction of its own (Antigravity) has
+	// compacted when that prompt ends normally.
+	compactPrompt bool
 
 	// TurnStartedAt is when the running turn began (unix ms; 0: none
 	// runs): the prompt, or the first frame of a run the agent started
@@ -950,6 +954,7 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 			var p acp.PromptRef // without image data and embedded text
 			_ = json.Unmarshal(m.Params, &p)
 			r.From = promptFrom(p.Meta)
+			s.compactPrompt = !s.loading && isCompactPrompt(p.Prompt)
 			for _, b := range p.Prompt {
 				if b.AgentOnly() {
 					continue
@@ -1186,6 +1191,11 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 		if key == s.promptID {
 			s.promptID = ""
 			failed, s.sysErr = s.sysErr, false
+			if s.compactPrompt && m.Error == nil && res.StopReason == acp.StopEndTurn && !failed && s.CompactedAt < s.TurnStartedAt {
+				s.CompactedAt = e.TS
+				r.ReportChanged = true
+			}
+			s.compactPrompt = false
 			if !s.selfRun {
 				s.endTurn(r)
 				if r.Turn != nil && res.Usage != nil {
@@ -1565,6 +1575,23 @@ func (s *State) setPlanMarkdown(text, id string, r *Result) {
 		s.PlanMarkdown = text
 		r.PlanChanged = true
 	}
+}
+
+// isCompactPrompt tells whether a prompt is the agent's /compact, alone
+// or with instructions after it (Claude takes "/compact focus on X").
+func isCompactPrompt(blocks []acp.BlockRef) bool {
+	text := ""
+	for _, b := range blocks {
+		if b.AgentOnly() {
+			continue
+		}
+		if b.Type != "text" || text != "" {
+			return false
+		}
+		text = strings.TrimSpace(b.Text)
+	}
+	rest, ok := strings.CutPrefix(text, "/compact")
+	return ok && (rest == "" || rest[0] == ' ' || rest[0] == '\n')
 }
 
 // noteCompaction records a compaction tool call when it completes.

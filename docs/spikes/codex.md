@@ -227,3 +227,12 @@ Observed in sulky's own `events.jsonl` logs of real sessions (no probe of its ow
 
 - **A thought opens with blank lines.** The first `agent_thought_chunk` of a thought is `{"type":"text","text":"\n\n"}`, the next (`"**Starting check**"`) carries the same `messageId`. **Implemented:** the transcript's thought entry starts at the first chunk with real text (an entry of blank lines only waits for it) and holds back trailing whitespace until more text follows, so its text reads `**Starting check**`; chunks are still joined by `messageId`. Test `TestThoughtTrimmed` (`internal/attention`).
 - **Guardian Review of a shell command.** Under `agent` mode the reviewer also reviews commands: `rawInput.action` is `{"type":"command","source":"unifiedExec","command":"/bin/zsh -lc \"docker compose …\""}`, and `rawInput.targetItemId` names the exec call reviewed. **Implemented:** `acp.SessionUpdate.GuardianReview` reads `action.command` (a string, or an argv array) and takes off the shell around it (`acp.UnwrapShell`: `/bin/zsh -lc "…"`, `bash -lc '…'`, `sh -c …`, one level of quotes); the decision reads `allow_once: run docker compose …` instead of `allow_once: a tool call`. MCP actions keep `server: tool`. Tests `TestGuardianReview`, `TestUnwrapShell` (`internal/acp`), `TestGuardianCommand` (`internal/attention`).
+
+## Compaction (codex-acp 2.13.0, 2026-12-21)
+
+`spike/m0` with `-prompts 'Reply with the single word ok.|/compact'`, model `gpt-6.1-terra`, in an empty repo.
+
+- `available_commands_update` lists `compact`; `/compact` as prompt text works (internally `thread/compact/start`).
+- The adapter reports it like Claude's adapter, but without `_meta`: a `tool_call` of kind `think`, title "Compact conversation", `in_progress`; then a `tool_call_update` naming only the `toolCallId` with `completed`; then `usage_update` and `end_turn` after about 1.8 s. No text, no `rawOutput`.
+- **Implemented:** `acp.SessionUpdate.Compaction` takes this tool call by kind and title; the fold remembers the id, so the bare update finishes it (`Session.compacted_at`). Fake agent keyword `CODEXCOMPACT`.
+
