@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -430,13 +429,9 @@ func (m *Model) pruneOrphans() []string {
 	if p.report == nil || len(p.report.Orphans) == 0 {
 		return nil
 	}
-	home, _ := os.UserHomeDir()
 	var dirs []string
 	for _, o := range p.report.Orphans {
-		if home != "" && strings.HasPrefix(o, home+"/") {
-			o = "~" + strings.TrimPrefix(o, home)
-		}
-		dirs = append(dirs, o)
+		dirs = append(dirs, tilde(o))
 	}
 	return []string{sDim.Render(truncate("orphaned folders (never deleted): "+strings.Join(dirs, ", "), m.width))}
 }

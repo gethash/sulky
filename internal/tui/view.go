@@ -1120,7 +1120,7 @@ func (m *Model) chips(it item) []chip {
 	}
 	if s != nil {
 		if n := m.subagentCount(s.ID); n > 0 {
-			out = append(out, chip{text: subagentChip(n)})
+			out = append(out, chip{text: plural(n, "subagent")})
 		}
 	}
 	return append(out, m.childChips(it)...)

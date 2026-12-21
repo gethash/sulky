@@ -548,10 +548,7 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 // subHeadText: "subagent · task · running 2m · 9 tools · 0 files".
 func subHeadText(h *subHead, now time.Time) string {
 	st := subStatus(h.status, h.since, 0, now)
-	meta := fmt.Sprintf("%d tools", h.tools)
-	if h.tools == 1 {
-		meta = "1 tool"
-	}
+	meta := plural(h.tools, "tool")
 	if h.files >= 0 {
 		meta += " · " + plural(h.files, "file")
 	}

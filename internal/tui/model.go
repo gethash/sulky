@@ -776,6 +776,21 @@ func (m *Model) updateConn(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// decodeData decodes an event's payload into T: the payload arrives as
+// the daemon's JSON became it (a map of values over the wire, a struct in
+// tests), so it goes through JSON once more. false: the data is not T.
+func decodeData[T any](data any) (T, bool) {
+	var v T
+	b, err := json.Marshal(data)
+	if err != nil {
+		return v, false
+	}
+	if json.Unmarshal(b, &v) != nil {
+		return v, false
+	}
+	return v, true
+}
+
 // onEvent applies one event from the daemon's bus.
 func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 	var cmds []tea.Cmd
@@ -786,8 +801,7 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		cmds = append(cmds, c)
 	}
 	if msg.e.Type == bus.WorkspaceChanged {
-		var w store.Workspace
-		if b, err := json.Marshal(msg.e.Data); err == nil && json.Unmarshal(b, &w) == nil && w.ArchivedAt != 0 {
+		if w, ok := decodeData[store.Workspace](msg.e.Data); ok && w.ArchivedAt != 0 {
 			if l := m.archived[w.ProjectID]; l != nil && !l.loading {
 				cmds = append(cmds, m.loadArchived(w.ProjectID, 0, l.sig))
 			}
@@ -803,20 +817,17 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		}
 	}
 	if msg.e.Type == bus.SessionCommandsChanged {
-		var v api.SessionCommandsResult
-		if b, err := json.Marshal(msg.e.Data); err == nil && json.Unmarshal(b, &v) == nil && v.SessionID != "" {
+		if v, ok := decodeData[api.SessionCommandsResult](msg.e.Data); ok && v.SessionID != "" {
 			m.commands[v.SessionID] = v.Commands
 		}
 	}
 	if msg.e.Type == bus.SessionOptionsChanged {
-		var v api.SessionOptionsResult
-		if b, err := json.Marshal(msg.e.Data); err == nil && json.Unmarshal(b, &v) == nil && v.SessionID != "" {
+		if v, ok := decodeData[api.SessionOptionsResult](msg.e.Data); ok && v.SessionID != "" {
 			m.options[v.SessionID] = v
 		}
 	}
 	if msg.e.Type == bus.SessionSubagent {
-		var a attention.Subagent
-		if b, err := json.Marshal(msg.e.Data); err == nil && json.Unmarshal(b, &a) == nil && a.ID != "" {
+		if a, ok := decodeData[attention.Subagent](msg.e.Data); ok && a.ID != "" {
 			m.noteSubagent(msg.e.SessionID, a)
 			if f := m.focus; f != nil && f.agent.ID == a.ID && f.sessionID == msg.e.SessionID {
 				a.Prompt, a.Report = cmp.Or(a.Prompt, f.agent.Prompt), cmp.Or(a.Report, f.agent.Report)
@@ -2462,10 +2473,7 @@ func previewText(res api.WorkspaceCommitResult) string {
 		files += len(c.Files)
 		left = append(left, c.Excluded...)
 	}
-	parts := []string{fmt.Sprintf("%d files", files)}
-	if files == 1 {
-		parts[0] = "1 file"
-	}
+	parts := []string{plural(files, "file")}
 	if files == 0 {
 		parts[0] = "nothing to commit"
 	}

@@ -147,6 +147,8 @@ func foldStretch(calls []*tnode, live, newest bool, ac trailCtx) []*tnode {
 
 // foldHeadText: "Ran 4 commands · read 3 files · 12 s · 1 failed".
 func foldHeadText(counts [5]int, first int64, end time.Time, failed int) string {
+	// noun is for the words plural cannot form by adding "s": search →
+	// searches, fetch → fetches.
 	noun := func(n int, one, many string) string {
 		if n == 1 {
 			return "1 " + one
@@ -155,10 +157,10 @@ func foldHeadText(counts [5]int, first int64, end time.Time, failed int) string 
 	}
 	var parts []string
 	if n := counts[0]; n > 0 {
-		parts = append(parts, "Ran "+noun(n, "command", "commands"))
+		parts = append(parts, "Ran "+plural(n, "command"))
 	}
 	if n := counts[1]; n > 0 {
-		parts = append(parts, "read "+noun(n, "file", "files"))
+		parts = append(parts, "read "+plural(n, "file"))
 	}
 	if n := counts[2]; n > 0 {
 		parts = append(parts, noun(n, "search", "searches"))
@@ -167,7 +169,7 @@ func foldHeadText(counts [5]int, first int64, end time.Time, failed int) string 
 		parts = append(parts, noun(n, "fetch", "fetches"))
 	}
 	if n := counts[4]; n > 0 {
-		parts = append(parts, noun(n, "other tool", "other tools"))
+		parts = append(parts, plural(n, "other tool"))
 	}
 	if len(parts) > 0 && counts[0] == 0 {
 		parts[0] = strings.ToUpper(parts[0][:1]) + parts[0][1:]

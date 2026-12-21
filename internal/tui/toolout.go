@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -521,9 +520,8 @@ func (m *Model) toolEvent(e api.Event) tea.Cmd {
 	if len(byCall) == 0 {
 		return nil
 	}
-	var d supervisor.SessionEventData
-	b, _ := json.Marshal(e.Data)
-	if json.Unmarshal(b, &d) != nil || d.ToolCallID == "" {
+	d, ok := decodeData[supervisor.SessionEventData](e.Data)
+	if !ok || d.ToolCallID == "" {
 		return nil
 	}
 	o := byCall[d.ToolCallID]

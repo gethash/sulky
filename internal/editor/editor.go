@@ -7,7 +7,8 @@
 //
 // Detection runs no repo code and starts no process: it looks along a
 // PATH string and stats a handful of fixed bundle paths, so it is cheap
-// and safe to repeat. The package is pure and imports nothing of sulky.
+// and safe to repeat. The package is pure: of sulky it imports only
+// internal/paths, for the home directory in a command.
 package editor
 
 import (
@@ -15,6 +16,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/gethash/sulky/internal/paths"
 )
 
 // Auto is the editor name that picks the first editor found.
@@ -263,7 +266,7 @@ func Resolve(name, command, path string, found []Found) (Found, bool) {
 		return Found{}, false
 	}
 	if command != "" {
-		p, ok := LookPath(expandHome(command), path)
+		p, ok := LookPath(paths.ExpandHome(command), path)
 		return Found{Editor: e, Path: p, CLI: true}, ok
 	}
 	for _, f := range found {
@@ -272,15 +275,6 @@ func Resolve(name, command, path string, found []Found) (Found, bool) {
 		}
 	}
 	return Found{}, false
-}
-
-func expandHome(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(p, "~"))
-		}
-	}
-	return p
 }
 
 // Target is what to open, as the daemon knows the workspace.

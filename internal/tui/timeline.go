@@ -397,27 +397,11 @@ func (t *tlState) selectedEntry() (api.FileHistoryEntry, bool) {
 }
 
 func (t *tlState) move(by int) bool {
-	var keys []string
-	at := -1
-	for _, r := range t.rows() {
-		if r.selectable() {
-			if t.key(r) == t.sel {
-				at = len(keys)
-			}
-			keys = append(keys, t.key(r))
-		}
-	}
-	if len(keys) == 0 {
+	k := nextKey(t.rows(), t.key, ftRow.selectable, t.sel, by)
+	if k == "" || k == t.sel {
 		return false
 	}
-	next := clamp(at+by, 0, len(keys)-1)
-	if at < 0 {
-		next = 0
-	}
-	if keys[next] == t.sel {
-		return false
-	}
-	t.sel = keys[next]
+	t.sel = k
 	if t.pane != nil && t.pane.key != t.sel {
 		t.pane, t.scroll = nil, 0
 	}
@@ -530,11 +514,11 @@ func (m *Model) tlPatch(q api.WorkspaceDiffParams, p *histPane) tea.Cmd {
 	t.paneGen++
 	gen := t.paneGen
 	return func() tea.Msg {
-		var diffs []workspace.RepoDiff
-		if err := m.call(api.MWorkspaceDiff, q, &diffs); err != nil {
+		lines, err := sidePatch(m, q)
+		if err != nil {
 			return tlPaneMsg{t: t, gen: gen, err: err.Error()}
 		}
-		p.lines = patchLines(diffs)
+		p.lines = lines
 		return tlPaneMsg{t: t, gen: gen, pane: p}
 	}
 }

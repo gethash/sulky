@@ -357,6 +357,7 @@ Where: `internal/tui/`
 - `diffrail.go` – `d`'s turn rail
 - `history.go` – `h` in the diff: History (commit graph, cards, patches)
 - `timeline.go` – `l` in the diff: the current file's Timeline in History's place
+- `rowkeys.go` – the row-key walk History and the Timeline share: the next or previous selectable row's key
 - `editlines.go` – `+n −m` per edit in the trail
 - `rowfacts.go` – the row facts of Projects: your folder's name and facts line, the accessory priority (overlaps, pull request with checks, landed, `+a −d`, age), last activity and the seven-day dim
 - `options.go`
