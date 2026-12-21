@@ -1,6 +1,8 @@
 package terminal
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -271,5 +273,140 @@ func TestOffsetsAndBatching(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no output after reattach")
+	}
+}
+
+// The replay buffer against the behaviour it replaced (keep everything,
+// trim to the last BufferSize bytes after every chunk): over many chunks
+// of mixed sizes, including one larger than the buffer, the bytes and
+// the offsets must come out exactly the same.
+func TestReplayBuffer(t *testing.T) {
+	var b replayBuf
+	var want []byte // everything written so far
+	sizes := []int{1, 3, 1 << 10, 7, 32 << 10, 2}
+	for i := 0; i < 1200; i++ {
+		n := sizes[i%len(sizes)]
+		if i == 700 {
+			n = BufferSize + 4096 // one chunk larger than the buffer
+		}
+		data := make([]byte, n)
+		for j := range data {
+			data[j] = byte(i + j)
+		}
+		b.append(data)
+		want = append(want, data...)
+		if b.total != int64(len(want)) {
+			t.Fatalf("chunk %d: total %d, want %d", i, b.total, len(want))
+		}
+		tail := want
+		if len(tail) > BufferSize {
+			tail = tail[len(tail)-BufferSize:]
+		}
+		first := int64(len(want)) - int64(len(tail))
+		if got := b.snapshot(); !bytes.Equal(got, tail) {
+			t.Fatalf("chunk %d: snapshot %d bytes, want %d", i, len(got), len(tail))
+		}
+		for _, off := range []int64{-1, first - 1, first, first + 1, int64(len(want)) - 1, int64(len(want)), int64(len(want)) + 1} {
+			got, start := b.from(off)
+			w := off
+			if w < first || w > int64(len(want)) {
+				w = first
+			}
+			if start != w || !bytes.Equal(got, tail[w-first:]) {
+				t.Fatalf("chunk %d: from(%d): start %d, %d bytes", i, off, start, len(got))
+			}
+		}
+	}
+}
+
+// A terminal that prints a few lines must not cost the working buffer:
+// the capacity stays small until the output approaches BufferSize, and
+// only then does the buffer switch to 2×BufferSize.
+func TestReplayBufferSmallTerminal(t *testing.T) {
+	var b replayBuf
+	for i := 0; i < 100; i++ {
+		b.append([]byte("line\n"))
+	}
+	if cap(b.buf) >= 2*BufferSize {
+		t.Fatalf("a few lines switched to the working buffer (cap %d)", cap(b.buf))
+	}
+	b.append(bytes.Repeat([]byte("x"), BufferSize))
+	if cap(b.buf) != 2*BufferSize {
+		t.Fatalf("capacity once the buffer fills: %d, want %d", cap(b.buf), 2*BufferSize)
+	}
+}
+
+// A terminal that writes past the replay buffer: the output, the offsets
+// and a reattached daemon's replay must be the ones the old buffer
+// produced (the last BufferSize bytes, offsets since the start).
+func TestReplayBufferFullTerminal(t *testing.T) {
+	m := newManager(t)
+	const out = 300000 // bytes of output, past the 256 KB buffer
+	term, err := m.Start(Spec{WorkspaceID: "w", Name: "big", Command: []string{"/bin/sh", "-c", `head -c 300000 /dev/zero | tr '\0' 'x'; printf done; sleep 30`}, Dir: "/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "all output", func() bool { return term.Offset() == out+4 })
+	want := append(bytes.Repeat([]byte("x"), out), "done"...)
+	tail := want[len(want)-BufferSize:]
+	if got := term.Output(); !bytes.Equal(got, tail) {
+		t.Fatalf("output with a full buffer: %d bytes, want %d", len(got), BufferSize)
+	}
+	// An offset older than the buffer gives the buffer's start, a newer
+	// one only what follows it.
+	if b, s := outputFrom(term, 0); s != int64(len(want)-BufferSize) || !bytes.Equal(b, tail) {
+		t.Fatalf("from 0: start %d, %d bytes", s, len(b))
+	}
+	if b, s := outputFrom(term, int64(len(want)-1000)); s != int64(len(want)-1000) || !bytes.Equal(b, want[len(want)-1000:]) {
+		t.Fatalf("from the end: start %d, %d bytes", s, len(b))
+	}
+	// A reattached daemon gets the trimmed replay and the offsets.
+	m.Detach()
+	m2 := NewManager(m.Dir, m.Spawn)
+	m2.Recover()
+	t2, err := m2.Get("w:big")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if t2.Offset() != int64(len(want)) {
+		t.Fatalf("offset after reattach: %d, want %d", t2.Offset(), len(want))
+	}
+	if got := t2.Output(); !bytes.Equal(got, tail) {
+		t.Fatalf("replay after reattach: %d bytes, want %d", len(got), BufferSize)
+	}
+	snap, start, next, sub := t2.SubscribeFrom(int64(len(want) - 100))
+	sub.Close()
+	if start != int64(len(want)-100) || next != int64(len(want)) || !bytes.Equal(snap, want[len(want)-100:]) {
+		t.Fatalf("resume after reattach: start %d, next %d, %d bytes", start, next, len(snap))
+	}
+	// End the terminal so its shim goes.
+	t2.Kill()
+	if _, err := t2.Wait(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// BenchmarkTerminalOut measures buffering terminal output once the
+// replay buffer is full: the per-chunk cost the review measured at
+// ~85 µs and ~598 KB per chunk, every chunk re-allocating and copying
+// the whole buffer under the lock. The in-place compaction amortises
+// to the chunk copy plus one compaction every BufferSize bytes.
+func BenchmarkTerminalOut(b *testing.B) {
+	for _, size := range []int{1 << 10, 32 << 10} {
+		b.Run(fmt.Sprint(size>>10)+"KB", func(b *testing.B) {
+			chunk := make([]byte, size)
+			for i := range chunk {
+				chunk[i] = byte(i)
+			}
+			var buf replayBuf
+			buf.append(bytes.Repeat([]byte("x"), BufferSize)) // the buffer full …
+			buf.append(bytes.Repeat([]byte("x"), BufferSize)) // … and the slack used
+			b.SetBytes(int64(size))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				buf.append(chunk)
+			}
+		})
 	}
 }
