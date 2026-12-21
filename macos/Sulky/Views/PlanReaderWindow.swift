@@ -432,7 +432,7 @@ private struct PlanFootView: View {
         return HStack(spacing: Space.s2) {
             Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.dim)
             Text(verbatim: PlanReaderText.decided(outcome, name: name)).foregroundStyle(Palette.ink)
-            if let words { Text(verbatim: "“\(words)”").foregroundStyle(Palette.dim).lineLimit(1).truncationMode(.tail) }
+            if let words { Text("“\(words)”", comment: "Workspace card: the agent's last summary in quotes").foregroundStyle(Palette.dim).lineLimit(1).truncationMode(.tail) }
             Spacer(minLength: Space.s2)
             Text(verbatim: time).font(.style(.meta)).foregroundStyle(Palette.dim)
         }

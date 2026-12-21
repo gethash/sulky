@@ -135,7 +135,7 @@ struct StartedList: View {
                     let ask = Ask.of(entry, sessionName: { model.sessionName($0) })
                     AskLine(label: ask.label, detail: ask.detail)
                 } else if let answer = s.map(\.lastSummary).map(Self.excerpt), !answer.isEmpty {
-                    Text(verbatim: "“\(answer)”").font(.style(.body)).foregroundStyle(Palette.dim).lineLimit(2).truncationMode(.tail)
+                    Text("“\(answer)”", comment: "Workspace card: the agent's last summary in quotes").font(.style(.body)).foregroundStyle(Palette.dim).lineLimit(2).truncationMode(.tail)
                 }
             }
         }
