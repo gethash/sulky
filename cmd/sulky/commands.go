@@ -138,6 +138,13 @@ func mark(state string) string {
 
 // ---- project ----
 
+// projectAddFlags are the flags of `project add`.
+type projectAddFlags struct {
+	repos                                         []string
+	name, harness, model, mode, effort, branching string
+	trailer                                       bool
+}
+
 func projectCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "project",
@@ -146,9 +153,7 @@ func projectCmd() *cobra.Command {
 			"config.toml is the source of truth: these commands change it as text, so its comments survive, " +
 			"and the daemon loads the change at once."),
 	}
-	var repos []string
-	var name, harness, model, mode, effort, branching string
-	var trailer bool
+	var flags projectAddFlags
 	add := &cobra.Command{
 		Use:   "add <project> --repo <name>=<path>…",
 		Short: "Add a project to config.toml and load it",
@@ -163,45 +168,15 @@ func projectCmd() *cobra.Command {
 		),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			p := api.ProjectAddParams{ID: args[0], Name: name, Harness: harness, Model: model, Mode: mode, Effort: effort, Branching: branching}
-			if cmd.Flags().Changed("commit-trailer") {
-				p.CommitTrailer = &trailer
-			}
-			for _, r := range repos {
-				n, path, ok := strings.Cut(r, "=")
-				if !ok {
-					return fmt.Errorf("--repo must be <name>=<path>, got %q", r)
-				}
-				p.Repos = append(p.Repos, api.ProjectRepo{Name: n, Path: clientPath(path)})
-			}
-			if len(p.Repos) == 0 {
-				return fmt.Errorf("at least one --repo <name>=<path> required")
-			}
-			var res store.Project
-			if err := call(api.MProjectAdd, p, &res); err != nil {
-				return err
-			}
-			fmt.Printf("project %s added (harness %s); main workspace: %s/main\n", res.ID, res.Harness, res.ID)
-			// What `project check` warns about is said now, not at the first
-			// workspace that fails (a repo without commits); the project is
-			// added either way.
-			var fs []struct{ Repo, Level, Message string } // harness.Finding; --harness shadows the package
-			if call(api.MProjectCheck, api.WorkspaceRef{Workspace: res.ID}, &fs) == nil {
-				for _, f := range fs {
-					if f.Level == "warn" {
-						fmt.Printf("! %s: %s\n", cmp.Or(f.Repo, res.ID), f.Message)
-					}
-				}
-			}
-			return nil
+			return runProjectAdd(cmd, args, &flags)
 		},
 	}
-	add.Flags().StringArrayVar(&repos, "repo", nil, "a repo as `name=path` (repeatable)")
-	add.Flags().StringVar(&name, "name", "", "the display name (default: the id)")
-	add.Flags().StringVar(&harness, "harness", "", withDefault("the harness to run", "claude"))
-	agentFlags(add, nil, &model, &mode, &effort, "the agent's")
-	add.Flags().StringVar(&branching, "branching", "", "where new workspaces work: new, pick or direct (default: new)")
-	add.Flags().BoolVar(&trailer, "commit-trailer", true, "add Assisted-by trailers to commits; =false for none")
+	add.Flags().StringArrayVar(&flags.repos, "repo", nil, "a repo as `name=path` (repeatable)")
+	add.Flags().StringVar(&flags.name, "name", "", "the display name (default: the id)")
+	add.Flags().StringVar(&flags.harness, "harness", "", withDefault("the harness to run", "claude"))
+	agentFlags(add, nil, &flags.model, &flags.mode, &flags.effort, "the agent's")
+	add.Flags().StringVar(&flags.branching, "branching", "", "where new workspaces work: new, pick or direct (default: new)")
+	add.Flags().BoolVar(&flags.trailer, "commit-trailer", true, "add Assisted-by trailers to commits; =false for none")
 	ls := &cobra.Command{
 		Use:   "ls",
 		Short: "List projects in their order, with their groups",
@@ -270,6 +245,42 @@ func projectCmd() *cobra.Command {
 	}
 	c.AddCommand(add, ls, rm, reload, projectMoveCmd(), projectGroupCmd(), projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
 	return c
+}
+
+// runProjectAdd adds the project the arguments and flags describe to
+// config.toml and loads it.
+func runProjectAdd(cmd *cobra.Command, args []string, flags *projectAddFlags) error {
+	p := api.ProjectAddParams{ID: args[0], Name: flags.name, Harness: flags.harness, Model: flags.model, Mode: flags.mode, Effort: flags.effort, Branching: flags.branching}
+	if cmd.Flags().Changed("commit-trailer") {
+		p.CommitTrailer = &flags.trailer
+	}
+	for _, r := range flags.repos {
+		n, path, ok := strings.Cut(r, "=")
+		if !ok {
+			return fmt.Errorf("--repo must be <name>=<path>, got %q", r)
+		}
+		p.Repos = append(p.Repos, api.ProjectRepo{Name: n, Path: clientPath(path)})
+	}
+	if len(p.Repos) == 0 {
+		return fmt.Errorf("at least one --repo <name>=<path> required")
+	}
+	var res store.Project
+	if err := call(api.MProjectAdd, p, &res); err != nil {
+		return err
+	}
+	fmt.Printf("project %s added (harness %s); main workspace: %s/main\n", res.ID, res.Harness, res.ID)
+	// What `project check` warns about is said now, not at the first
+	// workspace that fails (a repo without commits); the project is
+	// added either way.
+	var fs []struct{ Repo, Level, Message string } // harness.Finding; --harness shadows the package
+	if call(api.MProjectCheck, api.WorkspaceRef{Workspace: res.ID}, &fs) == nil {
+		for _, f := range fs {
+			if f.Level == "warn" {
+				fmt.Printf("! %s: %s\n", cmp.Or(f.Repo, res.ID), f.Message)
+			}
+		}
+	}
+	return nil
 }
 
 // clientPath makes a relative path absolute here, where it was typed;

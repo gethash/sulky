@@ -89,39 +89,7 @@ func harnessCmd() *cobra.Command {
 		Short: "Store a harness's API key in the keychain",
 		Long:  long("Reads the key from stdin without echoing it."),
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			var secret string
-			if term.IsTerminal(int(os.Stdin.Fd())) {
-				fmt.Fprintf(os.Stderr, "API key for %s: ", args[0])
-				b, err := term.ReadPassword(int(os.Stdin.Fd()))
-				fmt.Fprintln(os.Stderr)
-				if err != nil {
-					return err
-				}
-				secret = string(b)
-			} else {
-				line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-				if err != nil && line == "" {
-					return err
-				}
-				secret = line
-			}
-			secret = strings.TrimSpace(secret)
-			if secret == "" {
-				return fmt.Errorf("empty key")
-			}
-			// Through the daemon: the key belongs in the keychain of the
-			// machine the daemon runs on (also over an SSH socket forward).
-			var info api.HarnessInfo
-			if err := call(api.MHarnessSetKey, api.HarnessKeyParams{Name: args[0], Key: secret}, &info); err != nil {
-				return err
-			}
-			fmt.Printf("stored in the keychain of the daemon's machine (service %q, account %q)\n", harness.KeychainService, args[0])
-			if info.Auth != "api_key" {
-				fmt.Printf("note: harness %s uses auth %q; the key is used once it is set to api_key\n", args[0], info.Auth)
-			}
-			return nil
-		},
+		RunE:  runHarnessKeySet,
 	}
 	keyRm := &cobra.Command{
 		Use:   "rm <harness>",
@@ -159,6 +127,42 @@ func harnessCmd() *cobra.Command {
 	}
 	c.AddCommand(ls, update, key, limits)
 	return c
+}
+
+// runHarnessKeySet reads an API key without echoing it and stores it in the
+// keychain of the machine the daemon runs on.
+func runHarnessKeySet(cmd *cobra.Command, args []string) error {
+	var secret string
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprintf(os.Stderr, "API key for %s: ", args[0])
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return err
+		}
+		secret = string(b)
+	} else {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return err
+		}
+		secret = line
+	}
+	secret = strings.TrimSpace(secret)
+	if secret == "" {
+		return fmt.Errorf("empty key")
+	}
+	// Through the daemon: the key belongs in the keychain of the
+	// machine the daemon runs on (also over an SSH socket forward).
+	var info api.HarnessInfo
+	if err := call(api.MHarnessSetKey, api.HarnessKeyParams{Name: args[0], Key: secret}, &info); err != nil {
+		return err
+	}
+	fmt.Printf("stored in the keychain of the daemon's machine (service %q, account %q)\n", harness.KeychainService, args[0])
+	if info.Auth != "api_key" {
+		fmt.Printf("note: harness %s uses auth %q; the key is used once it is set to api_key\n", args[0], info.Auth)
+	}
+	return nil
 }
 
 // printLimits is the table of `sulky harness limits`, in account.usage's
