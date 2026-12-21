@@ -5,7 +5,7 @@ import SwiftUI
 /// chevron that folds it, its name, and on the trailing side the 7 pt dot
 /// of its most urgent state beside its words with counts (“2 wait · 1
 /// working”). No marks: one dot, beside the word it belongs to.
-struct ProjectTreeRow: View {
+struct ProjectTreeRow: View, Equatable {
     let name: String
     let rollup: ProjectRollup
     var folded = false
@@ -77,7 +77,7 @@ struct ProjectTreeRow: View {
 /// “approval”, “overlaps 1”, “● #44”, “landed”, “+212 −40 · 3h”, the age;
 /// board 10e). The short name and folder are the tooltip. With summaries on,
 /// a second line says what it asks or did last.
-struct TreeWorkspaceRow: View {
+struct TreeWorkspaceRow: View, Equatable {
     /// How much further in a started workspace sits.
     static let indent: CGFloat = 16
 
@@ -248,5 +248,27 @@ struct ArchivedGroupRow: View {
                                    : Text("expanded", comment: "Sidebar tree for VoiceOver: an open project"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: folded ? Text("Expand", comment: "Sidebar tree: VoiceOver action") : Text("Collapse", comment: "Sidebar tree: VoiceOver action"), toggle)
+    }
+}
+
+// The rows are equatable over what they show, so a board refresh that
+// leaves a row as it was neither runs its body nor lays it out again
+// (`.equatable()` in the sidebar). The closures are left out: they act on
+// the row's own project or ref, and the sidebar keys each row by those
+// (`RowKey`), so a row never takes another's.
+
+extension ProjectTreeRow {
+    static func == (a: Self, b: Self) -> Bool {
+        a.name == b.name && a.rollup == b.rollup && a.folded == b.folded && a.selected == b.selected
+            && a.dropTarget == b.dropTarget && a.density == b.density
+    }
+}
+
+extension TreeWorkspaceRow {
+    static func == (a: Self, b: Self) -> Bool {
+        a.title == b.title && a.state == b.state && a.accessory == b.accessory && a.fact == b.fact && a.tooltip == b.tooltip
+            && a.project == b.project && a.selected == b.selected && a.density == b.density && a.nested == b.nested
+            && a.dim == b.dim && a.stale == b.stale && a.summary == b.summary && a.voice == b.voice && a.hint == b.hint
+            && (a.quickArchive == nil) == (b.quickArchive == nil)
     }
 }

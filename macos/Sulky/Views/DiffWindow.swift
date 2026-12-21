@@ -136,7 +136,12 @@ struct DiffWindowContent: View {
     private var staleKey: String {
         let row = diff.row
         let repos = (row?.workspace.repos ?? []).map { "\($0.added)/\($0.deleted)/\($0.changed)/\($0.ahead)" }.joined(separator: ",")
-        return "\(row?.session?.lastEventSeq ?? 0)#\(repos)#\(model.status?.gitCheckedAt ?? 0)"
+        // The turn's tools and files, not `lastEventSeq`: the board keeps no
+        // current seq (`AppModel.differs`), and a frame that calls no tool
+        // changes no file.
+        let s = row?.session
+        let turn = s.map { "\($0.state)/\($0.turnStartedAt)/\($0.turnTools)/\($0.turnFiles)" } ?? ""
+        return "\(turn)#\(repos)#\(model.status?.gitCheckedAt ?? 0)"
     }
 }
 

@@ -10,6 +10,10 @@ struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.sidebarRowSize) private var rowSize
     @Environment(\.galleryFlat) private var flat
+    /// The rows' hints (the hover card in words) are built only for
+    /// VoiceOver: every card's text on every board refresh costs more than
+    /// the rest of the tree.
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @FocusState private var focused: Bool
     /// What is being dragged, and where a drop would land (SidebarDragDrop).
     @State private var dragging: SidebarDragItem?
@@ -106,7 +110,7 @@ struct Sidebar: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footInset }
+        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFootHost() }
         // The foot's details stay closed below 700 pt of window height: the
         // sidebar runs the window's full height.
         .onGeometryChange(for: Bool.self) { $0.size.height + $0.safeAreaInsets.top >= Self.footDetailsHeight } action: { fits in
@@ -209,22 +213,6 @@ struct Sidebar: View {
     }
 
     /// The foot: the archive undo note and the daemon's line.
-    @ViewBuilder private var footInset: some View {
-        // Redrawn once a minute: the reading's age, a reset passing.
-        let _ = model.planTick
-        VStack(spacing: 0) {
-            if let undo = model.archiveUndo {
-                ArchiveUndoNote(undo: undo) { Task { await model.undoArchive() } }
-                    // A new archive is a new note, announced again.
-                    .id(undo.entries.map(\.params.workspace))
-            }
-            SidebarFoot(accounts: model.planAccounts, silent: model.silentHarnesses, online: model.isOnline, connecting: model.connection == .connecting, daemon: model.footDaemonLine,
-                        working: model.working.count, waiting: model.needsYou.count, today: model.footUsage,
-                        expanded: model.footExpanded, toggle: model.footFits ? { model.footExpanded.toggle() } : nil,
-                        openUsage: { model.openUsageWindow?() },
-                        openDaemon: { model.settingsTab = .daemon; model.openSettings?() })
-        }
-    }
 
     /// A project, and under it unless folded its facts line and its
     /// workspaces in the board's order. While searching only the matching
@@ -238,6 +226,7 @@ struct Sidebar: View {
         let rowRef = DropSlot.Row.project(project.id)
         ProjectTreeRow(name: project.name.isEmpty ? project.id : project.name, rollup: rollup, folded: folded, selected: selected,
                        dropTarget: feedback?.targets(rowRef) == true, density: Density(rowSize)) { toggle(project.id) }
+            .equatable()
             .opacity(dragging == .project(project.id) ? 0.4 : 1)
             .modifier(RowFocus(on: focused && selected))
             .id(RowKey.project(project.id))
@@ -282,8 +271,9 @@ struct Sidebar: View {
                                  project: project.name.isEmpty ? project.id : project.name, selected: on,
                                  density: Density(rowSize), nested: item.nested, stale: ProjectRollup.isStale(row),
                                  summary: model.settings.sidebarSummaries ? ProjectRollup.summary(of: row, inbox: model.inbox) : nil,
-                                 hint: WorkspaceCardWords.hint(model.cardFacts(row), row: row),
+                                 hint: voiceOver ? WorkspaceCardWords.hint(model.cardFacts(row), row: row) : "",
                                  quickArchive: model.isOnline && model.isLandedRow(row) ? { Task { await model.archiveQuick(ref: row.ref) } } : nil)
+                    .equatable()
                     // The card of every fact beside the sidebar; never while
                     // a drag runs or several rows are selected.
                     .workspaceCard(ref: row.ref, project: project.id, enabled: dragging == nil && !model.multi.isMultiple, hover: model.workspaceHover)
@@ -597,6 +587,7 @@ struct Sidebar: View {
                                      project: name, selected: on, density: Density(rowSize), nested: true, dim: true,
                                      voice: String(localized: "\(w.displayTitle), archived \(ArchivedDay.spoken(w.archivedAt)), in \(name)",
                                                    comment: "Sidebar tree for VoiceOver: an archived workspace, the day it was archived and its project"))
+                        .equatable()
                         .accessibilityIdentifier("tree.archived.row." + w.id)
                         .modifier(RowFocus(on: focused && on))
                         .id(RowKey.archived(w.id, project: project.id))
@@ -1197,4 +1188,28 @@ struct SidebarInboxRow: View {
 extension Foundation.Notification.Name {
     /// p, ⌘R: focus the composer of the selected session.
     static let focusComposer = Foundation.Notification.Name("io.sulky.focusComposer")
+}
+
+/// The sidebar's foot: the archive's undo note and `SidebarFoot`, in a view
+/// of its own so what it reads (the plan meters, today's usage, the daemon,
+/// the minute's tick) redraws the foot and not the whole tree.
+private struct SidebarFootHost: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Redrawn once a minute: the reading's age, a reset passing.
+        let _ = model.planTick
+        VStack(spacing: 0) {
+            if let undo = model.archiveUndo {
+                ArchiveUndoNote(undo: undo) { Task { await model.undoArchive() } }
+                    // A new archive is a new note, announced again.
+                    .id(undo.entries.map(\.params.workspace))
+            }
+            SidebarFoot(accounts: model.planAccounts, silent: model.silentHarnesses, online: model.isOnline, connecting: model.connection == .connecting, daemon: model.footDaemonLine,
+                        working: model.working.count, waiting: model.needsYou.count, today: model.footUsage,
+                        expanded: model.footExpanded, toggle: model.footFits ? { model.footExpanded.toggle() } : nil,
+                        openUsage: { model.openUsageWindow?() },
+                        openDaemon: { model.settingsTab = .daemon; model.openSettings?() })
+        }
+    }
 }

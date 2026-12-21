@@ -27,11 +27,11 @@ extension AppModel {
     /// list of workspaces: `main` first, then newest first (`WorkspaceOrder`);
     /// urgency orders only Needs you.
     func rows(of project: String, matching: Bool = true) -> [BoardRow] {
+        let rows = boardIndex.byProject[project] ?? []
         let q = matching ? search.trimmingCharacters(in: .whitespaces).lowercased() : ""
-        let rows = (status?.rows ?? []).filter { row in
-            row.project.id == project && (q.isEmpty || "\(row.ref) \(row.workspace.title) \(row.session?.lastSummary ?? "")".lowercased().contains(q))
-        }
-        return WorkspaceOrder.sorted(rows, isMain: { $0.workspace.isMain }, createdAt: { $0.workspace.createdAt }, ref: { $0.ref })
+        guard !q.isEmpty else { return rows }
+        // Filtering the sorted list keeps the order: the sort is stable.
+        return rows.filter { "\($0.ref) \($0.workspace.title) \($0.session?.lastSummary ?? "")".lowercased().contains(q) }
     }
 
     /// Running, starting and handed-off sessions that do not wait for you:
@@ -46,7 +46,7 @@ extension AppModel {
 
     /// The number of a project's workspaces.
     func workspaceCount(of project: String) -> Int {
-        (status?.rows ?? []).filter { $0.project.id == project }.count
+        boardIndex.byProject[project]?.count ?? 0
     }
 
     /// Active sessions, for the daemon line.
@@ -54,7 +54,7 @@ extension AppModel {
 
     func row(for ref: String?) -> BoardRow? {
         guard let ref else { return nil }
-        return status?.rows.first { $0.ref == ref }
+        return boardIndex.byRef[ref]
     }
 
     /// Display the workspace title when available, falling back to its
@@ -195,4 +195,23 @@ extension AppModel {
 
     /// The same projects as sections: the ungrouped and the groups.
     var sidebarLayout: SidebarLayout { SidebarLayout(projects: projects) }
+}
+
+/// One board's lookups, built once per board instead of a scan of every
+/// row per call: the sidebar asks for each project's rows and for rows by
+/// ref many times while it draws, and the board changes far less often.
+struct BoardIndex {
+    /// Each project's rows in the workspaces' order (`WorkspaceOrder`).
+    let byProject: [String: [BoardRow]]
+    /// Every row by ref; the first of two with the same ref.
+    let byRef: [String: BoardRow]
+
+    init(_ rows: [BoardRow]) {
+        byRef = Dictionary(rows.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        // Grouping keeps the daemon's order within a project, which the
+        // stable sort keeps for equal keys.
+        byProject = Dictionary(grouping: rows, by: \.project.id).mapValues { project in
+            WorkspaceOrder.sorted(project, isMain: { $0.workspace.isMain }, createdAt: { $0.workspace.createdAt }, ref: { $0.ref })
+        }
+    }
 }
