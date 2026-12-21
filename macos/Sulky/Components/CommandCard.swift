@@ -193,12 +193,13 @@ private struct CardRule: View {
 }
 
 /// The facts line's words, and the clock's (a command run's head): the
-/// layout of the numbers is the system's, the words the catalog's.
+/// numbers in the app's language (as the words, not the region's
+/// separator: “4.2 s” beside English words), the words the catalog's.
 enum CommandFactsText {
     /// “4.2 s”, “38 s”, “1m 12s”.
     static func span(_ s: CommandFacts.Span) -> String {
         switch s {
-        case .tenths(let t): String(localized: "\(t.formatted(.number.precision(.fractionLength(1)))) s", comment: "Transcript: a command's time under 10 seconds, “4.2 s”")
+        case .tenths(let t): String(localized: "\(t.formatted(.number.precision(.fractionLength(1)).locale(PlanPace.appLocale))) s", comment: "Transcript: a command's time under 10 seconds, “4.2 s”")
         case .seconds(let n): String(localized: "\(n.formatted()) s", comment: "Transcript: a command's or a run's time in seconds, “38 s”")
         case .minutes(let m, let s): String(localized: "\(m)m \(s)s", comment: "Transcript: a command's or a run's time from a minute, “1m 12s”")
         }
