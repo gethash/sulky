@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"path"
 	"slices"
 	"strconv"
@@ -318,16 +319,21 @@ func Log(ctx context.Context, r store.WorkspaceRepo, opts LogOpts) RepoLog {
 		rl.State = LogStateDetached
 	}
 	// The preamble: what the repo's refs alone say. It does not depend on
-	// the cursor, so a later page of the log reuses it while the resolved
-	// ids and the branch stay the same; a ref that moves or a branch that
-	// changes gives another key and it is read again.
-	key := factsKey([]string{tip(r), "HEAD", r.Base}, []string{tipID, headID, baseID}) + "\x00" + branch
+	// the cursor, so a later page of the log reuses it while the refs stay
+	// the same. The refs are listed on every call (one git process): the
+	// chips name every branch, remote branch and tag, and the upstream
+	// counts follow the remote branch, so a fetch, a new tag or another
+	// branch moving gives another key and the preamble is read again.
+	refs, err := gitReadCtx(ctx, r.Path, "", "for-each-ref", "--format=%(objectname)%00%(*objectname)%00%(refname)", "refs/heads", "refs/remotes", "refs/tags")
+	if err != nil {
+		return fail("git for-each-ref", err)
+	}
+	h := fnv.New64a()
+	h.Write([]byte(refs))
+	key := factsKey([]string{tip(r), "HEAD", r.Base}, []string{tipID, headID, baseID}) + "\x00" + branch + "\x00" + strconv.FormatUint(h.Sum64(), 16)
 	f := cachedLogFacts(r.Path, key)
 	if !f.ok {
-		p, err := logPreamble(ctx, r, branch, tipID, headID, baseID, rl.State == LogStateDetached)
-		if err != nil {
-			return fail("git for-each-ref", err)
-		}
+		p := logPreamble(ctx, r, refs, branch, tipID, headID, baseID, rl.State == LogStateDetached)
 		p.key = key
 		storeLogFacts(r.Path, p)
 		f = p
@@ -430,11 +436,12 @@ func Log(ctx context.Context, r store.WorkspaceRepo, opts LogOpts) RepoLog {
 // logPreamble computes what Log takes from a repo's refs alone: whether it
 // is shallow, the position against the base, the upstream and the ref
 // chips. It reads commits and refs only, through gitReadCtx: no working
-// tree, no filter driver, no repo code, a timeout. branch is the workspace
-// branch (or the one checked out), tipID/headID/baseID the ids those refs
-// resolved to, detached whether the folder is on no branch. The result is
-// cached per repo while those stay the same (logFacts).
-func logPreamble(ctx context.Context, r store.WorkspaceRepo, branch, tipID, headID, baseID string, detached bool) (logFacts, error) {
+// tree, no filter driver, no repo code, a timeout. refs is the repo's
+// for-each-ref listing, branch the workspace branch (or the one checked
+// out), tipID/headID/baseID the ids those refs resolved to, detached
+// whether the folder is on no branch. The result is cached per repo while
+// those stay the same (logFacts).
+func logPreamble(ctx context.Context, r store.WorkspaceRepo, refs, branch, tipID, headID, baseID string, detached bool) logFacts {
 	var f logFacts
 	if o, err := gitReadCtx(ctx, r.Path, "", "rev-parse", "--is-shallow-repository"); err == nil {
 		f.shallow = strings.TrimSpace(o) == "true"
@@ -451,13 +458,9 @@ func logPreamble(ctx context.Context, r store.WorkspaceRepo, branch, tipID, head
 		f.upstream = rl.Upstream
 		f.aheadUpstream, f.behindUpstream = rl.AheadUpstream, rl.BehindUpstream
 	}
-	chips, err := logRefs(ctx, r.Path, branch, upstreamRef, r.Base, headID, detached)
-	if err != nil {
-		return f, err
-	}
-	f.chips = chips
+	f.chips = logRefs(refs, branch, upstreamRef, r.Base, headID, detached)
 	f.ok = true
-	return f, nil
+	return f
 }
 
 // logPosition fills MergeBase and the counts against base.
@@ -521,13 +524,9 @@ func idSet(ctx context.Context, dir, revs string) (map[string]bool, error) {
 	return set, nil
 }
 
-// logRefs maps commit ids to the refs that point at them, in one
+// logRefs maps commit ids to the refs that point at them, from one
 // for-each-ref. An annotated tag counts for the commit it points at.
-func logRefs(ctx context.Context, dir, branch, upstreamRef, base, headID string, detached bool) (map[string][]RefChip, error) {
-	o, err := gitReadCtx(ctx, dir, "", "for-each-ref", "--format=%(objectname)%00%(*objectname)%00%(refname)", "refs/heads", "refs/remotes", "refs/tags")
-	if err != nil {
-		return nil, err
-	}
+func logRefs(o, branch, upstreamRef, base, headID string, detached bool) map[string][]RefChip {
 	out := map[string][]RefChip{}
 	add := func(id, name, kind string) { out[id] = append(out[id], RefChip{Name: name, Kind: kind}) }
 	for _, l := range strings.Split(o, "\n") {
@@ -571,7 +570,7 @@ func logRefs(ctx context.Context, dir, branch, upstreamRef, base, headID string,
 			return cmp.Or(cmp.Compare(rank[a.Kind], rank[b.Kind]), cmp.Compare(a.Name, b.Name))
 		})
 	}
-	return out, nil
+	return out
 }
 
 // parseLog reads `git log -z --format=logFormat`.

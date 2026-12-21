@@ -1131,6 +1131,48 @@ func TestSplitDiffByFileMatchesPerFileDiff(t *testing.T) {
 	}
 }
 
+// git C-quotes a name with a double quote or a backslash even with
+// core.quotePath=false: such a file gets no entry from splitDiffByFile, so
+// ConflictLines counts it whole instead of giving it no hunks.
+func TestSplitDiffByFileQuotedName(t *testing.T) {
+	t.Parallel()
+	repo := filepath.Join(t.TempDir(), "r")
+	os.MkdirAll(repo, 0o755)
+	gitInit(t, repo)
+	names := []string{`q"uote.txt`, `back\slash.txt`, "plain.txt"}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(repo, n), []byte("a\nb\nc\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(t, repo, "add", ".")
+	run(t, repo, "commit", "-qm", "base")
+	mb := strings.TrimSpace(run(t, repo, "rev-parse", "HEAD"))
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(repo, n), []byte("a\nCHANGED\nc\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env, err := filtersOff(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "GIT_LITERAL_PATHSPECS=1")
+	out, _, err := gitExec(repo, "", env, append([]string{"-c", "core.quotePath=false", "diff", "-U0", "--no-ext-diff", "--no-color", mb, "--"}, names...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := splitDiffByFile(out, names)
+	if h, ok := got["plain.txt"]; !ok || len(h) != 1 {
+		t.Fatalf("plain.txt: %v %v\n%s", h, ok, out)
+	}
+	for _, n := range names[:2] {
+		if _, ok := got[n]; ok {
+			t.Fatalf("%s has an entry, but git quoted its header; ConflictLines would treat it as unchanged:\n%s", n, out)
+		}
+	}
+}
+
 // BranchCommits lists the branch's own commits newest first, each with its
 // files: counts, a rename, a delete, a binary file, a merge against its
 // first parent; a fresh branch has none, and the list is capped.

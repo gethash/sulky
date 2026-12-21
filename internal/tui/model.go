@@ -1347,7 +1347,10 @@ func appendEntry(t *transcript, e attention.Entry, msgID string) {
 // Reset). Readers see the same text as before, one string per chunk.
 func joinText(t *transcript, e *attention.Entry, chunk string) {
 	b := t.builds[e.Seq]
-	if b == nil {
+	// A builder whose text is no longer the entry's (the entry was
+	// rewritten) starts over from the entry's text; the comparison of the
+	// builder's own string ends at the pointer.
+	if b == nil || b.String() != e.Text {
 		b = &strings.Builder{}
 		b.Grow(len(e.Text) + len(chunk))
 		b.WriteString(e.Text)

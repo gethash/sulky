@@ -211,8 +211,9 @@ func factsKey(names, shas []string) string {
 
 // logFacts are what Log takes from a repo's refs alone — whether it is
 // shallow, the position against the base, the upstream and the ref chips —
-// with the ids and the branch they were computed from (key). A ref that
-// moves or a branch that changes gives another key. Like refFacts, an entry
+// with the ids, the branch and the refs listing they were computed from
+// (key). A ref that moves, a new one or a branch that changes gives
+// another key. Like refFacts, an entry
 // is only stored once it was computed (ok); the chips and the upstream
 // counts are read-only once stored, so pages of one log share them.
 type logFacts struct {

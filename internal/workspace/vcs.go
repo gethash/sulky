@@ -730,7 +730,16 @@ func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[st
 		}
 		byFile := splitDiffByFile(out, g.files)
 		for _, f := range g.files {
-			hunks[hk{gk.ws, gk.repo, f}] = byFile[f]
+			// Every file here changed (a plain modification in numstat),
+			// so a missing section means its header did not match: git
+			// still C-quotes a name with a quote, a backslash or a control
+			// character. Its lines cannot be compared, as when a per-file
+			// diff failed.
+			if h, ok := byFile[f]; ok {
+				hunks[hk{gk.ws, gk.repo, f}] = h
+			} else {
+				whole[hk{gk.ws, gk.repo, f}] = true
+			}
 		}
 	}
 
@@ -777,8 +786,8 @@ func ConflictLines(wss []store.Workspace, diffs map[string][]RepoDiff, cs map[st
 // "diff --git" header, matched whole against the paths asked for (so a path
 // holding a space or " b/" stays its own, and the diff runs with
 // core.quotePath=false so names stay raw); the hunks belong to the section
-// they follow. A path the diff did not show gets no hunks, as an empty
-// per-file diff gave.
+// they follow. A path whose section is missing has no entry: its header
+// did not match (a name git quotes anyway) or the diff did not show it.
 func splitDiffByFile(out string, paths []string) map[string][]hunk {
 	byHeader := make(map[string]string, len(paths))
 	for _, p := range paths {
@@ -788,7 +797,7 @@ func splitDiffByFile(out string, paths []string) map[string][]hunk {
 	var section strings.Builder
 	cur := ""
 	flush := func() {
-		if cur != "" && section.Len() > 0 {
+		if cur != "" {
 			res[cur] = parseHunks(section.String())
 		}
 		section.Reset()
