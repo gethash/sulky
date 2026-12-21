@@ -138,6 +138,65 @@ func TestGitHub(t *testing.T) {
 	}
 }
 
+// TestGitHubChecksTruncated: per_page=100 reads only the first page of
+// check runs. A longer list must not be reported as passed; a failure
+// seen on page 1 stays a failure.
+func TestGitHubChecksTruncated(t *testing.T) {
+	ctx := context.Background()
+	repo := Repo{Host: "github.example", Owner: "acme", Name: "site"}
+	cases := []struct {
+		name        string
+		totalCount  int
+		failOnPage1 bool
+		want        string
+	}{
+		{"100 of 150 runs, all successful: pending", 150, false, ChecksPending},
+		{"failure on page 1 stays failure", 150, true, ChecksFailure},
+		{"complete list stays success", 100, false, ChecksSuccess},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				switch {
+				case strings.HasSuffix(req.URL.Path, "/check-runs"):
+					runs := make([]map[string]any, 100)
+					for i := range runs {
+						runs[i] = map[string]any{"status": "completed", "conclusion": "success"}
+					}
+					if tc.failOnPage1 {
+						runs[0] = map[string]any{"status": "completed", "conclusion": "failure"}
+					}
+					json.NewEncoder(w).Encode(map[string]any{"total_count": tc.totalCount, "check_runs": runs})
+				case strings.HasSuffix(req.URL.Path, "/status"):
+					json.NewEncoder(w).Encode(map[string]any{"state": "", "total_count": 0})
+				default:
+					w.WriteHeader(404)
+				}
+			}))
+			defer srv.Close()
+			g := &GitHub{APIURL: srv.URL, Token: func() (string, error) { return "tok", nil }}
+			got, err := g.Checks(ctx, repo, "c0ffee")
+			if err != nil || got != tc.want {
+				t.Fatalf("checks: %q %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestRestOversizedResponse: a body larger than the 4 MB cap is named
+// as such, instead of failing the JSON parse with a confusing error.
+func TestRestOversizedResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Write(make([]byte, (4<<20)+10))
+	}))
+	defer srv.Close()
+	g := &GitHub{APIURL: srv.URL, Token: func() (string, error) { return "tok", nil }}
+	_, err := g.User(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "larger than 4 MB") || !strings.Contains(err.Error(), "/user") {
+		t.Fatalf("oversized response: %v", err)
+	}
+}
+
 func TestRedact(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://octo:ghp_secret@github.com/acme/site.git": "https://***@github.com/acme/site.git",
