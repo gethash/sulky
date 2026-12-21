@@ -504,6 +504,10 @@ struct ResultAction {
     @ObservationIgnored private var lastOfflineError = ""
     /// How long a failed dial counts as connecting; the live tests shorten it.
     @ObservationIgnored var offlineGrace: Duration = ConnectionGrace.period
+    /// An event that can change the inbox arrived: the next refresh fetches
+    /// the inbox again. Set in `handle`, consumed by the refresh task; a
+    /// snapshot always fetches it regardless.
+    @ObservationIgnored private var inboxDue = false
     private var refreshTask: Task<Void, Never>?
     private var resultTask: Task<Void, Never>?
 
@@ -748,6 +752,10 @@ struct ResultAction {
     }
 
     private func handle(_ e: Event) {
+        // The inbox is fetched again only for an event that can change it
+        // (and on a snapshot); every other event leaves it to the next of
+        // these or to the next snapshot.
+        if Self.inboxEventTypes.contains(e.type) { inboxDue = true }
         switch e.type {
         case EventType.notification:
             if let n = try? e.decodeData(as: SulkyKit.Notification.self) { notifier.post(n) }
@@ -756,12 +764,26 @@ struct ResultAction {
             Task { await refreshPlan() }
             return
         case EventType.workspaceChanged, EventType.workspaceConflicts:
-            if let archivedWorkspace = try? e.decodeData(as: Workspace.self), archivedWorkspace.archivedAt > 0 {
+            // The payload is read as a workspace, a string map and, for
+            // conflicts, a conflict map. Encode it once and decode each type
+            // once with one decoder: the archive check and `concerns` read
+            // the workspace, the refs check and `concerns` the string map,
+            // and a fresh JSON round trip per read cost the main actor.
+            let encoded = try? JSONEncoder().encode(e.data)
+            let decoder = JSONDecoder()
+            func decode<T: Decodable>(_ type: T.Type) -> T? {
+                guard let encoded else { return nil }
+                return try? decoder.decode(type, from: encoded)
+            }
+            let workspace = decode(Workspace.self)
+            let strings = decode([String: String].self)
+            let conflicts = e.type == EventType.workspaceConflicts ? decode([String: [Conflict]].self) : nil
+            if let archivedWorkspace = workspace, archivedWorkspace.archivedAt > 0 {
                 Task { await refreshArchived(); await refreshDoneToday() }
             }
-            if let ref = selectedRef, Self.concerns(e, ref: ref) { diffDue = true }
+            if let ref = selectedRef, Self.concerns(e.type, ref: ref, workspace: workspace, strings: strings, conflicts: conflicts) { diffDue = true }
             // History's lease: a ref of the shown workspace moved.
-            if let refs = (try? e.decodeData(as: [String: String].self))?["refs"] {
+            if let refs = strings?["refs"] {
                 files.gitLog.refsMoved(refs)
                 files.timeline.refsMoved(refs)
             }
@@ -775,6 +797,22 @@ struct ResultAction {
             scheduleRefresh()
         }
     }
+
+    /// Event types that can change the inbox: the daemon's `inbox.changed`
+    /// (a hold, a wait, a planner, a limit reset, a forge fact, a shell
+    /// write) and the events that move a session or a workspace into or out
+    /// of an inbox state or change a field an entry shows. The rest leave
+    /// the inbox to the next of these or to the next snapshot.
+    static let inboxEventTypes: Set<String> = [
+        EventType.inboxChanged,
+        EventType.sessionStateChanged,
+        EventType.sessionSummary,
+        EventType.sessionTurn,
+        EventType.sessionQueued,
+        EventType.approvalOpened,
+        EventType.approvalDecided,
+        EventType.workspaceChanged,
+    ]
 
     /// Two boards differ in more than their `rev` and their sessions'
     /// `lastEventSeq`. The seq moves with every frame of a running session;
@@ -797,13 +835,14 @@ struct ResultAction {
     }
 
     /// Whether a workspace event concerns `ref`: the workspace itself, its
-    /// new git facts ({"git": ref}) or its overlaps (keyed by ref).
-    static func concerns(_ e: Event, ref: String) -> Bool {
-        if e.type == EventType.workspaceConflicts {
-            return (try? e.decodeData(as: [String: [Conflict]].self))?[ref] != nil
+    /// new git facts ({"git": ref}) or its overlaps (keyed by ref). The
+    /// caller decodes the payload once and passes the types read here.
+    static func concerns(_ type: String, ref: String, workspace: Workspace?, strings: [String: String]?, conflicts: [String: [Conflict]]?) -> Bool {
+        if type == EventType.workspaceConflicts {
+            return conflicts?[ref] != nil
         }
-        if let w = try? e.decodeData(as: Workspace.self), !w.name.isEmpty { return w.ref == ref }
-        if let git = try? e.decodeData(as: [String: String].self)["git"] { return git == ref }
+        if let w = workspace, !w.name.isEmpty { return w.ref == ref }
+        if let git = strings?["git"] { return git == ref }
         return false
     }
 
@@ -833,7 +872,8 @@ struct ResultAction {
         if let st = try? await client.call(SulkyMethods.status) { apply(st) }
     }
 
-    /// Fetches status and inbox again, at most every 150 ms.
+    /// Fetches status, and the inbox when an event can change it, at most
+    /// every 150 ms.
     private func scheduleRefresh() {
         guard refreshTask == nil else { return }
         refreshTask = Task { [weak self] in
@@ -842,12 +882,17 @@ struct ResultAction {
             refreshTask = nil
             let p = Perf.begin("refresh"); defer { Perf.end(p) }
             refreshes += 1
-            // The cheap fetches always run; the equality checks only skip
-            // assigning what did not change. The diff costs ~100 ms of git
-            // per call, so it runs only when something it shows may differ.
+            // The status fetch always runs; the equality checks only skip
+            // assigning what did not change. The inbox costs the daemon a
+            // board pass, so it runs only when an event can change it. The
+            // diff costs ~100 ms of git per call, so it runs only when
+            // something it shows may differ.
             let before = status
             if let st = try? await client.call(SulkyMethods.status) { apply(st) }
-            await refreshInbox()
+            if inboxDue {
+                inboxDue = false
+                await refreshInbox()
+            }
             if diffDue || Self.diffChanged(ref: selectedRef, before, status) {
                 diffDue = false
                 await refreshDiff()

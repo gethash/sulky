@@ -304,8 +304,13 @@ final class Notifier: NSObject {
     func registerReplyCategories() {
         guard let rows = model?.status?.rows else { return }
         var changed = false
-        for ref in rows.filter({ $0.session != nil }).map({ $0.project.id + "/" + $0.workspace.name }) {
-            if registerReply(ref, name: model?.title(of: ref), apply: false) { changed = true }
+        // The title comes from the row being registered: `title(of:)` scans
+        // every row to find one, and asking it per row made this O(rows²)
+        // per board refresh. A row whose title did not change is skipped by
+        // `registerReply`, so only a rename or a first registration rebuilds.
+        for row in rows where row.session != nil {
+            let ref = row.project.id + "/" + row.workspace.name
+            if registerReply(ref, name: row.workspace.displayTitle, apply: false) { changed = true }
         }
         if changed { center.setCategories(Set(registered.values)) }
     }
