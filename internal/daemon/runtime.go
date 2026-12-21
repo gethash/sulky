@@ -56,8 +56,24 @@ func (d *Daemon) initRuntime() {
 				d.watchSetup(w, t, d.setupGeneration(w.ID), d.config().Project[w.ProjectID].Setup)
 				continue
 			}
-			_ = d.store.SetWorkspaceState(w.ID, store.WSError, "setup interrupted by a daemon restart – run `sulky ws setup "+w.Ref()+"`")
+			d.setWSState(w.ID, store.WSError, "setup interrupted by a daemon restart – run `sulky ws setup "+w.Ref()+"`")
 		}
+	}
+}
+
+// setWSState records a workspace state; a failed write is logged, since
+// callers go on either way.
+func (d *Daemon) setWSState(id, state, detail string) {
+	if err := d.store.SetWorkspaceState(id, state, detail); err != nil {
+		d.log.Error("set workspace state", "workspace", id, "err", err)
+	}
+}
+
+// setWSStateMessage records a workspace state with a message, like
+// setWSState.
+func (d *Daemon) setWSStateMessage(id, state, detail string, m *msg.Message) {
+	if err := d.store.SetWorkspaceStateMessage(id, state, detail, m); err != nil {
+		d.log.Error("set workspace state", "workspace", id, "err", err)
 	}
 }
 
@@ -311,12 +327,12 @@ func firstLine(script string) string {
 // and records the outcome in the workspace state.
 func (d *Daemon) startSetup(w store.Workspace, script string) error {
 	gen := d.setupGeneration(w.ID)
-	_ = d.store.SetWorkspaceState(w.ID, store.WSSettingUp, "")
+	d.setWSState(w.ID, store.WSSettingUp, "")
 	t, err := d.terms.Start(terminal.Spec{
 		WorkspaceID: w.ID, Name: "setup", Command: shellCommand(script), Dir: w.Path, Env: d.envFor(w),
 	}, true)
 	if err != nil {
-		_ = d.store.SetWorkspaceState(w.ID, store.WSError, "setup could not start: "+err.Error())
+		d.setWSState(w.ID, store.WSError, "setup could not start: "+err.Error())
 		d.publishWS(w)
 		return err
 	}
@@ -354,12 +370,12 @@ func (d *Daemon) watchSetup(w store.Workspace, t *terminal.Term, gen int, script
 		switch {
 		case err != nil:
 			t.Kill()
-			_ = d.store.SetWorkspaceStateMessage(w.ID, store.WSError, "setup timed out", msg.New(msg.SetupTimedOut, "command", firstLine(script)))
+			d.setWSStateMessage(w.ID, store.WSError, "setup timed out", msg.New(msg.SetupTimedOut, "command", firstLine(script)))
 		case code != 0:
-			_ = d.store.SetWorkspaceStateMessage(w.ID, store.WSError, fmt.Sprintf("setup failed (exit %d) – see `sulky ws term %s setup`", code, w.Ref()),
+			d.setWSStateMessage(w.ID, store.WSError, fmt.Sprintf("setup failed (exit %d) – see `sulky ws term %s setup`", code, w.Ref()),
 				msg.New(msg.SetupFailed, "command", firstLine(script), "exit", strconv.Itoa(code)))
 		default:
-			_ = d.store.SetWorkspaceState(w.ID, store.WSReady, "")
+			d.setWSState(w.ID, store.WSReady, "")
 		}
 		d.publishWS(w)
 		d.startPending(w)
@@ -467,7 +483,7 @@ func (d *Daemon) startFailed(w store.Workspace, held []byte, err error) {
 	if cur.State != store.WSReady && !startFailedError(cur) {
 		return
 	}
-	_ = d.store.SetWorkspaceStateMessage(w.ID, store.WSError, "the agent did not start: "+err.Error(),
+	d.setWSStateMessage(w.ID, store.WSError, "the agent did not start: "+err.Error(),
 		msg.New(msg.StartFailed, "error", err.Error()))
 }
 
@@ -524,7 +540,7 @@ func (d *Daemon) registerRuntime() {
 		// held start was refused the setup had ended well: only the start
 		// is tried again.
 		if proj.Setup == "" || w.Kind == store.KindDirect || startFailedError(w) {
-			_ = d.store.SetWorkspaceState(w.ID, store.WSReady, "")
+			d.setWSState(w.ID, store.WSReady, "")
 			d.startPending(w)
 			return d.store.Workspace(w.ID)
 		}

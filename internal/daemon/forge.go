@@ -598,7 +598,9 @@ func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.Workspace
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", r.RepoID, err)
 		}
-		_ = d.store.SetRepoPR(w.ID, r.RepoID, r.Branch, pr.Number, pr.URL, pr.State)
+		if err := d.store.SetRepoPR(w.ID, r.RepoID, r.Branch, pr.Number, pr.URL, pr.State); err != nil {
+			d.log.Error("set repo PR", "workspace", w.Ref(), "repo", r.RepoID, "branch", r.Branch, "err", err)
+		}
 		item.Number, item.URL, item.State, item.Created, item.Forge = pr.Number, pr.URL, pr.State, created, acct.kind
 		res.PRs = append(res.PRs, item)
 		all = append(all, made{f, repo, pr, body, created})

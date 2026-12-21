@@ -578,7 +578,7 @@ func (d *Daemon) registerSessions() {
 		if err == nil {
 			_, _, _ = d.store.TakePendingStart(w.ID) // started by hand: nothing left to start
 			if startFailedError(w) {
-				_ = d.store.SetWorkspaceState(w.ID, store.WSReady, "")
+				d.setWSState(w.ID, store.WSReady, "")
 				if fresh, err := d.store.Workspace(w.ID); err == nil {
 					d.publishWS(fresh)
 				}
