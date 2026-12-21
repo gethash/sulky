@@ -1336,7 +1336,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 		if len(q.Only) > 0 && !slices.Contains(q.Only, w.Ref()) {
 			continue
 		}
-		reason, mergedHeads := d.pruneReason(ctx, w, olderThan)
+		reason, mergedHeads := d.pruneReason(ctx, w, olderThan, false)
 		if reason == "" {
 			continue
 		}
@@ -1408,7 +1408,7 @@ func unlanded(w store.Workspace, mergedHeads map[string]string) (string, bool) {
 // prSeenTTL is how long the pull request poll's answer about a pull
 // request is trusted: the auto-archive sweep runs right after the poll,
 // and a pull request the poll saw open or closed moments ago is not
-// merged, so the sweep and the landed check do not ask the forge again.
+// merged, so the sweep does not ask the forge again.
 // An answer older than this is asked again; merged is final and cached
 // in mergedCache.
 const prSeenTTL = 30 * time.Second
@@ -1437,9 +1437,12 @@ func (d *Daemon) prSeenFresh(key string) (string, bool) {
 // the head commit of that pull request if it is merged (also squash
 // merges, which git cannot see as ancestry). Only the live state from the
 // forge counts for deleting: its head commit is what landed. A merged
-// head is cached, as merged is final; a pull request the poll saw open
-// or closed moments ago (prSeen) is not asked again.
-func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace) map[string]string {
+// head is cached, as merged is final. With trustPoll, a pull request the
+// poll saw open or closed moments ago (prSeen) is not asked again: only
+// the auto-archive sweep, which runs right after the poll, passes it.
+// What the person asks for (the list, archive, prune) asks live, since a
+// pull request merged since the last poll must show at once.
+func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll bool) map[string]string {
 	heads := map[string]string{}
 	for _, r := range w.Repos {
 		if !r.HasGit() || r.PRNumber == 0 {
@@ -1451,9 +1454,11 @@ func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace) map[string]
 			continue
 		}
 		// The poll may have seen this pull request moments ago: an open
-		// or closed one is not merged, so the forge is not asked again.
-		if state, ok := d.prSeenFresh(key); ok && state != "merged" {
-			continue
+		// or closed one is not merged, so the sweep does not ask again.
+		if trustPoll {
+			if state, ok := d.prSeenFresh(key); ok && state != "merged" {
+				continue
+			}
 		}
 		if acct, repo, err := d.forgeFor(r); err == nil {
 			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -1501,7 +1506,7 @@ func (d *Daemon) withLanded(ctx context.Context, wss []store.Workspace) {
 			case <-ctx.Done():
 				return
 			}
-			heads := d.mergedHeads(ctx, *w)
+			heads := d.mergedHeads(ctx, *w, false)
 			for j, r := range w.Repos {
 				if !r.IsWorktree || r.Branch == "" || mainPath[r.RepoID] == "" {
 					continue
@@ -1524,8 +1529,8 @@ const (
 )
 
 // pruneReason says why w could go ("" if it stays) and returns, per repo,
-// the head commit of its merged pull request.
-func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan time.Duration) (string, map[string]string) {
+// the head commit of its merged pull request; trustPoll as in mergedHeads.
+func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan time.Duration, trustPoll bool) (string, map[string]string) {
 	var worktrees []store.WorkspaceRepo
 	for _, r := range w.Repos {
 		if r.IsWorktree {
@@ -1535,7 +1540,7 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 	if len(worktrees) == 0 {
 		return "", nil
 	}
-	heads := d.mergedHeads(ctx, w)
+	heads := d.mergedHeads(ctx, w, trustPoll)
 	if len(heads) == len(worktrees) {
 		return pruneMergedPR, heads
 	}

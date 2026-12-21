@@ -967,7 +967,7 @@ func (d *Daemon) archiveParams(ctx context.Context, p json.RawMessage) (store.Wo
 	}
 	opt := workspace.ArchiveOptions{Force: q.Force, DeleteBranch: q.DeleteBranch, Stop: q.Stop}
 	if q.DeleteBranch {
-		opt.MergedHeads = d.mergedHeads(ctx, w)
+		opt.MergedHeads = d.mergedHeads(ctx, w, false)
 	}
 	return w, opt, nil
 }

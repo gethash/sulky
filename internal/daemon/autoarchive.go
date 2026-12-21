@@ -101,7 +101,7 @@ func (d *Daemon) sweepLanded(ctx context.Context) {
 			continue
 		}
 		// Never "never committed": an unused workspace is not landed work.
-		reason, heads := d.pruneReason(ctx, w, time.Duration(math.MaxInt64))
+		reason, heads := d.pruneReason(ctx, w, time.Duration(math.MaxInt64), true)
 		if reason != pruneMergedPR && reason != pruneMergedBranch {
 			continue
 		}

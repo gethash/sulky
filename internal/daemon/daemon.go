@@ -76,8 +76,9 @@ type Daemon struct {
 	// prSeen records what the pull request poll last saw for a pull
 	// request (prSeenEntry), by the same key: the auto-archive sweep runs
 	// right after the poll, and a pull request the poll saw open or closed
-	// moments ago is not merged, so mergedHeads does not ask the forge
-	// again. An answer older than prSeenTTL is asked again.
+	// moments ago is not merged, so the sweep's mergedHeads does not ask
+	// the forge again; what the person asks for always asks live. An
+	// answer older than prSeenTTL is asked again.
 	prSeen sync.Map
 	// originTips and prHeads are what the forge last said, read again on
 	// every pull request pass (prLoop), so they are not folded state and
