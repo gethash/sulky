@@ -357,6 +357,8 @@ func TestKeysAreHandled(t *testing.T) {
 // rows name them.
 var handlerScopes = map[string][]keyScope{
 	"updateKey":       {scopeAnyView, scopeOverview, scopeBoard, scopeDiff},
+	"diffViewKey":     {scopeDiff},
+	"overviewKey":     {scopeOverview, scopeBoard},
 	"historyKey":      {scopeHistory},
 	"timelineKey":     {scopeTimeline},
 	"frameKey":        inViews,
