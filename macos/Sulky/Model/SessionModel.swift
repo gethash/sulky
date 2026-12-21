@@ -493,8 +493,8 @@ import SwiftUI
     /// What a live frame says at once, before the coalesced
     /// `session.transcript` brings the daemon's fold: a prompt with its
     /// sender (a planner's, `from`), and a call of sulky's tools with its
-    /// state and answer (`sulky`, `tool_status` on its update), and a plan
-    /// with its text.
+    /// state and answer (`sulky`, `tool_status` on its update), a command's
+    /// facts (command, folder, exit status, times), and a plan with its text.
     nonisolated static func applyLive(_ d: SessionEventData, to entries: [Entry]) -> [Entry] {
         var out = entries
         switch d.kind {
@@ -509,10 +509,21 @@ import SwiftUI
             } else {
                 out.append(Entry(seq: d.seq, ts: d.ts, kind: "plan", text: d.text))
             }
-        case "tool_update" where d.sulky != nil && !d.toolCallId.isEmpty:
-            if let i = out.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == d.toolCallId }) {
+        case "tool_call", "tool_update":
+            // `sulky` and the command's facts (`command`, `cwd`, `exit_code`,
+            // `started_ts`, `ended_ts`) are cumulative: where set they replace.
+            guard !d.toolCallId.isEmpty, d.sulky != nil || !d.command.isEmpty,
+                  let i = out.lastIndex(where: { $0.kind == "tool_call" && $0.toolCallId == d.toolCallId }) else { break }
+            if d.sulky != nil {
                 out[i].sulky = d.sulky
                 if !d.toolStatus.isEmpty { out[i].toolStatus = d.toolStatus }
+            }
+            if !d.command.isEmpty {
+                out[i].command = d.command
+                out[i].cwd = d.cwd
+                out[i].exitCode = d.exitCode
+                if d.startedTs > 0 { out[i].startedTs = d.startedTs }
+                if d.endedTs > 0 { out[i].endedTs = d.endedTs }
             }
         default:
             break

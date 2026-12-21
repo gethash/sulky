@@ -3,6 +3,7 @@ package attention
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -66,7 +67,7 @@ func TestToolOutput(t *testing.T) {
 	add(upd(`{"sessionUpdate":"tool_call","toolCallId":"x1","title":"cargo","kind":"execute","status":"in_progress"}`))
 	// codex-acp 2.13.0: the output as terminal_output_delta on the update
 	// that completes the call.
-	add(upd(`{"sessionUpdate":"tool_call","toolCallId":"d1","name":"exec_command","title":"echo hi","kind":"execute","status":"in_progress","content":[{"type":"terminal","terminalId":"d1"}]}`))
+	add(upd(`{"sessionUpdate":"tool_call","toolCallId":"d1","name":"exec_command","title":"echo hi","kind":"execute","status":"in_progress","content":[{"type":"terminal","terminalId":"d1"}],"rawInput":{"command":"/bin/zsh -lc \"echo hi\"","cwd":"/x"}}`))
 	add(upd(`{"sessionUpdate":"tool_call_update","toolCallId":"d1","status":"completed","_meta":{"terminal_output_delta":{"data":"hi\n","terminal_id":"d1"},"terminal_exit":{"exit_code":0,"signal":null,"terminal_id":"d1"}}}`))
 	out := func(id string) Entry {
 		t.Helper()
@@ -97,6 +98,9 @@ func TestToolOutput(t *testing.T) {
 	}
 	if e := out("d1"); e.Output != "hi" {
 		t.Fatalf("terminal output delta: %q", e.Output)
+	}
+	if e := out("d1"); e.Command != "echo hi" || e.Cwd != "" || e.ExitCode == nil || *e.ExitCode != 0 || e.StartedTS == 0 || e.EndedTS <= e.StartedTS {
+		t.Fatalf("terminal call's command facts: %+v", e)
 	}
 
 	var long strings.Builder
@@ -371,6 +375,12 @@ func TestToolTitleFromUpdates(t *testing.T) {
 	if e := entryOf(t, b, KindToolCall, "toolu_1"); e.Output != "a.md\n```\nb.md" || e.ToolStatus != "completed" || e.ToolKind != "execute" {
 		t.Fatalf("output %q, status %q", e.Output, e.ToolStatus)
 	}
+	// The command without its cd (outside the session's /x: absolute), from
+	// the update that named it (turnOf logs frame i at 100+i) to the
+	// completed one; Claude names no exit status on success.
+	if e := entryOf(t, b, KindToolCall, "toolu_1"); e.Command != "git ls-files | head" || e.Cwd != "/repo" || e.ExitCode != nil || e.StartedTS != 107 || e.EndedTS != 110 {
+		t.Fatalf("command facts %+v", e)
+	}
 	if out, cut, ok := b.CallOutput("toolu_1"); out != "a.md\n```\nb.md" || cut != 0 || !ok {
 		t.Fatalf("CallOutput: %q %d %v", out, cut, ok)
 	}
@@ -524,4 +534,169 @@ func TestGuardianCommand(t *testing.T) {
 	if e := b.Entries[len(b.Entries)-1]; e.Kind != KindDecision || e.Text != "allow_once: run docker compose up -d" || e.DecidedBy != DecidedByReviewer {
 		t.Fatalf("entry %+v", e)
 	}
+}
+
+// at is a frame with the time the shim logged it.
+type at struct {
+	ts    int64
+	dir   string // "in" (the agent's), "out" (sulky's)
+	frame string
+}
+
+// inAt is a tool call update of the agent at ts.
+func inAt(ts int64, update string) at { return at{ts, "in", upd(update).frame} }
+
+// commandCallOf folds the handshake (session cwd /x), a prompt and the
+// frames, and returns the tool_call entry of id.
+func commandCallOf(t *testing.T, id string, frames ...at) Entry {
+	t.Helper()
+	b := NewTranscript("s")
+	seq := int64(0)
+	add := func(ts int64, dir, frame string) {
+		seq++
+		b.Add(eventlog.Envelope{Seq: seq, TS: ts, Dir: dir, Frame: json.RawMessage(frame)})
+	}
+	for _, st := range handshake {
+		add(1, st.dir, st.frame)
+	}
+	add(2, "out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"go"}]}}`)
+	for _, f := range frames {
+		add(f.ts, f.dir, f.frame)
+	}
+	return entryOf(t, b, KindToolCall, id)
+}
+
+func ptr(n int) *int { return &n }
+
+// What an execute call says about its command, per harness, as the real
+// frames shape it (docs/spikes): the command apart from its title, the
+// folder when it is not the workspace's, the exit status where the harness
+// has one, and when the call ran: from after the approval it waited for
+// until its completed or failed frame.
+func TestCommandFacts(t *testing.T) {
+	const claudeMeta = `"_meta":{"claudeCode":{"toolName":"Bash"}}`
+	claudeOpen := inAt(1000, `{"sessionUpdate":"tool_call","toolCallId":"c1","name":"Bash","rawInput":{},"status":"pending","title":"Terminal","kind":"execute","content":[],`+claudeMeta+`}`)
+	claudeCmd := func(ts int64, command string) at {
+		b, _ := json.Marshal(command)
+		return inAt(ts, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","rawInput":{"command":`+string(b)+`},"title":`+string(b)+`,"kind":"execute",`+claudeMeta+`}`)
+	}
+	claudeDone := func(ts int64, status, output string) at {
+		b, _ := json.Marshal(output)
+		return inAt(ts, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"`+status+`","rawOutput":`+string(b)+`,`+claudeMeta+`}`)
+	}
+	ask := func(ts int64, id int, call, command string) at {
+		return at{ts, "in", `{"jsonrpc":"2.0","id":` + fmt.Sprint(id) + `,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"` + call + `","kind":"execute","title":"x","rawInput":{"command":"` + command + `"}},"options":[{"optionId":"allow-once","name":"Yes","kind":"allow_once"},{"optionId":"reject","name":"No","kind":"reject_once"}]}}`}
+	}
+	answer := func(ts int64, id int) at {
+		return at{ts, "out", `{"jsonrpc":"2.0","id":` + fmt.Sprint(id) + `,"result":{"outcome":{"outcome":"selected","optionId":"allow-once"}}}`}
+	}
+	codexOpen := func(ts int64, command, cwd string) at {
+		return inAt(ts, `{"sessionUpdate":"tool_call","toolCallId":"c1","name":"exec_command","title":"x","kind":"execute","status":"in_progress","content":[{"type":"terminal","terminalId":"c1"}],"rawInput":{"command":`+command+`,"cwd":"`+cwd+`"},"_meta":{"terminal_info":{"cwd":"`+cwd+`","terminal_id":"c1"}}}`)
+	}
+	codexDone := func(ts int64, status string, code int) at {
+		return inAt(ts, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"`+status+`","_meta":{"terminal_output_delta":{"data":"out\n","terminal_id":"c1"},"terminal_exit":{"exit_code":`+fmt.Sprint(code)+`,"signal":null,"terminal_id":"c1"}}}`)
+	}
+	opencodeOpen := []at{
+		inAt(1000, `{"sessionUpdate":"tool_call","toolCallId":"c1","name":"shell","title":"shell","kind":"execute","status":"pending","locations":[{"path":"/x"}],"rawInput":{"cwd":"/x"}}`),
+		inAt(1001, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"in_progress","title":"go test ./...","rawInput":{"command":"go test ./...","cwd":"/x"}}`),
+	}
+	agyOpen := func(ts int64) at {
+		return inAt(ts, `{"sessionUpdate":"tool_call","toolCallId":"c1","name":"run_command","title":"ls -la","kind":"execute","status":"in_progress","rawInput":{"CommandLine":"ls -la\nls docs","WaitMsBeforeAsync":5000,"toolSummary":"List"}}`)
+	}
+
+	for _, c := range []struct {
+		name   string
+		frames []at
+		want   Entry // Command, Cwd, ExitCode, StartedTS, EndedTS
+	}{
+		// Claude: the command is the last one seen; a cd the model put in
+		// front and the harness later dropped is the folder; the call began
+		// when its command was complete (the opening frame has none).
+		{"claude success", []at{claudeOpen, claudeCmd(1200, "cd /repo && git ls-files | head"), claudeCmd(1300, "git ls-files | head"), claudeDone(1400, "completed", "a.md")},
+			Entry{Command: "git ls-files | head", Cwd: "/repo", StartedTS: 1200, EndedTS: 1400}},
+		{"claude cd inside the root", []at{claudeOpen, claudeCmd(1200, "cd /x/sub && make test"), claudeDone(1900, "failed", "Exit code 2\nmake: *** [test] Error 1")},
+			Entry{Command: "make test", Cwd: "sub", ExitCode: ptr(2), StartedTS: 1200, EndedTS: 1900}},
+		{"claude cd to the root", []at{claudeOpen, claudeCmd(1200, `cd "/x" && ls`), claudeDone(1300, "completed", "a")},
+			Entry{Command: "ls", StartedTS: 1200, EndedTS: 1300}},
+		{"claude relative cd", []at{claudeOpen, claudeCmd(1200, "cd sub && ls"), claudeDone(1300, "completed", "a")},
+			Entry{Command: "ls", Cwd: "sub", StartedTS: 1200, EndedTS: 1300}},
+		{"claude multi-line", []at{claudeOpen, claudeCmd(1200, "cat <<EOF\nhi\nEOF\ntrue"), claudeDone(1300, "completed", "hi")},
+			Entry{Command: "cat <<EOF\nhi\nEOF\ntrue", StartedTS: 1200, EndedTS: 1300}},
+		{"claude refused: no exit", []at{claudeOpen, claudeCmd(1200, "rm -rf /"), claudeDone(1250, "failed", "User refused permission to run tool")},
+			Entry{Command: "rm -rf /", StartedTS: 1200, EndedTS: 1250}},
+		{"claude approval", []at{claudeOpen, claudeCmd(1100, "touch f"), ask(1150, 0, "c1", "touch f"), answer(5000, 0), claudeDone(5200, "completed", "")},
+			Entry{Command: "touch f", StartedTS: 5000, EndedTS: 5200}},
+		{"claude no output", []at{claudeOpen, claudeCmd(1200, "true")}, Entry{Command: "true", StartedTS: 1200}},
+
+		// Codex: a shell wrapper comes off (string or argv), the folder is
+		// rawInput.cwd, the exit status is terminal_exit's.
+		{"codex zsh -lc", []at{codexOpen(1000, `"/bin/zsh -lc \"cd sub && go test ./... 2>&1 | tail -5\""`, "/x"), codexDone(1800, "completed", 0)},
+			Entry{Command: "cd sub && go test ./... 2>&1 | tail -5", ExitCode: ptr(0), StartedTS: 1000, EndedTS: 1800}},
+		{"codex quoted script", []at{codexOpen(1000, `"bash -lc 'echo \"a b\"'"`, "/x"), codexDone(1100, "completed", 0)},
+			Entry{Command: `echo "a b"`, ExitCode: ptr(0), StartedTS: 1000, EndedTS: 1100}},
+		{"codex argv", []at{codexOpen(1000, `["/bin/bash","-lc","make all"]`, "/x/pkg"), codexDone(1500, "failed", 2)},
+			Entry{Command: "make all", Cwd: "pkg", ExitCode: ptr(2), StartedTS: 1000, EndedTS: 1500}},
+		{"codex plain argv", []at{codexOpen(1000, `["ls","my dir"]`, "/tmp"), codexDone(1500, "completed", 0)},
+			Entry{Command: "ls 'my dir'", Cwd: "/tmp", ExitCode: ptr(0), StartedTS: 1000, EndedTS: 1500}},
+		{"codex not a wrapper", []at{codexOpen(1000, `"bash -c"`, "/x"), codexDone(1100, "completed", 0)},
+			Entry{Command: "bash -c", ExitCode: ptr(0), StartedTS: 1000, EndedTS: 1100}},
+		{"codex cannot start", []at{codexOpen(1000, `"ls"`, "/gone"), codexDone(1004, "failed", -1)},
+			Entry{Command: "ls", Cwd: "/gone", ExitCode: ptr(-1), StartedTS: 1000, EndedTS: 1004}},
+		{"codex approval", []at{codexOpen(1000, `"touch f"`, "/x"), ask(1003, 0, "c1", "touch f"), answer(12500, 0), codexDone(12529, "completed", 0)},
+			Entry{Command: "touch f", ExitCode: ptr(0), StartedTS: 12500, EndedTS: 12529}},
+
+		// OpenCode: status stays completed for a non-zero exit; a call moved
+		// to the background has none.
+		{"opencode exit 1 completed", append(slices.Clone(opencodeOpen), inAt(1180, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"FAIL"}}],"rawOutput":{"metadata":{"status":"completed","truncated":false,"exit":1}}}`)),
+			Entry{Command: "go test ./...", ExitCode: ptr(1), StartedTS: 1001, EndedTS: 1180}},
+		{"opencode exit 0", append(slices.Clone(opencodeOpen), inAt(1180, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","rawOutput":{"metadata":{"status":"completed","exit":0}}}`)),
+			Entry{Command: "go test ./...", ExitCode: ptr(0), StartedTS: 1001, EndedTS: 1180}},
+		{"opencode background", append(slices.Clone(opencodeOpen), inAt(121000, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","rawOutput":{"metadata":{"status":"running","pid":7,"shellID":"s1","truncated":false}}}`)),
+			Entry{Command: "go test ./...", StartedTS: 1001, EndedTS: 121000}},
+
+		// Antigravity: CommandLine, no folder, exit_code on a completed call;
+		// with an approval the second in_progress frame is the start.
+		{"agy exit 2", []at{agyOpen(1000), inAt(1047, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","rawOutput":{"output":"Command exited with code 2.\n","exit_code":2}}`)},
+			Entry{Command: "ls -la\nls docs", ExitCode: ptr(2), StartedTS: 1000, EndedTS: 1047}},
+		{"agy approval", []at{agyOpen(1000), inAt(1002, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"pending"}`), ask(1002, 0, "c1", "ls"), answer(5390, 0),
+			inAt(5400, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"in_progress"}`),
+			inAt(5450, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","rawOutput":{"output":"x","exit_code":0}}`)},
+			Entry{Command: "ls -la\nls docs", ExitCode: ptr(0), StartedTS: 5400, EndedTS: 5450}},
+		{"agy refused", []at{agyOpen(1000), inAt(1002, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"pending"}`), inAt(9800, `{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"failed"}`)},
+			Entry{Command: "ls -la\nls docs", StartedTS: 1000, EndedTS: 9800}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := commandCallOf(t, "c1", c.frames...)
+			got := Entry{Command: e.Command, Cwd: e.Cwd, ExitCode: e.ExitCode, StartedTS: e.StartedTS, EndedTS: e.EndedTS}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %s, want %s", factsOf(got), factsOf(c.want))
+			}
+		})
+	}
+
+	// Calls that are no command: an MCP call of Codex (kind execute), a
+	// call without a command.
+	e := commandCallOf(t, "m1", inAt(1000, `{"sessionUpdate":"tool_call","toolCallId":"m1","title":"echo.whoami","kind":"execute","status":"in_progress","rawInput":{"server":"echo","tool":"whoami","arguments":{"command":"x"}},"_meta":{"is_mcp_tool_call":true}}`))
+	if e.Command != "" || e.StartedTS != 0 || e.EndedTS != 0 {
+		t.Errorf("an MCP call has command facts: %+v", e)
+	}
+	e = commandCallOf(t, "r1", inAt(1000, `{"sessionUpdate":"tool_call","toolCallId":"r1","title":"Read a","kind":"read","status":"completed","rawInput":{"command":"x"}}`))
+	if e.Command != "" || e.EndedTS != 0 {
+		t.Errorf("a read call has command facts: %+v", e)
+	}
+
+	// A command longer than an entry's text is cut like it, with an ellipsis.
+	long := strings.Repeat("x", MaxEntryText+10)
+	e = commandCallOf(t, "c1", claudeOpen, claudeCmd(1200, long), claudeDone(1300, "completed", ""))
+	if !strings.HasSuffix(e.Command, "…") || len(e.Command) != MaxEntryText+len("…") {
+		t.Errorf("command length %d, want it cut at %d", len(e.Command), MaxEntryText)
+	}
+}
+
+func factsOf(e Entry) string {
+	exit := "nil"
+	if e.ExitCode != nil {
+		exit = fmt.Sprint(*e.ExitCode)
+	}
+	return fmt.Sprintf("{command %q cwd %q exit %s started %d ended %d}", e.Command, e.Cwd, exit, e.StartedTS, e.EndedTS)
 }

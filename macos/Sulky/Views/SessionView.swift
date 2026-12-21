@@ -187,7 +187,7 @@ struct TranscriptView: View {
         let stale = model.session.isStale && !entries.isEmpty
         let activity = model.session.row.flatMap { row in ActivityRow.activity(model.session, workspace: row.workspace.displayTitle, modelName: { model.modelName(harness: $0, value: $1) }) }
         // Finished turns folded, the activity line at the running turn's end.
-        let folded = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, info: model.session.subagentsByID,
+        let folded = TranscriptBlock.folded(blocks, open: model.session.turnFolds.open, runs: model.session.turnFolds.runs, info: model.session.subagentsByID,
                                             keepOpen: model.session.expandToolOutput, activity: activity != nil)
         // Every plan once, at the end of its turn (`TranscriptBlock.blocks`);
         // the last one with its outcome and Read Plan. An older daemon
@@ -770,7 +770,7 @@ private struct EarlierRunView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: StepTrail.blockGap) {
-            ForEach(TranscriptBlock.folded(run.blocks, open: session.turnFolds.open, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
+            ForEach(TranscriptBlock.folded(run.blocks, open: session.turnFolds.open, runs: session.turnFolds.runs, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
         }
         .environment(\.markdownMemo, session.markdown)
         .environment(\.turnFolds, session.turnFolds)

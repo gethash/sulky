@@ -26,6 +26,9 @@ import SwiftUI
     /// The calls opened by hand (a click, →); ⌥⌘O shows every call
     /// besides these.
     private(set) var open: Set<String> = []
+    /// The calls the person closed after they opened by themselves (a
+    /// failed command's card, board 15j): they stay closed.
+    private(set) var closed: Set<String> = []
     /// The open calls whose block shows every kept line (Show all); a
     /// block closed and opened again starts at the last ten.
     private(set) var all: Set<String> = []
@@ -45,6 +48,10 @@ import SwiftUI
 
     func isOpen(_ id: String) -> Bool { open.contains(id) }
 
+    /// A card that opens by itself (a failed command's) shows unless the
+    /// person closed it.
+    func opensItself(_ id: String) -> Bool { !closed.contains(id) }
+
     func showsAll(_ id: String) -> Bool { all.contains(id) }
 
     func output(_ id: String) -> Output? { outputs[id] }
@@ -53,10 +60,12 @@ import SwiftUI
         guard !id.isEmpty else { return }
         if on {
             open.insert(id)
+            closed.remove(id)
             ask(id)
         } else {
             open.remove(id)
             all.remove(id)
+            closed.insert(id)
         }
     }
 

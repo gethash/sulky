@@ -56,12 +56,13 @@ func toolOutDay() []projSpec {
 		{Kind: kS, Text: "harness started (pid 4711)", TS: at(14 * time.Minute)},
 		{Kind: kP, Text: "Find where tax is rounded and make the cart round once per order. Run the cart tests.", TS: at(12 * time.Minute)},
 		{Kind: kM, Text: "I'll look at the cart files first, then move the rounding into orderTotal().", TS: at(11 * time.Minute)},
-		{Kind: kT, Text: "git ls-files | head -100", ToolCallID: "c1", ToolKind: "execute", ToolStatus: "completed", TS: at(11 * time.Minute)},
-		{Kind: kT, Text: `rg -n "roundTax|Math.round" src`, ToolCallID: "c2", ToolKind: "execute", ToolStatus: "completed", TS: at(10 * time.Minute)},
+		{Kind: kT, Text: "git ls-files | head -100", ToolCallID: "c1", ToolKind: "execute", ToolStatus: "completed", TS: at(11 * time.Minute), Command: "git ls-files | head -100", StartedTS: at(11 * time.Minute), EndedTS: at(11*time.Minute) + 900},
+		{Kind: kT, Text: `rg -n "roundTax|Math.round" src`, ToolCallID: "c2", ToolKind: "execute", ToolStatus: "completed", TS: at(10 * time.Minute), Command: `rg -n "roundTax|Math.round" src`, StartedTS: at(10 * time.Minute), EndedTS: at(10*time.Minute) + 1200},
 		{Kind: kT, Text: "Read src/cart/tax.ts", ToolCallID: "c3", ToolKind: "read", ToolStatus: "completed", TS: at(10 * time.Minute)},
-		{Kind: kT, Text: "mkdir -p tmp/cache", ToolCallID: "c4", ToolKind: "execute", ToolStatus: "completed", TS: at(9 * time.Minute)},
+		{Kind: kT, Text: "mkdir -p tmp/cache", ToolCallID: "c4", ToolKind: "execute", ToolStatus: "completed", TS: at(9 * time.Minute), Command: "mkdir -p tmp/cache", StartedTS: at(9 * time.Minute), EndedTS: at(9*time.Minute) + 300},
 		{Kind: kT, Text: "Edit src/cart/tax.ts", ToolCallID: "c5", ToolKind: "edit", ToolStatus: "completed", TS: at(8 * time.Minute), Files: []acp.Location{{Path: "src/cart/tax.ts"}}},
-		{Kind: kT, Text: "npm test -- cart", ToolCallID: "c6", ToolKind: "execute", ToolStatus: "completed", TS: at(7 * time.Minute)},
+		{Kind: kT, Text: "npm test -- cart", ToolCallID: "c6", ToolKind: "execute", ToolStatus: "completed", TS: at(7 * time.Minute),
+			Command: "npm test -- cart", Cwd: "web", StartedTS: at(7 * time.Minute), EndedTS: at(7*time.Minute) + 4200},
 		{Kind: kM, Text: "Rounding happens once in orderTotal() now. Two tests still expect the old per-line totals with a discount.", TS: at(6 * time.Minute)},
 	}
 	for i := range es {

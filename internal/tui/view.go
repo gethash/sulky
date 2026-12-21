@@ -357,7 +357,7 @@ func (m *Model) footer() string {
 	case m.view == viewPrune:
 		return m.pruneFoot()
 	case m.walkOn():
-		return truncate(sDim.Render(hints(scopeWalk, "j", "enter", "h", "O", "y", "Y", "esc")), m.width)
+		return truncate(sDim.Render(m.walkFoot()), m.width)
 	case m.sidePanel() && m.tl != nil:
 		return truncate(sDim.Render(hints(scopeTimeline, "j", "enter", "y", "t", "l")), m.width)
 	case m.sidePanel():
@@ -1594,7 +1594,7 @@ func (m *Model) sessionPane(it item, w, h int, focused bool) string {
 			body = sDim.Render("loading…")
 		} else {
 			runs, ac, _ := m.paneTrail(s)
-			ac.outs = m.openOuts(s.ID)
+			ac.outs = m.outsOf(s.ID)
 			if sel := m.walkSel(it); sel != "" {
 				ac.sel, ac.selOut = sel, new(int)
 			}

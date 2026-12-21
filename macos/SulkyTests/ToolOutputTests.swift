@@ -134,6 +134,64 @@ import Testing
         #expect(ToolLine(entry: Entry(kind: "decision", text: "allow_once: run docker compose up -d db", toolCallId: "c1")).fullCommand == "run docker compose up -d db")
     }
 
+    static func height(_ e: Entry, _ o: ToolOutputs, opensFailed: Bool = false) -> CGFloat {
+        NSHostingController(rootView: ToolLine(entry: e, opensFailed: opensFailed).environment(\.toolOutputs, o).frame(width: 600))
+            .sizeThatFits(in: CGSize(width: 600, height: 10_000)).height
+    }
+
+    /// An execute call opens as the IN/OUT card: the whole command (every
+    /// line) over its output; a short silent command has nothing to open.
+    @Test func anExecuteCallOpensAsACard() {
+        let o = Self.store(Daemon())
+        let out = (1...6).map { "line \($0)" }.joined(separator: "\n")
+        let plain = Entry(seq: 1, kind: "tool_call", text: "Run npm test", toolCallId: "t1", toolKind: "execute", toolStatus: "completed", output: out, hasOutput: true,
+                          command: "npm test")
+        let closed = Self.height(plain, o)
+        o.setOpen("t1", true)
+        let card = Self.height(plain, o)
+        #expect(card > closed + 40, "IN and OUT stand under the row: \(closed) vs \(card)")
+        // A command of several lines shows all of them in IN.
+        let multi = Entry(seq: 2, kind: "tool_call", text: "Run git diff", toolCallId: "t2", toolKind: "execute", toolStatus: "completed", output: out, hasOutput: true,
+                          command: "git diff --stat \\\n  && npm run lint \\\n  && npm test")
+        o.setOpen("t2", true)
+        let one = Self.height(multi, o)
+        var single = multi
+        single.command = "git diff --stat"
+        #expect(one > Self.height(single, o) + 20, "the whole command, every line")
+        // The facts line adds a line.
+        var facts = plain
+        facts.exitCode = 2
+        facts.startedTs = 1000
+        facts.endedTs = 5200
+        #expect(Self.height(facts, o) > card + 8)
+    }
+
+    /// A short command with no output and no failure has no chevron and no
+    /// card: opening changes nothing.
+    @Test func aShortSilentCommandHasNothingToOpen() {
+        let o = Self.store(Daemon())
+        let e = Entry(seq: 1, kind: "tool_call", text: "Run mkdir -p tmp/cache", toolCallId: "t1", toolKind: "execute", toolStatus: "completed", command: "mkdir -p tmp/cache")
+        let closed = Self.height(e, o)
+        o.setOpen("t1", true)
+        #expect(Self.height(e, o) == closed)
+        #expect(!CommandInput.hasMore(e, hasOutput: false, failed: false))
+    }
+
+    /// A failed command's card opens by itself where the transcript says so,
+    /// and stays closed once the person closed it, also after scrolling.
+    @Test func aFailedCommandOpensItselfUntilClosed() {
+        let o = Self.store(Daemon())
+        let e = Entry(seq: 1, kind: "tool_call", text: "Run npm test", toolCallId: "t1", toolKind: "execute", toolStatus: "failed", output: "boom", hasOutput: true,
+                      command: "npm test", exitCode: 2)
+        let row = Self.height(e, o, opensFailed: false)
+        let open = Self.height(e, o, opensFailed: true)
+        #expect(open > row + 40, "a folded turn's kept row stays a row; \(row) vs \(open)")
+        o.setOpen("t1", false)
+        #expect(Self.height(e, o, opensFailed: true) == row, "closed by hand: closed for that call")
+        o.setOpen("t1", true)
+        #expect(Self.height(e, o, opensFailed: true) == open)
+    }
+
     /// The block shows the last ten lines under a “Show all” line; a row
     /// with a store and an open call shows it in the transcript.
     @Test func theBlockShowsTheLastTenLines() {

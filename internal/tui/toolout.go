@@ -44,6 +44,9 @@ type toolOut struct {
 	cut     int      // lines the daemon cut before the first
 	reload  bool     // a refetch is queued (events of the call arrive in bursts)
 	copyOut bool     // copy the output as soon as it is here (Y)
+	shut    bool     // the person closed it: a failed command's card stays closed
+	card    bool     // opened for its command, though it has no output
+	auto    bool     // read for a card that opens by itself: events refetch it
 }
 
 // more is how many lines an open call leaves out: those above its last
@@ -153,6 +156,7 @@ func (m *Model) paneTrail(s *store.Session) ([]run, trailCtx, bool) {
 		ac.shared, ac.sharedWith = tf.shared, m.titlesOfRefs(s.SharedWith)
 	}
 	ac.edits = m.editCounts(s.ID, t.entries)
+	ac.folds = m.folds[s.ID]
 	return m.sessionRuns(s, entries), ac, true
 }
 
@@ -173,18 +177,40 @@ func (m *Model) walkNodesOf(s *store.Session) []*tnode {
 	return out
 }
 
-// openOuts are the outputs of a session's calls that are open.
-func (m *Model) openOuts(sid string) map[string]*toolOut {
-	var out map[string]*toolOut
-	for id, o := range m.toolOuts[sid] {
-		if o.open {
-			if out == nil {
-				out = map[string]*toolOut{}
-			}
-			out[id] = o
+// outsOf are the outputs the pane has read for a session's calls, open or
+// not (a failed command's card is open until the person closes it).
+func (m *Model) outsOf(sid string) map[string]*toolOut { return m.toolOuts[sid] }
+
+// sessionOf is the session of an item by its id (nil: none listed).
+func (m *Model) sessionOf(sid string) *store.Session {
+	for _, it := range m.items {
+		if it.session != nil && it.session.ID == sid {
+			return it.session
 		}
 	}
-	return out
+	return nil
+}
+
+// autoFetch reads the outputs of the failed commands whose cards open by
+// themselves, so they are there when the pane draws them.
+func (m *Model) autoFetch(sid string) tea.Cmd {
+	s := m.sessionOf(sid)
+	if s == nil {
+		return nil
+	}
+	var calls []string
+	for _, n := range m.walkNodesOf(s) {
+		if !n.auto {
+			continue
+		}
+		if o := m.toolOuts[sid][n.callID]; o == nil || (!o.loaded && !o.loading && o.err == "" && !o.shut) {
+			calls = append(calls, n.callID)
+		}
+	}
+	for _, c := range calls {
+		m.toolOutOf(sid, c).auto = true
+	}
+	return m.fetchOuts(sid, calls)
 }
 
 // walkSel is the call the cursor stands on in the pane of it ("" none).
@@ -250,21 +276,35 @@ func (m *Model) walkKey(key string) (tea.Cmd, bool) {
 		m.walk.sel = nodes[min(at+1, len(nodes)-1)].callID
 	case "k", "up":
 		m.walk.sel = nodes[max(at-1, 0)].callID
-	case "enter":
+	case "enter", "l", "right":
 		m.walk.sel = cur.callID
-		return m.callOpen(it, cur, true), true
-	case "l", "right":
-		m.walk.sel = cur.callID
-		return m.callOpen(it, cur, false), true
+		if cur.kind == "fold" {
+			return m.foldOpen(s.ID, cur, key == "enter"), true
+		}
+		return m.callOpen(it, cur, key == "enter"), true
 	case "h", "left":
-		if o := m.toolOuts[s.ID][cur.callID]; o != nil {
-			o.open = false
+		switch {
+		case cur.kind == "fold":
+			m.setFold(s.ID, cur.callID, false)
+		case cur.isOpen(m.toolOuts[s.ID][cur.callID]):
+			m.callClose(s.ID, cur)
+		case cur.foldID != "":
+			m.walk.sel = cur.foldID // a call already closed: up to its head
 		}
 	case "O":
-		return m.allOpen(s.ID, nodes), true
+		return m.allOpen(s, nodes), true
 	case "y":
-		return copyFlash(cmp.Or(cur.cmd, cur.text), "the command"), true
+		if cur.kind == "fold" {
+			if len(cur.fold.cmds) == 0 {
+				return flash("this run holds no commands to copy", true), true
+			}
+			return copyFlash(strings.Join(cur.fold.cmds, "\n"), "the commands"), true
+		}
+		return copyFlash(cmp.Or(cur.command, cur.cmd, cur.text), "the command"), true
 	case "Y":
+		if cur.kind == "fold" {
+			return flash("a run has no output of its own: open it and pick a call", true), true
+		}
 		return m.copyOutput(s.ID, cur.callID), true
 	case "esc", "q":
 		m.walk = nil
@@ -274,17 +314,53 @@ func (m *Model) walkKey(key string) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// callOpen opens the call's output; on one that is open already it reads
-// the whole output in the pager when there is more (enter or →), and enter
-// closes one that has no more.
+// setFold opens or closes a command run.
+func (m *Model) setFold(sid, id string, open bool) {
+	if m.folds == nil {
+		m.folds = map[string]map[string]bool{}
+	}
+	if m.folds[sid] == nil {
+		m.folds[sid] = map[string]bool{}
+	}
+	if open {
+		m.folds[sid][id] = true
+	} else {
+		delete(m.folds[sid], id)
+	}
+}
+
+// foldOpen is enter or → on a command run: its calls come into view, the
+// failed commands among them with their cards open. enter on an open one
+// closes it.
+func (m *Model) foldOpen(sid string, n *tnode, toggle bool) tea.Cmd {
+	if m.folds[sid][n.callID] {
+		if toggle {
+			m.setFold(sid, n.callID, false)
+		}
+		return nil
+	}
+	m.setFold(sid, n.callID, true)
+	return m.autoFetch(sid)
+}
+
+// callClose closes a call's card; a failed command's stays closed.
+func (m *Model) callClose(sid string, n *tnode) {
+	o := m.toolOutOf(sid, n.callID)
+	o.open, o.shut = false, n.auto
+}
+
+// callOpen opens the call: an execute call's command and facts, then its
+// output; on one that is open already it reads the whole output in the pager
+// when there is more (enter or →), and enter closes one that has no more.
 func (m *Model) callOpen(it item, n *tnode, toggle bool) tea.Cmd {
 	sid := it.session.ID
 	o := m.toolOutOf(sid, n.callID)
-	if !o.open {
-		if o.loaded && len(o.rows)+o.cut == 0 {
+	if !n.isOpen(o) {
+		card := n.cardWorthy(m.width)
+		if o.loaded && len(o.rows)+o.cut == 0 && !card {
 			return flash("this call put out nothing", true)
 		}
-		o.open = true
+		o.open, o.shut, o.card = true, false, card
 		if o.loaded {
 			return nil
 		}
@@ -294,31 +370,53 @@ func (m *Model) callOpen(it item, n *tnode, toggle bool) tea.Cmd {
 	case o.loaded && o.more() > 0:
 		return m.outPagerOpen(it, n)
 	case toggle && o.loaded:
-		o.open = false
+		m.callClose(sid, n)
 	}
 	return nil
 }
 
-// allOpen is O inside the walk: every call's output opens; when every one
-// that has output is open already, they close.
-func (m *Model) allOpen(sid string, nodes []*tnode) tea.Cmd {
+// allOpen is O inside the walk: every command run and every call opens;
+// when everything that has something to show is open already, they close.
+func (m *Model) allOpen(s *store.Session, nodes []*tnode) tea.Cmd {
+	sid := s.ID
 	allOpen := true
 	for _, n := range nodes {
+		if n.kind == "fold" {
+			allOpen = allOpen && m.folds[sid][n.callID]
+			continue
+		}
 		o := m.toolOuts[sid][n.callID]
-		if o == nil || (!o.loaded && o.err == "") || (len(o.rows)+o.cut > 0 && !o.open) {
+		if o == nil || (!o.loaded && o.err == "") || (len(o.rows)+o.cut > 0 && !n.isOpen(o)) {
 			allOpen = false
 		}
 	}
 	if allOpen {
-		for _, o := range m.toolOuts[sid] {
-			o.open = false
+		sel := m.walk.sel
+		for _, n := range nodes {
+			switch {
+			case n.kind == "fold":
+				m.setFold(sid, n.callID, false)
+			case n.callID == sel && n.foldID != "":
+				m.walk.sel = n.foldID // its run closes: the cursor goes to the head
+			}
+			if o := m.toolOuts[sid][n.callID]; o != nil {
+				o.open, o.shut = false, n.auto
+			}
 		}
 		return nil
 	}
-	var fetch []string
 	for _, n := range nodes {
+		if n.kind == "fold" {
+			m.setFold(sid, n.callID, true)
+		}
+	}
+	var fetch []string
+	for _, n := range m.walkNodesOf(s) { // the runs just opened show their calls
+		if n.kind == "fold" {
+			continue
+		}
 		o := m.toolOutOf(sid, n.callID)
-		o.open = true
+		o.open, o.shut, o.card = true, false, n.cardWorthy(m.width)
 		if !o.loaded {
 			fetch = append(fetch, n.callID)
 		}
@@ -388,7 +486,7 @@ func (m *Model) applyToolOut(msg toolOutMsg) tea.Cmd {
 	for c, res := range msg.outs {
 		o := m.toolOutOf(msg.sid, c)
 		o.set(res.Output, res.OutputCut)
-		if len(msg.outs)+len(msg.errs) == 1 && o.open && o.text == "" && !o.copyOut {
+		if len(msg.outs)+len(msg.errs) == 1 && o.open && o.text == "" && !o.copyOut && !o.card {
 			o.open = false // opened alone, and nothing to show
 			cmds = append(cmds, flash("this call put out nothing", true))
 		}
@@ -432,8 +530,12 @@ func (m *Model) toolEvent(e api.Event) tea.Cmd {
 	switch {
 	case o == nil:
 		return nil
-	case !o.open && !o.copyOut:
-		delete(byCall, d.ToolCallID)
+	case !o.open && !o.copyOut && !(o.auto && !o.shut):
+		if o.shut { // the person closed a card that opens by itself: keep that
+			o.loaded, o.text, o.rows = false, "", nil
+		} else {
+			delete(byCall, d.ToolCallID)
+		}
 		return nil
 	case o.reload:
 		return nil
@@ -455,7 +557,7 @@ type outPager struct {
 
 // outPagerOpen is enter on an open call with more.
 func (m *Model) outPagerOpen(it item, n *tnode) tea.Cmd {
-	m.plan = &planPager{ref: it.ref, out: &outPager{sid: it.session.ID, call: n.callID, title: cmp.Or(n.cmd, n.text)}}
+	m.plan = &planPager{ref: it.ref, out: &outPager{sid: it.session.ID, call: n.callID, title: cmp.Or(n.command, n.cmd, n.text)}}
 	m.prevView, m.view = m.view, viewPlan
 	return nil
 }
@@ -473,6 +575,15 @@ func (p *outPager) lines(o *toolOut, w int) []string {
 		out = append(out, linkified(truncate(l, w), sPlain, mdOSC8))
 	}
 	return out
+}
+
+// walkFoot is the footer while the walk is on: a command run is a node, y
+// takes its commands, Y nothing.
+func (m *Model) walkFoot() string {
+	if m.walk != nil && strings.HasPrefix(m.walk.sel, foldPrefix) {
+		return hint(scopeWalk, "j", "node") + " · " + hints(scopeWalk, "enter", "h", "O") + " · " + hint(scopeWalk, "y", "commands") + " · " + hint(scopeWalk, "esc")
+	}
+	return hints(scopeWalk, "j", "enter", "h", "O", "y", "Y", "esc")
 }
 
 // sPlain draws text in the terminal's own ink.

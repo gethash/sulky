@@ -70,6 +70,19 @@ type Entry struct {
 	// also when session.transcript leaves the output out, so a UI can offer
 	// to open it without asking session.tool_output for every call.
 	HasOutput bool `json:"has_output,omitempty"`
+	// Command is the shell command an execute call ran, whole (every line)
+	// and apart from its title: a shell wrapper such as `/bin/zsh -lc` is
+	// taken off and Claude's leading `cd <dir> &&` moves into Cwd. Cwd is
+	// the folder it ran in where the harness names one other than the
+	// workspace root (relative to the root when inside it). ExitCode is its
+	// exit status where the harness reports one. StartedTS and EndedTS
+	// (unix ms) are when it began to run (after an approval it waited for)
+	// and when it completed or failed; a UI derives the duration from them.
+	Command   string `json:"command,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	ExitCode  *int   `json:"exit_code,omitempty"`
+	StartedTS int64  `json:"started_ts,omitempty"`
+	EndedTS   int64  `json:"ended_ts,omitempty"`
 	// Sulky is set on the tool_call entry of a call of sulky's own MCP
 	// tools (wait, start_workspace, send_prompt, …): the tool, what the
 	// agent passed and the start of the answer, so a UI can word the call
@@ -230,6 +243,8 @@ type TranscriptBuilder struct {
 	// mcps is the MCP tool ("server.tool") of each approval request that
 	// has one, for the decision entry that answers it.
 	mcps map[string]string
+	// cmds is what is known of each execute call's command (commands.go).
+	cmds *CommandFacts
 }
 
 // openText is a speaker's message or thought entry and the messageId its
@@ -242,7 +257,8 @@ type openText struct {
 
 func NewTranscript(sessionID string) *TranscriptBuilder {
 	return &TranscriptBuilder{state: New(sessionID, 0), spawns: map[string]int{}, starts: map[string][]int{}, kinds: map[string]string{},
-		calls: map[string]int{}, files: map[string][]acp.Location{}, outNL: map[string]bool{}, open: map[string]openText{}, mcps: map[string]string{}}
+		calls: map[string]int{}, files: map[string][]acp.Location{}, outNL: map[string]bool{}, open: map[string]openText{}, mcps: map[string]string{},
+		cmds: NewCommandFacts()}
 }
 
 // Seed tells a builder that starts inside a process's log (at a point at
@@ -280,6 +296,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		b.LastSeq = e.Seq
 	}
 	r := b.state.Fold(e)
+	cmdCalls := b.cmds.Add(e, r)
 	k := r.Index.Kind
 	if r.StatusChanged {
 		b.States = append(b.States, StateChange{Seq: e.Seq, TS: e.TS, State: b.state.Status})
@@ -360,6 +377,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 		b.Entries[len(b.Entries)-1].ToolStatus = r.ToolStatus
 		b.Entries[len(b.Entries)-1].Sulky = r.Sulky
 		b.noteOutput(e, r)
+		b.applyCommands(cmdCalls)
 	case KindSubagent:
 		b.noteFiles(e, r)
 		b.spawns[r.ToolCallID] = len(b.Entries)
@@ -382,6 +400,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 			b.Entries[i].Text = cutText(r.ToolTitle)
 		}
 		b.noteOutput(e, r)
+		b.applyCommands(cmdCalls)
 		if i, ok := b.spawns[r.ToolCallID]; ok && r.Spawned != "" && i < len(b.Entries) {
 			b.Entries[i].Text = r.Spawned // the task's description came later
 		}
@@ -411,6 +430,7 @@ func (b *TranscriptBuilder) Add(e eventlog.Envelope) {
 			}
 		}
 	case KindDecision:
+		b.applyCommands(cmdCalls)
 		if r.Index.Summary != "" {
 			b.add(e, k, r.Index.Summary)
 			last := &b.Entries[len(b.Entries)-1]
@@ -889,4 +909,17 @@ func PermissionText(summary string, o *OpenApproval) string {
 		return summary + "\n" + o.Detail
 	}
 	return summary
+}
+
+// applyCommands copies what is known of command calls onto their entries.
+func (b *TranscriptBuilder) applyCommands(ids []string) {
+	for _, id := range ids {
+		info, ok := b.cmds.Info(id)
+		i := b.calls[id]
+		if !ok || i >= len(b.Entries) || b.Entries[i].Kind != KindToolCall || b.Entries[i].ToolCallID != id {
+			continue
+		}
+		en := &b.Entries[i]
+		en.Command, en.Cwd, en.ExitCode, en.StartedTS, en.EndedTS = info.Command, info.Cwd, info.ExitCode, info.StartedTS, info.EndedTS
+	}
 }

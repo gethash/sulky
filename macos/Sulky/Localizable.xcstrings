@@ -1057,6 +1057,18 @@
         }
       }
     },
+    "%@ s": {
+      "comment": "Transcript: a command's time under 10 seconds, “4.2 s”; or in whole seconds, “38 s”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        }
+      }
+    },
     "%@ sends it when the limit resets": {
       "localizations": {
         "de": {
@@ -3040,6 +3052,48 @@
         }
       }
     },
+    "%lld files read": {
+      "comment": "Transcript for VoiceOver: a command run's head, the files it read",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei gelesen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien gelesen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file read"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files read"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld handed off": {
       "comment": "Sidebar tree: workspaces of a project handed off to your terminal",
       "extractionState": "manual",
@@ -4681,6 +4735,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld+ Treffer"
+          }
+        }
+      }
+    },
+    "%lldm %llds": {
+      "comment": "Transcript: a command's or a run's time from a minute, “1m 12s”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Min. %2$lld s"
           }
         }
       }
@@ -7915,6 +7981,18 @@
         }
       }
     },
+    "Copy Commands": {
+      "comment": "Transcript: VoiceOver action of a command run's head, copies its commands one per line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehle kopieren"
+          }
+        }
+      }
+    },
     "Copy Hash": {
       "comment": "History: a commit's menu",
       "extractionState": "manual",
@@ -9008,6 +9086,18 @@
         }
       }
     },
+    "Exit %lld": {
+      "comment": "Transcript for VoiceOver: a command card's exit code",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit %lld"
+          }
+        }
+      }
+    },
     "Exit code": {
       "comment": "Header chip popover: how the dev server ended",
       "extractionState": "manual",
@@ -9613,6 +9703,18 @@
         }
       }
     },
+    "Hide Calls": {
+      "comment": "Transcript: VoiceOver action of an open command run's head",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufrufe ausblenden"
+          }
+        }
+      }
+    },
     "Hide Files": {
       "comment": "Menu: hide the files sidebar (⌥⌘I)",
       "extractionState": "manual",
@@ -9693,6 +9795,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leerraum ausblenden"
+          }
+        }
+      }
+    },
+    "Hide the calls": {
+      "comment": "Transcript: the tooltip of an open command run's head",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufrufe ausblenden"
           }
         }
       }
@@ -9788,6 +9902,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "ID"
+          }
+        }
+      }
+    },
+    "IN": {
+      "comment": "Transcript: a command card's section head over the command, 11 pt in dim",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl"
           }
         }
       }
@@ -9939,6 +10065,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text und Befehle des Agenten mitschicken"
+          }
+        }
+      }
+    },
+    "Input, %@": {
+      "comment": "Transcript for VoiceOver: an open command card's command",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingabe, %@"
           }
         }
       }
@@ -11884,6 +12022,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anstupsen…"
+          }
+        }
+      }
+    },
+    "OUT": {
+      "comment": "Transcript: a command card's section head over the output, 11 pt in dim",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe"
           }
         }
       }
@@ -13860,6 +14010,48 @@
         }
       }
     },
+    "Ran %lld commands": {
+      "comment": "Transcript: a command run's head, its commands",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Befehl ausgeführt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Befehle ausgeführt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ran %lld command"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ran %lld commands"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Range": {
       "comment": "Usage window: sidebar section",
       "localizations": {
@@ -13902,6 +14094,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limit erreicht: %1$@ – wieder frei um %2$@"
+          }
+        }
+      }
+    },
+    "Read %lld files": {
+      "comment": "Transcript: a command run's head with no command, its reads lead",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei gelesen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien gelesen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Read %lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Read %lld files"
+                }
+              }
+            }
           }
         }
       }
@@ -15639,6 +15873,18 @@
         }
       }
     },
+    "Show Calls": {
+      "comment": "Transcript: VoiceOver action of a folded command run's head",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufrufe zeigen"
+          }
+        }
+      }
+    },
     "Show Changes": {
       "comment": "File tree menu",
       "localizations": {
@@ -16027,6 +16273,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur %@ zeigen"
+          }
+        }
+      }
+    },
+    "Show the calls": {
+      "comment": "Transcript: the tooltip of a folded command run's head",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufrufe zeigen"
           }
         }
       }
@@ -22422,6 +22680,18 @@
         }
       }
     },
+    "exit %lld": {
+      "comment": "Transcript: a command card's facts, its exit code when it is not 0",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit %lld"
+          }
+        }
+      }
+    },
     "exit %lld · %lld lines": {
       "comment": "Composer: a finished ! run",
       "extractionState": "manual",
@@ -24467,6 +24737,18 @@
         }
       }
     },
+    "no output": {
+      "comment": "Transcript: a command card whose command printed nothing",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine Ausgabe"
+          }
+        }
+      }
+    },
     "no output for %@": {
       "comment": "Ask card: stalled",
       "extractionState": "manual",
@@ -25986,6 +26268,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "gelesen"
+          }
+        }
+      }
+    },
+    "read %lld files": {
+      "comment": "Transcript: a command run's head, the files it read, after its commands",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei gelesen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien gelesen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "read %lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "read %lld files"
+                }
+              }
+            }
           }
         }
       }

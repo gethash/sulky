@@ -229,7 +229,7 @@ struct HistoryTranscript: View {
 
     var body: some View {
         let h = history
-        let shown = TranscriptBlock.folded(h.blocks, open: h.turnFolds.open)
+        let shown = TranscriptBlock.folded(h.blocks, open: h.turnFolds.open, runs: h.turnFolds.runs)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
@@ -244,7 +244,7 @@ struct HistoryTranscript: View {
                         RunDividerView(text: h.divider(top: top))
                     }
                     ForEach(h.earlierRuns.reversed()) { run in
-                        let blocks = TranscriptBlock.folded(run.blocks, open: h.turnFolds.open, run: run.id)
+                        let blocks = TranscriptBlock.folded(run.blocks, open: h.turnFolds.open, runs: h.turnFolds.runs, run: run.id)
                         ForEach(blocks) { b in
                             TranscriptBlockView(block: b, marks: marks(run.id, b, in: blocks))
                                 .modifier(HitMark(on: hit(run.id, in: blocks) == b.id && !b.underlines))
@@ -287,11 +287,11 @@ struct HistoryTranscript: View {
             .onChange(of: h.revealToken) {
                 guard let run = h.revealRun, let seq = h.revealSeq else { return }
                 let blocks = run == h.current?.id ? h.blocks : (h.earlierRuns.first { $0.id == run }?.blocks ?? [])
-                let folded = TranscriptBlock.folded(blocks, open: h.turnFolds.open, run: run == h.current?.id ? "" : run)
+                let folded = TranscriptBlock.folded(blocks, open: h.turnFolds.open, runs: h.turnFolds.runs, run: run == h.current?.id ? "" : run)
                 h.turnFolds.reveal(seq, in: folded)
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(80))
-                    let now = TranscriptBlock.folded(blocks, open: h.turnFolds.open, run: run == h.current?.id ? "" : run)
+                    let now = TranscriptBlock.folded(blocks, open: h.turnFolds.open, runs: h.turnFolds.runs, run: run == h.current?.id ? "" : run)
                     if let id = TranscriptBlock.id(of: seq, in: now) { proxy.scrollTo(Anchor(run: run, block: id), anchor: .center) }
                 }
             }

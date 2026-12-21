@@ -104,16 +104,12 @@ public struct TurnSummary: Equatable, Sendable {
         }
         lastMessage = own.last { $0.kind == "message" }?.seq
         waiting = Self.unanswered(own).last
-        let failedLines = Set(own.lazy.filter { $0.kind == "tool_failed" && !$0.toolCallId.isEmpty }.map(\.toolCallId))
+        failed = Self.failures(in: own)
+        let failedSet = Set(failed)
         for e in own {
             switch e.kind {
-            case "tool_failed", "error":
-                failed.append(e.seq)
             case "tool_call":
-                if e.toolStatus == "failed", e.toolCallId.isEmpty || !failedLines.contains(e.toolCallId) {
-                    failed.append(e.seq)
-                    continue
-                }
+                if failedSet.contains(e.seq) { continue }
                 let category = ToolCategory(toolKind: e.toolKind)
                 counts[category, default: 0] += 1
                 if category == .edit {
@@ -131,6 +127,22 @@ public struct TurnSummary: Equatable, Sendable {
                 break
             }
         }
+    }
+
+    /// What never folds away as a failure, in order: a failure line, an
+    /// error; a call marked failed only when no failure line of its own
+    /// follows (sulky's tools). A command run keeps the same.
+    public static func failures(in entries: [Entry]) -> [Int] {
+        let lines = Set(entries.lazy.filter { $0.kind == "tool_failed" && !$0.toolCallId.isEmpty }.map(\.toolCallId))
+        var out: [Int] = []
+        for e in entries {
+            switch e.kind {
+            case "tool_failed", "error": out.append(e.seq)
+            case "tool_call" where e.toolStatus == "failed" && (e.toolCallId.isEmpty || !lines.contains(e.toolCallId)): out.append(e.seq)
+            default: break
+            }
+        }
+        return out
     }
 
     /// A subagent works on while the daemon says it runs or waits.

@@ -138,3 +138,30 @@ func TestSulkyModelLabel(t *testing.T) {
 		t.Fatalf("the trail shows the listed name: %+v", nodes)
 	}
 }
+
+// A live tool call and its updates carry the facts of the command they run
+// (cumulative: where set they replace); the entry takes them as a loaded
+// transcript has them.
+func TestApplyCommandFacts(t *testing.T) {
+	m := &Model{transcripts: map[string]*transcript{"s1": {lastSeq: 1, loaded: true}}}
+	ev := func(d supervisor.SessionEventData) { m.applySessionEvent(api.Event{SessionID: "s1", Data: d}) }
+	ev(supervisor.SessionEventData{Seq: 2, TS: 1000, Kind: attention.KindToolCall, ToolCallID: "c1", Summary: "execute", ToolKind: "execute",
+		ToolStatus: "pending", Command: "make test", Cwd: "sub", StartedTS: 1000})
+	got := m.transcripts["s1"].entries[0]
+	if got.Command != "make test" || got.Cwd != "sub" || got.StartedTS != 1000 || got.ExitCode != nil || got.EndedTS != 0 {
+		t.Fatalf("a call's own event: %+v", got)
+	}
+	two := 2
+	ev(supervisor.SessionEventData{Seq: 3, TS: 3000, Kind: attention.KindToolUpdate, ToolCallID: "c1", ToolStatus: "failed", Summary: "completed",
+		Command: "make test", Cwd: "sub", ExitCode: &two, StartedTS: 1200, EndedTS: 3000})
+	entries := m.transcripts["s1"].entries
+	got = entries[0]
+	if got.Command != "make test" || got.Cwd != "sub" || got.ExitCode == nil || *got.ExitCode != 2 || got.StartedTS != 1200 || got.EndedTS != 3000 || got.ToolStatus != "failed" {
+		t.Fatalf("its update: %+v", got)
+	}
+	// an update without facts (another call's, a title) leaves them alone
+	ev(supervisor.SessionEventData{Seq: 4, Kind: attention.KindToolUpdate, ToolCallID: "c1", ToolTitle: "make test"})
+	if got = m.transcripts["s1"].entries[0]; got.Command != "make test" || got.EndedTS != 3000 {
+		t.Fatalf("an update without facts: %+v", got)
+	}
+}

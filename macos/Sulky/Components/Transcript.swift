@@ -14,6 +14,12 @@ enum TranscriptBlock: Identifiable {
     case message(Entry, trail: TrailLink = .none)
     case thought(Entry, trail: TrailLink = .none)
     case tools([Entry], trail: TrailLink)
+    /// The calls a folded finished turn keeps (its failures, a waiting
+    /// permission): a failed command's card stays a closed row there.
+    case kept([Entry], trail: TrailLink)
+    /// A stretch of 3 or more calls that are not edits, as one node with
+    /// the rows that stay under it (`CommandRuns`).
+    case run(RunBlock, trail: TrailLink = .none)
     /// `ended`: the subagent's status says it is over (done, failed,
     /// cancelled, or unknown once the run that started it ended); never
     /// because its spawn call completed (a background one completes at
@@ -36,7 +42,9 @@ enum TranscriptBlock: Identifiable {
     var id: Int {
         switch self {
         case .prompt(let e), .message(let e, _), .thought(let e, _), .turnEnd(let e, _, _), .error(let e, _), .other(let e): e.seq
-        case .tools(let es, _): es.first?.seq ?? 0
+        case .tools(let es, _), .kept(let es, _): es.first?.seq ?? 0
+        // Apart from every seq, so the head never takes a row's place.
+        case .run(let r, _): Int.min / 4 + (r.calls.first?.seq ?? 0)
         case .subagent(let spawn, _, _, _): spawn.seq
         // Below every seq: a fold row never takes a block's place.
         case .fold(let f, _): -1 - f.end
@@ -58,7 +66,8 @@ enum TranscriptBlock: Identifiable {
     var seqs: [Int] {
         switch self {
         case .prompt(let e), .message(let e, _), .thought(let e, _), .turnEnd(let e, _, _), .error(let e, _), .other(let e): [e.seq]
-        case .tools(let es, _): es.map(\.seq)
+        case .tools(let es, _), .kept(let es, _): es.map(\.seq)
+        case .run(let r, _): r.calls.map(\.seq)
         case .subagent(let spawn, let children, _, _): [spawn.seq] + children.map(\.seq)
         // A plan entry shares its seq with the permission entry after it
         // (Claude), so a plan row claims none: a hit finds the other block.
@@ -88,8 +97,8 @@ enum TranscriptBlock: Identifiable {
     /// Where the block stands on its spine; `.none` off it.
     var trail: TrailLink {
         switch self {
-        case .message(_, let t), .thought(_, let t), .tools(_, let t), .subagent(_, _, _, let t), .turnEnd(_, _, let t),
-             .error(_, let t), .fold(_, let t), .activity(let t), .plan(_, let t): t
+        case .message(_, let t), .thought(_, let t), .tools(_, let t), .kept(_, let t), .run(_, let t), .subagent(_, _, _, let t),
+             .turnEnd(_, _, let t), .error(_, let t), .fold(_, let t), .activity(let t), .plan(_, let t): t
         case .prompt, .other: .none
         }
     }
@@ -100,6 +109,8 @@ enum TranscriptBlock: Identifiable {
         case .message(let e, _): .message(e, trail: t)
         case .thought(let e, _): .thought(e, trail: t)
         case .tools(let es, _): .tools(es, trail: t)
+        case .kept(let es, _): .kept(es, trail: t)
+        case .run(let r, _): .run(r, trail: t)
         case .subagent(let spawn, let kids, let ended, _): .subagent(spawn: spawn, children: kids, ended: ended, trail: t)
         case .turnEnd(let e, let s, _): .turnEnd(e, seconds: s, trail: t)
         case .error(let e, _): .error(e, trail: t)
@@ -355,8 +366,9 @@ enum TranscriptBlock: Identifiable {
     /// turn end stay. `keepOpen` (⌥⌘O, the tools' output shown): nothing
     /// folds. `activity`: the activity line stands last, under the running
     /// turn.
-    static func folded(_ blocks: [TranscriptBlock], open: [String: Bool] = [:], run: String = "",
+    static func folded(_ blocks: [TranscriptBlock], open: [String: Bool] = [:], runs: [String: Bool] = [:], run: String = "",
                        info: [String: Subagent] = [:], keepOpen: Bool = false, activity: Bool = false) -> [TranscriptBlock] {
+        let stretches = StretchState(open: runs, run: run, keepOpen: keepOpen)
         var out: [TranscriptBlock] = []
         out.reserveCapacity(blocks.count + 1)
         var i = blocks.startIndex
@@ -379,9 +391,9 @@ enum TranscriptBlock: Identifiable {
                     return nil
                 }()
                 let key = TurnFolds.key(run: run, end: end.seq)
-                out += foldTurn(spine, end: end, prompt: prompt, key: key, open: open[key] ?? false, info: info)
+                out += foldTurn(spine, end: end, prompt: prompt, key: key, open: open[key] ?? false, info: info, stretches: stretches)
             } else {
-                out += spine
+                out += grouped(spine, stretches)
             }
             i = j
         }
@@ -392,7 +404,7 @@ enum TranscriptBlock: Identifiable {
     /// One finished turn: the fold row, then what stays (all of it when
     /// open); the turn as it was when there is nothing to fold.
     static func foldTurn(_ spine: ArraySlice<TranscriptBlock>, end: Entry, prompt: Entry?, key: String, open: Bool,
-                         info: [String: Subagent]) -> [TranscriptBlock] {
+                         info: [String: Subagent], stretches: StretchState = StretchState()) -> [TranscriptBlock] {
         var entries: [Entry] = prompt.map { [$0] } ?? []
         var running: Set<Int> = []
         for b in spine {
@@ -415,7 +427,7 @@ enum TranscriptBlock: Identifiable {
             case .tools(let es, _):
                 let k = es.filter { kept.contains($0.seq) }
                 hidden += es.lazy.filter { !kept.contains($0.seq) }.map(\.seq)
-                if !k.isEmpty { stays.append(.tools(k, trail: .none)) }
+                if !k.isEmpty { stays.append(.kept(k, trail: .none)) }
             case .plan: stays.append(b)
             default:
                 if let first = b.seqs.first, kept.contains(first) { stays.append(b) } else { hidden += b.seqs }
@@ -423,7 +435,65 @@ enum TranscriptBlock: Identifiable {
         }
         let row = TranscriptBlock.fold(TurnFold(key: key, end: end.seq, summary: summary, open: open, hidden: hidden))
         guard let last = spine.last else { return [row] }
-        return open ? [row] + spine : [row] + stays + [last]
+        return open ? [row] + grouped(spine, stretches) : [row] + stays + [last]
+    }
+
+    /// What the person decided about command runs, and how a stretch is
+    /// told: its runs by `TurnFolds.runKey`.
+    struct StretchState {
+        var open: [String: Bool] = [:]
+        var run = ""
+        /// ⌥⌘O: every run is open unless the person closed it.
+        var keepOpen = false
+    }
+
+    /// One spine's tool blocks with their stretches folded (`CommandRuns`):
+    /// 3 or more consecutive calls that are not edits are a head with the
+    /// rows that stay under it. A spine without a turn end is the running
+    /// turn: its newest call stays visible.
+    static func grouped(_ spine: ArraySlice<TranscriptBlock>, _ state: StretchState) -> [TranscriptBlock] {
+        guard spine.contains(where: { if case .tools = $0 { true } else { false } }) else { return Array(spine) }
+        var running = true
+        if case .turnEnd? = spine.last { running = false }
+        var out: [TranscriptBlock] = []
+        for (n, b) in spine.enumerated() {
+            guard case .tools(let es, _) = b else {
+                out.append(b)
+                continue
+            }
+            // The turn's newest tools: nothing but a plan stands after them.
+            let newest = running && spine.dropFirst(n + 1).allSatisfy { if case .plan = $0 { true } else { false } }
+            for segment in CommandRuns.segments(es, live: newest) {
+                switch segment {
+                case .rows(let rows):
+                    out.append(.tools(rows, trail: .none))
+                case .run(let run, let calls, let kept):
+                    let key = TurnFolds.runKey(run: state.run, call: run.key)
+                    out.append(.run(RunBlock(run: run, key: key, calls: calls, kept: kept, open: state.open[key] ?? state.keepOpen), trail: .none))
+                }
+            }
+        }
+        return out
+    }
+}
+
+/// A command run in the transcript (board 15i): the head and the rows that
+/// stay under it, which are every call while it is open.
+struct RunBlock: Equatable {
+    let run: CommandRun
+    /// What `TurnFolds.runs` keeps the person's choice by.
+    let key: String
+    /// Every entry of the stretch.
+    let calls: [Entry]
+    /// The ones that stay when it is closed.
+    let kept: [Entry]
+    let open: Bool
+
+    var rows: [Entry] { open ? calls : kept }
+
+    /// ⌘C on the head: the commands, one per line.
+    var commands: String {
+        calls.filter { $0.kind == "tool_call" && $0.toolKind == "execute" }.map(CommandInput.command).joined(separator: "\n")
     }
 }
 
@@ -459,6 +529,9 @@ struct TurnFold: Equatable {
 /// session, so a turn keeps its fold when the lazy list rebuilds it.
 @MainActor @Observable final class TurnFolds {
     var open: [String: Bool] = [:]
+    /// The command runs the person opened or closed (board 15i), by
+    /// `runKey`: a call being read never moves while its run grows.
+    var runs: [String: Bool] = [:]
 
     /// The shown run's turns by the seq that ended each; an earlier run's
     /// with its session first, since seqs are per log.
@@ -466,9 +539,17 @@ struct TurnFold: Equatable {
         run.isEmpty ? "\(end)" : "\(run)/\(end)"
     }
 
-    /// Opens the fold that hides `seq` (a search hit), if one does.
+    /// A command run by its first call's id, an earlier run's with its
+    /// session first.
+    nonisolated static func runKey(run: String = "", call: String) -> String {
+        run.isEmpty ? "call:\(call)" : "call:\(run)/\(call)"
+    }
+
+    /// Opens the fold that hides `seq` (a search hit), if one does: a
+    /// finished turn's, then the command run that holds it.
     func reveal(_ seq: Int, in blocks: [TranscriptBlock]) {
         for case .fold(let f, _) in blocks where !f.open && f.hidden.contains(seq) { open[f.key] = true }
+        for case .run(let r, _) in blocks where !r.open && r.run.hidden.contains(seq) { runs[r.key] = true }
     }
 }
 
@@ -684,14 +765,12 @@ struct TranscriptBlockView: View {
                     .modifier(LinkClicks())
             }
         case .tools(let es, let trail):
-            VStack(alignment: .leading, spacing: StepTrail.tight) {
-                ForEach(Array(zip(es.indices, es)), id: \.1.seq) { i, e in
-                    let last = i == es.count - 1
-                    ToolLine(entry: e, trailBelow: !last || trail.goesOn,
-                             reach: StepTrail.reach(after: last ? trail.below : StepTrail.tight))
-                }
-            }
-            .joinedOnTrail(trail)
+            toolRows(es, trail: trail, opensFailed: true)
+        case .kept(let es, let trail):
+            // A finished turn folded: its failed rows stay closed rows.
+            toolRows(es, trail: trail, opensFailed: false)
+        case .run(let run, let trail):
+            CommandRunView(block: run, trail: trail)
         case .subagent(let spawn, let children, let ended, let trail):
             SubagentBranch(spawn: spawn, children: children, ended: ended, trailBelow: trail.goesOn,
                            reach: StepTrail.reach(after: trail.below))
@@ -726,6 +805,17 @@ struct TranscriptBlockView: View {
                 Text(verbatim: stripGlyph(e.text)).font(.style(.meta)).foregroundStyle(Palette.dim)
             }
         }
+    }
+
+    private func toolRows(_ es: [Entry], trail: TrailLink, opensFailed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: StepTrail.tight) {
+            ForEach(Array(zip(es.indices, es)), id: \.1.seq) { i, e in
+                let last = i == es.count - 1
+                ToolLine(entry: e, trailBelow: !last || trail.goesOn,
+                         reach: StepTrail.reach(after: last ? trail.below : StepTrail.tight), opensFailed: opensFailed)
+            }
+        }
+        .joinedOnTrail(trail)
     }
 
     /// “turn ended after 1m 40s”; ACP's other stop reasons in words.
@@ -773,6 +863,10 @@ struct ToolLine: View {
     var trailBelow = false
     /// How far past its bottom the segment runs: to the next node's mark.
     var reach = StepTrail.reach
+    /// A failed command's card opens by itself (board 15j) – in the
+    /// running turn and under a fold the person opened – unless the person
+    /// closed it.
+    var opensFailed = false
     @Environment(\.inSubagent) private var inSubagent
     @Environment(\.waitingRequests) private var waitingRequests
     @Environment(\.editHunks) private var editHunks
@@ -787,26 +881,30 @@ struct ToolLine: View {
     @Environment(\.expandToolOutput) private var expandAll
 
     var body: some View {
-        let block = shownOutput
+        let card = cardOpen
+        let block = card ? nil : shownOutput
         VStack(alignment: .leading, spacing: 2) {
             if let patch {
                 foldRow
                 if patchOpen { EditPatch(patch: patch) }
             } else if toolOutputs != nil {
-                outputRow(open: block != nil)
+                outputRow(open: card || block != nil)
             } else {
                 toolRow
             }
             // sulky's own tools: a short line of the answer, the prompt it
             // sends or the error under the call (the TUI's).
-            if block == nil, let detail = entry.sulkyWords(modelName: { modelNames[$0]?[$1] })?.detail, !detail.isEmpty {
+            if block == nil, !card, let detail = entry.sulkyWords(modelName: { modelNames[$0]?[$1] })?.detail, !detail.isEmpty {
                 Text(verbatim: detail).font(.style(.meta)).foregroundStyle(Palette.dim)
                     .lineLimit(1).truncationMode(.tail)
                     .padding(.leading, StepTrail.indent)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("transcript.sulkyDetail")
             }
-            if let block {
+            if card {
+                CommandCard(command: CommandInput.command(entry), output: cardOutput, facts: CommandFacts(entry),
+                            all: toolOutputs?.showsAll(openKey) ?? false, showAll: { toolOutputs?.showAll(openKey) })
+            } else if let block {
                 ToolOutputBlock(output: block.text, cut: block.cut, all: toolOutputs?.showsAll(openKey) ?? false,
                                 showAll: { toolOutputs?.showAll(openKey) })
             }
@@ -814,6 +912,42 @@ struct ToolLine: View {
         .background(alignment: .topLeading) {
             if trailBelow { TrailLine(path: TrailPath(from: StepTrail.below, beyond: reach)) }
         }
+        // A card that opened by itself needs its output.
+        .task(id: autoOpen) { if autoOpen { toolOutputs?.ask(entry.toolCallId) } }
+    }
+
+    // MARK: Command card
+
+    /// An execute call, opened as the IN/OUT card instead of the plain
+    /// output block (sulky's own tools and MCP calls keep theirs).
+    private var isCommandCall: Bool {
+        entry.kind == "tool_call" && entry.toolKind == "execute" && words == nil && mcpCall == nil && patch == nil
+    }
+
+    /// Whether the row has more to show than its line: output, a command
+    /// it cannot show whole, a failure.
+    private var commandHasMore: Bool {
+        CommandInput.hasMore(entry, hasOutput: hasOutput, failed: failed)
+    }
+
+    /// What the card's OUT shows: the output; nothing, in words, when the
+    /// daemon says the call put out none; nil while it is on its way.
+    private var cardOutput: (text: String, cut: Int)? {
+        if let o = output { return o }
+        if !entry.hasOutput || toolOutputs?.output(entry.toolCallId)?.isEmpty == true { return ("", 0) }
+        return nil
+    }
+
+    /// A failed command whose card opens by itself.
+    private var autoOpen: Bool {
+        opensFailed && isCommandCall && failed && toolOutputs?.opensItself(openKey) == true
+    }
+
+    /// The card shows: ⌥⌘O, opened by hand, or a failure's own opening –
+    /// and the row has something to open.
+    private var cardOpen: Bool {
+        guard isCommandCall, toolOutputs != nil, commandHasMore else { return false }
+        return expandAll || toolOutputs?.isOpen(openKey) == true || autoOpen
     }
 
     /// The hunks the edit folds open to (EditPatch); nil: it does not fold.
@@ -941,7 +1075,7 @@ struct ToolLine: View {
     /// The row in a transcript that opens outputs: a button with a
     /// chevron when the call has output; focusable everywhere, for ⌘C.
     private func outputRow(open: Bool) -> some View {
-        let has = hasOutput
+        let has = isCommandCall ? commandHasMore : hasOutput
         let hint = open ? Text("Hide Output", comment: "Transcript: the tooltip and VoiceOver action of a tool row whose output shows")
                         : Text("Show Output", comment: "Transcript: the tooltip and VoiceOver action of a tool row with output")
         return toolRow
@@ -992,6 +1126,7 @@ struct ToolLine: View {
     var fullCommand: String {
         if let w = words { return w.plain }
         if let call = mcpCall { return call.lineWords }
+        if isCommandCall, !entry.command.isEmpty { return entry.command }
         let text = stripGlyph(entry.text).trimmingCharacters(in: .whitespacesAndNewlines)
         switch entry.kind {
         case "decision": return Self.decision(text)?.title ?? text
@@ -1030,8 +1165,8 @@ struct ToolLine: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             // After the words: an edit's hunks, or the call's output.
-            if patch != nil || (toolOutputs != nil && output != nil) {
-                Image(systemName: (patch != nil ? patchOpen : shownOutput != nil) ? "chevron.down" : "chevron.right")
+            if patch != nil || (toolOutputs != nil && (isCommandCall ? commandHasMore : output != nil)) {
+                Image(systemName: (patch != nil ? patchOpen : isCommandCall ? cardOpen : shownOutput != nil) ? "chevron.down" : "chevron.right")
                     .font(.system(size: 10))
                     .foregroundStyle(Palette.dim)
                     .accessibilityHidden(true)
