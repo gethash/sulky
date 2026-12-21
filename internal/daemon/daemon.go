@@ -97,6 +97,10 @@ type Daemon struct {
 	// status and workspace.list name every repo's forge, and reading the
 	// remote is a git process.
 	remotes sync.Map
+	// actLogs caches the activity log of each repo (activity.go): the
+	// Activity tab asks project.activity at least once a second, and every
+	// answer used to run one git log per repo.
+	actLogs activityLogCache
 	// snapMu serialises the snapshots of a workspace (by id), so the
 	// chain on its snapshot ref stays in the order they were taken.
 	snapMu sync.Map

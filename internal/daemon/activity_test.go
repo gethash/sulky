@@ -12,6 +12,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/workspace"
 )
 
 // TestProjectActivity: a lane per workspace with its sessions' time per
@@ -118,5 +119,86 @@ path = %q
 		if err := e.call(api.MProjectActivity, q, nil); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// TestProjectActivityCommitsCached: the activity log is cached per repo, so
+// a repeated request whose refs did not move reads no git log, and a new
+// commit (the tip moved) reads it again.
+func TestProjectActivityCommitsCached(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "site")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "site"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+	start := time.Now().Add(-time.Minute)
+
+	var w store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &w)
+	commit := func(msg string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(w.Path, msg+".txt"), []byte("hi\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg}} {
+			if out, err := exec.Command("git", append([]string{"-C", w.Path}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
+	}
+	commit("Add page")
+
+	// One fixed window for every call: the daemon's own clock would slide
+	// "to" with each request, which is what the cache is for.
+	to := time.Now().Add(time.Minute).UnixMilli()
+	commits := func(from int64) []workspace.CommitInfo {
+		t.Helper()
+		var r api.ProjectActivityResult
+		e.must(api.MProjectActivity, api.ProjectActivityParams{Project: "web", From: from, To: to}, &r)
+		for _, l := range r.Lanes {
+			if l.Workspace == "web/feat" {
+				return l.Commits
+			}
+		}
+		return nil
+	}
+	subjects := func(cs []workspace.CommitInfo) []string {
+		var out []string
+		for _, c := range cs {
+			out = append(out, c.Subject)
+		}
+		return out
+	}
+	if got := subjects(commits(start.UnixMilli())); len(got) != 1 || got[0] != "Add page" {
+		t.Fatalf("commits: %v", got)
+	}
+	// A new commit moves the tip: the cache misses and the log is read
+	// again, newest first.
+	commit("Add another")
+	if got := subjects(commits(start.UnixMilli())); len(got) != 2 || got[0] != "Add another" || got[1] != "Add page" {
+		t.Fatalf("commits after the new commit: %v", got)
+	}
+	// The log is cached: empty the objects (the directory must stay, or git
+	// stops reading the repo at all), so a git log fails while the refs still
+	// resolve. The same window still answers from the cache — a miss would
+	// come back empty.
+	if err := os.RemoveAll(filepath.Join(repo, ".git", "objects")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".git", "objects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := subjects(commits(start.UnixMilli())); len(got) != 2 || got[0] != "Add another" || got[1] != "Add page" {
+		t.Fatalf("cached commits: %v", got)
 	}
 }

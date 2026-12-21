@@ -221,12 +221,12 @@ type CommitInfo struct {
 // the newest ones.
 const maxActivityCommits = 500
 
-// Commits lists the workspace branch's own commits (since base; in the
-// main workspace: HEAD's) committed in [from, to), newest first. The
-// window is applied here, not with git's --since, which stops at the
-// first older commit it meets. A branch merged into its local base has
-// no own commits left.
-func Commits(r store.WorkspaceRepo, from, to time.Time) []CommitInfo {
+// ActivityLog lists the workspace branch's own commits (since base; in the
+// main workspace: HEAD's), newest first, at most maxActivityCommits of
+// them, without a time window. It is the log Commits reads; the daemon's
+// activity cache keeps it per repo and applies the window itself, so a
+// repeated request whose refs did not move reads no git log.
+func ActivityLog(r store.WorkspaceRepo) []CommitInfo {
 	rng := "HEAD"
 	if r.Branch != "" {
 		rng = r.Base + ".." + tip(r)
@@ -245,12 +245,55 @@ func Commits(r store.WorkspaceRepo, from, to time.Time) []CommitInfo {
 		if err != nil {
 			continue
 		}
-		if t := time.Unix(ct, 0); t.Before(from) || !t.Before(to) {
-			continue
-		}
 		out = append(out, CommitInfo{Repo: r.RepoID, SHA: f[0], Subject: f[2], Time: ct * 1000})
 	}
 	return out
+}
+
+// ActivityIn keeps the commits of a log in [from, to), newest first: the
+// window Commits applies, and the activity cache applies to the log it
+// cached.
+func ActivityIn(log []CommitInfo, from, to time.Time) []CommitInfo {
+	var out []CommitInfo
+	for _, c := range log {
+		if t := time.Unix(c.Time/1000, 0); !t.Before(from) && t.Before(to) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// ActivityRange resolves the ends of the range Commits logs for a repo: the
+// base and the tip of base..tip, or HEAD alone in a main workspace (its
+// base is empty). The daemon's activity cache keys on them, so a repeated
+// request whose refs did not move reads no git log. ok is false when a ref
+// does not resolve: the log would fail, and the cache is left alone.
+func ActivityRange(r store.WorkspaceRepo) (base, tipSHA string, ok bool) {
+	if r.Branch == "" {
+		o, err := gitOut(r.Path, "rev-parse", "--verify", "--quiet", "HEAD")
+		if err != nil {
+			return "", "", false
+		}
+		return "", strings.TrimSpace(o), true
+	}
+	o, err := gitOut(r.Path, "rev-parse", "--quiet", r.Base, tip(r))
+	if err != nil {
+		return "", "", false
+	}
+	ls := lines(o)
+	if len(ls) != 2 {
+		return "", "", false
+	}
+	return ls[0], ls[1], true
+}
+
+// Commits lists the workspace branch's own commits (since base; in the
+// main workspace: HEAD's) committed in [from, to), newest first. The
+// window is applied here, not with git's --since, which stops at the
+// first older commit it meets. A branch merged into its local base has
+// no own commits left.
+func Commits(r store.WorkspaceRepo, from, to time.Time) []CommitInfo {
+	return ActivityIn(ActivityLog(r), from, to)
 }
 
 // BranchCommit is one of a workspace branch's own commits with the files

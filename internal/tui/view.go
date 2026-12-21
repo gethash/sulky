@@ -50,6 +50,11 @@ var (
 	// darkBackground is the background setLook chose; the text inputs
 	// take their default colours from it.
 	darkBackground bool
+	// lookGen counts the setLook calls. Caches of rendered text (the
+	// Markdown lines, the trail's blocks) key on it, so a new look never
+	// reads an older look's lines: the gallery and the tests set a look
+	// per scene, production sets it once.
+	lookGen uint64
 )
 
 func init() { setLook(true, colorprofile.ASCII) }
@@ -60,6 +65,7 @@ func SetLook(dark bool, p colorprofile.Profile) { setLook(dark, p) }
 
 func setLook(dark bool, p colorprofile.Profile) {
 	profile, darkBackground = p, dark
+	lookGen++
 	ld := lipgloss.LightDark(dark)
 	pick := func(light, dark string) color.Color { return ld(lipgloss.Color(light), lipgloss.Color(dark)) }
 	cDim = pick("#5E5D58", "#8D8C87")
@@ -2458,20 +2464,45 @@ func truncate(s string, w int) string {
 	return ansi.Truncate(s, w, "…")
 }
 
+// truncateAt cuts s to w cells with s's visible width already measured: a
+// caller that measured the line once (fit, cell) passes the width along
+// instead of measuring the line again inside truncate.
+func truncateAt(s string, w, width int) string {
+	if w <= 0 {
+		return ""
+	}
+	if width <= w {
+		return s
+	}
+	return ansi.Truncate(s, w, "…")
+}
+
 // cell fits plain text into a column of w terminal cells (cut or padded),
 // so it can be styled afterwards without breaking alignment.
 func cell(s string, w int) string {
-	return padRight(truncate(s, w), w)
+	width := lipgloss.Width(s)
+	if width <= w {
+		return padRightAt(s, w, width)
+	}
+	t := truncateAt(s, w, width)
+	return padRightAt(t, w, lipgloss.Width(t))
 }
 
 func padRight(s string, w int) string {
-	if d := w - lipgloss.Width(s); d > 0 {
+	return padRightAt(s, w, lipgloss.Width(s))
+}
+
+// padRightAt pads s to w cells with s's visible width already measured.
+func padRightAt(s string, w, width int) string {
+	if d := w - width; d > 0 {
 		return s + strings.Repeat(" ", d)
 	}
 	return s
 }
 
-// fit pads/crops a block to exactly w×h.
+// fit pads/crops a block to exactly w×h. Every line is measured once: the
+// width decides the cut and the padding, and a cut line is measured again
+// only because a wide rune at the edge can leave it a cell short.
 func fit(s string, w, h int) string {
 	h = max(0, h)
 	lines := strings.Split(s, "\n")
@@ -2479,10 +2510,15 @@ func fit(s string, w, h int) string {
 		lines = lines[:h]
 	}
 	for i, l := range lines {
-		if lipgloss.Width(l) > w {
-			l = truncate(l, w)
+		lw := lipgloss.Width(l)
+		if lw > w {
+			l = ansi.Truncate(l, w, "…")
+			lw = lipgloss.Width(l)
 		}
-		lines[i] = padRight(l, w)
+		if d := w - lw; d > 0 {
+			l += strings.Repeat(" ", d)
+		}
+		lines[i] = l
 	}
 	for len(lines) < h {
 		lines = append(lines, strings.Repeat(" ", w))

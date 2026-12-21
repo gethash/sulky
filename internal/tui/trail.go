@@ -2,7 +2,10 @@ package tui
 
 import (
 	"cmp"
+	"encoding/binary"
 	"fmt"
+	"hash/maphash"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -177,7 +180,250 @@ func runTime(ms int64, now time.Time) string {
 // buildBlocks groups runs of entries into blocks. root is the parent whose
 // entries count as top level: "" for the agent, a subagent's spawn for its
 // own transcript.
+//
+// The result is memoised (blocksCache): a frame that changes nothing — a
+// tick, a key that does not move the trail — draws the same blocks again
+// without rebuilding them over every entry. The key is everything the
+// blocks depend on (blocksFingerprint), the look and the second of the
+// clock; a call that names no clock (turnNodes) is never cached, because a
+// running turn's fold head then counts on the wall clock and changes every
+// frame. The cached blocks are read only: nothing that draws them writes to
+// them.
 func buildBlocks(runs []run, root string, ac trailCtx) []tblock {
+	if ac.now.IsZero() {
+		return buildBlocksOf(runs, root, ac)
+	}
+	key := blocksKey{root: root, fp: blocksFingerprint(runs, root, ac), look: lookGen, sec: ac.now.Unix()}
+	if blocks, ok := blocksCache[key]; ok {
+		return blocks
+	}
+	blocks := buildBlocksOf(runs, root, ac)
+	if len(blocksCache) >= blocksCacheMax {
+		blocksCache = map[blocksKey][]tblock{}
+	}
+	blocksCache[key] = blocks
+	return blocks
+}
+
+// blocksKey names one buildBlocks call: the root, a fingerprint of the runs
+// and the trailCtx fields that reach the blocks, the look (the styled lines
+// carry setLook's colours) and the second of ac.now (a running turn's fold
+// head counts whole seconds).
+type blocksKey struct {
+	root string
+	fp   uint64
+	look uint64
+	sec  int64
+}
+
+// blocksCache memoises buildBlocks' result. The TUI draws on one goroutine,
+// so the map needs no lock; the bound keeps a long session's per-second
+// snapshots from piling up.
+var blocksCache = map[blocksKey][]tblock{}
+
+// blocksCacheMax bounds the memo: one session's pane, a subagent's pane and
+// the archive's runs at a few seconds each is the working set.
+const blocksCacheMax = 16
+
+// fpSeed seeds the fingerprint hashes: one per process, so the same inputs
+// fingerprint the same within a run. The cache lives in one process, so a
+// seed that differs between processes costs nothing.
+var fpSeed = maphash.MakeSeed()
+
+// blocksFingerprint hashes everything buildBlocks and the drawing of its
+// blocks read: the root, the runs' dividers, warnings and entries — whole,
+// every field, because a stale key would show stale text — and the
+// trailCtx fields that reach the blocks: the subagents, the shared turns,
+// the edits' counts, the opened folds, the subagent open beside, and the
+// model labeler's words for the sulky calls that name one. The maps are
+// hashed in sorted key order, so the same content fingerprints the same
+// however Go iterates them.
+func blocksFingerprint(runs []run, root string, ac trailCtx) uint64 {
+	var h maphash.Hash
+	h.SetSeed(fpSeed)
+	fpStr(&h, root)
+	for _, r := range runs {
+		fpStr(&h, r.divider)
+		for _, w := range r.warnings {
+			fpStr(&h, w)
+		}
+		for i := range r.entries {
+			hashEntry(&h, &r.entries[i], ac.model)
+		}
+		h.WriteByte(runSep)
+	}
+	for _, id := range slices.Sorted(maps.Keys(ac.agents)) {
+		fpStr(&h, "agent")
+		fpStr(&h, id)
+		hashSubagent(&h, ac.agents[id])
+	}
+	for _, seq := range slices.Sorted(maps.Keys(ac.shared)) {
+		fpStr(&h, "shared")
+		fpInt(&h, seq)
+		if ac.shared[seq] {
+			h.WriteByte(trueSep)
+		}
+	}
+	fpStr(&h, "beside")
+	fpStr(&h, ac.beside)
+	for _, id := range slices.Sorted(maps.Keys(ac.edits)) {
+		fpStr(&h, "edit")
+		fpStr(&h, id)
+		fpInt(&h, int64(ac.edits[id][0]))
+		fpInt(&h, int64(ac.edits[id][1]))
+	}
+	for _, id := range slices.Sorted(maps.Keys(ac.folds)) {
+		fpStr(&h, "fold")
+		fpStr(&h, id)
+		if ac.folds[id] {
+			h.WriteByte(trueSep)
+		}
+	}
+	return h.Sum64()
+}
+
+// The fingerprint's separators: bytes no transcript text carries, so the
+// fields' boundaries stay distinct in the hashed stream.
+const (
+	runSep  = 1
+	trueSep = 2
+)
+
+// fpStr hashes a string with its length first, so no two field sequences
+// hash alike.
+func fpStr(h *maphash.Hash, s string) {
+	fpInt(h, int64(len(s)))
+	h.WriteString(s)
+}
+
+func fpInt(h *maphash.Hash, v int64) {
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(v))
+	h.Write(b[:])
+}
+
+// hashEntry hashes one transcript entry: every field buildBlocks or the
+// drawing of its block reads, so no change of content slips past the cache.
+func hashEntry(h *maphash.Hash, e *attention.Entry, label func(harness, model string) string) {
+	fpInt(h, e.Seq)
+	fpInt(h, e.TS)
+	fpStr(h, e.Kind)
+	fpStr(h, e.Text)
+	fpStr(h, e.ToolCallID)
+	fpStr(h, e.Parent)
+	fpStr(h, e.Subagent)
+	fpStr(h, e.Spawns)
+	fpStr(h, e.AgentStatus)
+	fpStr(h, e.ToolKind)
+	for _, a := range e.Attachments {
+		fpStr(h, a)
+	}
+	if e.From == nil {
+		h.WriteByte(3)
+	} else {
+		fpStr(h, e.From.Session)
+		fpStr(h, e.From.Workspace)
+		fpStr(h, e.From.Title)
+	}
+	for _, f := range e.Files {
+		fpStr(h, f.Path)
+		fpInt(h, int64(f.Line))
+	}
+	fpStr(h, e.ToolStatus)
+	fpStr(h, e.Output)
+	fpInt(h, int64(e.OutputCut))
+	if e.HasOutput {
+		h.WriteByte(4)
+	}
+	fpStr(h, e.Command)
+	fpStr(h, e.Cwd)
+	if e.ExitCode == nil {
+		h.WriteByte(5)
+	} else {
+		fpInt(h, int64(*e.ExitCode))
+	}
+	fpInt(h, e.StartedTS)
+	fpInt(h, e.EndedTS)
+	if e.Sulky == nil {
+		h.WriteByte(6)
+	} else {
+		hashSulky(h, e.Sulky, label)
+	}
+	fpStr(h, e.MCP)
+	if e.Warning {
+		h.WriteByte(7)
+	}
+	fpStr(h, e.Approval)
+	fpStr(h, e.DecidedBy)
+	fpStr(h, e.Rule)
+}
+
+// hashSubagent hashes a subagent as the trail's head reads it.
+func hashSubagent(h *maphash.Hash, a attention.Subagent) {
+	fpStr(h, a.Session)
+	fpStr(h, a.Task)
+	fpStr(h, a.Type)
+	fpStr(h, a.Prompt)
+	fpStr(h, a.Report)
+	fpStr(h, a.Status)
+	if a.Tracked {
+		h.WriteByte(8)
+	}
+	fpInt(h, a.StartedAt)
+	fpInt(h, a.EndedAt)
+	fpInt(h, int64(a.Tools))
+	for _, f := range a.Files {
+		fpStr(h, f)
+	}
+	for _, p := range a.Paths {
+		fpStr(h, p)
+	}
+	fpStr(h, a.Waiting)
+	if a.Cancellable {
+		h.WriteByte(9)
+	}
+}
+
+// hashSulky hashes a call of sulky's tools and the model labeler's words
+// for the agent it starts: the label depends on the model's harness info,
+// which changes without the entry changing.
+func hashSulky(h *maphash.Hash, c *attention.SulkyCall, label func(harness, model string) string) {
+	fpStr(h, c.Tool)
+	if c.Input == nil {
+		h.WriteByte(10)
+	} else {
+		in := c.Input
+		fpStr(h, in.Prompt)
+		fpStr(h, in.Harness)
+		fpStr(h, in.Model)
+		fpStr(h, in.Effort)
+		fpStr(h, in.Name)
+		fpStr(h, in.Base)
+		fpStr(h, in.Stop)
+		fpStr(h, in.Workspace)
+		fpStr(h, in.Text)
+		for _, w := range in.Workspaces {
+			fpStr(h, w)
+		}
+		fpInt(h, int64(in.TimeoutS))
+		fpStr(h, in.Message)
+		fpStr(h, in.Title)
+		fpStr(h, in.Body)
+		if in.Draft {
+			h.WriteByte(11)
+		}
+		if label != nil && c.Tool == attention.ToolStartWorkspace && in.Model != "" {
+			fpStr(h, label(in.Harness, in.Model))
+		}
+	}
+	fpStr(h, c.Result)
+	for i := range c.More {
+		hashSulky(h, &c.More[i], label)
+	}
+}
+
+// buildBlocksOf groups the runs into blocks without the cache.
+func buildBlocksOf(runs []run, root string, ac trailCtx) []tblock {
 	spawns := map[string]bool{}
 	for _, r := range runs {
 		for _, e := range r.entries {
