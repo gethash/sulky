@@ -56,7 +56,7 @@ make app-gallery              # every component and view off screen, beside its 
 (cd macos/SulkyKit && swift test)
 ```
 
-Xcode fetches the app's Swift packages (Sparkle, SwiftTerm) once into `~/Library/Caches/sulky/SourcePackages`, shared by every checkout; `APP_PACKAGES=…` puts them elsewhere.
+Xcode fetches the app's Swift packages (Sparkle, SwiftTerm) once into `~/Library/Caches/sulky/SourcePackages`, shared by every checkout; `APP_PACKAGES=…` puts them elsewhere. SwiftTerm runs a build plugin: the make targets pass `-skipPackagePluginValidation`, and Xcode asks once to trust it when you open the project.
 
 The live tests (`macos/SulkyTests/Live/`) start a daemon of their own under `/tmp` with the fake agent and a fake GitHub, so they need Go but neither a token nor a harness; nothing of yours is touched (settings stay in memory, the clipboard is a test pasteboard). The UI tests launch the app with its settings in a suite of their own and no Notification Center; the first run asks once to let the test runner control the computer.
 

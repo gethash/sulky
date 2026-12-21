@@ -150,7 +150,7 @@ plutil -p "$entitlements"
 
 step "App (xcodebuild Release, io.sulky)"
 limit 1800 xcodebuild -project "$macos/Sulky.xcodeproj" -scheme Sulky -configuration Release \
-	-derivedDataPath "$derived" \
+	-derivedDataPath "$derived" -skipPackagePluginValidation \
 	PRODUCT_BUNDLE_IDENTIFIER=io.sulky \
 	CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Manual \
 	OTHER_CODE_SIGN_FLAGS="$ts --options=runtime" \

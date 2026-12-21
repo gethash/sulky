@@ -6,9 +6,10 @@ import Testing
 
 /// Issue #20: the drawer's selection follows scrolling while the press is
 /// held, and auto-scrolls when the pointer leaves the view above or below.
-/// The assertions read what `getSelection()` covers, not just whether a
-/// selection exists: the bug left a selection that no longer followed the
-/// pointer.
+/// Issue #29: output that leaves the selected text alone keeps the
+/// selection. The assertions read what `getSelection()` covers, not just
+/// whether a selection exists: the bug left a selection that no longer
+/// followed the pointer.
 @MainActor struct TerminalSelectionTests {
     private static let size = NSSize(width: 600, height: 240)
 
@@ -93,12 +94,10 @@ import Testing
         settle(w)
     }
 
-    /// A press and a first drag on the same point: SwiftTerm starts the
-    /// selection where the first drag event lands, not at the mouse-down,
-    /// as a real drag's first events do right beside the press.
+    /// SwiftTerm starts the selection at the mouse-down's cell once a drag
+    /// leaves that cell.
     private func press(_ t: DrawerTerminalView, _ w: NSWindow, at p: NSPoint) {
         deliver(mouse(.leftMouseDown, p, in: t), to: t, in: w)
-        deliver(mouse(.leftMouseDragged, p, in: t), to: t, in: w)
     }
 
     private func drag(_ t: DrawerTerminalView, _ w: NSWindow, to p: NSPoint) {
@@ -129,7 +128,7 @@ import Testing
         return lo...hi
     }
 
-    private func yDisp(_ t: DrawerTerminalView) -> Int { t.terminal.getTopVisibleRow() }
+    private func yDisp(_ t: DrawerTerminalView) -> Int { t.terminalStateSnapshot().viewportRow }
 
     /// Press near the top row, drag a little down: the selection covers a
     /// few lines at the top of the screen.
@@ -186,6 +185,9 @@ import Testing
 
     // MARK: Auto-scroll past the edges
 
+    // SwiftTerm runs the timer itself; these check that the drawer's monitor
+    // leaves it working and adds no second scroll of its own.
+
     @Test func dragBelowAutoScrolls() throws {
         let (t, w) = setup()
         defer { w.close() }
@@ -194,18 +196,15 @@ import Testing
         let h = t.bounds.height
         press(t, w, at: NSPoint(x: 100, y: h - 8))
         drag(t, w, to: NSPoint(x: 100, y: -30))
-        #expect(t.autoScrolling, "dragging below the view should start auto-scroll")
         let r0 = try #require(selectedLines(t), "no selection after drag: active=\(t.selectionActive) text=\(t.getSelection() ?? "nil")")
         let y0 = yDisp(t)
-        for _ in 0..<3 {
-            t.autoScrollTick()
-            settle(w)
-        }
+        #expect(waitUntil { yDisp(t) > y0 }, "did not scroll: yDisp \(y0) -> \(yDisp(t))")
         let r1 = try #require(selectedLines(t), "selection lost on auto-scroll")
-        #expect(yDisp(t) > y0, "did not scroll: yDisp \(y0) -> \(yDisp(t))")
         #expect(r1.upperBound > r0.upperBound, "selection did not grow downward: \(r0) -> \(r1)")
         release(t, w, at: NSPoint(x: 100, y: -30))
-        #expect(!t.autoScrolling, "mouse up should stop auto-scroll")
+        let y1 = yDisp(t)
+        settle(w)
+        #expect(yDisp(t) == y1, "mouse up should stop auto-scroll: yDisp \(y1) -> \(yDisp(t))")
     }
 
     @Test func dragAboveAutoScrolls() throws {
@@ -214,30 +213,15 @@ import Testing
         let h = t.bounds.height
         press(t, w, at: NSPoint(x: 100, y: 20))
         drag(t, w, to: NSPoint(x: 100, y: h + 30))
-        #expect(t.autoScrolling, "dragging above the view should start auto-scroll")
         let r0 = try #require(selectedLines(t), "no selection after drag: active=\(t.selectionActive) text=\(t.getSelection() ?? "nil")")
         let y0 = yDisp(t)
-        for _ in 0..<3 {
-            t.autoScrollTick()
-            settle(w)
-        }
+        #expect(waitUntil { yDisp(t) < y0 }, "did not scroll: yDisp \(y0) -> \(yDisp(t))")
         let r1 = try #require(selectedLines(t), "selection lost on auto-scroll")
-        #expect(yDisp(t) < y0, "did not scroll: yDisp \(y0) -> \(yDisp(t))")
         #expect(r1.lowerBound < r0.lowerBound, "selection did not grow upward: \(r0) -> \(r1)")
         release(t, w, at: NSPoint(x: 100, y: h + 30))
-        #expect(!t.autoScrolling, "mouse up should stop auto-scroll")
-    }
-
-    @Test func autoScrollTimerRuns() {
-        let (t, w) = setup()
-        defer { w.close() }
-        let h = t.bounds.height
-        press(t, w, at: NSPoint(x: 100, y: 20))
-        drag(t, w, to: NSPoint(x: 100, y: h + 30))
-        let y0 = yDisp(t)
-        #expect(waitUntil { yDisp(t) < y0 }, "the timer never scrolled: yDisp \(y0) -> \(yDisp(t))")
-        release(t, w, at: NSPoint(x: 100, y: h + 30))
-        #expect(!t.autoScrolling, "mouse up should stop the timer")
+        let y1 = yDisp(t)
+        settle(w)
+        #expect(yDisp(t) == y1, "mouse up should stop auto-scroll: yDisp \(y1) -> \(yDisp(t))")
     }
 
     // MARK: When extending must stop
@@ -251,7 +235,6 @@ import Testing
         let swallowed = wheel(5, t, w)
         #expect(!swallowed, "a scroll after release must reach SwiftTerm")
         #expect(selectedLines(t) == r0, "selection changed after release: \(r0) -> \(String(describing: selectedLines(t)))")
-        #expect(!t.autoScrolling)
     }
 
     /// A mouse-up lost to another window must not leave the selection
@@ -276,6 +259,51 @@ import Testing
         t.setFrameSize(t.frame.size)
         settle(w)
         #expect(t.getSelection() == text, "a no-op resize cleared or changed the selection")
+    }
+
+    // MARK: Output (issue #29)
+
+    /// A selection made and released, as before copying with ⌘C.
+    private func releasedSelection(_ t: DrawerTerminalView, _ w: NSWindow) throws -> String {
+        _ = try topSelection(t, w)
+        release(t, w, at: NSPoint(x: 100, y: t.bounds.height - 40))
+        return try #require(t.getSelection(), "no selection")
+    }
+
+    /// New lines below, as a dev server's log writes them, leave the
+    /// selected text alone, so the selection stays.
+    @Test func outputKeepsSelection() throws {
+        let (t, w) = setup()
+        defer { w.close() }
+        let text = try releasedSelection(t, w)
+        for i in 1...5 {
+            t.feed(Data("log \(i)\r\n".utf8))
+            settle(w)
+        }
+        #expect(t.selectionActive, "output cleared the selection")
+        #expect(t.getSelection() == text, "output changed the selection")
+    }
+
+    /// Output that overwrites the selected text ends the selection.
+    @Test func clearedScreenDropsSelection() throws {
+        let (t, w) = setup()
+        defer { w.close() }
+        _ = try releasedSelection(t, w)
+        t.clear()
+        settle(w)
+        #expect(!t.selectionActive, "the selection outlived the text it covered")
+    }
+
+    /// Known gap: SwiftTerm 1.99.6 still drops the selection when the
+    /// columns change. If this fails, upstream keeps it now: update
+    /// docs/open-points.md and drop this test.
+    @Test func resizeDropsSelection() throws {
+        let (t, w) = setup()
+        defer { w.close() }
+        _ = try releasedSelection(t, w)
+        t.setFrameSize(NSSize(width: t.frame.width - 120, height: t.frame.height))
+        settle(w)
+        #expect(!t.selectionActive, "SwiftTerm kept the selection across a resize")
     }
 
     // MARK: Hosted

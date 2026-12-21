@@ -175,12 +175,14 @@ app-design-check:
 # errors, warnings, failed and slow tests, a summary; the full log is in
 # macos/build/last-build.log, the result bundle in macos/build/last.xcresult.
 # SUITE=<A,B> runs only those suites of SulkyTests (whole suites: selecting
-# one Swift Testing function runs nothing).
+# one Swift Testing function runs nothing). -skipPackagePluginValidation
+# trusts SwiftTerm's build-info plugin, which xcodebuild otherwise refuses
+# to run without a prompt.
 APP_TESTBINS = $(APP_BUILD)/testbins
 APP_XCODE = TEST_RUNNER_PATH="$$PATH" TEST_RUNNER_SULKY_TEST_BINS="$(CURDIR)/$(APP_TESTBINS)" \
 	XCB_OUT=$(APP_BUILD) macos/Support/xcb.sh -project macos/Sulky.xcodeproj -scheme Sulky -configuration Debug \
 	-derivedDataPath $(APP_BUILD)/DerivedData.noindex -clonedSourcePackagesDirPath "$(APP_PACKAGES)" \
-	CODE_SIGN_IDENTITY=- -parallel-testing-enabled NO
+	-skipPackagePluginValidation CODE_SIGN_IDENTITY=- -parallel-testing-enabled NO
 APP_TEST = $(APP_XCODE) test
 .PHONY: app-testbins
 app-testbins:
@@ -298,6 +300,12 @@ SIGN_IDENTITY ?= $(or $(shell security find-identity -v -p codesigning 2>/dev/nu
 # validation then refuses the embedded Sparkle.framework at launch ("different
 # Team IDs"): an ad hoc build runs without the Hardened Runtime.
 APP_RUNTIME = $(if $(filter -,$(SIGN_IDENTITY)),ENABLE_HARDENED_RUNTIME=NO,OTHER_CODE_SIGN_FLAGS=--options=runtime)
+# The identity's team (its certificate's OU). A command-line identity signs
+# every target, SwiftTerm's build-plugin tools too, and those fail without a
+# team ("Signing for SwiftTermBuildInfoPlugin requires a development team")
+# and with automatic signing, which an explicit identity contradicts. The
+# app's own targets sign manually already.
+SIGN_TEAM ?= $(if $(filter -,$(SIGN_IDENTITY)),,$(shell security find-certificate -c "$(SIGN_IDENTITY)" -p 2>/dev/null | openssl x509 -noout -subject 2>/dev/null | sed -n 's/.*OU *= *\([A-Z0-9]*\).*/\1/p'))
 # CFBundleShortVersionString must be numeric: the last tag (v1.2.0-3-g… →
 # 1.2.0), else 0.0.0, so a build before the first tag never looks like a
 # release. CFBundleVersion is the commit count: an integer that rises with
@@ -310,7 +318,7 @@ app:
 	codesign -s "$(SIGN_IDENTITY)" -i io.sulky.cli $(if $(filter -,$(SIGN_IDENTITY)),,-o runtime) -f $(APP_BUILD)/helper/sulky
 	XCB_OUT=$(APP_BUILD) macos/Support/xcb.sh -project macos/Sulky.xcodeproj -scheme Sulky -configuration Release \
 		-derivedDataPath $(APP_BUILD)/DerivedData.noindex -clonedSourcePackagesDirPath "$(APP_PACKAGES)" \
-		CODE_SIGN_IDENTITY="$(SIGN_IDENTITY)" $(APP_RUNTIME) SULKY_HELPER_PREBUILT=YES \
+		-skipPackagePluginValidation CODE_SIGN_IDENTITY="$(SIGN_IDENTITY)" $(if $(SIGN_TEAM),DEVELOPMENT_TEAM=$(SIGN_TEAM) CODE_SIGN_STYLE=Manual) $(APP_RUNTIME) SULKY_HELPER_PREBUILT=YES \
 		MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(APP_BUILD_NUMBER) SULKY_VERSION=$(VERSION) build
 	rm -rf $(APP_BUILD)/sulky.app
 	ditto $(APP_BUILD)/DerivedData.noindex/Build/Products/Release/sulky.app $(APP_BUILD)/sulky.app
