@@ -253,14 +253,7 @@ func Files(r store.WorkspaceRepo, dir string, ignored bool) (FileList, error) {
 	if err != nil {
 		return out, err
 	}
-	read := func(args ...string) (string, error) {
-		o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
-		if err != nil {
-			return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
-		}
-		return o, nil
-	}
-	st, err := read("status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=dirty")
+	st, err := readPaths(r, env, spec, "status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=dirty")
 	if err != nil {
 		return out, err
 	}
@@ -268,18 +261,20 @@ func Files(r store.WorkspaceRepo, dir string, ignored bool) (FileList, error) {
 	return buildFileList(r, out, prefix, tracked, ign, entries)
 }
 
+// readPaths runs a git read with env, limited to the pathspec spec, and names the git subcommand in its error.
+func readPaths(r store.WorkspaceRepo, env []string, spec string, args ...string) (string, error) {
+	o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
+	if err != nil {
+		return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
+	}
+	return o, nil
+}
+
 // listTrackedFiles returns the tracked files of a repo at dir, from HEAD's
 // tree or, when there is no commit, from the index.
 func listTrackedFiles(r store.WorkspaceRepo, env []string, spec string) ([]string, error) {
-	read := func(args ...string) (string, error) {
-		o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
-		if err != nil {
-			return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
-		}
-		return o, nil
-	}
 	var tracked []string // "name" for files, "name/" for directories and submodules
-	if o, err := read("ls-tree", "-z", "HEAD"); err == nil {
+	if o, err := readPaths(r, env, spec, "ls-tree", "-z", "HEAD"); err == nil {
 		for _, rec := range zlines(o) {
 			// <mode> SP <type> SP <object> TAB <path>
 			meta, path, ok := strings.Cut(rec, "\t")
@@ -294,7 +289,7 @@ func listTrackedFiles(r store.WorkspaceRepo, env []string, spec string) ([]strin
 	} else {
 		// No commit yet: the index is all there is (listed whole, but a
 		// repo without a commit is small).
-		o, err := read("ls-files", "-z", "--cached")
+		o, err := readPaths(r, env, spec, "ls-files", "-z", "--cached")
 		if err != nil {
 			return nil, err
 		}
@@ -309,14 +304,7 @@ func listIgnoredFiles(r store.WorkspaceRepo, env []string, spec string, ignored 
 	if !ignored {
 		return nil, nil
 	}
-	read := func(args ...string) (string, error) {
-		o, e, err := gitExec(r.Path, "", env, append(args, "--", spec)...)
-		if err != nil {
-			return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
-		}
-		return o, nil
-	}
-	o, err := read("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	o, err := readPaths(r, env, spec, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
 	if err != nil {
 		return nil, err
 	}
