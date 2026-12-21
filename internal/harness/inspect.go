@@ -158,43 +158,109 @@ func (k osKeychain) Delete(s, u string) error {
 }
 
 // OSKeychain is the system keychain. For tests only, SULKY_TEST_KEYFILE
-// points to a JSON file {"<harness>": "<key>"} used instead.
+// points to a JSON file {"<harness>": "<key>"} used instead — but only when
+// the file lies under a temp dir (testKeyFile), so a stray variable in a
+// release environment can never move API keys out of the keychain.
 var OSKeychain Keychain = osKeychain{goos: runtime.GOOS}
 
 func init() {
-	if p := os.Getenv("SULKY_TEST_KEYFILE"); p != "" {
+	if p, ok := testKeyFile(os.Getenv("SULKY_TEST_KEYFILE")); ok {
 		OSKeychain = fileKeychain(p)
 	}
 }
 
+// testKeyFile reports the key file SULKY_TEST_KEYFILE names and whether the
+// hook is active. The hook exists so tests never touch the real keychain
+// (docs/testing.md); a release binary must not honour it, so the file is
+// used only when it lies under a temp dir: os.TempDir(), where t.TempDir()
+// puts test files, or /tmp, where testenv.Home puts the test SULKY_HOMEs
+// (on macOS both are symlinks — /var → /private/var, /tmp → /private/tmp —
+// so both sides are resolved before comparing). A path anywhere else is
+// ignored and the keychain stays the only store. The value comes in as an
+// argument so the check can be tested without touching the environment.
+func testKeyFile(v string) (string, bool) {
+	if v == "" {
+		return "", false
+	}
+	v = filepath.Clean(v)
+	// The file usually does not exist yet (the first `key set` creates it),
+	// so EvalSymlinks falls back to its directory; a key file that is itself
+	// a symlink is resolved to where it points, which is what the gate must
+	// judge.
+	p, err := filepath.EvalSymlinks(v)
+	if err != nil {
+		d, derr := filepath.EvalSymlinks(filepath.Dir(v))
+		if derr != nil {
+			return "", false
+		}
+		p = filepath.Join(d, filepath.Base(v))
+	}
+	for _, r := range [2]string{os.TempDir(), "/tmp"} {
+		root, rerr := filepath.EvalSymlinks(r)
+		if rerr != nil {
+			continue
+		}
+		if rel, relErr := filepath.Rel(root, p); relErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			return p, true
+		}
+	}
+	return "", false
+}
+
 type fileKeychain string
 
-func (f fileKeychain) load() map[string]string {
+// load reads the key file. A missing file is empty (the first Set creates
+// it); a file that exists but cannot be read or parsed is an error, never
+// an empty keychain: silently dropping keys would hide corruption.
+func (f fileKeychain) load() (map[string]string, error) {
 	m := map[string]string{}
-	if b, err := os.ReadFile(string(f)); err == nil {
-		_ = json.Unmarshal(b, &m)
+	b, err := os.ReadFile(string(f))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return m, nil
+		}
+		return nil, err
 	}
-	return m
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("key file %s: %w", string(f), err)
+	}
+	return m, nil
 }
 
 func (f fileKeychain) Get(_, u string) (string, error) {
-	if k, ok := f.load()[u]; ok {
+	m, err := f.load()
+	if err != nil {
+		return "", err
+	}
+	if k, ok := m[u]; ok {
 		return k, nil
 	}
 	return "", keyring.ErrNotFound
 }
 
 func (f fileKeychain) Set(_, u, p string) error {
-	m := f.load()
+	m, err := f.load()
+	if err != nil {
+		return err
+	}
 	m[u] = p
-	b, _ := json.Marshal(m)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
 	return os.WriteFile(string(f), b, 0o600)
 }
 
 func (f fileKeychain) Delete(_, u string) error {
-	m := f.load()
+	m, err := f.load()
+	if err != nil {
+		return err
+	}
 	delete(m, u)
-	b, _ := json.Marshal(m)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
 	return os.WriteFile(string(f), b, 0o600)
 }
 
@@ -216,9 +282,13 @@ func APIKey(kc Keychain, harnessName string) (string, error) {
 // reads only the item's attributes (no secret, no prompt). With
 // SULKY_TEST_KEYFILE (tests), the file's keys are the services.
 var KeychainHas = func(service string) bool {
-	if p := os.Getenv("SULKY_TEST_KEYFILE"); p != "" {
-		_, ok := fileKeychain(p).load()[service]
-		return ok
+	if p, ok := testKeyFile(os.Getenv("SULKY_TEST_KEYFILE")); ok {
+		m, err := fileKeychain(p).load()
+		if err != nil {
+			return false // a broken file proves no login; the key commands report the error
+		}
+		_, has := m[service]
+		return has
 	}
 	if runtime.GOOS != "darwin" {
 		return false
@@ -254,9 +324,11 @@ func Login(h config.Harness) (found string, checked bool) {
 	return "", checked
 }
 
-// keychainReadable: KeychainHas can look only on macOS, or in tests.
+// keychainReadable: KeychainHas can look only on macOS, or when the test
+// key file hook is active.
 var keychainReadable = func() bool {
-	return runtime.GOOS == "darwin" || os.Getenv("SULKY_TEST_KEYFILE") != ""
+	_, ok := testKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
+	return runtime.GOOS == "darwin" || ok
 }
 
 // ---- warnings ----
