@@ -48,14 +48,15 @@ struct DiffTurn: Identifiable, Hashable {
     /// the first line of the prompt that began it.
     static func list(_ turns: [Turn], prompts: [Entry]) -> [DiffTurn] {
         let asks = prompts.filter { $0.kind == "prompt" }.sorted { $0.seq < $1.seq }
-        return turns.sorted { $0.seq < $1.seq }.enumerated().map { i, t in
+        let sorted = turns.sorted { $0.seq < $1.seq }
+        return sorted.enumerated().map { i, t in
             // The prompt the turn began with: at its start, else the last
             // one before its end.
             let p = asks.first { $0.seq >= t.startSeq && $0.seq <= t.seq && t.startSeq > 0 }
                 ?? asks.last { $0.seq <= (t.startSeq > 0 ? t.startSeq : t.seq) }
             let line = p.map { String($0.text.split(separator: "\n", omittingEmptySubsequences: true).first ?? "") } ?? ""
             return DiffTurn(number: i + 1, seq: t.seq, startSeq: t.startSeq, startedAt: t.startedAt, files: t.files,
-                            prompt: line.trimmingCharacters(in: .whitespaces), added: TurnWeight.added(turns.sorted { $0.seq < $1.seq }, at: i))
+                            prompt: line.trimmingCharacters(in: .whitespaces), added: TurnWeight.added(sorted, at: i))
         }
     }
 }
@@ -94,13 +95,7 @@ struct DiffComment: Identifiable, Hashable {
     /// Only removed lines: their numbers are the old file's.
     var removedOnly: Bool { !lines.isEmpty && lines.allSatisfy { $0.kind == .del } }
 
-    static func label(_ lines: [DiffLine]) -> String {
-        // The new side's numbers when there are any: that is the file now.
-        let new = lines.compactMap(\.new)
-        let numbers = new.isEmpty ? lines.compactMap(\.old) : new
-        guard let lo = numbers.min(), let hi = numbers.max() else { return "" }
-        return lo == hi ? "\(lo)" : "\(lo)–\(hi)"
-    }
+    static func label(_ lines: [DiffLine]) -> String { DiffLine.rangeLabel(lines) }
 }
 
 /// The Diff window's state (⌘D): one workspace, its files with hunks, the

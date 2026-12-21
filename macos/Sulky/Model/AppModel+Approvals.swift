@@ -23,7 +23,7 @@ extension AppModel {
         } catch SulkyError.rpc(let e) where e.needsConfirm {
             // Approve Plan into a mode that never asks (OptionsSwitcher README).
             let option = approval.choices.first { $0.optionId == optionID }?.name ?? ""
-            var pending = PendingConfirm.approvalsOff(workspace: shortName(ref ?? ""), mode: option, project: ref.map { String($0.split(separator: "/").first ?? "") } ?? "",
+            var pending = PendingConfirm.approvalsOff(workspace: shortName(ref ?? ""), mode: option, project: ref.map { projectID(ofRef: $0) } ?? "",
                                                       fallback: e.message) { [weak self] in
                 await self?.decide(approval, decision: decision, optionID: optionID, confirm: true)
             }

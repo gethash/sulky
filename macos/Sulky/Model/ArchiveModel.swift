@@ -156,7 +156,7 @@ import SwiftUI
     }
 
     /// “web” from “shop/web”.
-    static func repoName(_ id: String) -> String { id.split(separator: "/").last.map(String.init) ?? id }
+    static func repoName(_ id: String) -> String { repoShortName(id) }
 
     var worktrees: [WorkspaceRepo] {
         (landed ?? model.row(for: ref)?.workspace)?.repos.filter { $0.isWorktree && !$0.branch.isEmpty } ?? []
@@ -265,7 +265,7 @@ import SwiftUI
         guard canArchive else { return false }
         busy = true
         defer { busy = false }
-        let project = model.row(for: ref)?.project.id ?? String(ref.split(separator: "/").first ?? "")
+        let project = model.row(for: ref)?.project.id ?? projectID(ofRef: ref)
         do {
             let r = try await model.client.call(SulkyMethods.workspaceArchive, WorkspaceArchiveParams(workspace: ref, force: force, deleteBranch: deleteBranch, stop: true))
             if !r.main.isEmpty {
@@ -354,9 +354,7 @@ enum NewWorkspacePreview {
     }
 
     /// “shop/web” → “web”.
-    static func repoName(_ r: WorkspaceRepo) -> String {
-        r.repoId.split(separator: "/").last.map(String.init) ?? r.repoId
-    }
+    static func repoName(_ r: WorkspaceRepo) -> String { repoShortName(r.repoId) }
 
     /// A detached main checkout's base is a commit: its short form.
     private static func shortBase(_ b: String) -> String {

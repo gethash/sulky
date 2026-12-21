@@ -43,7 +43,7 @@ extension AppModel {
     private func doneTarget(_ ref: String, archivedOf cache: inout [String: [Workspace]]) async -> DoneItem.Target {
         // Before the first board nothing says the workspace is gone.
         guard status != nil, row(for: ref) == nil else { return .live }
-        let project = String(ref.split(separator: "/").first ?? "")
+        let project = projectID(ofRef: ref)
         let name = DoneToday.name(ofRef: ref)
         if let w = DoneToday.archived(name: name, in: archived[project]?.items ?? []) {
             return .archived(id: w.id, project: project)
