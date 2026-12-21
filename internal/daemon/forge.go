@@ -356,6 +356,7 @@ func (d *Daemon) registerForge() {
 				return res, pushError(r, err)
 			}
 			res.Pushed = append(res.Pushed, r.RepoID)
+			d.kickGit(w.ID) // the push moves origin/<branch>: the check re-reads it at once
 		}
 		return res, nil
 	})
@@ -575,6 +576,7 @@ func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.Workspace
 		if err := workspace.Push(r); err != nil {
 			return res, pushError(r, err)
 		}
+		d.kickGit(w.ID) // the push moves origin/<branch>: the check re-reads it at once
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		pr, err := f.FindPR(cctx, repo, r.Branch, r.Base)
 		body := q.Body
@@ -800,12 +802,19 @@ func forgeKind(accts []forgeAccount, host string) string {
 	return ""
 }
 
+// gitDiffWorkers bounds how many workspaces one git check diffs at once:
+// each diff runs several git processes, and four keep a pass quick
+// without flooding the machine.
+const gitDiffWorkers = 4
+
 // checkGit diffs ready workspaces: their facts (ahead, behind, change size)
 // for the API, and overlapping changes between workspaces of a project.
 // only names the workspaces to diff again (nil: all); the others keep
 // their last diff. A workspace whose facts changed gets a
 // workspace.changed event, changed conflicts a workspace.conflicts.
-// Checks run one at a time, so an older one never overwrites a newer.
+// Checks run one at a time (gitCheckMu), so an older one never overwrites
+// a newer; within one pass the fresh workspaces' diffs run at the same
+// time, bounded by gitDiffWorkers.
 func (d *Daemon) checkGit(only map[string]bool) {
 	d.gitCheckMu.Lock()
 	defer d.gitCheckMu.Unlock()
@@ -817,21 +826,50 @@ func (d *Daemon) checkGit(only map[string]bool) {
 	d.conflictMu.Lock()
 	prev := d.gitFacts
 	d.conflictMu.Unlock()
-	diffs := map[string][]workspace.RepoDiff{}
-	facts := map[string]map[string]store.WorkspaceRepo{}
 	byProject := map[string][]store.Workspace{}
+	var fresh []store.Workspace
 	for _, w := range wss {
 		if w.State != store.WSReady && w.State != store.WSError {
 			continue
 		}
 		byProject[w.ProjectID] = append(byProject[w.ProjectID], w)
-		cached, ok := d.gitDiffs[w.ID]
-		fresh := !ok || only == nil || only[w.ID]
-		if fresh {
-			diffs[w.ID] = workspace.Diff(w, workspace.DiffOptions{CopyFiles: cfg.Project[w.ProjectID].CopyFiles, NoStat: true})
+		if _, ok := d.gitDiffs[w.ID]; !ok || only == nil || only[w.ID] {
+			fresh = append(fresh, w)
+		}
+	}
+	// Each diff goes to its own slot of results, so no two goroutines
+	// write the same map key; git reads of one workspace never wait on
+	// another's.
+	results := make([][]workspace.RepoDiff, len(fresh))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, gitDiffWorkers)
+	for i, w := range fresh {
+		wg.Add(1)
+		go func(i int, w store.Workspace) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[i] = workspace.Diff(w, workspace.DiffOptions{CopyFiles: cfg.Project[w.ProjectID].CopyFiles, NoStat: true})
+		}(i, w)
+	}
+	wg.Wait()
+	diffs := map[string][]workspace.RepoDiff{}
+	facts := map[string]map[string]store.WorkspaceRepo{}
+	freshAt := map[string]int{}
+	for i, w := range fresh {
+		freshAt[w.ID] = i
+	}
+	for _, w := range wss {
+		if w.State != store.WSReady && w.State != store.WSError {
+			continue
+		}
+		var fresh bool
+		if i, ok := freshAt[w.ID]; ok {
+			diffs[w.ID] = results[i]
 			d.dropFileIndex(w.ID) // its file search lists afresh
+			fresh = true
 		} else {
-			diffs[w.ID] = cached
+			diffs[w.ID] = d.gitDiffs[w.ID]
 		}
 		facts[w.ID] = repoFacts(diffs[w.ID])
 		d.movedFacts(w, diffs[w.ID], facts[w.ID])

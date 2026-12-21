@@ -892,6 +892,60 @@ func TestGitFactsAfterTurn(t *testing.T) {
 	e.eventually(5*time.Second, "facts after the turn", func() bool { return changed() == 1 })
 }
 
+// TestGitFactsAfterPush: with a long interval, a push through sulky alone
+// brings a git check: the push moves origin/<branch>, and the kick re-diffs
+// the workspace at once instead of waiting for the interval.
+func TestGitFactsAfterPush(t *testing.T) {
+	e := factsEnvEvery(t, "1h")
+	var w store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &w)
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
+		t.Fatalf("git init --bare: %v %s", err, out)
+	}
+	r := w.Repos[0]
+	git := func(args ...string) string {
+		out, err := exec.Command("git", append([]string{"-C", r.Path, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return string(out)
+	}
+	git("remote", "add", "origin", bare)
+
+	// The commit's kick brings the facts up (one commit ahead of the base).
+	os.WriteFile(filepath.Join(r.Path, "page.html"), []byte("<h1>push</h1>\n"), 0o644)
+	e.must(api.MWorkspaceCommit, api.WorkspaceCommitParams{Workspace: "web/feat", Message: "Push it"}, nil)
+	facts := func() (int, int64) {
+		var st api.StatusResult
+		e.must(api.MStatus, nil, &st)
+		for _, row := range st.Rows {
+			if row.Workspace.Ref() == "web/feat" && len(row.Workspace.Repos) == 1 {
+				return row.Workspace.Repos[0].Ahead, st.GitCheckedAt
+			}
+		}
+		return -1, 0
+	}
+	e.eventually(5*time.Second, "facts after the commit", func() bool { a, _ := facts(); return a == 1 })
+	// Wait until the checks asked for are done: no new check for 300ms.
+	last := int64(-1)
+	e.eventually(5*time.Second, "the git check to settle", func() bool {
+		_, at := facts()
+		quiet := at == last
+		last = at
+		time.Sleep(300 * time.Millisecond)
+		return quiet
+	})
+	before := last
+	e.must(api.MWorkspacePush, api.WorkspaceRef{Workspace: "web/feat"}, nil)
+	// The push moved origin/<branch>; its kick runs a check at once, so the
+	// check time moves on without waiting for the (hourly) interval.
+	e.eventually(5*time.Second, "a git check after the push", func() bool {
+		a, at := facts()
+		return a == 1 && at > before
+	})
+}
+
 // TestAttachmentsAndReports: attachments reach the agent as the right ACP
 // blocks and show in the transcript; the agent's commands, context fill,
 // cost and title reach the API.

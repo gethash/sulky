@@ -58,7 +58,7 @@ type Daemon struct {
 	PortRange    []int  `toml:"port_range"`
 	PortBlock    int    `toml:"port_block"`
 	// ConflictCheck is how often overlapping changes between workspaces
-	// are computed (default 30s, "0" disables).
+	// are computed (default 5m, "0" disables).
 	ConflictCheck string `toml:"conflict_check"`
 }
 
@@ -86,15 +86,15 @@ func (d Daemon) SearchPath() string {
 	return strings.Join(parts, string(os.PathListSeparator))
 }
 
-// ConflictCheckInterval parses Daemon.ConflictCheck (default 30s, 0 = off).
+// ConflictCheckInterval parses Daemon.ConflictCheck (default 5m, 0 = off).
 func (d Daemon) ConflictCheckInterval() time.Duration {
 	if d.ConflictCheck == "" {
-		return 30 * time.Second
+		return 5 * time.Minute
 	}
 	if v, err := time.ParseDuration(d.ConflictCheck); err == nil && v >= 0 {
 		return v
 	}
-	return 30 * time.Second
+	return 5 * time.Minute
 }
 
 // Forges configures code hosting services. A remote's host picks the
