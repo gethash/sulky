@@ -43,14 +43,17 @@ struct ActivityLine: View {
     var body: some View {
         Group {
             // Under Reduce Motion and a fixed clock the block follows a
-            // one-second timeline and stands still; otherwise every frame
-            // moves it.
+            // one-second timeline and stands still; otherwise it moves at up
+            // to 30 frames a second. A frame changes only how the block is
+            // drawn (opacity, blur, offset, the display's Canvas); its texts
+            // are equatable views whose strings change about once a second,
+            // so a frame does not lay out the window again.
             if reduceMotion || AppClock.fixed != nil {
                 TimelineView(.periodic(from: activity.turnStarted, by: 1)) { ctx in
                     block(now: AppClock.fixed ?? ctx.date, animated: false)
                 }
             } else {
-                TimelineView(.animation(paused: !shown)) { ctx in
+                TimelineView(.animation(minimumInterval: Self.frameInterval, paused: !shown)) { ctx in
                     block(now: ctx.date, animated: true)
                 }
             }
@@ -77,7 +80,7 @@ struct ActivityLine: View {
                 ActivityWord(frame: frame, dots: !activity.waitingForYou, fade: reduceMotion && AppClock.fixed == nil)
                     .font(.style(.body))
                     .frame(height: 16, alignment: .leading)
-                details(now: now, quiet: quiet)
+                ActivityDetails(text: details(now: now, quiet: quiet)).equatable()
             }
             .lineLimit(1)
             .monospacedDigit()
@@ -89,7 +92,7 @@ struct ActivityLine: View {
     /// Line 2 in `meta`: how long it is quiet, the turn's time, who asks,
     /// tools, context, and “esc to interrupt” while there is something to
     /// interrupt (the ask card has the keys while the agent waits for you).
-    private func details(now: Date, quiet: TimeInterval) -> some View {
+    private func details(now: Date, quiet: TimeInterval) -> String {
         var parts: [String] = []
         let turn = now.timeIntervalSince(activity.turnStarted)
         if !activity.waitingForYou, ActivityDisplayMotion.saysQuiet(quiet: quiet, turn: turn) {
@@ -100,10 +103,13 @@ struct ActivityLine: View {
         if activity.tools > 0 { parts.append(String(localized: "\(activity.tools) tools", comment: "Activity line: tool calls this turn")) }
         if let c = activity.contextAdded, c > 0 { parts.append(String(localized: "+\(ContextFill.tokens(c)) context", comment: "Activity line")) }
         if escCancels, !activity.waitingForYou { parts.append(String(localized: "esc to interrupt", comment: "Activity line")) }
-        return Text(verbatim: parts.joined(separator: " · "))
-            .font(.style(.meta))
-            .foregroundStyle(Palette.dim)
+        return parts.joined(separator: " · ")
     }
+
+    /// The moving parts' frame rate. The motion follows the clock, so a
+    /// lower rate drops frames, never time; 30 frames are smooth enough for
+    /// dots and fades and cost a quarter of a 120 Hz display's.
+    static let frameInterval: TimeInterval = 1.0 / 30
 
     /// “14s”, “1m 02s” (German “1 min 02 s”): the locale's narrow units,
     /// seconds padded so the line does not jump while it ticks.
@@ -178,13 +184,16 @@ struct ActivityWord: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             BlendWidth(progress: frame.previous == nil ? 1 : SpinnerMotion.widthProgress(at: frame.elapsed)) {
+                // The texts are equatable views: a frame that only moves them
+                // (`face`) keeps their layout.
                 if let previous = frame.previous {
-                    Self.text(previous).face(SpinnerMotion.outgoing(at: frame.elapsed))
+                    ActivityWordText(content: previous).equatable().face(SpinnerMotion.outgoing(at: frame.elapsed))
                 }
                 if fade {
-                    Self.text(frame.current).id(frame.current).transition(.opacity)
+                    ActivityWordText(content: frame.current).equatable().id(frame.current).transition(.opacity)
                 } else {
-                    Self.text(frame.current).face(frame.previous == nil ? .settled : SpinnerMotion.incoming(at: frame.elapsed))
+                    ActivityWordText(content: frame.current).equatable()
+                        .face(frame.previous == nil ? .settled : SpinnerMotion.incoming(at: frame.elapsed))
                 }
             }
             .animation(fade ? .easeInOut(duration: SpinnerMotion.outDuration) : nil, value: frame.current)
@@ -208,6 +217,26 @@ struct ActivityWord: View {
             }
         }
         return runs.text
+    }
+}
+
+/// One word or line of `ActivityWord`. Equatable, so the per-frame timeline
+/// re-runs its body and measures it again only when the content changes.
+struct ActivityWordText: View, Equatable {
+    let content: SpinnerLine.Content
+
+    var body: some View { ActivityWord.text(content) }
+}
+
+/// Line 2 of the activity line in `meta`. Equatable for the same reason as
+/// `ActivityWordText`: its string changes about once a second.
+struct ActivityDetails: View, Equatable {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.style(.meta))
+            .foregroundStyle(Palette.dim)
     }
 }
 
