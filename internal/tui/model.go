@@ -1712,7 +1712,7 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return mdl, cmd
 	}
 
-	if mdl, cmd, handled := m.overviewKey(k); handled {
+	if mdl, cmd, handled := m.frameViewKey(k); handled {
 		return mdl, cmd
 	}
 	return m.sessionKey(key)
@@ -1773,8 +1773,10 @@ func (m *Model) diffViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 	return m, nil, true
 }
 
-// overviewKey handles the overview's and board's keys; false: not taken.
-func (m *Model) overviewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
+// frameViewKey handles the keys every view but the diff shares (the
+// Overview's and the Board's, and the frame keys a session falls back
+// to); false: the session's own keys take it.
+func (m *Model) frameViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 	key := k.String()
 	if m.walk != nil && (m.view == viewOverview || m.view == viewBoard) {
 		if cmd, ok := m.walkKey(key); ok {
