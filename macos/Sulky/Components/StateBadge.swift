@@ -227,7 +227,7 @@ enum Ask {
         let sub = a.subagent.isEmpty ? "" : String(localized: "subagent: ", comment: "Before a subagent's approval in a row")
         // An MCP call is words, never a command or its JSON.
         if let call = a.mcpCall { return AskDetail(sub + call.words) }
-        // Approve plan says what approving does (board 33); the plan's
+        // Approve plan says what approving does (board 408); the plan's
         // name is the daemon's English detail, and Read Plan shows it.
         if a.toolKind == "switch_mode" {
             return AskDetail(sub + String(localized: "exit plan mode", comment: "Approval card: Approve plan"))

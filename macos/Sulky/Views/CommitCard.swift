@@ -65,7 +65,7 @@ extension View {
 
 // MARK: - The card
 
-/// The commit card's lines (board 48h): head, message, files, foot. The
+/// The commit card's lines (board 609): head, message, files, foot. The
 /// surface is the hover card's.
 struct CommitCardBody: View {
     @Environment(AppModel.self) private var model

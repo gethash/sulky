@@ -151,7 +151,7 @@ struct StartPickers: View {
     }
 
     /// The composer's start mode (Composer README › Before the agent
-    /// starts, board 39c): the mode button the stop becomes once the agent
+    /// starts, board 403): the mode button the stop becomes once the agent
     /// runs – its face, its ink step and “⇧⇥” beside it – with this menu.
     /// ⇧⇥ turns it through `AppModel.cycleStartStop`.
     private var stopButton: some View {

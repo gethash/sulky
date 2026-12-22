@@ -17,7 +17,7 @@ import (
 	"github.com/gethash/sulky/internal/supervisor"
 )
 
-// O walks the tool calls of the pane's run (board 114): a cursor on the
+// O walks the tool calls of the pane's run (board 912): a cursor on the
 // trail's call lines, starting on the newest. A call opens to its last
 // outputTail lines under it, indented behind a dim guide; an open call
 // with more opens whole in the pager. What was opened stays open while the

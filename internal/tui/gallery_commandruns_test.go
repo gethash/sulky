@@ -9,7 +9,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 )
 
-// Command runs (board 117): 3 or more consecutive calls that are not edits
+// Command runs (board 913): 3 or more consecutive calls that are not edits
 // are one node of the trail; O walks it, enter opens it, an open command
 // shows its $ lines, its facts and its output.
 
@@ -136,31 +136,31 @@ func init() {
 		key(t, m, keys...)
 	}
 	scenes = append(scenes,
-		scene{id: "runs-fold", group: "Concept", title: "A run of 3 or more calls that are not edits is one node, “Ran 4 commands · read 3 files · 12 s”; the edit and the single call stay lines (board 117)", cols: 150, rows: 24,
+		scene{id: "runs-fold", group: "Concept", title: "A run of 3 or more calls that are not edits is one node, “Ran 4 commands · read 3 files · 12 s”; the edit and the single call stay lines (board 913)", cols: 150, rows: 24,
 			data: commandRunsDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "runs-cursor", group: "Concept", title: "O: the cursor stands on the fold as on a call; enter or → opens it, y copies its commands, one per line (board 117)", cols: 150, rows: 24,
+		scene{id: "runs-cursor", group: "Concept", title: "O: the cursor stands on the fold as on a call; enter or → opens it, y copies its commands, one per line (board 913)", cols: 150, rows: 24,
 			data: commandRunsDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k") }},
-		scene{id: "runs-open", group: "Concept", title: "Opened: its calls hang under it as a second trail, 5 cells per row like a subagent's; ← on the head closes it (board 117)", cols: 150, rows: 24,
+		scene{id: "runs-open", group: "Concept", title: "Opened: its calls hang under it as a second trail, 5 cells per row like a subagent's; ← on the head closes it (board 913)", cols: 150, rows: 24,
 			data: commandRunsDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "enter") }},
-		scene{id: "runs-card", group: "Concept", title: "enter on a command: its $ line, the facts, then the output under the │ guide (board 117)", cols: 150, rows: 24,
+		scene{id: "runs-card", group: "Concept", title: "enter on a command: its $ line, the facts, then the output under the │ guide (board 913)", cols: 150, rows: 24,
 			data: commandRunsDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "enter") }},
-		scene{id: "runs-failed", group: "Concept", title: "A failed call stays a line under its fold; in a finished turn it is closed until opened (board 117, decision 2)", cols: 150, rows: 24,
+		scene{id: "runs-failed", group: "Concept", title: "A failed call stays a line under its fold; in a finished turn it is closed until opened (board 913, decision 2)", cols: 150, rows: 24,
 			data: failedRunDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "runs-failed-open", group: "Concept", title: "Under a fold the person opened, the failed command's card opens by itself: the $ line, “exit 2 · 4.2 s · in web/”, the output (board 117, decision 2)", cols: 150, rows: 40,
+		scene{id: "runs-failed-open", group: "Concept", title: "Under a fold the person opened, the failed command's card opens by itself: the $ line, “exit 2 · 4.2 s · in web/”, the output (board 913, decision 2)", cols: 150, rows: 40,
 			data: failedRunDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "k", "enter") }},
-		scene{id: "runs-running", group: "Concept", title: "While the turn runs the head counts the ended calls and its clock runs; the call in flight is the line under it (board 117, decision 5)", cols: 150, rows: 18,
+		scene{id: "runs-running", group: "Concept", title: "While the turn runs the head counts the ended calls and its clock runs; the call in flight is the line under it (board 913, decision 5)", cols: 150, rows: 18,
 			data: runningRunDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "runs-long", group: "Concept", title: "A multi-line command: every line under its $, a long one wrapped two cells in; the row above it is cut as always (board 117)", cols: 150, rows: 24,
+		scene{id: "runs-long", group: "Concept", title: "A multi-line command: every line under its $, a long one wrapped two cells in; the row above it is cut as always (board 913)", cols: 150, rows: 24,
 			data: longCommandDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "enter") }},
-		scene{id: "runs-no-color", group: "Concept", title: "NO_COLOR: the fold keeps its glyph and the cursor is a “>” (board 117)", cols: 150, rows: 24, noColor: true,
+		scene{id: "runs-no-color", group: "Concept", title: "NO_COLOR: the fold keeps its glyph and the cursor is a “>” (board 913)", cols: 150, rows: 24, noColor: true,
 			data: commandRunsDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "enter") }},
 	)

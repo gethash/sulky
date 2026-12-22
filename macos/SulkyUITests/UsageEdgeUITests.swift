@@ -46,7 +46,7 @@ final class UsageEdgeUITests: XCTestCase {
         XCTAssertGreaterThan(abs(head.frame.minY - before), 50, "the content scrolls: the API keys head moved from \(before) to \(head.frame.minY) in a window \(usage.frame.height) pt high")
     }
 
-    /// Board 37 (H-17): “Usage” beside the traffic lights, over the
+    /// Board 412 (H-17): “Usage” beside the traffic lights, over the
     /// sidebar, as the Diff window's title, the range at the trailing
     /// edge; with the sidebar hidden the title stays beside the lights,
     /// once. The frames go into every message: only the

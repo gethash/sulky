@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SulkyKit
 
-/// The Timeline under the All lens (FileTimeline README, board 46b): one
+/// The Timeline under the All lens (FileTimeline README, board 610): one
 /// file's `workspace.file_history` with its pages, and the actions of its
 /// menu. It follows the file tab in front or the tree's selected file. It
 /// holds the `workspace.watch` lease (shared with History, `RefsLease`)

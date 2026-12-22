@@ -799,7 +799,7 @@ func subHeadText(h *subHead, now time.Time) string {
 		meta += " · " + plural(h.files, "file")
 	}
 	task := sDim.Render(" · " + h.task)
-	if h.beside { // board 94b: open beside the pane
+	if h.beside { // board 916: open beside the pane
 		task += sDim.Render(" · ") + sAccent.Render("beside →")
 	}
 	return sBold.Render("subagent") + task + sDim.Render(" · ") + st + sDim.Render(" · "+meta)

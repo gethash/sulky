@@ -486,7 +486,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A command run in the transcript (board 15i): the head and the rows that
+/// A command run in the transcript (board 305): the head and the rows that
 /// stay under it, which are every call while it is open.
 public struct RunBlock: Equatable, Sendable {
     public let run: CommandRun

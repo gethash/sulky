@@ -1,7 +1,7 @@
 import Foundation
 
 /// A stretch of consecutive tool calls folded into one node of the spine
-/// (Transcript README, “Command runs”; board 15i): “Ran 4 commands · read
+/// (Transcript README, “Command runs”; board 305): “Ran 4 commands · read
 /// 3 files · 12 s · 1 failed”. It holds what the head says and which of
 /// the stretch's entries stay rows under it; the words are the app's.
 public struct CommandRun: Equatable, Sendable {
@@ -69,7 +69,7 @@ public enum CommandSegment: Equatable, Sendable {
 }
 
 /// Groups a block of tool entries into rows and folds (Transcript README,
-/// board 15i). A stretch is 3 or more consecutive calls that are not
+/// board 305). A stretch is 3 or more consecutive calls that are not
 /// edits; an edit ends one and keeps its own row. Under the head stay what
 /// the turn fold never folds away (`TurnSummary`: a failure, a permission
 /// that waits) with the decisions on those, and while the turn runs the
@@ -165,7 +165,7 @@ public enum CommandRuns {
 }
 
 /// What a command's facts line says (Transcript README, “The IN/OUT card”;
-/// board 15j): “exit 2 · 4.2 s · in web/”. Each fact the log does not
+/// board 306): “exit 2 · 4.2 s · in web/”. Each fact the log does not
 /// know is left out; the words and the number format are the app's.
 public struct CommandFacts: Equatable, Sendable {
     /// Only when not 0: a success says its time only. A harness that
@@ -230,7 +230,7 @@ public struct CommandFacts: Equatable, Sendable {
 }
 
 /// What the IN section of a command's card shows, and whether the row has
-/// something to open (board 15j, decision 4).
+/// something to open (board 306, decision 4).
 public enum CommandInput {
     /// The whole command: `Entry.command` when the daemon has it, else the
     /// title without its leading verb (“Run npm test” → “npm test”).

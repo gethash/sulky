@@ -2,7 +2,7 @@ import AppKit
 import SulkyKit
 import SwiftUI
 
-// The Timeline under the All lens (FileTimeline README, board 46b): what
+// The Timeline under the All lens (FileTimeline README, board 610): what
 // happened to one file – its commits and the agent's own edits, mixed by
 // time – behind the same split as History. The rows come from SulkyKit's
 // `FileTimeline`; `FileTimelineModel` loads them; `CommitGraph` draws the

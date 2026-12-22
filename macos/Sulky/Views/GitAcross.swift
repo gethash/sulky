@@ -329,7 +329,7 @@ struct GitSectionHead: View {
         let busy = model.fetching.contains(id)
         let bases = FetchHints.movedBases(section.lines.filter { !$0.isOrphan }.map(\.repo))
         if !bases.isEmpty {
-            // One base per line, right-aligned before Fetch (board 40b): joined,
+            // One base per line, right-aligned before Fetch (board 702): joined,
             // a count would read as belonging to the wrong base.
             VStack(alignment: .trailing, spacing: 1) {
                 ForEach(bases, id: \.base) { b in

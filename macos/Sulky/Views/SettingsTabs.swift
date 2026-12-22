@@ -662,7 +662,7 @@ struct NotificationSettings: View {
                 FormLabel(LocalizedStringResource("Global hotkey", comment: "Settings › Notifications"))
                 HStack(spacing: 6) {
                     KeyCap(GlobalHotKey.display(keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers))
-                    // Wraps instead of cutting off (82-l10n-pseudo: no truncation outside rows).
+                    // Wraps instead of cutting off (815-l10n-pseudo: no truncation outside rows).
                     // the hotkey opens the main window on the next waiting item and focuses no
                     // panel.
                     Text("next waiting item", comment: "Settings › Notifications: what the global hotkey does")

@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 @testable import Sulky
 
-/// Fetch and origin moved (board 40c): the Git view's section head with
+/// Fetch and origin moved (board 703): the Git view's section head with
 /// its hint, count and Fetch button beside History's head with its hint
 /// row, the result line under them, and the foot's forge times, state by
 /// state.
@@ -53,7 +53,7 @@ extension Scenes {
     /// runs and the result line it shows.
     static func fetchGitModel(originMoved: Bool = false, branchMoved: Bool = false, originNew: Int = 0, branchNew: Int = 0,
                               forge: ForgeStatusResult = fetchForge(), fetching: Bool = false, result: ResultMessage? = nil) -> AppModel {
-        // No overlaps: the table has the room, as board 40c's cells do.
+        // No overlaps: the table has the room, as board 703's cells do.
         var status = Fixtures.status
         status.gitCheckedAt = Fixtures.ago(20)
         let m = AppModel.staged(status: status, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk)
@@ -73,7 +73,7 @@ extension Scenes {
     }
 
     static let fetchScenes: [GalleryScene] = [
-        GalleryScene(id: "40c-fetch", source: .board, title: "Fetch and origin moved: every state", width: 1220, height: 4700) {
+        GalleryScene(id: "703-fetch", source: .board, title: "Fetch and origin moved: every state", width: 1220, height: 4700) {
             @MainActor func cell(_ title: String, _ git: AppModel, _ history: AppModel) -> some View {
                 VStack(alignment: .leading, spacing: Space.s2) {
                     Caption(title)

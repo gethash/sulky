@@ -21,7 +21,7 @@ struct ProjectArrangementTests {
     }
 
     @Test func aDropLineInsideAGroupLandsInThatGroup() {
-        // Board 10c, cell 1: blog goes inside Work, after infra.
+        // Board 204, cell 1: blog goes inside Work, after infra.
         let a = Self.base.moving("blog", after: "infra")
         #expect(a.ungrouped == ["shop", "website"])
         #expect(Self.group(a, "Work") == ["infra", "blog", "api"])
@@ -37,7 +37,7 @@ struct ProjectArrangementTests {
     }
 
     @Test func ontoAProjectRowMakesTheFirstGroupOfTheTwo() {
-        // Board 10c, cells 2 and 4: blog onto shop → New Group (shop, blog), first.
+        // Board 204, cells 2 and 4: blog onto shop → New Group (shop, blog), first.
         let a = Self.base.grouping("blog", onto: "shop", name: "New Group")
         #expect(a.ungrouped == ["website"])
         #expect(a.groups.map(\.name) == ["New Group", "Work", "Private"])

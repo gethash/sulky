@@ -20,7 +20,7 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
-// History (h in the diff view, board 109) shows one repo's commit log in
+// History (h in the diff view, board 923) shows one repo's commit log in
 // the diff view's side column, under the file list: the lane graph drawn
 // in box-drawing cells, each commit with the sulky session that made it,
 // and on the right the selected commit's card or a patch. It reads
@@ -1578,7 +1578,7 @@ func squeezeGap(text string, n int) string {
 }
 
 // histWideText is a commit's one line below 100 columns: the subject, who
-// made it, its chips, its age at the right edge (board 109 D).
+// made it, its chips, its age at the right edge (board 923 D).
 func histWideText(subject, badge, author, chips, age string, w int, sel bool) string {
 	const badgeW, chipsW = 28, 12
 	ageW := max(4, lipgloss.Width(age)+1)

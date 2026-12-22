@@ -444,7 +444,7 @@ private struct DiffDetail: View {
     }
 
     /// The summary ends on the detail's 20 pt inset, over the file head
-    /// and the patch card (board 41). Commit… sits where macOS puts it,
+    /// and the patch card (board 704). Commit… sits where macOS puts it,
     /// a few points from the window's edge: lining the summary up with it
     /// pushed the text to the edge (testHeaderSummaryEndsOnInset).
     static let summaryTrailing: CGFloat = Space.s5

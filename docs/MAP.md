@@ -362,11 +362,11 @@ Where: `internal/tui/`
 - `plan.go` – `i`, the plan pager
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
-  - `gallery_toolout_test.go`: board 114
+  - `gallery_toolout_test.go`: board 912
 - `foldrun.go` – command runs: 3 or more calls that are not edits as one trail node (“Ran 4 commands · read 3 files · 12 s”), an open command's `$` lines and facts, a failed command's card open by itself:
   - `foldrun_test.go`
-  - `gallery_commandruns_test.go`: board 117
-- `markdown.go` – the one Markdown renderer (goldmark's parse, board 107), used by the pager and the transcript's agent messages
+  - `gallery_commandruns_test.go`: board 913
+- `markdown.go` – the one Markdown renderer (goldmark's parse, board 911), used by the pager and the transcript's agent messages
 - `diffrail.go` – `d`'s turn rail
 - `history.go` – `h` in the diff: History (commit graph, cards, patches)
 - `timeline.go` – `l` in the diff: the current file's Timeline in History's place
@@ -390,13 +390,13 @@ Tests:
 - `pty_test.go` – `sulky ui` in a pseudo-terminal through a VT emulator
 - `render_test.go` – layout, NO_COLOR
 - `gallery*_test.go` – `make gallery`:
-  - `gallery_plan_test.go`: the plan pager, board 108
-  - `gallery_markdown_test.go`: an agent message as Markdown, board 107
+  - `gallery_plan_test.go`: the plan pager, board 919
+  - `gallery_markdown_test.go`: an agent message as Markdown, board 911
   - `gallery_fetch_test.go`: the forge's "origin moved" hints and `f` fetch, with their tests
-  - `gallery_groups_test.go`: board 112, the groups of Projects
+  - `gallery_groups_test.go`: board 905, the groups of Projects
   - `gallery_folder_test.go`: your folder, hidden while fresh, and the rows' facts, with `rowfacts_test.go`
-  - `gallery_bottom_test.go`: board 113, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
-  - `gallery_prune_test.go`: board 116, the Prune screen's staged report and archives, with their scenes
+  - `gallery_bottom_test.go`: board 201, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
+  - `gallery_prune_test.go`: board 927, the Prune screen's staged report and archives, with their scenes
   - `prune_test.go`: the screen's keys, reports and confirm
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
@@ -404,7 +404,7 @@ Tests:
 - `timeline_test.go` – the Timeline's keys, lease and reloads
 - `plan_test.go` – the pager's keys, decisions and read-only states
 - `sendback_test.go` – `b` on a rejected proposal: the pane, the row, the call, the sent state and its refusals
-- `markdown_test.go` – the renderer (board 107's message, every construct, widths)
+- `markdown_test.go` – the renderer (board 911's message, every construct, widths)
 - `perf_test.go` – the render path's benchmarks: a long transcript's frame, streaming chunks, the Markdown renderer, the trail's blocks
 
 ## Paths, ids
@@ -827,7 +827,7 @@ Tests:
   - `*Scenes.swift` – by topic:
     - `PlanReaderScenes.swift` – the Plan window
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
-    - `EditorScenes.swift` – board 22d and the Editor row
+    - `EditorScenes.swift` – board 511 and the Editor row
 
 ## App live tests
 

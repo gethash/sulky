@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 @testable import Sulky
 
-/// The bottom of the session (board 113): the Plan chip, the plan as a row
+/// The bottom of the session (board 201): the Plan chip, the plan as a row
 /// of the transcript, a start warning at its run's start, the compact
 /// proposal card and an MCP call in words.
 extension Fixtures {

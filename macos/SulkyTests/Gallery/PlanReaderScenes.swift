@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 @testable import Sulky
 
-/// Board 33b: the Plan window in its states, the plan line after the
+/// Board 409: the Plan window in its states, the plan line after the
 /// decision, the inbox row's menu and the peek of an Approve Plan row.
 extension Fixtures {
     static let boardPlan = """
@@ -72,7 +72,7 @@ extension Scenes {
     }
 
     static let planReaderScenes: [GalleryScene] = [
-        GalleryScene(id: "33b-plan-window", source: .board, title: "The plan window: deciding, decided, stale, Codex, Antigravity", width: 1580) {
+        GalleryScene(id: "409-plan-window", source: .board, title: "The plan window: deciding, decided, stale, Codex, Antigravity", width: 1580) {
             let at = Fixtures.ago(25 * 60)
             let open = Fixtures.lastPlan()
             let approved = Fixtures.lastPlan(decided: PlanDecision(kind: "allow_once", name: "Exit Plan, Keep Asking", at: Fixtures.ago(20 * 60)))
@@ -120,12 +120,12 @@ extension Scenes {
                 }
             }.padding(20).environment(deciding))
         },
-        GalleryScene(id: "33b-plan-window-full", source: .board, title: "The plan window with its toolbar", width: 960, height: 860, window: true) {
+        GalleryScene(id: "409-plan-window-full", source: .board, title: "The plan window with its toolbar", width: 960, height: 860, window: true) {
             let open = Fixtures.lastPlan()
             let m = Fixtures.planApp(plan: open, approval: Fixtures.planApproval)
             return AnyView(PlanReaderContent(reader: PlanReaderModel.staged(ref: "shop/checkout-v2", app: m, plan: open)).environment(m))
         },
-        GalleryScene(id: "33b-plan-line", source: .board, title: "The plan line as the transcript row has it, with Read Plan; the checklist alone above the cards", width: 760) {
+        GalleryScene(id: "409-plan-line", source: .board, title: "The plan line as the transcript row has it, with Read Plan; the checklist alone above the cards", width: 760) {
             let plan = PlanList(entries: [], markdown: Fixtures.boardPlan, outcome: "approved 14:02", read: {})
             let running = PlanList(entries: Fixtures.plan)
             return AnyView(VStack(alignment: .leading, spacing: 20) {
@@ -133,7 +133,7 @@ extension Scenes {
                 VStack(alignment: .leading) { Caption("A turn runs: only the live checklist is pinned"); running }
             }.padding(24).frame(width: 760, alignment: .leading))
         },
-        GalleryScene(id: "33b-plan-card", source: .board, title: "Approve plan: Read Plan on the card", width: 900) {
+        GalleryScene(id: "409-plan-card", source: .board, title: "Approve plan: Read Plan on the card", width: 900) {
             AnyView(ApprovalCard(approval: Fixtures.planApproval, readPlan: {}).padding(24)
                 .environment(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)))
         },

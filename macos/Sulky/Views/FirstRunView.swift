@@ -1,7 +1,7 @@
 import SulkyKit
 import SwiftUI
 
-/// First run in its own window (02-alerts): the rail of
+/// First run in its own window (103-alerts): the rail of
 /// steps as the sidebar, the title bar says “Welcome to sulky”. Five steps
 /// – Daemon, Shell PATH, Command line, Notifications, Check – each says
 /// what it does before macOS asks. The buttons sit at the foot: Back (⌘[)

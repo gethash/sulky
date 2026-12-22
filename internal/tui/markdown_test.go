@@ -24,7 +24,7 @@ func withOSC8(t *testing.T, on bool) {
 	t.Cleanup(func() { mdOSC8 = old })
 }
 
-// Every construct of board 107 in its plain-text drawing: the glyphs, the
+// Every construct of board 911 in its plain-text drawing: the glyphs, the
 // indents and the wrapping.
 func TestRenderMarkdown(t *testing.T) {
 	withOSC8(t, false)
@@ -159,7 +159,7 @@ func TestRenderMarkdownBoard107(t *testing.T) {
 	}
 	got := plainMD(board107MD, 80)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("board 107:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		t.Fatalf("board 911:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 

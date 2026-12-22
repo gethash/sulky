@@ -228,7 +228,7 @@ type Model struct {
 	diffCur    int // file chosen with ]/[, -1: the one at the top line
 	diffScroll int
 	diffTitle  string
-	diffRail   *diffRail  // the turn rail (board 100); nil: none
+	diffRail   *diffRail  // the turn rail (board 921); nil: none
 	diffGen    int        // the newest row of the rail asked for
 	diffRef    string     // the workspace the diff is of ("": none named)
 	hist       *histState // History under the diff's file list (h); nil: closed

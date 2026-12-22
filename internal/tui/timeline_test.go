@@ -10,7 +10,7 @@ import (
 	"github.com/gethash/sulky/internal/bus"
 )
 
-// The Timeline draws board 109 E: its head, the uncommitted state on top,
+// The Timeline draws board 923 E: its head, the uncommitted state on top,
 // edits (□) and commits (●) in two lines each, a rename's old path, the
 // line ending at the file's first entry; below 100 columns one line per
 // entry; a file without history says so.

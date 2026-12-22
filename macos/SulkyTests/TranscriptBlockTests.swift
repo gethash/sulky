@@ -439,7 +439,7 @@ import Testing
         #expect(list[0].sulkyWords()?.plain == "Waited for a" && list[0].sulkyWords()?.detail == "go/a: waits for input")
     }
 
-    // MARK: Command runs (board 15i)
+    // MARK: Command runs (board 305)
 
     static func call(_ seq: Int, _ title: String, kind: String = "execute", status: String = "completed", started: Int = 0, ended: Int = 0) -> Entry {
         Entry(seq: seq, ts: seq * 1000, kind: "tool_call", text: title, toolCallId: "c\(seq)", toolKind: kind, toolStatus: status, startedTs: started, endedTs: ended)

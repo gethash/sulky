@@ -10,7 +10,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
-// The Prune screen (W; board 116): workspace.prune as a report across
+// The Prune screen (W; board 927): workspace.prune as a report across
 // the staged projects, and workspace.purge listing the archives that are
 // old enough. The report is the same one whatever the age: the fake does
 // not read the ages, only the project, stop and apply.
@@ -87,7 +87,7 @@ func (g *galleryConn) purgeList(q api.WorkspacePurgeParams) []api.PurgeItem {
 }
 
 // pruneScene opens the screen from the Git view across every project, on
-// the day the staged archives are 30 days old or more (board 116); keys
+// the day the staged archives are 30 days old or more (board 927); keys
 // go on from there.
 func pruneScene(keys ...string) func(t *testing.T, m *Model) {
 	return func(t *testing.T, m *Model) {
@@ -99,17 +99,17 @@ func pruneScene(keys ...string) func(t *testing.T, m *Model) {
 
 func init() {
 	scenes = append(scenes,
-		scene{id: "prune", group: "Prune", title: "W: the Prune screen, the app's report; the purge section off, the default (board 116)", cols: 100, rows: 20,
+		scene{id: "prune", group: "Prune", title: "W: the Prune screen, the app's report; the purge section off, the default (board 927)", cols: 100, rows: 20,
 			data: conceptDay, concept: true, archive: true, setup: pruneScene()},
-		scene{id: "prune-purge", group: "Prune", title: "u: also purge old archives, each listed with its day, runs and branches (board 116)", cols: 100, rows: 24,
+		scene{id: "prune-purge", group: "Prune", title: "u: also purge old archives, each listed with its day, runs and branches (board 927)", cols: 100, rows: 24,
 			data: conceptDay, concept: true, archive: true, setup: pruneScene("u")},
-		scene{id: "prune-confirm", group: "Prune", title: "enter with the purge on: a line for each step, then one question; only y confirms (board 116)", cols: 100, rows: 24,
+		scene{id: "prune-confirm", group: "Prune", title: "enter with the purge on: a line for each step, then one question; only y confirms (board 927)", cols: 100, rows: 24,
 			data: conceptDay, concept: true, archive: true, setup: pruneScene("u", "enter")},
-		scene{id: "prune-confirm-off", group: "Prune", title: "enter with the purge off: one line, y or enter (board 116)", cols: 100, rows: 20,
+		scene{id: "prune-confirm-off", group: "Prune", title: "enter with the purge off: one line, y or enter (board 927)", cols: 100, rows: 20,
 			data: conceptDay, concept: true, archive: true, setup: pruneScene("enter")},
-		scene{id: "prune-age", group: "Prune", title: "a: the age 14d to 30d, stop off keeps the agent that waits (board 116)", cols: 100, rows: 20,
+		scene{id: "prune-age", group: "Prune", title: "a: the age 14d to 30d, stop off keeps the agent that waits (board 927)", cols: 100, rows: 20,
 			data: conceptDay, concept: true, archive: true, setup: pruneScene("a", "s")},
-		scene{id: "prune-none", group: "Prune", title: "b to 90d: no archive that old, enter only prunes (board 116)", cols: 100, rows: 20,
+		scene{id: "prune-none", group: "Prune", title: "b to 90d: no archive that old, enter only prunes (board 927)", cols: 100, rows: 20,
 			data: conceptDay, concept: true, archive: true, setup: pruneScene("u", "b")},
 	)
 }

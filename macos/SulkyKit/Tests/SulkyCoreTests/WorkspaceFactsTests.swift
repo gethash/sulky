@@ -3,7 +3,7 @@ import Foundation
 import SulkyKit
 import Testing
 
-/// The workspace hover card's lines (board 10e).
+/// The workspace hover card's lines (board 206).
 struct WorkspaceFactsTests {
     private typealias F = WorkspaceFacts
 

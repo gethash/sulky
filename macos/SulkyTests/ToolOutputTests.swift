@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import Sulky
 
-/// Tool output per call (board 15h): the opened calls and their fetched
+/// Tool output per call (board 304): the opened calls and their fetched
 /// output kept per session, thoughts with inline Markdown, links that read
 /// as links beside search hits. A failure on its call's row is a block
 /// rule: SulkyCoreTests' `TranscriptBlocksTests`.

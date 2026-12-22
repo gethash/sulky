@@ -1412,7 +1412,7 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 	}
 	switch {
 	case ok && it.groupHead && m.view == viewOverview:
-		// A group's header: its own keys lead (board 112).
+		// A group's header: its own keys lead (board 905).
 		return []string{k("e", "rename"), k("J"), k("G", "ungroup")}, []string{hint(scopeAnyView, "?"), k("space"), k("q")}
 	case ok && it.header && m.view == viewOverview:
 		return []string{k("J"), k("G", "group"), k("m")}, []string{hint(scopeAnyView, "?"), k("space"), k("enter"), k("q")}
