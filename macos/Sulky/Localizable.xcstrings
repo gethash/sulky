@@ -10110,14 +10110,14 @@
         }
       }
     },
-    "Its workspaces stay on disk. sulky takes the project out of config.toml; comments elsewhere in the file stay.": {
+    "Its workspaces stay on disk. sulky stops its running agents and takes the project out of config.toml; comments elsewhere in the file stay.": {
       "comment": "Settings › Projects: alert when a project is removed",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seine Workspaces bleiben auf der Festplatte. sulky nimmt das Projekt aus der config.toml; Kommentare an anderer Stelle der Datei bleiben."
+            "value": "Seine Workspaces bleiben auf der Festplatte. sulky stoppt seine laufenden Agents und nimmt das Projekt aus der config.toml; Kommentare an anderer Stelle der Datei bleiben."
           }
         }
       }

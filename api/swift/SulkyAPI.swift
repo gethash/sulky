@@ -3961,21 +3961,25 @@ public struct ProjectRemoveRepoParams: Codable, Sendable, Equatable {
 
 public struct ProjectRemoveResult: Codable, Sendable, Equatable {
     public var project: String
+    public var stopped: [String]
     public var note: String
 
-    public init(project: String = "", note: String = "") {
+    public init(project: String = "", stopped: [String] = [], note: String = "") {
         self.project = project
+        self.stopped = stopped
         self.note = note
     }
 
     enum CodingKeys: String, CodingKey {
         case project
+        case stopped
         case note
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        stopped = try c.decodeIfPresent([String].self, forKey: .stopped) ?? []
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }

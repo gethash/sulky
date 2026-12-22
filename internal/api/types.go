@@ -144,7 +144,7 @@ type SystemCheckResult struct {
 // CheckItem is one requirement. Fix is a command to run or, failing that,
 // what to do.
 type CheckItem struct {
-	ID     string `json:"id"` // daemon | path | git | node | harness:<name> | cli | shims
+	ID     string `json:"id"` // daemon | path | git | node | harness:<name> | cli | shims | leftovers
 	Title  string `json:"title"`
 	Status string `json:"status"` // ok | info | warn | error
 	Detail string `json:"detail,omitempty"`
@@ -1160,8 +1160,10 @@ type ProjectRemoveRepoParams struct {
 
 // ProjectRemoveParams removes [project.<id>] and its tables from
 // config.toml. A project with an active session or a worktree workspace
-// that is not archived is refused with CodeConfirm unless Confirm is set.
-// Worktrees and branches stay on disk either way.
+// that is not archived is refused with CodeConfirm unless Confirm is set;
+// with Confirm its active sessions are stopped first. A handed-off
+// session or an open approval refuses it even then. Worktrees and
+// branches stay on disk either way.
 type ProjectRemoveParams struct {
 	Project string `json:"project"`
 	Confirm bool   `json:"confirm,omitempty"`
@@ -1195,11 +1197,13 @@ type ProjectArrangeParams struct {
 	Groups   []ProjectGroup `json:"groups"`
 }
 
-// ProjectRemoveResult names the project that left config.toml; Note says
-// what stayed (worktrees, running sessions).
+// ProjectRemoveResult names the project that left config.toml and the
+// sessions removing it stopped; Note says what stayed (worktrees,
+// branches).
 type ProjectRemoveResult struct {
-	Project string `json:"project"`
-	Note    string `json:"note,omitempty"`
+	Project string   `json:"project"`
+	Stopped []string `json:"stopped,omitempty"`
+	Note    string   `json:"note,omitempty"`
 }
 
 // HarnessKeyParams stores (key) or removes the API key of a harness in the

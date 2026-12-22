@@ -99,6 +99,7 @@ Where: `internal/daemon/`
 - `service_test.go` – logs, binary update
 - `agentws_test.go` – agent workspaces
 - `archivestop_test.go` – archive and prune stopping the agent, archiving main
+- `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
 - `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
 - `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so

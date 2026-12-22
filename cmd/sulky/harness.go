@@ -217,7 +217,8 @@ func doctorCmd() *cobra.Command {
 		Use:   "doctor",
 		Short: "Check what sulky needs and say how to fix what is missing",
 		Long: long("Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, " +
-			"logged in, API key), the sulky command and sessions still on an older version; on Linux also " +
+			"logged in, API key), the sulky command, sessions still on an older version and sessions of projects " +
+			"no longer in config.toml (with the stop that ends them); on Linux also " +
 			"linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

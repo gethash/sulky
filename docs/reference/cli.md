@@ -1301,13 +1301,13 @@ Remove a project from config.toml
 sulky project rm <project> [flags]
 ```
 
-Removes the project's \[project.&lt;id&gt;] table and the tables under it. Worktrees, branches and sessions stay: adding the project again with the same id brings its workspaces back.
+Removes the project's \[project.&lt;id&gt;] table and the tables under it. Worktrees and branches stay: adding the project again with the same id brings its workspaces back.
 
-With an active session or a workspace not archived it asks first; --yes skips that.
+With an active session or a workspace not archived it asks first; --yes skips that. Its active sessions are stopped, also mid-turn: nothing would show or end them once the project is gone. A session handed off to your terminal or waiting for an approval refuses it until you reclaim or answer it.
 
 Flags:
 
-- `-y`, `--yes`: remove it without asking, even with active sessions or workspaces not archived
+- `-y`, `--yes`: remove it without asking, stopping its active sessions and leaving workspaces not archived
 
 ### sulky project set
 
@@ -1530,7 +1530,7 @@ Check what sulky needs and say how to fix what is missing
 sulky doctor
 ```
 
-Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), the sulky command and sessions still on an older version; on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
+Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), the sulky command, sessions still on an older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
 
 ### sulky install
 

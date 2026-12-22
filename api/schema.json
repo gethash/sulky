@@ -3580,6 +3580,15 @@
         },
         "project": {
           "type": "string"
+        },
+        "stopped": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [

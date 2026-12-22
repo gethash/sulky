@@ -202,9 +202,11 @@ func projectCmd() *cobra.Command {
 	rm := &cobra.Command{
 		Use:   "rm <project>",
 		Short: "Remove a project from config.toml",
-		Long: long("Removes the project's [project.<id>] table and the tables under it. Worktrees, branches and "+
-			"sessions stay: adding the project again with the same id brings its workspaces back.",
-			"With an active session or a workspace not archived it asks first; --yes skips that."),
+		Long: long("Removes the project's [project.<id>] table and the tables under it. Worktrees and branches "+
+			"stay: adding the project again with the same id brings its workspaces back.",
+			"With an active session or a workspace not archived it asks first; --yes skips that. Its active sessions "+
+				"are stopped, also mid-turn: nothing would show or end them once the project is gone. A session handed "+
+				"off to your terminal or waiting for an approval refuses it until you reclaim or answer it."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			q := api.ProjectRemoveParams{Project: args[0], Confirm: yes}
@@ -227,13 +229,16 @@ func projectCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("project %s removed from config.toml\n", res.Project)
+			if len(res.Stopped) > 0 {
+				fmt.Printf("stopped %s\n", strings.Join(res.Stopped, ", "))
+			}
 			if res.Note != "" {
 				fmt.Println(res.Note)
 			}
 			return nil
 		},
 	}
-	yesFlag(rm, &yes, "remove it without asking, even with active sessions or workspaces not archived")
+	yesFlag(rm, &yes, "remove it without asking, stopping its active sessions and leaving workspaces not archived")
 	reload := &cobra.Command{
 		Use:   "reload",
 		Short: "Reload config.toml",

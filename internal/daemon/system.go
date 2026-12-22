@@ -39,7 +39,7 @@ func (d *Daemon) registerSystem() {
 		}
 		items = append(items, checkNode(ctx, cfg)...)
 		items = append(items, d.checkHarnesses(cfg)...)
-		items = append(items, checkCLI(owner), d.checkShims())
+		items = append(items, checkCLI(owner), d.checkShims(), d.checkLeftovers(cfg))
 		host, _ := os.Hostname()
 		return api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, Items: items}, nil
 	})
@@ -349,6 +349,45 @@ func (d *Daemon) checkShims() api.CheckItem {
 	if len(older) > 0 {
 		it.Status = api.CheckInfo
 		it.Detail = fmt.Sprintf("%d of %d active sessions run on an older sulky: %s; they keep working, a reclaim moves them to %s", len(older), len(sessions), strings.Join(older, ", "), Version)
+	}
+	return it
+}
+
+// leftovers are the active sessions whose project is no longer in
+// config.toml, as "id (project/workspace)": no list shows them and
+// nothing ends them, so only the person's stop does. Removing a project
+// stops its sessions; this catches a project taken out by hand.
+func (d *Daemon) leftovers(cfg *config.Config) (ids, shown []string, err error) {
+	sessions, err := d.store.OpenSessions()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, s := range sessions {
+		w, err := d.store.Workspace(s.WorkspaceID)
+		if err != nil {
+			continue
+		}
+		if _, ok := cfg.Project[w.ProjectID]; ok {
+			continue
+		}
+		ids = append(ids, s.ID)
+		shown = append(shown, s.ID+" ("+w.Ref()+")")
+	}
+	return ids, shown, nil
+}
+
+// checkLeftovers reports the sessions of removed projects, with the stop
+// that ends them; it stops nothing itself.
+func (d *Daemon) checkLeftovers(cfg *config.Config) api.CheckItem {
+	it := api.CheckItem{ID: "leftovers", Title: "removed projects", Status: api.CheckOK, Detail: "no session left running"}
+	ids, shown, err := d.leftovers(cfg)
+	switch {
+	case err != nil:
+		it.Status, it.Detail = api.CheckWarn, err.Error()
+	case len(ids) > 0:
+		it.Status = api.CheckWarn
+		it.Detail = fmt.Sprintf("%d session(s) of projects no longer in config.toml keep running, shown nowhere: %s", len(ids), strings.Join(shown, ", "))
+		it.Fix = "sulky s stop " + strings.Join(ids, " ")
 	}
 	return it
 }

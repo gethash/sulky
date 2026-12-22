@@ -288,7 +288,7 @@ import SulkyKit
         let shown = name.isEmpty ? id : name
         pending = PendingChange(
             title: String(localized: "Remove project \(shown)?", comment: "Settings › Projects: alert title for the − under the list"),
-            message: String(localized: "Its workspaces stay on disk. sulky takes the project out of config.toml; comments elsewhere in the file stay.",
+            message: String(localized: "Its workspaces stay on disk. sulky stops its running agents and takes the project out of config.toml; comments elsewhere in the file stay.",
                             comment: "Settings › Projects: alert when a project is removed"),
             button: String(localized: "Remove", comment: "Settings › Projects: alert button"),
             resend: { [weak self] in self?.removeProject(id, name: shown) })

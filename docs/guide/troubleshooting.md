@@ -20,7 +20,7 @@ Where sulky keeps its files, and what to check when something does not work.
 
 ## What to check
 
-Start with `sulky doctor`: it checks the daemon, its `PATH`, git, Node.js and every harness, and prints a fix for each problem.
+Start with `sulky doctor`: it checks the daemon, its `PATH`, git, Node.js and every harness, and prints a fix for each problem. It also names sessions that still run for a project no longer in `config.toml` (taken out by hand), with the `sulky s stop` that ends them.
 
 | Symptom | What to check |
 |---|---|

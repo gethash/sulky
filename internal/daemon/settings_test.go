@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -266,9 +267,10 @@ headers = { Authorization = "Bearer s3cret-header" }
 }
 
 // TestProjectRemove: project.remove refuses a project with an active
-// session or a worktree workspace unless confirmed, then takes the project's
-// tables out of config.toml as text (comments elsewhere survive) and the
-// project leaves status; its worktree stays on disk.
+// session or a worktree workspace unless confirmed, then stops the session,
+// takes the project's tables out of config.toml as text (comments
+// elsewhere survive) and the project leaves status; its worktree stays on
+// disk.
 func TestProjectRemove(t *testing.T) {
 	e := newEnv(t)
 	repos := t.TempDir()
@@ -303,13 +305,12 @@ path = %q
 	e.startDaemon()
 
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hello"}, nil)
-	e.waitState("web", attention.AwaitingInput)
+	sess := e.waitState("web", attention.AwaitingInput)
 	var ae *api.Error
-	if err := e.call(api.MProjectRemove, api.ProjectRemoveParams{Project: "web"}, nil); !errors.As(err, &ae) || ae.Code != api.CodeConfirm || !strings.Contains(ae.Message, "active session") {
+	if err := e.call(api.MProjectRemove, api.ProjectRemoveParams{Project: "web"}, nil); !errors.As(err, &ae) || ae.Code != api.CodeConfirm ||
+		!strings.Contains(ae.Message, "active session") || !strings.Contains(ae.Message, sess.ID) || !strings.Contains(ae.Message, "removing stops") {
 		t.Fatalf("removing with an active session: %v", err)
 	}
-	e.must(api.MSessionStop, api.Target{Workspace: "web"}, nil)
-	e.waitEnded("web")
 
 	var ws store.Workspace
 	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &ws)
@@ -322,8 +323,16 @@ path = %q
 
 	var res api.ProjectRemoveResult
 	e.must(api.MProjectRemove, api.ProjectRemoveParams{Project: "web", Confirm: true}, &res)
-	if res.Project != "web" || res.Note == "" {
+	if res.Project != "web" || res.Note == "" || !slices.Equal(res.Stopped, []string{sess.ID}) {
 		t.Fatalf("result: %+v", res)
+	}
+	var ended store.Session
+	e.must(api.MSessionGet, api.Target{Session: sess.ID}, &ended)
+	if ended.EndedAt == 0 {
+		t.Fatalf("the removed project's session still runs: %+v", ended)
+	}
+	if _, err := os.Stat(e.layout.ShimSocket(sess.ID)); !os.IsNotExist(err) {
+		t.Fatalf("the removed project's shim is still there: %v", err)
 	}
 	cfg, _ := os.ReadFile(filepath.Join(e.layout.Home, "config.toml"))
 	for _, gone := range []string{"[project.web]", "project.web.repo", "project.web.policy", "# the shop", "^ls"} {

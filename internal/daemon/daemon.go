@@ -306,6 +306,9 @@ func Run(ctx context.Context, opts Options) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- d.api.Serve(ctx, ln) }()
 	reattach()
+	if _, shown, err := d.leftovers(d.config()); err == nil && len(shown) > 0 {
+		d.log.Warn("sessions of projects no longer in config.toml keep running; sulky doctor lists them", "sessions", strings.Join(shown, ", "))
+	}
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
