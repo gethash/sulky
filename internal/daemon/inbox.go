@@ -85,11 +85,25 @@ func (d *Daemon) inboxEntries(all bool) ([]api.InboxEntry, error) {
 // waitedOn are the sessions whose inbox entry a planner's wait holds
 // back: the live session of a workspace an agent started, waiting for a
 // prompt (its turn ended), while a live session of the planner's workspace
-// is inside a call of sulky's wait that covers it (by name, or all). The
-// planner answers it when the wait returns; whatever else waits (an
-// approval, an error, a rate limit) the planner cannot answer, so it
-// stays. An overlay of the inbox, like stalled is one of a state: the
+// runs a call of sulky's wait that covers it (by name, or all), or ran one
+// in its running turn (supervisor.Waits). The planner answers it after the
+// wait returns; whatever else waits (an approval, an error, a rate limit)
+// the planner cannot answer, so it stays. An overlay of the inbox, like stalled is one of a state: the
 // workspace keeps its state everywhere else.
+// heldByWait reports whether a planner's wait holds the session back
+// (waitedOn), for the notifier.
+func (d *Daemon) heldByWait(sessionID string) bool {
+	waits := d.sup.Waits()
+	if len(waits) == 0 {
+		return false
+	}
+	rows, err := d.board()
+	if err != nil {
+		return false
+	}
+	return waitedOn(rows, waits)[sessionID]
+}
+
 func waitedOn(rows []store.BoardRow, waits []supervisor.Wait) map[string]bool {
 	if len(waits) == 0 {
 		return nil

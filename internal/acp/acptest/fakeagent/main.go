@@ -1390,15 +1390,22 @@ var mcpTools atomic.Int64
 // onMCPTool is MCPCALL as Claude reports the call (docs/spikes/claude-code.md): a
 // tool_call named mcp__<server>__<tool> with the arguments as rawInput,
 // in_progress while it runs, then completed (failed on an error) with the
-// answer as content text.
+// answer as content text. HANG after the JSON keeps the turn running once
+// the call is done, as an agent that goes on working after it.
 func onMCPTool(t *turn) bool {
 	sid, text := t.sid, t.text
 	rest := text[strings.Index(text, "MCPTOOL:")+len("MCPTOOL:"):]
 	target, args, _ := strings.Cut(rest, " ")
 	server, tool, _ := strings.Cut(target, ".")
 	var input any = map[string]any{}
+	after := ""
 	if i := strings.Index(args, "{"); i >= 0 {
-		_ = json.Unmarshal([]byte(args[i:]), &input)
+		d := json.NewDecoder(strings.NewReader(args[i:]))
+		if d.Decode(&input) == nil {
+			end := i + int(d.InputOffset())
+			after = args[end:]
+			rest = target + " " + args[:end]
+		}
 	}
 	name := "mcp__" + server + "__" + tool
 	meta := map[string]any{"claudeCode": map[string]any{"toolName": name}}
@@ -1414,6 +1421,9 @@ func onMCPTool(t *turn) bool {
 	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": status, "_meta": meta,
 		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": answer}}}})
 	chunk(sid, out)
+	if strings.Contains(after, "HANG") {
+		return onHang(t)
+	}
 	return false
 }
 

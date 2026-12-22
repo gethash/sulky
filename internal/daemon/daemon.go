@@ -273,7 +273,7 @@ func Run(ctx context.Context, opts Options) error {
 	nctx, stopNotify := context.WithCancel(ctx)
 	defer stopNotify()
 	d.ctx = nctx
-	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, App: bundleAppExecutable(d.helperDir)}
+	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, Held: d.heldByWait, App: bundleAppExecutable(d.helperDir)}
 	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_NOTIFY_SETTLE")); err == nil && v > 0 {
 		// tests: the fake agent and its policies answer in milliseconds, but
 		// a policy-approved permission still must not ping

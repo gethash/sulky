@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,7 +57,8 @@ type fixture struct {
 	bus     *bus.Bus
 	cfg     *config.Config
 	rec     *recorder
-	senders []Sender // default: rec alone
+	senders []Sender    // default: rec alone
+	held    atomic.Bool // a planner's wait holds the session (Notifier.Held)
 	stop    context.CancelFunc
 }
 
@@ -84,6 +86,7 @@ func (f *fixture) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	f.stop = cancel
 	n := &Notifier{Store: f.st, Bus: f.bus, Config: func() *config.Config { return f.cfg }, Settle: 20 * time.Millisecond,
+		Held: func(string) bool { return f.held.Load() },
 		Senders: func(*config.Config) []Sender {
 			if f.senders != nil {
 				return f.senders
@@ -168,6 +171,27 @@ func TestApprovalSkipsDebounceLocally(t *testing.T) {
 	if n := events(); n != 2 {
 		t.Fatalf("%d notify events, want 2 (one per state entry)", n)
 	}
+}
+
+// A session a planner's wait holds back is not told while it waits for
+// input, and nothing is recorded; an approval of it still is.
+func TestHeldByWait(t *testing.T) {
+	f := newFixture(t, "0s", nil)
+	defer f.stop()
+	f.held.Store(true)
+	f.enter(t, attention.AwaitingInput)
+	time.Sleep(150 * time.Millisecond)
+	if f.rec.count() != 0 {
+		t.Fatal("a held session was notified")
+	}
+	if s, _ := f.st.Session("s"); s.NotifiedSince != 0 {
+		t.Fatalf("a held session was recorded as notified: %d", s.NotifiedSince)
+	}
+	f.enter(t, attention.NeedsApproval)
+	testenv.Eventually(t, 2*time.Second, "the approval of a held session", func() bool { return f.rec.count() == 1 })
+	f.held.Store(false)
+	f.enter(t, attention.AwaitingInput)
+	testenv.Eventually(t, 2*time.Second, "waiting once nothing holds it", func() bool { return f.rec.count() == 2 })
 }
 
 func TestProjectNotifyOff(t *testing.T) {

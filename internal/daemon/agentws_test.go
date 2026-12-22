@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -902,6 +903,155 @@ path = %q
 	}, "\n")
 	if got := strings.Join(calls, "\n"); got != want {
 		t.Fatalf("planner's calls:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestPlannerWaitHoldsAfterReturn: a planner's wait returns because the
+// started workspace needs it, and the planner goes on in the same turn.
+// Until that turn ends the workspace stays out of the inbox and its
+// counts, also after a restart, and sends no notification of its own: the
+// planner answers it. The turn's end brings it back.
+func TestPlannerWaitHoldsAfterReturn(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "go")
+	gitRepo(t, repo)
+	fake := filepath.Join(e.layout.Home, "osascript")
+	os.WriteFile(fake, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	e.extraEnv = []string{"SULKY_TEST_OSASCRIPT=" + fake, "SULKY_TEST_NOTIFY_SETTLE=300ms"}
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos        = true
+min_interval = "0s"
+
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.go]
+harness          = "fake"
+agent_workspaces = "start"
+[[project.go.repo]]
+name = "go"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+
+	// notes collects the notifications of the daemon that runs now.
+	var mu sync.Mutex
+	var notes []api.Notification
+	listen := func() {
+		t.Helper()
+		c, err := api.Dial(e.layout.APISocket())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"notify"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for ev := range c.Events {
+				var n api.Notification
+				b, _ := json.Marshal(ev.Data)
+				json.Unmarshal(b, &n)
+				mu.Lock()
+				notes = append(notes, n)
+				mu.Unlock()
+			}
+		}()
+	}
+	// notified: a notification about the session's state since then.
+	notified := func(sessionID string, since int64) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, n := range notes {
+			if n.SessionID == sessionID && n.StateSince >= since {
+				return true
+			}
+		}
+		return false
+	}
+	listed := func(ref string) bool {
+		for _, x := range e.inbox() {
+			if x.Workspace == ref && x.ID == "session:"+x.SessionID {
+				return true
+			}
+		}
+		return false
+	}
+	goInbox := func() int {
+		var st api.StatusResult
+		e.must(api.MStatus, nil, &st)
+		for _, p := range st.Projects {
+			if p.ID == "go" {
+				return p.Inbox
+			}
+		}
+		return -1
+	}
+	listen()
+
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "go", Name: "plan"}, nil)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "go/plan", Prompt: "hello"}, nil)
+	e.waitSummary("go/plan", "echo: hello")
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "go/plan"},
+		Text: `MCPTOOL:sulky.start_workspace {"name":"kid","harness":"fake","prompt":"first job"}`}, nil)
+	e.waitSummary("go/kid", "echo: first job")
+	e.eventually(10*time.Second, "the planner did not start go/kid", func() bool {
+		s := e.session("go/plan")
+		return s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, "Started workspace go/kid")
+	})
+
+	// The kid works a while; the planner waits for it and goes on after.
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "go/kid"}, Text: "DELAY SLOW second job"}, nil)
+	e.waitState("go/kid", attention.Running)
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "go/plan"},
+		Text: `MCPTOOL:sulky.wait {"workspaces":["kid"],"timeout_s":30} HANG`}, nil)
+	e.eventually(20*time.Second, "the planner's wait did not return for go/kid", func() bool {
+		return strings.Contains(answerOf(e, "go/plan"), "Changed:\ngo/kid")
+	})
+	kid := e.session("go/kid")
+	if kid.State != attention.AwaitingInput {
+		t.Fatalf("go/kid after the wait: %s", kid.State)
+	}
+	if e.session("go/plan").State != attention.Running {
+		t.Fatalf("the planner's turn ended with its wait: %s", e.session("go/plan").State)
+	}
+	if listed("go/kid") {
+		t.Errorf("go/kid is back in the inbox while the planner's turn goes on: %+v", e.inbox())
+	}
+	if n := goInbox(); n != 0 {
+		t.Errorf("inbox count while the planner goes on after its wait %d", n)
+	}
+	// Past the notifier's settle: nothing for the kid.
+	since := time.UnixMilli(kid.StateSince)
+	e.eventually(10*time.Second, "time does not pass", func() bool { return time.Since(since) > 1500*time.Millisecond })
+	if notified(kid.ID, kid.StateSince) {
+		t.Fatalf("go/kid notified while the planner answers it: %+v", notes)
+	}
+
+	// A restart folds the planner's log again: the hold stays.
+	e.killDaemon()
+	e.startDaemon()
+	listen()
+	e.eventually(10*time.Second, "the sessions are not recovered", func() bool {
+		var st api.StatusResult
+		e.must(api.MStatus, nil, &st)
+		return st.Recovering == 0
+	})
+	if listed("go/kid") || e.session("go/plan").State != attention.Running {
+		t.Fatalf("go/kid is back in the inbox after a restart while the planner's turn goes on: %+v", e.inbox())
+	}
+
+	// The planner's turn ends: the kid is back, and only the planner tells.
+	plan := e.session("go/plan")
+	e.must(api.MSessionCancel, api.Target{Workspace: "go/plan"}, nil)
+	e.eventually(10*time.Second, "the planner's turn end did not notify", func() bool { return notified(plan.ID, plan.StateSince+1) })
+	if !listed("go/kid") {
+		t.Fatalf("go/kid is not back in the inbox after the planner's turn: %+v", e.inbox())
+	}
+	if notified(kid.ID, kid.StateSince) {
+		t.Fatalf("go/kid notified after the planner's turn: %+v", notes)
 	}
 }
 

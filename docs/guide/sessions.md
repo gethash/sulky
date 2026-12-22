@@ -25,7 +25,7 @@ The inbox sorts by the order of this table, approval first; within one state the
 
 ### Waited on by its planner
 
-A workspace an agent started that waits for input stays out of the inbox while the planner's session runs a `wait` for it; it shows again when the `wait` returns or the planner's session ends ([Agents that start workspaces](workspaces.md#agents-that-start-workspaces)). Its state stays `waiting` everywhere else.
+A workspace an agent started that waits for input stays out of the inbox, and sends no notification, while the planner's session runs a `wait` for it and for the rest of that turn; it shows again when the planner's turn or session ends ([Agents that start workspaces](workspaces.md#agents-that-start-workspaces)). Its state stays `waiting` everywhere else.
 
 ### Board
 

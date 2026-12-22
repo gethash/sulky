@@ -267,7 +267,11 @@ type State struct {
 	summaryCall string
 	// sulky: the open calls of sulky's own MCP tools (noteSulky) by tool
 	// call id, until they complete or their run ends; per process.
-	sulky   map[string]*SulkyCall
+	sulky map[string]*SulkyCall
+	// waited: what the calls of sulky's wait that completed in the running
+	// turn waited for. The agent answers what its wait returned for after
+	// the call, so that stays held until the turn ends (Waits).
+	waited  []WaitCover
 	loading bool // session/load in flight: updates are replayed history
 	// promptFollows: sulky sends a first prompt right after the handshake
 	// (eventlog.SysPromptFollows), so the session stays starting until

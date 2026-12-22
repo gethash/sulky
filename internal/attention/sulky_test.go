@@ -138,9 +138,11 @@ func mustJSON(s string) string {
 	return string(b)
 }
 
-// A pending call of wait waits for the workspaces it names, or for all
-// with none; it ends with its completion, its run or its process, and a
-// fold of the same log knows it again (a daemon restart).
+// A call of wait waits for the workspaces it names, or for all with none,
+// while it is pending and, once it completed, for the rest of the turn (the
+// agent answers what it returned for); a failed call ends it, and so do its
+// run and its process. A fold of the same log knows it again (a daemon
+// restart).
 func TestSulkyWaits(t *testing.T) {
 	wait := func(id, input string) step {
 		return upd(`{"sessionUpdate":"tool_call","toolCallId":"` + id + `","name":"mcp__sulky__wait","title":"sulky: wait","kind":"other","status":"pending","rawInput":` + input + `}`)
@@ -168,13 +170,16 @@ func TestSulkyWaits(t *testing.T) {
 		{"named", []step{wait("w1", `{"workspaces":["tax-tests","shop/docs"]}`)}, "tax-tests+shop/docs", []int{0}},
 		{"all", []step{wait("w1", `{}`)}, "all", []int{0}},
 		{"input comes later", []step{wait("w1", `{}`), upd(`{"sessionUpdate":"tool_call_update","toolCallId":"w1","rawInput":{"workspaces":["docs"]}}`)}, "docs", []int{0, 1}},
-		{"completed", []step{wait("w1", `{}`), done("w1")}, "", []int{0, 1}},
+		{"completed", []step{wait("w1", `{}`), done("w1")}, "all", []int{0}},
+		{"completed, then the turn ended", []step{wait("w1", `{}`), done("w1"), turnEnd("b-3")}, "", []int{0, 2}},
+		{"completed, then the process ended", []step{wait("w1", `{}`), done("w1"), {"sys", `{"event":"harness_exit","code":1}`}}, "", []int{0, 2}},
+		{"completed twice", []step{wait("w1", `{}`), done("w1"), wait("w2", `{}`), done("w2")}, "all", []int{0, 2, 3}},
 		{"failed", []step{wait("w1", `{}`), upd(`{"sessionUpdate":"tool_call_update","toolCallId":"w1","status":"failed"}`)}, "", []int{0, 1}},
 		{"turn ended", []step{wait("w1", `{}`), turnEnd("b-3")}, "", []int{0, 1}},
 		{"process ended", []step{wait("w1", `{}`), {"sys", `{"event":"harness_exit","code":1}`}}, "", []int{0, 1}},
 		{"another tool", []step{upd(`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"mcp__sulky__workspaces","title":"sulky: workspaces","status":"pending","rawInput":{}}`)}, "", nil},
 		{"unreadable code", []step{upd(`{"sessionUpdate":"tool_call","toolCallId":"oc1","name":"execute","title":"execute","status":"in_progress","rawInput":{"code":"return await tools.sulky.wait({workspaces: names});"}}`)}, "", nil},
-		{"two waits", []step{wait("w1", `{"workspaces":["a"]}`), wait("w2", `{"workspaces":["b"]}`), done("w1")}, "b", []int{0, 1, 2}},
+		{"two waits", []step{wait("w1", `{"workspaces":["a"]}`), wait("w2", `{"workspaces":["b"]}`), done("w1")}, "b,a", []int{0, 1, 2}},
 		{"code mode: every wait of the code", []step{upd(`{"sessionUpdate":"tool_call","toolCallId":"oc1","name":"execute","title":"execute","status":"in_progress","rawInput":{"code":"await tools.sulky.wait({workspaces: ['a']}); await tools.sulky.send_prompt({workspace: 'b', text: 'x'}); await tools.sulky.wait({});"}}`)}, "a,all", []int{0}},
 	}
 	for _, c := range cases {

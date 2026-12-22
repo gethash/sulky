@@ -73,6 +73,10 @@ type Notifier struct {
 	// Shown reports whether a client shows notifications itself
 	// (notify.claim); Notification Center is skipped then.
 	Shown func() bool
+	// Held reports whether a planner's wait holds the session's inbox
+	// entry back (waits for input, the planner answers it): it is not
+	// notified then. nil holds nothing.
+	Held func(sessionID string) bool
 	// App is sulky.app's executable when the daemon runs from inside the
 	// app, else "": Notification Center posts then go through it (MacOS).
 	App string
@@ -168,6 +172,9 @@ func (n *Notifier) check(ctx context.Context, sessionID string) {
 	if err != nil || !attention.InInbox(sess.State) {
 		n.forget(sessionID)
 		return
+	}
+	if sess.State == attention.AwaitingInput && n.Held != nil && n.Held(sessionID) {
+		return // nothing recorded: the planner answers it
 	}
 	ws, err := n.Store.Workspace(sess.WorkspaceID)
 	if err != nil {
