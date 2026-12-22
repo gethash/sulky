@@ -1,6 +1,7 @@
 package attention
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -720,6 +721,39 @@ func TestAntigravityMCPApproval(t *testing.T) {
 	}
 	if d := Evaluate([]config.Policy{{Tool: "echo.other", Action: ActionAllow}}, in); d.Action != ActionAsk {
 		t.Fatalf("another tool's rule matched: %+v", d)
+	}
+}
+
+// TestClaudeMCPApproval: Claude's request names the server in
+// _meta.claudeCode.mcpServer and the arguments as the whole rawInput
+// (docs/spikes/claude-code.md). The approval carries server.tool, and
+// the detail is the arguments, empty for a tool without any (issue #48:
+// the card showed "{}"); a tool rule matches a hyphenated server.
+func TestClaudeMCPApproval(t *testing.T) {
+	ask := func(name, server, raw string) step {
+		return step{"in", `{"jsonrpc":"2.0","id":0,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"toolu_1","name":"` + name +
+			`","status":"pending","rawInput":` + raw + `,"title":"t","kind":"other","content":[],"_meta":{"claudeCode":{"toolName":"` + name +
+			`","mcpServer":{"name":"` + server + `","source":"dynamic"}}}},"options":[{"optionId":"allow-once","name":"Yes","kind":"allow_once"},{"optionId":"reject","name":"No","kind":"reject_once"}]}}`}
+	}
+	for _, c := range []struct {
+		name, server, raw, mcp, detail, tool string
+	}{
+		{"mcp__sulky__harnesses", "sulky", `{}`, "sulky.harnesses", "", "sulky.harnesses"},
+		{"mcp__claude-artifacts__delete_artifact", "claude-artifacts", `{"slug":"s1","artifact_title":"Plan"}`,
+			"claude-artifacts.delete_artifact", `{"slug":"s1","artifact_title":"Plan"}`, "claude-artifacts.delete_artifact"},
+		// The path argument no longer stands in for the whole call.
+		{"mcp__my_tools__echo", "my tools", `{"path":"a.txt"}`, "my tools.echo", `{"path":"a.txt"}`, "my_tools.echo"},
+	} {
+		_, rs := run(t, append(append([]step{}, handshake...), prompt3, ask(c.name, c.server, c.raw)))
+		a := rs[len(rs)-1].Opened
+		if a == nil || a.MCP != c.mcp || a.Detail != c.detail || a.Input.Tool != c.tool {
+			t.Fatalf("%s: approval %+v", c.name, a)
+		}
+		in := a.Input
+		in.ToolForm = cmp.Or(in.ToolForm, "mcp__{server}__{tool}") // as the supervisor does
+		if d := Evaluate([]config.Policy{{Tool: c.mcp, Action: ActionAllow}}, in); d.Action != ActionAllow {
+			t.Fatalf("%s: the tool rule did not match: %+v", c.name, d)
+		}
 	}
 }
 
