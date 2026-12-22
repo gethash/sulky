@@ -259,84 +259,115 @@ path = %[3]q
 	}
 }
 
-// Codex names its plan windows only to its app-server: the daemon asks
-// the harness's limits_args command after a turn and while a session is
-// open, keeps the windows from before when the answer fails, and asks no
-// harness with limits_args = [].
+// Codex and Antigravity name their plan windows only to their own tool
+// (Codex' app-server, `agy usage --json`): the daemon asks the harness's
+// limits_args command or runs its limits_command after a turn and while a
+// session is open, keeps the windows from before when the answer fails,
+// and asks no harness with limits_args = [].
 func TestCodexPlanWindows(t *testing.T) {
-	e := newEnv(t)
-	e.extraEnv = []string{"SULKY_TEST_LIMITS_INTERVAL=300ms"}
-	dir := t.TempDir()
-	answer, asked, off := filepath.Join(dir, "answer"), filepath.Join(dir, "asked"), filepath.Join(dir, "off")
-	if err := os.WriteFile(answer, []byte("8,2"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	repo, other := filepath.Join(t.TempDir(), "r"), filepath.Join(t.TempDir(), "o")
-	gitRepo(t, repo)
-	gitRepo(t, other)
-	e.writeConfig(fmt.Sprintf(`
+	for _, c := range []struct {
+		name      string
+		auth      string // the [harness] auth line; "" keeps the built-in's
+		limits    string // the limits_args / limits_command line
+		envVar    string // the env var that carries the answer file
+		logVar    string // the env var that logs the asks
+		answer    string // the first answer the limits command prints
+		first     string // the windows after the first ask
+		newAnswer string // the answer that replaces them
+		replaced  string // the windows after the new answer
+		off       bool   // the row also sets up a limits_args = [] harness and checks it is not asked
+	}{
+		{name: "fakecodex", auth: "subscription", limits: `limits_args = ["cli", "app-server"]`, envVar: "FAKE_CODEX_LIMITS", logVar: "FAKE_CODEX_LIMITS_LOG", answer: "8,2", first: "fakecodex five_hour allowed 0.08|fakecodex seven_day allowed 0.02|", newAnswer: "100,40", replaced: "fakecodex five_hour rejected 1|fakecodex seven_day allowed 0.4|", off: true},
+		{name: "antigravity", limits: fmt.Sprintf("limits_command = [%q, \"usage\", \"--json\"]", fakeBin), envVar: "FAKE_AGY_USAGE", logVar: "FAKE_AGY_USAGE_LOG", answer: "0.75", first: "antigravity seven_day allowed 0.25|", newAnswer: "0", replaced: "antigravity seven_day rejected 1|"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.extraEnv = []string{"SULKY_TEST_LIMITS_INTERVAL=300ms"}
+			dir := t.TempDir()
+			answer, asked, off := filepath.Join(dir, "answer"), filepath.Join(dir, "asked"), filepath.Join(dir, "off")
+			if err := os.WriteFile(answer, []byte(c.answer), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			repo := filepath.Join(t.TempDir(), "r")
+			gitRepo(t, repo)
+			auth := ""
+			if c.auth != "" {
+				auth = fmt.Sprintf("auth        = %q\n", c.auth)
+			}
+			cfg := fmt.Sprintf(`
 [notify]
 macos = false
 
-[harness.fakecodex]
-command     = [%q]
-auth        = "subscription"
-limits_args = ["cli", "app-server"]
-env         = { FAKE_CODEX_LIMITS = "@%s", FAKE_CODEX_LIMITS_LOG = %q }
-
-[harness.fakeoff]
-command     = [%q]
-auth        = "subscription"
-limits_args = []
-env         = { FAKE_CODEX_LIMITS = "1,1", FAKE_CODEX_LIMITS_LOG = %q }
+[harness.%[1]s]
+command = [%[2]q]
+%[3]s%[4]s
+env = { %[5]s = "@%[6]s", %[7]s = %[8]q }
 
 [project.r]
-harness = "fakecodex"
+harness = "%[1]s"
 [[project.r.repo]]
 name = "r"
-path = %q
+path = %[9]q
+`, c.name, fakeBin, auth, c.limits, c.envVar, answer, c.logVar, asked, repo)
+			if c.off {
+				other := filepath.Join(t.TempDir(), "o")
+				gitRepo(t, other)
+				cfg += fmt.Sprintf(`
+[harness.fakeoff]
+command     = [%[1]q]
+auth        = "subscription"
+limits_args = []
+env         = { FAKE_CODEX_LIMITS = "1,1", FAKE_CODEX_LIMITS_LOG = %[2]q }
 
 [project.o]
 harness = "fakeoff"
 [[project.o.repo]]
 name = "o"
-path = %q
-`, fakeBin, answer, asked, fakeBin, off, repo, other))
-	e.startDaemon()
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "r", Prompt: "hello there"}, nil)
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "o", Prompt: "hello there"}, nil)
-	usage := func(want string) {
-		t.Helper()
-		var got string
-		testenv.Eventually(t, 10*time.Second, "codex plan windows "+want, func() bool {
-			var u api.AccountUsageResult
-			e.must(api.MAccountUsage, nil, &u)
-			got = ""
-			for _, w := range u.Windows {
-				if w.Utilization == nil || w.SessionID != "" || w.ResetsAt < time.Now().Unix() {
-					got += "?"
-					continue
-				}
-				got += fmt.Sprintf("%s %s %s %g|", w.Harness, w.Window, w.Status, *w.Utilization)
+path = %[3]q
+`, fakeBin, off, other)
 			}
-			return got == want
-		})
-	}
-	usage("fakecodex five_hour allowed 0.08|fakecodex seven_day allowed 0.02|")
+			e.writeConfig(cfg)
+			e.startDaemon()
+			e.must(api.MSessionStart, api.SessionStartParams{Workspace: "r", Prompt: "hello there"}, nil)
+			if c.off {
+				e.must(api.MSessionStart, api.SessionStartParams{Workspace: "o", Prompt: "hello there"}, nil)
+			}
+			usage := func(want string) {
+				t.Helper()
+				var got string
+				testenv.Eventually(t, 10*time.Second, c.name+" plan windows "+want, func() bool {
+					var u api.AccountUsageResult
+					e.must(api.MAccountUsage, nil, &u)
+					got = ""
+					for _, w := range u.Windows {
+						if w.Utilization == nil || w.SessionID != "" || w.ResetsAt < time.Now().Unix() {
+							got += "?"
+							continue
+						}
+						got += fmt.Sprintf("%s %s %s %g|", w.Harness, w.Window, w.Status, *w.Utilization)
+					}
+					return got == want
+				})
+			}
+			usage(c.first)
 
-	// A failed answer keeps what was there; the next one replaces it.
-	if err := os.WriteFile(answer, []byte("garbage"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	n := lines(t, asked)
-	testenv.Eventually(t, 10*time.Second, "asked again", func() bool { return lines(t, asked) >= n+2 })
-	usage("fakecodex five_hour allowed 0.08|fakecodex seven_day allowed 0.02|")
-	if err := os.WriteFile(answer, []byte("100,40"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	usage("fakecodex five_hour rejected 1|fakecodex seven_day allowed 0.4|")
-	if _, err := os.Stat(off); !os.IsNotExist(err) {
-		t.Errorf("limits_args = [] asked: %v", err)
+			// A failed answer keeps what was there; the next one replaces it.
+			if err := os.WriteFile(answer, []byte("garbage"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			n := lines(t, asked)
+			testenv.Eventually(t, 10*time.Second, "asked again", func() bool { return lines(t, asked) >= n+2 })
+			usage(c.first)
+			if err := os.WriteFile(answer, []byte(c.newAnswer), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			usage(c.replaced)
+			if c.off {
+				if _, err := os.Stat(off); !os.IsNotExist(err) {
+					t.Errorf("limits_args = [] asked: %v", err)
+				}
+			}
+		})
 	}
 }
 
@@ -347,66 +378,6 @@ func lines(t *testing.T, path string) int {
 		t.Fatal(err)
 	}
 	return strings.Count(string(b), "\n")
-}
-
-// Antigravity names its weekly window only to `agy usage --json`: the
-// daemon runs the harness's limits_command like Codex' app-server and
-// keeps the window from before when the command fails.
-func TestAntigravityPlanWindows(t *testing.T) {
-	e := newEnv(t)
-	e.extraEnv = []string{"SULKY_TEST_LIMITS_INTERVAL=300ms"}
-	dir := t.TempDir()
-	answer, asked := filepath.Join(dir, "answer"), filepath.Join(dir, "asked")
-	if err := os.WriteFile(answer, []byte("0.75"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	repo := filepath.Join(t.TempDir(), "r")
-	gitRepo(t, repo)
-	e.writeConfig(fmt.Sprintf(`
-[notify]
-macos = false
-
-[harness.antigravity]
-command        = [%q]
-limits_command = [%q, "usage", "--json"]
-env            = { FAKE_AGY_USAGE = "@%s", FAKE_AGY_USAGE_LOG = %q }
-
-[project.r]
-harness = "antigravity"
-[[project.r.repo]]
-name = "r"
-path = %q
-`, fakeBin, fakeBin, answer, asked, repo))
-	e.startDaemon()
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "r", Prompt: "hello there"}, nil)
-	usage := func(want string) {
-		t.Helper()
-		var got string
-		testenv.Eventually(t, 10*time.Second, "antigravity plan window "+want, func() bool {
-			var u api.AccountUsageResult
-			e.must(api.MAccountUsage, nil, &u)
-			got = ""
-			for _, w := range u.Windows {
-				if w.Utilization == nil || w.ResetsAt < time.Now().Unix() {
-					got += "?"
-					continue
-				}
-				got += fmt.Sprintf("%s %s %s %g|", w.Harness, w.Window, w.Status, *w.Utilization)
-			}
-			return got == want
-		})
-	}
-	usage("antigravity seven_day allowed 0.25|")
-	if err := os.WriteFile(answer, []byte("garbage"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	n := lines(t, asked)
-	testenv.Eventually(t, 10*time.Second, "asked again", func() bool { return lines(t, asked) >= n+2 })
-	usage("antigravity seven_day allowed 0.25|")
-	if err := os.WriteFile(answer, []byte("0"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	usage("antigravity seven_day rejected 1|")
 }
 
 // account.usage over several accounts with several limits each: Codex'
