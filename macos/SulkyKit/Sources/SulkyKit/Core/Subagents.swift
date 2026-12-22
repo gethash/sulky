@@ -214,44 +214,34 @@ public struct StripTile: Equatable, Sendable, Identifiable {
     public var ended: Bool { SubagentTree.ended(status) }
 }
 
-/// The live strip's tiles: what runs or waits now, and what
-/// ended during this turn, so a person sees the work without opening the
-/// list.
+/// The live strip's tiles: what runs or waits now, so a person sees the
+/// work without opening the list; what ended during this turn is a count
+/// (“+n done”).
 public enum StripTiles {
     /// A running subagent with no entry for this long reads as quiet.
     public static let quietAfterMs = 60_000
 
     /// Waiting ones first (they need the person), then running ones in tree
-    /// order, then those that ended at or after `turnStartMs`, newest end
-    /// first. Waiting and running ones are never cut; ended ones beyond
-    /// `maxTiles` tiles in all are counted in `moreDone` instead. A "now"
-    /// only ever comes from the subagent's own entries.
-    public static func make(subagents: [Subagent], entries: [Entry], turnStartMs: Int, nowMs: Int,
-                            maxTiles: Int = 5) -> (tiles: [StripTile], moreDone: Int) {
+    /// order; never cut. An ended one is no tile (its head in the
+    /// transcript says it ended): those that ended at or after
+    /// `turnStartMs` count in `moreDone`. A "now" only ever comes from the
+    /// subagent's own entries.
+    public static func make(subagents: [Subagent], entries: [Entry], turnStartMs: Int,
+                            nowMs: Int) -> (tiles: [StripTile], moreDone: Int) {
         let own = Dictionary(grouping: entries.filter { !$0.subagent.isEmpty }, by: \.subagent)
-        var waits: [StripTile] = [], running: [StripTile] = [], done: [StripTile] = []
+        var waits: [StripTile] = [], running: [StripTile] = []
+        var done = 0
         for (s, depth) in SubagentTree.nested(subagents) {
-            let es = own[s.id] ?? []
-            let ended = SubagentTree.ended(s.status)
-            if ended, s.endedAt == 0 || s.endedAt < turnStartMs { continue }
+            if SubagentTree.ended(s.status) {
+                if s.endedAt > 0, s.endedAt >= turnStartMs { done += 1 }
+                continue
+            }
             let tile = StripTile(id: s.id, task: s.task, status: s.status, depth: depth,
                                  startedAt: s.startedAt, endedAt: s.endedAt,
-                                 now: now(s, es, nowMs: nowMs))
-            if ended {
-                done.append(tile)
-            } else if s.status == SubagentStatus.waits {
-                waits.append(tile)
-            } else {
-                running.append(tile)
-            }
+                                 now: now(s, own[s.id] ?? [], nowMs: nowMs))
+            if s.status == SubagentStatus.waits { waits.append(tile) } else { running.append(tile) }
         }
-        // Stable: equal ends keep tree order.
-        done = done.enumerated().sorted {
-            $0.element.endedAt != $1.element.endedAt ? $0.element.endedAt > $1.element.endedAt : $0.offset < $1.offset
-        }.map(\.element)
-        let room = max(0, maxTiles - waits.count - running.count)
-        let shown = Array(done.prefix(room))
-        return (waits + running + shown, done.count - shown.count)
+        return (waits + running, done)
     }
 
     /// Keep every active tile. Finished tiles take only the room left on

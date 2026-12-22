@@ -227,7 +227,7 @@ func (n *tnode) isOpen(o *toolOut) bool {
 // cardLines draws an open call under its row: an execute call's command, its
 // facts, then the output behind the guide. under is what stands before the
 // call's glyph column.
-func (n *tnode) cardLines(o *toolOut, under string, w int) []string {
+func (n *tnode) cardLines(o *toolOut, under string, w int, p pathCtx) []string {
 	if !n.isOpen(o) {
 		return nil
 	}
@@ -242,7 +242,7 @@ func (n *tnode) cardLines(o *toolOut, under string, w int) []string {
 	var out []string
 	if n.tkind == "execute" {
 		out = append(out, n.commandLines(under, w)...)
-		if f := n.facts(); f != "" {
+		if f := n.facts(p); f != "" {
 			out = append(out, truncate(sDim.Render(under+" ")+f, w))
 		}
 	}
@@ -277,13 +277,13 @@ func (n *tnode) commandLines(under string, w int) []string {
 // facts is the line under the command: "exit 2 · 4.2 s · in web/". The exit
 // status only when it is not 0 (red); what the harness did not report is left
 // out, and with nothing left the line is too.
-func (n *tnode) facts() string {
+func (n *tnode) facts(p pathCtx) string {
 	var rest []string
 	if n.started > 0 && n.ended > n.started {
 		rest = append(rest, clock(time.Duration(n.ended-n.started)*time.Millisecond, true))
 	}
 	if n.cwd != "" {
-		rest = append(rest, "in "+strings.TrimSuffix(n.cwd, "/")+"/")
+		rest = append(rest, "in "+p.shortDir(n.cwd)+"/")
 	}
 	tail := sDim.Render(strings.Join(rest, " · "))
 	switch {

@@ -31,6 +31,9 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     /// A finished turn's work in one row (`folded`): it stands first on
     /// the turn's spine.
     case fold(TurnFold, trail: TrailLink = .none)
+    /// A finished step of the running turn in one row, under the message
+    /// or thought that heads it (`Steps`).
+    case step(StepFold, trail: TrailLink = .none)
     /// The activity line under the running turn, off its spine (`folded`
     /// adds it; the transcript draws it).
     case activity(trail: TrailLink = .none)
@@ -48,6 +51,8 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
         case .subagent(let spawn, _, _, _): spawn.seq
         // Below every seq: a fold row never takes a block's place.
         case .fold(let f, _): -1 - f.end
+        // Apart from every seq and from the runs' and plans' ids.
+        case .step(let s, _): Int.min / 8 + s.head
         case .activity: Int.max - 1
         case .plan(let p, _): Int.min / 2 - p.anchor
         }
@@ -75,7 +80,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
         case .subagent(let spawn, let children, _, _): [spawn.seq] + children.map(\.seq)
         // A plan entry shares its seq with the permission entry after it
         // (Claude), so a plan row claims none: a hit finds the other block.
-        case .fold, .activity, .plan: []
+        case .fold, .step, .activity, .plan: []
         }
     }
 
@@ -89,8 +94,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// The agent's words and thoughts: the spine leaves `StepTrail.prose`
-    /// around them, so prose breathes.
+    /// The agent's words and thoughts: each starts a step.
     public var isProse: Bool {
         switch self {
         case .message, .thought: true
@@ -102,7 +106,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     public var trail: TrailLink {
         switch self {
         case .message(_, let t), .thought(_, let t), .tools(_, let t), .kept(_, let t), .run(_, let t), .subagent(_, _, _, let t),
-             .turnEnd(_, _, let t), .error(_, let t), .fold(_, let t), .activity(let t), .plan(_, let t): t
+             .turnEnd(_, _, let t), .error(_, let t), .fold(_, let t), .step(_, let t), .activity(let t), .plan(_, let t): t
         case .prompt, .other: .none
         }
     }
@@ -119,6 +123,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
         case .turnEnd(let e, let s, _): .turnEnd(e, seconds: s, trail: t)
         case .error(let e, _): .error(e, trail: t)
         case .fold(let f, _): .fold(f, trail: t)
+        case .step(let f, _): .step(f, trail: t)
         case .activity: .activity(trail: t)
         case .plan(let p, _): .plan(p, trail: t)
         case .prompt, .other: self
@@ -132,6 +137,15 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     public static func streaming(_ blocks: [TranscriptBlock], running: Bool) -> Int? {
         guard running, let last = blocks.last(where: { if case .other = $0 { false } else { true } }),
               case .message(let e, _) = last else { return nil }
+        return e.seq
+    }
+
+    /// The agent's thought still being written: while a turn runs, the
+    /// last block when it is a thought. It shows three lines; once anything
+    /// follows it (or the turn ends) it ends and takes one line.
+    public static func streamingThought(_ blocks: [TranscriptBlock], running: Bool) -> Int? {
+        guard running, let last = blocks.last(where: { if case .other = $0 { false } else { true } }),
+              case .thought(let e, _) = last else { return nil }
         return e.seq
     }
 
@@ -341,37 +355,78 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
 
     /// Ties the blocks of each turn into its spine: from the turn's first
     /// agent block to its end. Your prompt and the daemon's own lines stand
-    /// between spines; a turn end closes one.
+    /// between spines; a turn end closes one. Each node learns its gaps
+    /// (`gap`) and whether it is an interim message.
     public static func linked(_ blocks: [TranscriptBlock]) -> [TranscriptBlock] {
         func node(_ i: Int) -> Bool { blocks.indices.contains(i) && blocks[i].onTrail }
         func closes(_ i: Int) -> Bool { if case .turnEnd = blocks[i] { true } else { false } }
+        // Backwards through each spine: whether calls follow a message (it
+        // is interim) and whether a turn end closes its spine (a message no
+        // call follows there is the turn's answer).
+        var interim = Array(repeating: false, count: blocks.count)
+        var answer = Array(repeating: false, count: blocks.count)
+        var callAfter = false, ended = false
+        for i in blocks.indices.reversed() {
+            guard node(i) else {
+                callAfter = false
+                ended = false
+                continue
+            }
+            if closes(i) {
+                callAfter = false
+                ended = true
+                continue
+            }
+            if Steps.isCall(blocks[i]) {
+                callAfter = true
+            } else if case .message = blocks[i] {
+                interim[i] = callAfter
+                answer[i] = ended && !callAfter
+            }
+            // The spine's first node: what lies before belongs to another.
+            if !node(i - 1) {
+                callAfter = false
+                ended = false
+            }
+        }
         var out = blocks
         for i in out.indices where node(i) {
             let joined = node(i - 1) && !closes(i - 1)
             let goesOn = node(i + 1) && !closes(i)
             out[i] = out[i].with(TrailLink(joined: joined, goesOn: goesOn,
-                                           above: joined ? gap(blocks[i - 1], blocks[i]) : 0,
-                                           below: goesOn ? gap(blocks[i], blocks[i + 1]) : 0))
+                                           above: joined ? gap(blocks[i - 1], blocks[i], answer: answer[i - 1] || answer[i]) : 0,
+                                           below: goesOn ? gap(blocks[i], blocks[i + 1], answer: answer[i] || answer[i + 1]) : 0,
+                                           interim: interim[i]))
         }
         return out
     }
 
-    /// The space between two nodes of a spine: `StepTrail.prose` around
-    /// the agent's words and thoughts, else `StepTrail.tight`.
-    public static func gap(_ a: TranscriptBlock, _ b: TranscriptBlock) -> CGFloat {
-        a.isProse || b.isProse ? StepTrail.prose : StepTrail.tight
+    /// The space between two nodes of a spine (board 307): `prose` around
+    /// a finished turn's answer and before a turn end after words; `step`
+    /// before a message or thought, a new step; `own` from one to its own
+    /// calls; `tight` between calls.
+    public static func gap(_ a: TranscriptBlock, _ b: TranscriptBlock, answer: Bool = false) -> CGFloat {
+        if answer { return StepTrail.prose }
+        if case .turnEnd = b { return a.isProse ? StepTrail.prose : StepTrail.tight }
+        if b.isProse { return StepTrail.step }
+        if a.isProse { return StepTrail.own }
+        return StepTrail.tight
     }
 
     /// The transcript as it shows (StepTrail): every finished turn, the
     /// latest too, folds its work into one row unless the person opened it
     /// (`open`, by `TurnFold.key` with `run`). Your prompt, the last
     /// answer, a failure, a waiting permission, a running subagent and the
-    /// turn end stay. `keepOpen` (⌥⌘O, the tools' output shown): nothing
-    /// folds. `activity`: the activity line stands last, under the running
-    /// turn.
-    public static func folded(_ blocks: [TranscriptBlock], open: [String: Bool] = [:], runs: [String: Bool] = [:], run: String = "",
-                       info: [String: Subagent] = [:], keepOpen: Bool = false, activity: Bool = false) -> [TranscriptBlock] {
+    /// turn end stay. The running turn folds its finished steps instead
+    /// (`Steps`; the person's choices by `StepFold.key` with `run`, in
+    /// `steps`). `keepOpen` (⌥⌘O, the tools' output shown): nothing folds
+    /// unless the person closed it. `activity`: the activity line stands
+    /// last, under the running turn.
+    public static func folded(_ blocks: [TranscriptBlock], open: [String: Bool] = [:], runs: [String: Bool] = [:],
+                       steps: [String: Bool] = [:], run: String = "", info: [String: Subagent] = [:],
+                       keepOpen: Bool = false, activity: Bool = false) -> [TranscriptBlock] {
         let stretches = StretchState(open: runs, run: run, keepOpen: keepOpen)
+        let stepState = Steps.State(open: steps, run: run, keepOpen: keepOpen, info: info)
         var out: [TranscriptBlock] = []
         out.reserveCapacity(blocks.count + 1)
         var i = blocks.startIndex
@@ -395,8 +450,12 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
                 }()
                 let key = TurnFold.key(run: run, end: end.seq)
                 out += foldTurn(spine, end: end, prompt: prompt, key: key, open: open[key] ?? false, info: info, stretches: stretches)
-            } else {
+            } else if case .turnEnd? = spine.last {
                 out += grouped(spine, stretches)
+            } else {
+                // The running turn: its finished steps fold, then the
+                // command runs of what shows.
+                out += grouped(Steps.folded(spine, stepState)[...], stretches)
             }
             i = j
         }
@@ -514,9 +573,10 @@ public struct RunBlock: Equatable, Sendable {
 
     public var rows: [Entry] { open ? calls : kept }
 
-    /// ⌘C on the head: the commands, one per line.
+    /// ⌘C on the head: the commands as they ran (a leading `cd` kept),
+    /// one per line.
     public var commands: String {
-        calls.filter { $0.kind == "tool_call" && $0.toolKind == "execute" }.map(CommandInput.command).joined(separator: "\n")
+        calls.filter { $0.kind == "tool_call" && $0.toolKind == "execute" }.map(CommandInput.asRun).joined(separator: "\n")
     }
 }
 

@@ -92,12 +92,14 @@ struct MessageBody: View {
     /// The message's seq: its place in the transcript's selection across
     /// messages (`proseSelection`); nil: it selects on its own.
     var entry: Int?
+    /// An interim message: its words in `dim` (board 307).
+    var quiet = false
 
     var body: some View {
         // One stack also for a lone paragraph: a table or fence that
         // arrives while the message streams keeps the text's identity
         // (and its selection).
-        MessageBlocks(blocks: blocks, marks: marks, message: message, entry: entry)
+        MessageBlocks(blocks: blocks, marks: marks, message: message, entry: entry, quiet: quiet)
             .modifier(LinkClicks())
     }
 
@@ -125,12 +127,14 @@ struct MessageBlocks: View {
     var marks: [String] = []
     var message: String?
     var entry: Int?
+    var quiet = false
     @Environment(\.proseSelection) private var selection
 
     var body: some View {
         // The layout is kept per message (`ProseLayoutMemo`), not rebuilt
         // in every body pass.
-        let (_, segments) = ProseLayoutMemo.layout(blocks, message: message, entry: entry)
+        let (_, laid) = ProseLayoutMemo.layout(blocks, message: message, entry: entry)
+        let segments = quiet ? laid.map(\.dimmed) : laid
         let joined = entry != nil && selection != nil
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.offset) { i, s in

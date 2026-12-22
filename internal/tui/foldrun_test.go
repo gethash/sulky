@@ -233,7 +233,7 @@ func TestCommandFacts(t *testing.T) {
 		{tnode{started: 1000, ended: 66000, cwd: "web/"}, "1m 05s · in web/"},
 		{tnode{cwd: "/srv/app"}, "in /srv/app/"},
 	} {
-		if got := ansi.Strip(c.n.facts()); got != c.want {
+		if got := ansi.Strip(c.n.facts(pathCtx{})); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.n, got, c.want)
 		}
 	}

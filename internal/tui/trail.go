@@ -32,7 +32,7 @@ const maxSubCalls = 6
 
 // tnode is one step of a trail.
 type tnode struct {
-	kind     string // call, decision, sub, plan
+	kind     string // call, decision, sub, plan, fold, step, thought
 	callID   string
 	text     string
 	failed   bool
@@ -45,7 +45,7 @@ type tnode struct {
 	sub      *subHead // kind sub
 	children []*tnode
 	hidden   int    // earlier children left out
-	result   string // a finished subagent's report, first line; a call of sulky's tools: its answer
+	result   string // a failed subagent's report, first line; a call of sulky's tools: its answer
 	sulky    *attention.SulkyCall
 	status   string  // a call of sulky's tools: its tool status
 	lines    *[2]int // an edit: the lines it added and removed (trailCtx.edits)
@@ -61,14 +61,17 @@ type tnode struct {
 	ts, started, ended int64  // unix ms: the entry's, the call began, it ended
 	running            bool   // the harness says it is still in flight
 	auto               bool   // a failed command's card opens by itself
-	foldID             string // a call that hangs under that fold
+	foldID             string // a call that hangs under that fold or step
 	fold               *foldInfo
 }
 
-// foldInfo is a command run's head: 3 or more consecutive calls that are not
-// edits, drawn as one node.
+// foldInfo is a command run's head (3 or more consecutive calls that are not
+// edits) or a finished step's, drawn as one node.
 type foldInfo struct {
-	cmds []string // the commands of the calls it counts, for y
+	cmds []string // the commands of the calls it holds, for y
+	// words is a step's head, styled (its edits' +/− in their colours);
+	// the node's text holds the same words plain.
+	words string
 }
 
 // subHead is what a subagent's head says.
@@ -93,6 +96,17 @@ type tblock struct {
 	// warn: a system entry that is the run's start warnings, drawn as
 	// yellow "!" lines.
 	warn bool
+	// raw are a run's steps before its command runs were folded: what a
+	// step's head counts.
+	raw []*tnode
+	// gap: a blank row stands before it (a new step's message or thought
+	// in the running turn).
+	gap bool
+	// interim: an agent message more calls follow in its turn.
+	interim bool
+	// thought is an ended thought as a node of the walk: one line until it
+	// is opened (ac.folds).
+	thought *tnode
 }
 
 // run is one session of a workspace (PROJECT.md §4: a run is a session,
@@ -130,8 +144,13 @@ type trailCtx struct {
 	outs   map[string]*toolOut
 	sel    string
 	selOut *int
-	// folds are the command runs opened with O, by fold id.
+	// folds are the command runs, steps and thoughts opened with O, by
+	// their node's id.
 	folds map[string]bool
+	// steps: the running turn's finished steps fold (the session's pane).
+	steps bool
+	// paths is what the trail's paths are worded against.
+	paths pathCtx
 }
 
 func (c trailCtx) agent(id string) (attention.Subagent, bool) {
@@ -279,6 +298,11 @@ func blocksFingerprint(runs []run, root string, ac trailCtx) uint64 {
 			h.WriteByte(trueSep)
 		}
 	}
+	if ac.steps {
+		h.WriteByte(trueSep)
+	}
+	fpStr(&h, ac.paths.root)
+	fpStr(&h, ac.paths.home)
 	return h.Sum64()
 }
 
@@ -452,7 +476,7 @@ func buildBlocksOf(runs []run, root string, ac trailCtx) []tblock {
 		// it, tail that nothing came after it yet.
 		flush := func(live, tail bool) {
 			if len(cur) > 0 {
-				blocks = append(blocks, tblock{run: foldRuns(cur, live, tail, ac)})
+				blocks = append(blocks, tblock{run: foldRuns(cur, live, tail, ac), raw: cur})
 				cur = nil
 			}
 		}
@@ -501,6 +525,7 @@ func buildBlocksOf(runs []run, root string, ac trailCtx) []tblock {
 			}
 		}
 		flush(running, true)
+		markProse(blocks[from:], last && running, last, ac)
 		// A request nobody answered before its turn or its process ended
 		// waits no more: an earlier run's, or one before a later end.
 		for _, b := range blocks[from:] {
@@ -510,7 +535,7 @@ func buildBlocksOf(runs []run, root string, ac trailCtx) []tblock {
 				if c, ok := ac.edits[n.callID]; ok && last && n.kind == "call" && !n.failed && n.sulky == nil && !hasCounts(n.text) {
 					n.lines = &c
 				}
-				n.walkable = last && n.callID != "" && (n.kind == "call" || n.kind == "fold")
+				n.walkable = last && n.callID != "" && (n.kind == "call" || n.kind == "fold" || n.kind == "step")
 				if !n.perm {
 					return
 				}
@@ -671,14 +696,16 @@ func reviewerText(e attention.Entry) string {
 	return t
 }
 
-// subNode is a subagent with its calls: open while it works, folded to its
-// report's first line once it ended.
+// subNode is a subagent with its calls: open while it works, its head alone
+// once it ended. Its report is read with v and in its own view; only a
+// failed one keeps the report's first line under its head.
 func subNode(e attention.Entry, byParent map[string][]attention.Entry, ac trailCtx) *tnode {
-	n := &tnode{kind: "sub", callID: e.ToolCallID}
+	n := &tnode{kind: "sub", callID: e.ToolCallID, ts: e.TS}
 	h := &subHead{task: firstLine(e.Text), status: cmp.Or(e.AgentStatus, attention.SubagentRunning), since: e.TS, files: -1}
 	a, known := ac.agent(e.Spawns)
 	if known {
 		h.task, h.status, h.since, h.tools, h.files = cmp.Or(firstLine(a.Task), h.task), a.Status, a.StartedAt, a.Tools, len(a.Files)
+		n.started, n.ended = a.StartedAt, a.EndedAt
 	}
 	n.sub = h
 	var kids []*tnode
@@ -705,8 +732,10 @@ func subNode(e attention.Entry, byParent map[string][]attention.Entry, ac trailC
 		return n
 	}
 	switch h.status {
-	case attention.SubagentDone, attention.SubagentFailed, attention.SubagentCancelled:
+	case attention.SubagentFailed:
 		n.result = firstLine(cmp.Or(a.Report, lastMsg))
+		return n
+	case attention.SubagentDone, attention.SubagentCancelled:
 		return n
 	}
 	if len(kids) > maxSubCalls {
@@ -735,32 +764,40 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 		}
 		lead := sDim.Render(prefix)
 		at := len(out)
+		// room is what the node's words have of the line.
+		room := w - lipgloss.Width(prefix+g+" ")
 		switch {
 		case n.kind == "sub":
-			out = append(out, truncate(lead+sDim.Render(g+" ")+subHeadText(n.sub, now), w))
+			out = append(out, truncate(lead+sDim.Render(g+" ")+subHeadText(n.sub, now, ac.paths), w))
 		case n.kind == "fold":
 			out = append(out, truncate(lead+sDim.Render(g+" "+n.text), w))
+		case n.kind == "step":
+			out = append(out, truncate(lead+sDim.Render(g+" ")+n.fold.words, w))
 		case n.kind == "plan":
 			out = append(out, truncate(lead+sDim.Render(g+" ▤ "+n.text), w))
 		case n.perm && n.stale:
-			out = append(out, truncate(lead+sDim.Render(g+" ⏸ "+cmp.Or(n.permText, n.text)+" – not answered"), w))
+			text := cmp.Or(n.permText, fitPaths(ac.paths.shortPaths(n.text), room-lipgloss.Width("⏸  – not answered")))
+			out = append(out, truncate(lead+sDim.Render(g+" ⏸ "+text+" – not answered"), w))
 		case n.perm:
-			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+cmp.Or(n.permText, n.text)), w))
+			text := cmp.Or(n.permText, fitPaths(ac.paths.shortPaths(n.text), room-lipgloss.Width("⏸ ")))
+			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+text), w))
 		case n.failed:
-			out = append(out, truncate(lead+sErr.Render(g+" failed "+n.text), w))
+			text, in := ac.paths.callLine(n.text, n.cwd)
+			out = append(out, callRow(lead+sErr.Render(g+" failed "), sErr, text, in, "", room-lipgloss.Width("failed "), w))
 		case n.kind == "decision" && n.denied:
 			out = append(out, truncate(lead+sDim.Render(g+" ✗ "+n.text), w))
 		case n.kind == "decision":
 			out = append(out, truncate(lead+sDim.Render(g+" ")+sOK.Render("✓ "+n.text), w))
 		default:
-			line := sDim.Render(prefix + g + " " + n.text)
+			text, in := ac.paths.callLine(n.text, n.cwd)
+			counts := ""
 			// The counts stay; the call's words give way to them.
 			if n.lines != nil {
 				if c := lineCounts(*n.lines); c != "" && lipgloss.Width(c)+12 < w {
-					line = truncate(line, w-lipgloss.Width(c)-1) + " " + c
+					counts = c
 				}
 			}
-			out = append(out, truncate(line, w))
+			out = append(out, callRow(sDim.Render(prefix+g+" "), sDim, text, in, counts, room, w))
 		}
 		if n.walkable && ac.sel == n.callID {
 			out[at] = selectedLine(out[at], w)
@@ -770,7 +807,7 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 			out = append(out, truncate(sDim.Render(under+"   ")+note, w))
 		}
 		if n.walkable && n.kind == "call" {
-			rows := n.cardLines(ac.outs[n.callID], under, w)
+			rows := n.cardLines(ac.outs[n.callID], under, w, ac.paths)
 			out = append(out, rows...)
 			if ac.sel == n.callID && ac.selOut != nil {
 				*ac.selOut = len(rows)
@@ -781,24 +818,51 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 		}
 		kids := renderNodes(n.children, under+" ", w, ac)
 		out = append(out, kids...)
-		if n.kind == "fold" && ac.sel == n.callID && ac.selOut != nil {
+		if (n.kind == "fold" || n.kind == "step") && ac.sel == n.callID && ac.selOut != nil {
 			*ac.selOut = len(kids) // the run's calls stay in view with its head
 		}
-		if n.result != "" {
+		switch {
+		case n.result != "" && n.kind == "sub": // a failed subagent's report
+			out = append(out, truncate(sDim.Render(under+"   ")+sErr.Render(n.result), w))
+		case n.result != "":
 			out = append(out, truncate(sDim.Render(under+"   "+n.result), w))
 		}
 	}
 	return out
 }
 
-// subHeadText: "subagent · task · running 2m · 9 tools · 0 files".
-func subHeadText(h *subHead, now time.Time) string {
+// callRow draws a call's line: lead, then its words in st with their paths
+// cut to fit room, then the edit's counts and the dim "in <in>": the words
+// give way to those two, unless the pane is too narrow for them.
+func callRow(lead string, st lipgloss.Style, text, in, counts string, room, w int) string {
+	tail := ""
+	if counts != "" {
+		tail += " " + counts
+	}
+	if in != "" {
+		// The folder takes at most a third of the line; the command's
+		// words matter more.
+		tail += sDim.Render("  in " + cutPath(in, max(12, w/3-5)))
+	}
+	tw := lipgloss.Width(tail)
+	if tail != "" && tw+12 >= w {
+		tail, tw = "", 0
+	}
+	line := lead + st.Render(fitPaths(text, room-tw))
+	if tail == "" {
+		return truncate(line, w)
+	}
+	return truncate(line, w-tw) + tail
+}
+
+// subHeadText: "subagent · task · running 2m · 9 tools · 0 files", one row.
+func subHeadText(h *subHead, now time.Time, p pathCtx) string {
 	st := subStatus(h.status, h.since, 0, now)
 	meta := plural(h.tools, "tool")
 	if h.files >= 0 {
 		meta += " · " + plural(h.files, "file")
 	}
-	task := sDim.Render(" · " + h.task)
+	task := sDim.Render(" · " + p.shortPaths(h.task))
 	if h.beside { // board 916: open beside the pane
 		task += sDim.Render(" · ") + sAccent.Render("beside →")
 	}
@@ -883,11 +947,22 @@ func firstLine(s string) string {
 
 // renderBlock draws one block in w cells.
 func renderBlock(b tblock, ac trailCtx, w int) []string {
+	lines := renderBlockOnly(b, ac, w)
+	if b.gap && len(lines) > 0 {
+		return append([]string{""}, lines...)
+	}
+	return lines
+}
+
+// renderBlockOnly draws one block without the blank row before it.
+func renderBlockOnly(b tblock, ac trailCtx, w int) []string {
 	switch {
 	case b.divider != "":
 		return []string{divider(b.divider, w)}
 	case b.run != nil:
 		return renderNodes(b.run, " ", w, ac)
+	case b.thought != nil:
+		return thoughtNode(b, ac, w)
 	}
 	e := *b.entry
 	text := strings.TrimRight(e.Text, "\n ")
@@ -907,6 +982,10 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 			s += "\n" + sDim.Render(truncate("attached "+strings.Join(e.Attachments, ", "), w))
 		}
 	case attention.KindMessage:
+		if b.interim { // the agent goes on: its words step back
+			s = strings.Join(renderMarkdownDim(text, w), "\n")
+			break
+		}
 		s = strings.Join(renderMarkdown(text, w), "\n")
 	case attention.KindThought:
 		s = strings.Join(thoughtLines(text, w), "\n")
@@ -934,9 +1013,14 @@ func renderBlock(b tblock, ac trailCtx, w int) []string {
 	return strings.Split(s, "\n")
 }
 
-// thoughtLines draws a thought: dim italic, its inline Markdown (**bold**,
-// `code`, links) drawn instead of shown, on at most three rows.
-func thoughtLines(text string, w int) []string {
+// thoughtLines draws a thought while it streams: dim italic, its inline
+// Markdown (**bold**, `code`, links) drawn instead of shown, on at most
+// three rows.
+func thoughtLines(text string, w int) []string { return thoughtRows(text, "", w, 3) }
+
+// thoughtRows draws a thought behind lead on at most limit rows (0: all),
+// the last one cut with "…" when more was left.
+func thoughtRows(text, lead string, w, limit int) []string {
 	text = oneLine(text)
 	if text == "" {
 		return nil
@@ -945,11 +1029,17 @@ func thoughtLines(text string, w int) []string {
 		text = "\\" + text // a thought is a line, not a heading, a quote or a list
 	}
 	r := &mdRenderer{src: []byte(text), osc8: mdOSC8}
-	runs := r.runs(mdParser.Parse(mdReader(r.src)), mdRun{italic: true, dim: true})
+	base := mdRun{italic: true, dim: true}
+	runs := r.runs(mdParser.Parse(mdReader(r.src)), base)
+	if lead != "" {
+		l := base
+		l.text = lead
+		runs = append([]mdRun{l}, runs...)
+	}
 	lines := mdWrap(runs, max(w, 8), mdOSC8)
-	if len(lines) > 3 {
-		lines = lines[:3]
-		lines[2] = ansi.Truncate(lines[2], max(w, 8)-1, "") + lipgloss.NewStyle().Foreground(cDim).Italic(true).Render("…")
+	if limit > 0 && len(lines) > limit {
+		lines = lines[:limit]
+		lines[limit-1] = ansi.Truncate(lines[limit-1], max(w, 8)-1, "") + lipgloss.NewStyle().Foreground(cDim).Italic(true).Render("…")
 	}
 	return lines
 }

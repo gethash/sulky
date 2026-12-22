@@ -19,6 +19,7 @@ struct TranscriptBlocksTests {
         case .error(let e, _): "error \(e.seq)"
         case .other(let e): "other \(e.seq)"
         case .fold(let f, _): "fold \(f.end)\(f.open ? " open" : "")"
+        case .step(let s, _): "step \(s.head)\(s.open ? " open" : "")"
         case .activity: "activity"
         case .plan(let p, _): "plan \(p.anchor)"
         }
@@ -52,9 +53,11 @@ struct TranscriptBlocksTests {
         let blocks = TranscriptBlock.blocks(Self.nested)
         let trail = Self.places(blocks)
         #expect(trail == ["prompt ", "tools -g", "subagent jg", "tools jg", "message jg", "tools jg", "turn_end j-"], "\(trail)")
-        // Calls stand 4 pt apart, the agent's words 12 pt from their neighbours.
+        // Calls stand 4 pt apart; a message more calls follow starts a step
+        // 20 pt down and stands 6 pt above its own calls.
         #expect(blocks[1].trail.below == StepTrail.tight && blocks[2].trail.above == StepTrail.tight)
-        #expect(blocks[3].trail.below == StepTrail.prose && blocks[4].trail.above == StepTrail.prose && blocks[4].trail.below == StepTrail.prose)
+        #expect(blocks[3].trail.below == StepTrail.step && blocks[4].trail.above == StepTrail.step && blocks[4].trail.below == StepTrail.own)
+        #expect(blocks[4].trail.interim && !blocks[3].trail.interim)
         #expect(blocks[6].trail.above == StepTrail.tight && blocks[6].trail.below == 0)
         // Inside the outer subagent: a call, the inner subagent, a call –
         // one inner run; the inner one's call is its own.

@@ -156,10 +156,12 @@ func (m *Model) paneTrail(s *store.Session) ([]run, trailCtx, bool) {
 	}
 	ac.edits = m.editCounts(s.ID, t.entries)
 	ac.folds = m.folds[s.ID]
+	ac.steps = true
 	return m.sessionRuns(s, entries), ac, true
 }
 
-// walkNodesOf are the calls the walk can stand on, in the trail's order.
+// walkNodesOf are the nodes the walk can stand on (calls, command runs,
+// steps, ended thoughts), in the trail's order.
 func (m *Model) walkNodesOf(s *store.Session) []*tnode {
 	runs, ac, ok := m.paneTrail(s)
 	if !ok {
@@ -167,6 +169,9 @@ func (m *Model) walkNodesOf(s *store.Session) []*tnode {
 	}
 	var out []*tnode
 	for _, b := range buildBlocks(runs, "", ac) {
+		if b.thought != nil && b.thought.walkable {
+			out = append(out, b.thought)
+		}
 		walkNodes(b.run, func(n *tnode) {
 			if n.walkable {
 				out = append(out, n)
@@ -242,8 +247,33 @@ func (m *Model) walkStart(it item) tea.Cmd {
 	if len(nodes) == 0 {
 		return flash("no tool calls in this run to walk", true)
 	}
-	m.walk = &toolWalk{ref: it.ref, sel: nodes[len(nodes)-1].callID}
+	start := nodes[len(nodes)-1]
+	for i := len(nodes) - 1; i >= 0; i-- {
+		if nodes[i].kind != "thought" { // a thought is a stop on the way, not the start
+			start = nodes[i]
+			break
+		}
+	}
+	m.walk = &toolWalk{ref: it.ref, sel: start.callID}
 	return nil
+}
+
+// foldLike reports whether a node of the walk opens in place, its calls or
+// its words under it, rather than a call's output: a command run, a step, an
+// ended thought.
+func (n *tnode) foldLike() bool {
+	return n.kind == "fold" || n.kind == "step" || n.kind == "thought"
+}
+
+// nodeWord names a node that opens in place, for the flash line.
+func (n *tnode) nodeWord() string {
+	switch n.kind {
+	case "step":
+		return "step"
+	case "thought":
+		return "thought"
+	}
+	return "run"
 }
 
 // walkKey takes the keys while the walk is on: the cursor, open and
@@ -277,13 +307,13 @@ func (m *Model) walkKey(key string) (tea.Cmd, bool) {
 		m.walk.sel = nodes[max(at-1, 0)].callID
 	case "enter", "l", "right":
 		m.walk.sel = cur.callID
-		if cur.kind == "fold" {
+		if cur.foldLike() {
 			return m.foldOpen(s.ID, cur, key == "enter"), true
 		}
 		return m.callOpen(it, cur, key == "enter"), true
 	case "h", "left":
 		switch {
-		case cur.kind == "fold":
+		case cur.foldLike():
 			m.setFold(s.ID, cur.callID, false)
 		case cur.isOpen(m.toolOuts[s.ID][cur.callID]):
 			m.callClose(s.ID, cur)
@@ -293,16 +323,22 @@ func (m *Model) walkKey(key string) (tea.Cmd, bool) {
 	case "O":
 		return m.allOpen(s, nodes), true
 	case "y":
-		if cur.kind == "fold" {
+		if cur.kind == "thought" {
+			return flash("a thought holds no commands to copy", true), true
+		}
+		if cur.foldLike() {
 			if len(cur.fold.cmds) == 0 {
-				return flash("this run holds no commands to copy", true), true
+				return flash("this "+cur.nodeWord()+" holds no commands to copy", true), true
 			}
 			return copyFlash(strings.Join(cur.fold.cmds, "\n"), "the commands"), true
 		}
 		return copyFlash(cmp.Or(cur.command, cur.cmd, cur.text), "the command"), true
 	case "Y":
-		if cur.kind == "fold" {
-			return flash("a run has no output of its own: open it and pick a call", true), true
+		if cur.kind == "thought" {
+			return flash("a thought has no output to copy", true), true
+		}
+		if cur.foldLike() {
+			return flash("a "+cur.nodeWord()+" has no output of its own: open it and pick a call", true), true
 		}
 		return m.copyOutput(s.ID, cur.callID), true
 	case "esc", "q":
@@ -380,7 +416,7 @@ func (m *Model) allOpen(s *store.Session, nodes []*tnode) tea.Cmd {
 	sid := s.ID
 	allOpen := true
 	for _, n := range nodes {
-		if n.kind == "fold" {
+		if n.foldLike() {
 			allOpen = allOpen && m.folds[sid][n.callID]
 			continue
 		}
@@ -390,28 +426,38 @@ func (m *Model) allOpen(s *store.Session, nodes []*tnode) tea.Cmd {
 		}
 	}
 	if allOpen {
-		sel := m.walk.sel
+		byID := map[string]*tnode{}
 		for _, n := range nodes {
-			switch {
-			case n.kind == "fold":
+			byID[n.callID] = n
+			if n.foldLike() {
 				m.setFold(sid, n.callID, false)
-			case n.callID == sel && n.foldID != "":
-				m.walk.sel = n.foldID // its run closes: the cursor goes to the head
 			}
 			if o := m.toolOuts[sid][n.callID]; o != nil {
 				o.open, o.shut = false, n.auto
 			}
 		}
+		// The cursor's run or step closes: it goes to the outermost head.
+		for n := byID[m.walk.sel]; n != nil && n.foldID != ""; n = byID[n.foldID] {
+			m.walk.sel = n.foldID
+		}
 		return nil
 	}
-	for _, n := range nodes {
-		if n.kind == "fold" {
-			m.setFold(sid, n.callID, true)
+	// A step opened shows the command runs inside it: they open too.
+	for opened := true; opened; {
+		opened = false
+		for _, n := range nodes {
+			if n.foldLike() && !m.folds[sid][n.callID] {
+				m.setFold(sid, n.callID, true)
+				opened = true
+			}
+		}
+		if opened {
+			nodes = m.walkNodesOf(s)
 		}
 	}
 	var fetch []string
 	for _, n := range m.walkNodesOf(s) { // the runs just opened show their calls
-		if n.kind == "fold" {
+		if n.foldLike() {
 			continue
 		}
 		o := m.toolOutOf(sid, n.callID)
@@ -578,7 +624,10 @@ func (p *outPager) lines(o *toolOut, w int) []string {
 // walkFoot is the footer while the walk is on: a command run is a node, y
 // takes its commands, Y nothing.
 func (m *Model) walkFoot() string {
-	if m.walk != nil && strings.HasPrefix(m.walk.sel, foldPrefix) {
+	switch {
+	case m.walk != nil && strings.HasPrefix(m.walk.sel, thoughtPrefix):
+		return hint(scopeWalk, "j", "node") + " · " + hints(scopeWalk, "enter", "h", "O") + " · " + hint(scopeWalk, "esc")
+	case m.walk != nil && (strings.HasPrefix(m.walk.sel, foldPrefix) || strings.HasPrefix(m.walk.sel, stepPrefix)):
 		return hint(scopeWalk, "j", "node") + " · " + hints(scopeWalk, "enter", "h", "O") + " · " + hint(scopeWalk, "y", "commands") + " · " + hint(scopeWalk, "esc")
 	}
 	return hints(scopeWalk, "j", "enter", "h", "O", "y", "Y", "esc")

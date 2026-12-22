@@ -82,6 +82,7 @@ import Testing
         case .error(let e, _): "error \(e.seq)"
         case .other(let e): "other \(e.seq)"
         case .fold(let f, _): "fold \(f.end)\(f.open ? " open" : "")"
+        case .step(let s, _): "step \(s.head)\(s.open ? " open" : "")"
         case .activity: "activity"
         case .plan(let p, _): "plan \(p.anchor)"
         }

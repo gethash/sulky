@@ -21,6 +21,22 @@ struct CommandCard: View {
     @State private var copiedIn = false
     @State private var copiedOut = false
     @State private var showAllHover = false
+    @Environment(\.pathDisplay) private var pathDisplay
+
+    /// The facts line's folder at each level of cutting (`PathDisplay`):
+    /// short first, then cut in the middle a step at a time.
+    private var folderLevels: [String?] {
+        guard let folder = facts.folder else { return [nil] }
+        let dir = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        guard let short = pathDisplay.folder(dir) else { return [nil] }
+        return PathDisplay.levels(short + "/")
+    }
+
+    private func facts(folder: String?) -> CommandFacts {
+        var f = facts
+        f.folder = folder
+        return f
+    }
 
     var body: some View {
         let slice = output.map { ToolOutputSlice($0.text, cut: $0.cut, all: all) }
@@ -32,7 +48,13 @@ struct CommandCard: View {
             }
             if !facts.isEmpty {
                 CardRule()
-                CommandFactsText.runs(facts).text
+                // The folder short, cut further where the line is narrow;
+                // VoiceOver reads it whole.
+                ViewThatFits(in: .horizontal) {
+                    ForEach(folderLevels.indices, id: \.self) { n in
+                        CommandFactsText.runs(facts(folder: folderLevels[n])).text.lineLimit(1)
+                    }
+                }
                     .font(.style(.meta))
                     .lineLimit(1)
                     .padding(.horizontal, Space.s3)

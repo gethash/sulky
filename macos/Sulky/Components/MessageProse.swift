@@ -73,6 +73,13 @@ nonisolated enum ProseSegment: Equatable, Sendable {
         }
     }
 
+    /// Its words in `dim`: an interim message (board 307). Tables, code
+    /// and images keep their look.
+    var dimmed: ProseSegment {
+        guard case .prose(let ls) = self else { return self }
+        return .prose(ls.map { var l = $0; l.dim = true; return l })
+    }
+
     var last: ProseLeaf {
         switch self {
         case .prose(let ls): ls[ls.count - 1]

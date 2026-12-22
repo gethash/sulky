@@ -100,23 +100,30 @@ type mdKey struct {
 	w    int
 	osc8 bool
 	look uint64
+	dim  bool
 }
 
 // renderMarkdown lays md out for w cells, one string per line.
-func renderMarkdown(md string, w int) []string {
+func renderMarkdown(md string, w int) []string { return renderMarkdownAs(md, w, false) }
+
+// renderMarkdownDim lays md out as renderMarkdown does, its text in dim ink
+// (an agent message that more calls follow in its turn).
+func renderMarkdownDim(md string, w int) []string { return renderMarkdownAs(md, w, true) }
+
+func renderMarkdownAs(md string, w int, dim bool) []string {
 	md = strings.ReplaceAll(strings.TrimRight(md, "\n "), "\r\n", "\n")
 	if strings.TrimSpace(md) == "" {
 		return nil
 	}
 	w = max(w, 8)
-	key := mdKey{text: md, w: w, osc8: mdOSC8, look: lookGen}
+	key := mdKey{text: md, w: w, osc8: mdOSC8, look: lookGen, dim: dim}
 	if lines, ok := mdCache[key]; ok {
 		return lines
 	}
 	src := []byte(md)
 	doc := mdParser.Parse(text.NewReader(src))
 	r := &mdRenderer{src: src, osc8: mdOSC8}
-	lines := r.blocks(doc, w, false, false)
+	lines := r.blocks(doc, w, dim, false)
 	for i, l := range lines {
 		lines[i] = truncate(l, w) // only a pane too narrow for the indents gets here
 	}

@@ -10,11 +10,17 @@ import Synchronization
     /// The command runs the person opened or closed (board 305), by
     /// `RunBlock.key`: a call being read never moves while its run grows.
     var runs: [String: Bool] = [:]
+    /// The steps of the running turn the person opened or closed (board
+    /// 15k), by `StepFold.key`: an opened step stays open for the session.
+    var steps: [String: Bool] = [:]
+    /// The ended thoughts the person opened whole (`ThoughtRow.key`).
+    var thoughts: Set<String> = []
 
     /// Opens the fold that hides `seq` (a search hit), if one does: a
-    /// finished turn's, then the command run that holds it.
+    /// finished turn's, a step's, then the command run that holds it.
     func reveal(_ seq: Int, in blocks: [TranscriptBlock]) {
         for case .fold(let f, _) in blocks where !f.open && f.hidden.contains(seq) { open[f.key] = true }
+        for case .step(let s, _) in blocks where !s.open && s.hidden.contains(seq) { steps[s.key] = true }
         for case .run(let r, _) in blocks where !r.open && r.run.hidden.contains(seq) { runs[r.key] = true }
     }
 }
@@ -104,6 +110,7 @@ struct TranscriptBlockView: View {
     @Environment(\.turnFacts) private var turnFacts
     @Environment(\.markdownMemo) private var markdownMemo
     @Environment(\.streamingMessage) private var streamingMessage
+    @Environment(\.streamingThought) private var streamingThought
     @Environment(\.readPlan) private var readPlan
     @Environment(\.startWarnings) private var startWarnings
     let block: TranscriptBlock
@@ -161,12 +168,14 @@ struct TranscriptBlockView: View {
             let cited = CitedText.split(e.text, streaming: streamingMessage == e.seq, seq: e.seq)
             let sources = cited?.sources ?? []
             let blocks = cited?.body ?? markdownMemo?.blocks(e) ?? messageBlocks(e.text)
+            // A message more calls follow (interim) reads quieter: `dim`
+            // words, a `faint` dot; the answer stays `ink`.
             SpineRow(trail: trail) {
-                Dot(color: Palette.ink, size: 5)
+                Dot(color: trail.interim ? Palette.faint : Palette.ink, size: 5)
             } content: {
                 VStack(alignment: .leading, spacing: Space.s2) {
                     if !blocks.isEmpty {
-                        MessageBody(blocks: blocks, marks: marks, message: e.text, entry: e.seq)
+                        MessageBody(blocks: blocks, marks: marks, message: e.text, entry: e.seq, quiet: trail.interim)
                             .frame(maxWidth: 660, alignment: .leading)
                     }
                     if !sources.isEmpty { SourceChips(sources: sources).frame(maxWidth: 660, alignment: .leading) }
@@ -183,14 +192,23 @@ struct TranscriptBlockView: View {
             .modifier(CodeCopyActions(blocks: blocks, message: e.text))
         case .thought(let e, let trail):
             // A thought: a hollow `faint` ring, the words in italic `dim`,
-            // their inline Markdown (a Codex heading's bold) rendered.
+            // their inline Markdown (a Codex heading's bold) rendered; three
+            // lines while it streams, one once it ended.
             SpineRow(trail: trail) {
                 Circle().strokeBorder(Palette.faint, lineWidth: 1.2).frame(width: 7, height: 7).accessibilityHidden(true)
             } content: {
-                Text(linked(InlineMemo.inline(ThoughtText.trimmed(e.text)))).italic().foregroundStyle(Palette.dim).lineLimit(3)
-                    .frame(maxWidth: 660, alignment: .leading)
-                    .modifier(LinkClicks())
+                if streamingThought == e.seq {
+                    Text(linked(InlineMemo.inline(ThoughtText.trimmed(e.text)))).italic().foregroundStyle(Palette.dim).lineLimit(3)
+                        .frame(maxWidth: 660, alignment: .leading)
+                        .modifier(LinkClicks())
+                } else {
+                    ThoughtRow(entry: e)
+                }
             }
+        case .step(let fold, let trail):
+            StepFoldRow(fold: fold)
+                .spineBelow(trail)
+                .joinedOnTrail(trail)
         case .tools(let es, let trail):
             toolRows(es, trail: trail, opensFailed: true)
         case .kept(let es, let trail):
@@ -302,6 +320,7 @@ struct ToolLine: View {
     @Environment(\.modelNames) private var modelNames
     @Environment(\.editFolds) private var editFolds
     @Environment(\.toolOutputs) private var toolOutputs
+    @Environment(\.pathDisplay) private var pathDisplay
     @State private var localOpen = false
     @FocusState private var focused: Bool
 
@@ -329,7 +348,7 @@ struct ToolLine: View {
                     .accessibilityIdentifier("transcript.sulkyDetail")
             }
             if card {
-                CommandCard(command: CommandInput.command(entry), output: cardOutput, facts: CommandFacts(entry),
+                CommandCard(command: CommandInput.asRun(entry), output: cardOutput, facts: CommandFacts(entry),
                             all: toolOutputs?.showsAll(openKey) ?? false, showAll: { toolOutputs?.showAll(openKey) })
             } else if let block {
                 ToolOutputBlock(output: block.text, cut: block.cut, all: toolOutputs?.showsAll(openKey) ?? false,
@@ -553,7 +572,8 @@ struct ToolLine: View {
     var fullCommand: String {
         if let w = words { return w.plain }
         if let call = mcpCall { return call.lineWords }
-        if isCommandCall, !entry.command.isEmpty { return entry.command }
+        // As the harness ran it, its leading `cd` included.
+        if isCommandCall, !entry.command.isEmpty { return CommandInput.asRun(entry) }
         let text = stripGlyph(entry.text).trimmingCharacters(in: .whitespacesAndNewlines)
         switch entry.kind {
         case "decision": return Self.decision(text)?.title ?? text
@@ -588,9 +608,7 @@ struct ToolLine: View {
                     .frame(width: 13)
                     .foregroundStyle(Palette.dim)
             }
-            (words?.runs.text ?? mcpCall.map(mcpLine) ?? (isCommand ? commandLine(parts) : line(parts)))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            rowWords(parts)
             // After the words: an edit's hunks, or the call's output.
             if patch != nil || (toolOutputs != nil && (isCommandCall ? commandHasMore : output != nil)) {
                 Image(systemName: (patch != nil ? patchOpen : isCommandCall ? cardOpen : shownOutput != nil) ? "chevron.down" : "chevron.right")
@@ -670,10 +688,52 @@ struct ToolLine: View {
     /// command in SF Mono (Transcript README).
     private var isCommand: Bool { entry.toolKind == "execute" && ["tool_call", "tool_failed", "decision", "permission"].contains(entry.kind) }
 
-    /// “Ran npm test search”, “Ran npm run lint · allowed by policy
-    /// “lint””, “Ran npm run build · failed – exited 2”.
-    private func commandLine(_ p: (verb: String, arg: String, added: String, deleted: String)) -> Text {
-        var runs = TextRuns()
+    typealias Parts = (verb: String, arg: String, added: String, deleted: String)
+
+    /// The row's words at each level of cutting its paths (`PathDisplay`):
+    /// the first is the whole row with its paths short, each next one cuts
+    /// them a step further. The row shows the first that fits its width.
+    private func rowLevels(_ parts: Parts) -> (levels: [Text], shortened: Bool) {
+        if let w = words { return ([w.runs.text], false) }
+        if let call = mcpCall { return ([mcpLine(call)], false) }
+        if isCommand {
+            let c = commandShown(parts)
+            let commands = pathDisplay.textLevels(c.command)
+            let dirs = c.dir.map(PathDisplay.levels) ?? []
+            let levels = (0..<max(commands.count, dirs.count, 1)).map { n in
+                commandLine(command: commands[min(n, commands.count - 1)], reason: c.reason,
+                            dir: dirs.isEmpty ? nil : dirs[min(n, dirs.count - 1)])
+            }
+            return (levels, c.dir != nil || commands.count > 1 || commands[0] != c.command)
+        }
+        let args = parts.arg.isEmpty ? [""] : pathDisplay.textLevels(parts.arg)
+        return (args.map { line(parts, arg: $0) }, args.count > 1 || args[0] != parts.arg)
+    }
+
+    /// The row's words: one level, or the first that fits; the last cuts
+    /// in the middle where even it is too wide. A row whose paths or `cd`
+    /// it shortened has the full text in its tooltip.
+    @ViewBuilder private func rowWords(_ parts: Parts) -> some View {
+        let (levels, shortened) = rowLevels(parts)
+        if !shortened {
+            levels[0].lineLimit(1).truncationMode(.middle)
+        } else if levels.count == 1 {
+            levels[0].lineLimit(1).truncationMode(.middle).help(Text(verbatim: fullCommand))
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach(levels.indices, id: \.self) { n in
+                    levels[n].lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .help(Text(verbatim: fullCommand))
+        }
+    }
+
+    /// The command a row shows, before any cut: the title's command
+    /// without its verb and failure reason, a leading `cd dir &&` taken
+    /// off as its folder; else the folder the daemon read for it
+    /// (`Entry.cwd`, nil at the workspace root).
+    private func commandShown(_ p: Parts) -> (command: String, reason: String, dir: String?) {
         var command = p.arg.isEmpty ? p.verb : (p.verb.hasSuffix("·") ? p.arg : p.verb + " " + p.arg)
         var reason = ""
         if entry.kind == "tool_failed", let r = command.range(of: " – ", options: .backwards) {
@@ -681,12 +741,23 @@ struct ToolLine: View {
             command = String(command[..<r.lowerBound])
         }
         for prefix in ["Run ", "Ran ", "Running "] where command.hasPrefix(prefix) { command = String(command.dropFirst(prefix.count)) }
+        if let s = PathDisplay.splitCd(command) { return (s.rest, reason, pathDisplay.folder(s.dir)) }
+        let dir = entry.kind == "tool_call" && !entry.command.isEmpty ? pathDisplay.folder(entry.cwd) : nil
+        return (command, reason, dir)
+    }
+
+    /// “Ran npm test search”, “Ran npm run lint · allowed by policy
+    /// “lint””, “Ran npm run build · failed – exited 2”; a folder its `cd`
+    /// named after it in `faint`, “Ran git log -1 in /tmp/…/bisect”.
+    private func commandLine(command: String, reason: String, dir: String?) -> Text {
+        var runs = TextRuns()
         let running = entry.kind == "tool_call" && ["pending", "in_progress"].contains(entry.toolStatus)
         let verb = entry.kind == "permission" ? String(localized: "Run", comment: "Tool line: a command that waits for approval")
             : running ? String(localized: "Running", comment: "Tool line: a command that runs")
             : String(localized: "Ran", comment: "Tool line: a command that ran")
         runs.add(verb + " ", Palette.dim)
         runs.add(command, Palette.ink, font: .style(.code))
+        if let dir { runs.add(" " + String(localized: "in \(dir)"), Palette.faint) }
         switch entry.kind {
         case "permission":
             runs.add(" · " + (inSubagent ? String(localized: "waits for you", comment: "Tool line: a subagent's permission waits")
@@ -701,10 +772,10 @@ struct ToolLine: View {
         return runs.text
     }
 
-    private func line(_ p: (verb: String, arg: String, added: String, deleted: String)) -> Text {
+    private func line(_ p: Parts, arg: String) -> Text {
         var runs = TextRuns()
         runs.add(p.verb, Palette.dim)
-        if !p.arg.isEmpty { runs.add(" " + p.arg, Palette.ink, font: .style(.code)) }
+        if !arg.isEmpty { runs.add(" " + arg, Palette.ink, font: .style(.code)) }
         if !p.added.isEmpty { runs.add(" " + p.added, Palette.add) }
         if !p.deleted.isEmpty { runs.add(" " + p.deleted, Palette.del) }
         // “Edit src/cart/tax.ts +12 −3 · 1 hunk ›”, or “· 2 hunks ·
@@ -781,9 +852,10 @@ struct ToolLine: View {
 }
 
 /// A subagent on the trail (SubagentHead): a node with its task
-/// and how far it is, no card; its calls hang 21 pt in as an inner trail
-/// while it runs or waits, and it folds to its report's first line once it
-/// ended. A click on the row folds it; a click on the task or ↩ opens its
+/// and how far it is, no card, one row; its calls hang 21 pt in as an
+/// inner trail when opened. Once it ended its report's first line is in
+/// the tooltip; only a failed one keeps it under the head, in `ink`, with
+/// the failure dot before its facts. A click on the row folds it; a click on the task or ↩ opens its
 /// lane beside the transcript (`SubagentLane`) when the daemon named the
 /// subagent, Space its Quick Look (`SubagentQuickLook`); while it shows
 /// there the head stays closed with “beside →”. ⌘↩ (its lane widened) is
@@ -839,9 +911,13 @@ struct SubagentBranch: View {
                         TrailLine(path: TrailPath(x: StepTrail.indent + StepTrail.x, from: 0, to: StepTrail.reach))
                     }
                 }
-            } else if !isOpen, let report {
+            } else if !isOpen, isFailed, let report {
+                // Only a failure keeps its report's line under the head, in
+                // `ink`, so it reads without opening anything; every other
+                // ended head is one row (its report in the tooltip, Quick
+                // Look and the lane).
                 Text(verbatim: report)
-                    .foregroundStyle(Palette.dim)
+                    .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.leading, StepTrail.indent)
@@ -864,10 +940,11 @@ struct SubagentBranch: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help(Text(verbatim: task))
+                .help(Text(verbatim: tooltip))
                 .onTapGesture { open() }
             Spacer(minLength: Space.s2)
             if beside { BesideTag() }
+            if isFailed { Dot(color: Palette.red, size: Layout.smallDot).accessibilityHidden(true) }
             Text(verbatim: facts)
                 .font(.style(.meta))
                 .foregroundStyle(Palette.dim)
@@ -952,8 +1029,18 @@ struct SubagentBranch: View {
         return SubagentWords.headline(status: status, startedAt: spawn.ts, endedAt: end, tools: tools, files: 0)
     }
 
-    /// Its report's first line when folded: the daemon's report, else its
-    /// last message.
+    private var isFailed: Bool {
+        (agent?.status ?? spawn.agentStatus) == SubagentStatus.failed
+    }
+
+    /// The task, and once it ended its report's first line.
+    private var tooltip: String {
+        guard isEnded, let report else { return task }
+        return task + "\n" + report
+    }
+
+    /// Its report's first line: the daemon's report, else its last
+    /// message.
     private var report: String? {
         let r = agent?.report ?? ""
         let text = r.isEmpty ? (children.last { $0.kind == "message" && $0.parent == spawn.toolCallId }?.text ?? "") : r
@@ -1180,6 +1267,14 @@ extension EnvironmentValues {
     /// turn's last block, `TranscriptBlock.streaming`): its sources list
     /// is cut from the body before it completes; nil: none streams.
     @Entry var streamingMessage: Int? = nil
+    /// The seq of the agent's thought still being written
+    /// (`TranscriptBlock.streamingThought`): it shows three lines, every
+    /// other thought one; nil: none streams.
+    @Entry var streamingThought: Int? = nil
+    /// Paths in tool rows, the facts line and the strip short
+    /// (`PathDisplay`, against the shown workspace's folder); without one,
+    /// only the home folder reads `~`.
+    @Entry var pathDisplay = PathDisplay()
     /// The hunks of each edit, by tool call id (`EditHunks`); empty: the
     /// edit lines say nothing about hunks.
     @Entry var editHunks: [String: Int] = [:]

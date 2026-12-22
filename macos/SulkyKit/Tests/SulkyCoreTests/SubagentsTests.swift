@@ -219,7 +219,7 @@ struct SubagentsTests {
     }
 
 
-    @Test func stripOrdersWaitsRunningThenEndedNewestFirst() {
+    @Test func stripShowsWaitsThenRunningAndCountsWhatEnded() {
         let subs = [
             Self.sub("r2", start: turn + 300),
             Self.sub("r1", start: turn + 100),
@@ -231,22 +231,17 @@ struct SubagentsTests {
             Self.sub("edge", status: SubagentStatus.cancelled, start: turn - 50, end: turn),
         ]
         let (tiles, more) = StripTiles.make(subagents: subs, entries: [], turnStartMs: turn, nowMs: turn + 1000)
-        #expect(tiles.map(\.id) == ["w", "r1", "r2", "d2", "d1"])
-        #expect(more == 1)
+        #expect(tiles.map(\.id) == ["w", "r1", "r2"], "an ended one is no tile")
         #expect(tiles[0].waits && !tiles[0].ended)
-        #expect(tiles[3].ended && !tiles[3].waits)
-        let all = StripTiles.make(subagents: subs, entries: [], turnStartMs: turn, nowMs: turn + 1000, maxTiles: 10)
-        #expect(all.tiles.map(\.id) == ["w", "r1", "r2", "d2", "d1", "edge"],
-                "ended before the turn, or with no end seen, are left out; one ending as it starts stays")
-        #expect(all.moreDone == 0)
+        #expect(tiles.allSatisfy { !$0.ended })
+        #expect(more == 3, "d1, d2 and edge ended in the turn; one ended before it, or with no end seen, is not counted")
     }
 
     @Test func activeTilesAreNeverCut() {
-        let subs = (0..<4).map { Self.sub("r\($0)", start: turn + $0) }
+        let subs = (0..<6).map { Self.sub("r\($0)", start: turn + $0) }
             + [Self.sub("d", status: SubagentStatus.done, start: turn, end: turn + 5)]
-        let (tiles, more) = StripTiles.make(subagents: subs, entries: [], turnStartMs: turn, nowMs: turn + 10,
-                                            maxTiles: 2)
-        #expect(tiles.map(\.id) == ["r0", "r1", "r2", "r3"])
+        let (tiles, more) = StripTiles.make(subagents: subs, entries: [], turnStartMs: turn, nowMs: turn + 10)
+        #expect(tiles.map(\.id) == ["r0", "r1", "r2", "r3", "r4", "r5"])
         #expect(more == 1)
     }
 
@@ -308,13 +303,13 @@ struct SubagentsTests {
         #expect(other.label == "github: create_issue")
     }
 
-    @Test func endedShowsItsReportsFirstLine() {
+    @Test func endedOnesLeaveTheStripAtOnce() {
         let subs = [
             Self.sub("d", status: SubagentStatus.done, start: turn, end: turn + 5, report: "\n  Found 3 callers. \nmore"),
             Self.sub("e", status: SubagentStatus.failed, start: turn, end: turn + 4),
         ]
-        let tiles = StripTiles.make(subagents: subs, entries: [], turnStartMs: turn, nowMs: turn + 10).tiles
-        #expect(tiles.map(\.now) == [.report("Found 3 callers."), .none])
+        let made = StripTiles.make(subagents: subs, entries: [], turnStartMs: turn, nowMs: turn + 10)
+        #expect(made.tiles.isEmpty && made.moreDone == 2)
     }
 
     // MARK: TimelineLayout
