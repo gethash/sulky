@@ -383,6 +383,7 @@ var handlerScopes = map[string][]keyScope{
 	"outKey":          {scopeOutput},
 	"argsKey":         {scopePlan},
 	"formKey":         {scopeForm},
+	"nameKey":         {scopeForm},
 	"updateInput":     {scopeComposer, scopeForm, scopeConfirm},
 	"archivedKey":     {scopeOverview, scopeArchived},
 	"restoreKey":      {scopeRestore},
@@ -393,6 +394,8 @@ var handlerScopes = map[string][]keyScope{
 var notInHelp = map[string][]string{
 	// p in one subagent only says that you can't write to a subagent.
 	"focusKey": {"p"},
+	// Editing a name: backspace is text editing, not a command.
+	"nameKey": {"backspace"},
 }
 
 // packageFiles parses the package's non-test files.

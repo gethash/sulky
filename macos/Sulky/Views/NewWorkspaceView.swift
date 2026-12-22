@@ -56,7 +56,7 @@ struct NewWorkspaceView: View {
     /// What the dry run depends on: the place and the prompt's first words.
     private var previewKey: String {
         let words = draft.composer.plainText.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ")
-        return [draft.project, draft.place.rawValue, draft.base, draft.branch, words].joined(separator: "\u{0}")
+        return [draft.project, draft.place.rawValue, draft.base, draft.branch, draft.customName ?? "", words].joined(separator: "\u{0}")
     }
 
     private func projectName(_ id: String) -> String {
@@ -97,12 +97,13 @@ struct CreatingComposer: View {
                     Text(verbatim: billing).lineLimit(1).truncationMode(.tail)
                 }
                 Spacer(minLength: Space.s2)
-                Text(draft.goesThere ? LocalizedStringResource("this branch is already checked out", comment: "New workspace: the chosen branch is open elsewhere")
-                                     : LocalizedStringResource("↩ creates · ⇧↩ new line", comment: "New workspace: keys"))
+                Text(draft.nameIsTaken ? LocalizedStringResource("the name is taken", comment: "New workspace: the Branch field's name is held by an active workspace, nothing is created")
+                     : draft.goesThere ? LocalizedStringResource("this branch is already checked out", comment: "New workspace: the chosen branch is open elsewhere")
+                                       : LocalizedStringResource("↩ creates · ⇧↩ new line", comment: "New workspace: keys"))
                     .lineLimit(1)
                 SendButton(title: draft.goesThere ? LocalizedStringResource("Go There", comment: "New workspace: open the workspace that has the branch")
                                                   : LocalizedStringResource("Create", comment: "New workspace: the button"),
-                           enabled: !draft.busy && (draft.goesThere || c.canSend)) {
+                           enabled: !draft.busy && !draft.nameIsTaken && (draft.goesThere || c.canSend)) {
                     // Go There needs no words: it takes what is typed along.
                     if draft.goesThere { draft.goThere() } else { Task { _ = await c.send() } }
                 }
@@ -371,6 +372,7 @@ struct PlaceMenu: View {
     @State private var branches = false
     @State private var filter = ""
     @FocusState private var filterFocused: Bool
+    @FocusState private var branchFocused: Bool
 
     init(draft: NewWorkspaceDraft) {
         self.draft = draft
@@ -400,6 +402,12 @@ struct PlaceMenu: View {
         .background(Palette.raised)
         .font(.style(.body))
         .onAppear { branches = draft.place == .branch && draft.branch.isEmpty }
+        // Tab goes into the Branch field (the rows are not in the key loop).
+        .onKeyPress(.tab) {
+            guard !list, !draft.noGit, !draft.noCommits else { return .ignored }
+            branchFocused = true
+            return .handled
+        }
         // The first commit may have landed since the composer opened.
         .task { if draft.noCommits { await draft.reloadBranches() } }
     }
@@ -449,20 +457,7 @@ struct PlaceMenu: View {
                     .padding(.bottom, Space.s1)
                     .accessibilityIdentifier("place.noCommits")
             } else {
-                // 11 pt `dim` like a head, 16 pt in; it wraps to a second line
-                // and never truncates. Before the first letter: sulky/…
-                TextRuns()
-                    .adding(String(localized: "The branch is named from your prompt:", comment: "Place menu: how the new branch is named, then the branch"), Palette.dim)
-                    .adding(" ", Palette.dim)
-                    .adding(draft.newBranchName ?? "sulky/…", Palette.dim, font: .system(size: 11, design: .monospaced))
-                    .text
-                    .font(.style(.meta))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
-                    .padding(.bottom, Space.s1)
-                    .accessibilityIdentifier("place.branchName")
+                BranchField(draft: draft, focus: $branchFocused)
             }
         }
     }
@@ -608,5 +603,124 @@ private extension View {
     /// One VoiceOver element: the row and its reason read together.
     @ViewBuilder func combinedForVoiceOver(_ on: Bool) -> some View {
         if on { accessibilityElement(children: .combine) } else { self }
+    }
+}
+
+
+/// The Branch field at the foot of the place menu: “Branch” beside the name
+/// of a new branch (a fixed “sulky/” and the short name), and under it one
+/// line that says whose the name is. Empty, the prompt names the branch and
+/// the field shows that name dim; typing makes the name the person's; a
+/// name an active workspace holds is offered the next free one; a name
+/// whose branch exists continues it. The line wraps, never truncates.
+private struct BranchField: View {
+    @Bindable var draft: NewWorkspaceDraft
+    var focus: FocusState<Bool>.Binding
+
+    private var mono: Font { .system(size: 12, design: .monospaced) }
+
+    var body: some View {
+        let state = draft.branchState
+        let taken: Bool = { if case .taken = state { return true } else { return false } }()
+        HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+            Text("Branch", comment: "Place menu: the label of the new branch's name field")
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+                .frame(width: 44, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 0) {
+                    Text(verbatim: BranchName.prefix).font(mono).foregroundStyle(Palette.dim)
+                    TextField(text: $draft.branchField, prompt: Text(verbatim: derived(state) ?? "…")) {
+                        Text("Branch", comment: "Place menu: the label of the new branch's name field")
+                    }
+                    .textFieldStyle(.plain)
+                    .font(mono)
+                    .foregroundStyle(Palette.ink)
+                    .focused(focus)
+                    .onChange(of: draft.branchField) { _, typed in
+                        // What typing leaves of a name; an empty field is
+                        // the prompt's again.
+                        let name = BranchName.normalize(typed)
+                        if name != typed { draft.branchField = name }
+                    }
+                    .onSubmit {
+                        // ↩ goes back to the prompt.
+                        draft.placeOpen = false
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(80))
+                            draft.composer.focus()
+                        }
+                    }
+                    .accessibilityLabel(Text("Branch", comment: "Place menu: the label of the new branch's name field"))
+                    .accessibilityValue(Text(verbatim: BranchName.prefix + (BranchName.chosen(draft.branchField) ?? derived(state) ?? "")))
+                    .accessibilityHint(Text(verbatim: words(state)))
+                    .accessibilityIdentifier("place.branchField")
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 24)
+                .background(Palette.fill1, in: RoundedRectangle(cornerRadius: Radius.row))
+                // A taken name keeps the ring a focused field has.
+                .overlay(RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Palette.ink, lineWidth: focus.wrappedValue || taken ? 1 : 0))
+                note(state)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, Space.s1)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("place.branchName")
+    }
+
+    /// The name the prompt gives, shown dim in the empty field.
+    private func derived(_ state: BranchName.State) -> String? {
+        if case .follows(let d) = state { return d }
+        return nil
+    }
+
+    /// The line under the field, as one sentence (VoiceOver's hint too).
+    private func words(_ state: BranchName.State) -> String {
+        switch state {
+        case .follows:
+            String(localized: "from your prompt · also the folder’s name · type to choose your own", comment: "Place menu, Branch field: the prompt names the branch")
+        case .own:
+            String(localized: "your name · also the folder’s name · empty follows the prompt again", comment: "Place menu, Branch field: the person typed the name")
+        case .taken(let t):
+            String(localized: "“\(t.name)” is taken by an active workspace.", comment: "Restore sheet: the name is taken")
+        case .continues(let name):
+            String(localized: "continues \(BranchName.prefix + name)", comment: "Place menu, Branch field: the name's branch exists and is continued")
+        }
+    }
+
+    @ViewBuilder private func note(_ state: BranchName.State) -> some View {
+        switch state {
+        case .follows, .own:
+            Text(verbatim: words(state)).foregroundStyle(Palette.dim)
+                .font(.style(.meta)).fixedSize(horizontal: false, vertical: true)
+        case .taken(let t):
+            HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                Text(verbatim: words(state)).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !t.suggestion.isEmpty {
+                    Button { draft.useSuggestedName() } label: { Text("Use \(t.suggestion)", comment: "Restore sheet: take the next free name") }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("place.useSuggestion")
+                }
+            }
+            .font(.style(.meta))
+        case .continues(let name):
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Image(systemName: "arrow.triangle.branch").font(.system(size: 10)).foregroundStyle(Palette.dim)
+                continuesText(name).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.style(.meta))
+        }
+    }
+
+    /// “continues sulky/tax”, the branch in mono.
+    private func continuesText(_ name: String) -> Text {
+        let branch = BranchName.prefix + name
+        var a = AttributedString(String(localized: "continues \(branch)", comment: "Place menu, Branch field: the name's branch exists and is continued"))
+        a.foregroundColor = Palette.ink
+        if let r = a.range(of: branch, options: .backwards) { a[r].font = .system(size: 11, design: .monospaced) }
+        return Text(a)
     }
 }

@@ -21806,6 +21806,18 @@
         }
       }
     },
+    "continues %@": {
+      "comment": "Place menu, Branch field: the name's branch exists and is continued",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "setzt %@ fort"
+          }
+        }
+      }
+    },
     "copied %@": {
       "comment": "Result line",
       "localizations": {
@@ -23488,6 +23500,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "aus diesem Turn"
+          }
+        }
+      }
+    },
+    "from your prompt · also the folder’s name · type to choose your own": {
+      "comment": "Place menu, Branch field: the prompt names the branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aus deinem Prompt · auch der Name des Ordners · tippe für einen eigenen"
           }
         }
       }
@@ -28596,6 +28620,18 @@
         }
       }
     },
+    "the name is taken": {
+      "comment": "New workspace: the Branch field's name is held by an active workspace, nothing is created",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Name ist vergeben"
+          }
+        }
+      }
+    },
     "the output goes with your next prompt": {
       "comment": "Composer: a ! run's output goes along",
       "extractionState": "manual",
@@ -29876,6 +29912,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "dem Agenten deines Ordners"
+          }
+        }
+      }
+    },
+    "your name · also the folder’s name · empty follows the prompt again": {
+      "comment": "Place menu, Branch field: the person typed the name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dein Name · auch der Name des Ordners · leer folgt wieder dem Prompt"
           }
         }
       }

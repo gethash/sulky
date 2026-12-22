@@ -237,6 +237,9 @@ func (d *Daemon) createWorkspaceBy(q api.WorkspaceCreateParams, spawnedBy string
 		w, err = d.ws.Create(q.Project, q.Name, opt)
 	}
 	if err != nil {
+		if !derived {
+			err = d.nameTaken(err, q.Project, q.Name)
+		}
 		return w, noCommits(err)
 	}
 	return d.created(w, q, p, from)
@@ -276,17 +279,36 @@ func (d *Daemon) created(w store.Workspace, q api.WorkspaceCreateParams, p confi
 	return w, nil
 }
 
+// nameTaken says a name the person chose is held by an active workspace
+// as workspace.restore does (workspace_name_taken with the next free name),
+// so the New Workspace field can offer that name; other errors pass.
+func (d *Daemon) nameTaken(err error, projectID, name string) error {
+	if !errors.Is(err, workspace.ErrNameTaken) {
+		return err
+	}
+	free, ferr := d.ws.FreeName(projectID, name)
+	if ferr != nil {
+		return err
+	}
+	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v: choose another name, e.g. %s", err, free),
+		Msg: msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", free)}
+}
+
 // previewWorkspace is workspace.create's dry run.
 func (d *Daemon) previewWorkspace(q api.WorkspaceCreateParams) (store.Workspace, error) {
 	p, ok := d.config().Project[q.Project]
 	if !ok {
 		return store.Workspace{}, &api.Error{Code: api.CodeNotFound, Message: "unknown project " + q.Project}
 	}
+	named := q.Name != ""
 	opt, err := d.createOptions(&q, p)
 	if err != nil {
 		return store.Workspace{}, err
 	}
 	w, err := d.ws.Preview(q.Project, q.Name, opt)
+	if named {
+		err = d.nameTaken(err, q.Project, q.Name)
+	}
 	if err == nil && (q.Prompt != "" || len(q.Attachments) > 0) {
 		w.Start = &store.WorkspaceStart{Harness: q.Harness, Model: q.Model, Effort: q.Effort, Stop: q.Stop}
 	}

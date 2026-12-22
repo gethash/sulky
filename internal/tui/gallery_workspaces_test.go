@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"cmp"
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -294,7 +297,7 @@ func (g *galleryConn) loadConcept() {
 // preview is workspace.create's dry run for N: the name from the prompt,
 // a setup where the project has one, the next port block.
 func (g *galleryConn) preview(q api.WorkspaceCreateParams) store.Workspace {
-	name := workspaceName(q.Prompt)
+	name := cmp.Or(q.Name, workspaceName(q.Prompt))
 	w := store.Workspace{ProjectID: q.Project, Name: name, Kind: store.KindWorktree, PortBase: 10100, State: store.WSSettingUp}
 	switch q.Place {
 	case api.PlaceDirect:
@@ -306,9 +309,28 @@ func (g *galleryConn) preview(q api.WorkspaceCreateParams) store.Workspace {
 			w.Repos = append(w.Repos, store.WorkspaceRepo{RepoID: q.Project + "/api", IsWorktree: true, Branch: q.Branch, CheckedOut: h})
 		}
 	default:
-		w.Repos = []store.WorkspaceRepo{{RepoID: q.Project + "/site", IsWorktree: true, Branch: "sulky/" + name}}
+		reused := slices.ContainsFunc(g.branches[q.Project], func(b workspace.Branch) bool { return b.Name == "sulky/"+name })
+		w.Repos = []store.WorkspaceRepo{{RepoID: q.Project + "/site", IsWorktree: true, Branch: "sulky/" + name, Reused: reused}}
 	}
 	return w
+}
+
+// freeName is the next free name when q gives one an active workspace of
+// the project holds, else "".
+func (g *galleryConn) freeName(q api.WorkspaceCreateParams) string {
+	held := func(name string) bool {
+		return slices.ContainsFunc(g.status.Rows, func(r api.BoardRow) bool {
+			return r.Workspace.ProjectID == q.Project && r.Workspace.Name == name
+		})
+	}
+	if q.Name == "" || !held(q.Name) {
+		return ""
+	}
+	for i := 2; ; i++ {
+		if n := fmt.Sprintf("%s-%d", q.Name, i); !held(n) {
+			return n
+		}
+	}
 }
 
 // workspaceName is the daemon's name from a prompt's first words, roughly.

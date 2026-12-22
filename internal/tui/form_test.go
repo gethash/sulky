@@ -7,7 +7,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
 )
@@ -23,7 +26,7 @@ func TestNewWorkspaceForm(t *testing.T) {
 	}
 	typeText(m, "Show the tax per item")
 	drive(t, m, m.formPreview(), 0)
-	if v := plain(m); !strings.Contains(v, "branch sulky/show-the-tax-per-item · setup runs · ports 10100–10109") {
+	if v := plain(m); !strings.Contains(v, "branch sulky/show-the-tax-per-item · from the prompt · setup runs · ports 10100–10109") {
 		t.Fatalf("preview:\n%s", v)
 	}
 	if p := r.find(api.MWorkspaceCreate); len(p) == 0 || !strings.Contains(p[len(p)-1], `"dry_run":true`) {
@@ -59,7 +62,7 @@ func TestNewWorkspaceOnABranch(t *testing.T) {
 		t.Fatalf("main is the folder's branch: place %q", m.form.place)
 	}
 	key(t, m, "tab", "tab") // new branch, existing branch
-	key(t, m, "enter")      // sulky/checkout-v2, open in Round tax per order
+	key(t, m, "enter")      // sulky/cart-tax, open in Round tax per order
 	if h := m.form.goesTo(); h == nil || h.Workspace != "shop/round-tax" {
 		t.Fatalf("goes to %+v", h)
 	}
@@ -233,5 +236,224 @@ func TestFormBranchErrors(t *testing.T) {
 	key(t, m2, "N", "tab")
 	if v := plain(m2); !strings.Contains(v, "no branches") {
 		t.Fatalf("no branches:\n%s", v)
+	}
+}
+
+// branchName keeps what ids.ValidSlug takes: lower case, - for space and /,
+// nothing else outside [a-z0-9._-], a letter or digit first, 63 at most.
+func TestBranchName(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"checkout-v2", "checkout-v2"},
+		{"Checkout V2", "checkout-v2"},
+		{"feat/login page", "feat-login-page"},
+		{"a.b_c-d", "a.b_c-d"},
+		{"über cool!", "ber-cool"},
+		{"--lead", "lead"},
+		{"._x", "x"},
+		{"!!!", ""},
+		{"", ""},
+		{strings.Repeat("a", 70), strings.Repeat("a", 63)},
+	} {
+		if got := branchName(c.in); got != c.want {
+			t.Errorf("branchName(%q) = %q, want %q", c.in, got, c.want)
+		}
+		if got := branchName(c.in); got != "" && !ids.ValidSlug(got) {
+			t.Errorf("branchName(%q) = %q is no valid slug", c.in, got)
+		}
+	}
+}
+
+// ctrl+r turns the branch line into a field; what is typed is cleaned as it
+// goes in and is sent as the name, in the dry runs and in the create; the
+// prompt no longer changes it; esc gives the name back to the prompt.
+func TestNewWorkspaceOwnName(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	pick(m, "board", "shop/cart-tax")
+	key(t, m, "N")
+	typeText(m, "Show the tax per item")
+	drive(t, m, m.formPreview(), 0)
+	if v := plain(m); !strings.Contains(v, "ctrl+r name") {
+		t.Fatalf("keys:\n%s", v)
+	}
+	key(t, m, "ctrl+r")
+	if !m.form.naming {
+		t.Fatal("ctrl+r opens the field")
+	}
+	typeText(m, "Tax/Month 2!")
+	if m.form.name != "tax-month-2" {
+		t.Fatalf("name %q", m.form.name)
+	}
+	if m.ta.Value() != "Show the tax per item" {
+		t.Fatalf("the prompt took keys: %q", m.ta.Value())
+	}
+	drive(t, m, m.formPreview(), 0)
+	v := plain(m)
+	for _, want := range []string{"branch   sulky/tax-month-2█", "your name · also the folder · empty follows the prompt", "setup runs · ports 10100–10109", "branch name ─", "enter back to the prompt · esc the prompt’s name again"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("missing %q:\n%s", want, v)
+		}
+	}
+	if p := r.find(api.MWorkspaceCreate); !strings.Contains(p[len(p)-1], `"name":"tax-month-2"`) || !strings.Contains(p[len(p)-1], `"dry_run":true`) {
+		t.Fatalf("the dry run sends the name: %v", p)
+	}
+	key(t, m, "backspace")
+	if m.form.name != "tax-month-" {
+		t.Fatalf("backspace: %q", m.form.name)
+	}
+	key(t, m, "tab") // nothing is taken: tab does not leave the place
+	if m.form.place != api.PlaceNew || !m.form.naming {
+		t.Fatalf("tab in the field: %q %v", m.form.place, m.form.naming)
+	}
+	key(t, m, "enter") // back to the prompt, the name stays
+	drive(t, m, m.formPreview(), 0)
+	if m.form.naming || m.form.name != "tax-month-" {
+		t.Fatalf("enter: %+v", m.form)
+	}
+	typeText(m, " and more words")
+	drive(t, m, m.formPreview(), 0)
+	if v := plain(m); !strings.Contains(v, "branch sulky/tax-month- · your name · setup runs") || strings.Contains(v, "from the prompt") {
+		t.Fatalf("the prompt must not change a name of the person's:\n%s", v)
+	}
+	key(t, m, "ctrl+r", "esc") // the prompt names it again
+	drive(t, m, m.formPreview(), 0)
+	if m.form.naming || m.form.name != "" {
+		t.Fatalf("esc: %+v", m.form)
+	}
+	if v := plain(m); !strings.Contains(v, "from the prompt") || !strings.Contains(v, "new workspace in shop") {
+		t.Fatalf("after esc:\n%s", v)
+	}
+	if m.form == nil {
+		t.Fatal("esc in the field keeps the form")
+	}
+
+	// A name that is typed and then emptied is the prompt's again.
+	key(t, m, "ctrl+r")
+	typeText(m, "x")
+	key(t, m, "backspace", "enter")
+	if m.form.name != "" {
+		t.Fatalf("an emptied field: %q", m.form.name)
+	}
+
+	key(t, m, "ctrl+r")
+	typeText(m, "own-name")
+	key(t, m, "enter", "enter")
+	got := r.find(api.MWorkspaceCreate)
+	if last := got[len(got)-1]; strings.Contains(last, "dry_run") || !strings.Contains(last, `"name":"own-name"`) || !strings.Contains(last, `"place":"new"`) {
+		t.Fatalf("create: %s", last)
+	}
+
+	// The name is for a new branch only.
+	m2, r2 := conceptModel(t, nil)
+	pick(m2, "board", "shop/cart-tax")
+	key(t, m2, "N", "ctrl+r")
+	typeText(m2, "named")
+	key(t, m2, "enter", "tab", "tab") // existing branch, direct
+	if m2.form.place != api.PlaceDirect {
+		t.Fatalf("place %q", m2.form.place)
+	}
+	key(t, m2, "ctrl+r")
+	if m2.form.naming || !strings.Contains(m2.flash, "tab to that place") {
+		t.Fatalf("ctrl+r off a new branch: %v %q", m2.form.naming, m2.flash)
+	}
+	typeText(m2, "a prompt")
+	key(t, m2, "enter")
+	got = r2.find(api.MWorkspaceCreate)
+	if last := got[len(got)-1]; strings.Contains(last, `"name"`) {
+		t.Fatalf("a direct workspace takes no name: %s", last)
+	}
+}
+
+// A name an active workspace holds: the field says so and offers the free
+// name, tab takes it, and enter from the prompt creates nothing meanwhile.
+func TestNewWorkspaceNameTaken(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	pick(m, "board", "shop/cart-tax")
+	key(t, m, "N")
+	typeText(m, "Pay by invoice")
+	key(t, m, "ctrl+r")
+	typeText(m, "cart-tax")
+	drive(t, m, m.formPreview(), 0)
+	v := plain(m)
+	for _, want := range []string{"branch   sulky/cart-tax█   taken by an active workspace · tab uses cart-tax-2", "enter waits until the name is free", "tab cart-tax-2 · enter back to the prompt · esc the prompt’s name"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("missing %q:\n%s", want, v)
+		}
+	}
+	key(t, m, "enter") // back to the prompt: still taken
+	drive(t, m, m.formPreview(), 0)
+	if v := plain(m); !strings.Contains(v, "sulky/cart-tax · your name · taken by an active workspace") {
+		t.Fatalf("the line after enter:\n%s", v)
+	}
+	creates := len(r.find(api.MWorkspaceCreate))
+	key(t, m, "enter")
+	if m.form == nil || !strings.Contains(m.flash, "taken by an active workspace") || m.flashErr {
+		t.Fatalf("enter on a taken name: form %v, flash %q", m.form != nil, m.flash)
+	}
+	if n := len(r.find(api.MWorkspaceCreate)); n != creates {
+		t.Fatalf("a taken name must not reach the daemon: %d calls more", n-creates)
+	}
+
+	key(t, m, "ctrl+r", "tab")
+	if m.form.name != "cart-tax-2" || m.form.taken != "" {
+		t.Fatalf("tab takes the free name: %q %q", m.form.name, m.form.taken)
+	}
+	drive(t, m, m.formPreview(), 0)
+	if m.form.taken != "" || !strings.Contains(plain(m), "branch   sulky/cart-tax-2█") {
+		t.Fatalf("the free name is free:\n%s", plain(m))
+	}
+	key(t, m, "enter", "enter")
+	got := r.find(api.MWorkspaceCreate)
+	if last := got[len(got)-1]; strings.Contains(last, "dry_run") || !strings.Contains(last, `"name":"cart-tax-2"`) {
+		t.Fatalf("create: %s", last)
+	}
+}
+
+// A name taken after the dry run: the create says so and the form takes
+// the daemon's suggestion into its field.
+func TestNewWorkspaceNameTakenByTheCreate(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	pick(m, "board", "shop/cart-tax")
+	key(t, m, "N")
+	typeText(m, "Pay by invoice")
+	key(t, m, "ctrl+r")
+	typeText(m, "late")
+	key(t, m, "enter")
+	taken := false
+	r.failWith(func(method, params string) error {
+		if method == api.MWorkspaceCreate && (!strings.Contains(params, "dry_run") || taken) {
+			taken = true // from the create on, the dry run says the same
+			return &api.Error{Code: acp.CodeInvalidParams, Message: "workspace shop/late exists",
+				Msg: msg.New(msg.WorkspaceNameTaken, "name", "late", "suggestion", "late-2")}
+		}
+		return nil
+	})
+	key(t, m, "enter")
+	if m.form == nil || m.form.taken != "late-2" || !strings.Contains(m.flash, "tab uses late-2") {
+		t.Fatalf("after the refused create: %+v %q", m.form, m.flash)
+	}
+	key(t, m, "ctrl+r", "tab")
+	if m.form.name != "late-2" {
+		t.Fatalf("name %q", m.form.name)
+	}
+}
+
+// A name whose sulky/<name> branch is left from an archived workspace is
+// allowed; the line says it continues it.
+func TestNewWorkspaceNameReusesABranch(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	r.branches["shop"] = append(r.branches["shop"], workspace.Branch{Name: "sulky/old-work", CommittedAt: 1})
+	pick(m, "board", "shop/cart-tax")
+	key(t, m, "N")
+	typeText(m, "Pay by invoice")
+	key(t, m, "ctrl+r")
+	typeText(m, "old-work")
+	drive(t, m, m.formPreview(), 0)
+	if v := plain(m); !strings.Contains(v, "continues sulky/old-work · setup runs") {
+		t.Fatalf("reused branch while naming:\n%s", v)
+	}
+	key(t, m, "enter")
+	drive(t, m, m.formPreview(), 0)
+	if v := plain(m); !strings.Contains(v, "continues sulky/old-work · your name · setup runs") {
+		t.Fatalf("reused branch:\n%s", v)
 	}
 }

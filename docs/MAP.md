@@ -568,6 +568,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `GraphLayout.swift` – the commit graph's cells and strokes
   - `FileTimeline.swift` – a file's Timeline: pages, rows, rename, actions
   - `ArchiveBatch.swift` – archiving several
+  - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
   - `LastActivity.swift` – when a workspace last moved, stale after seven days
