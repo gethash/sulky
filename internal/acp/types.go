@@ -846,14 +846,21 @@ func (tc ToolCallInfo) ToolName() string {
 // AntigravityMCPToolName is the name Antigravity gives every MCP tool call.
 const AntigravityMCPToolName = "call_mcp_tool"
 
-// MCPTool returns the MCP server and tool of a tool call whose harness
-// names them only in its input, and the call's arguments (nil if none):
+// MCPTool returns the MCP server and tool of a tool call, and the call's
+// arguments (nil if none), where the harness says both apart:
+//   - Claude: a permission request's _meta.claudeCode.mcpServer.name and
+//     name (or toolName) mcp__<server>__<tool>, rawInput the arguments
+//     (docs/spikes/claude-code.md). Its tool_call frames name no server,
+//     and a name alone cannot be split when a server's name holds "__".
 //   - Codex: _meta.is_mcp_tool_call, rawInput {server, tool, arguments}.
 //     Its permission request names neither; the fold takes both from the
 //     tool call before it (docs/spikes/codex.md).
 //   - Antigravity: name call_mcp_tool, rawInput {ServerName, ToolName,
 //     Arguments} (docs/spikes/antigravity.md).
 func (tc ToolCallInfo) MCPTool() (server, tool string, args json.RawMessage, ok bool) {
+	if server, tool, ok := tc.claudeMCPTool(); ok {
+		return server, tool, tc.RawInput, true
+	}
 	if tc.Name == AntigravityMCPToolName {
 		var in struct {
 			Server    string          `json:"ServerName"`
@@ -880,6 +887,40 @@ func (tc ToolCallInfo) MCPTool() (server, tool string, args json.RawMessage, ok 
 		return "", "", nil, false
 	}
 	return in.Server, in.Tool, in.Arguments, true
+}
+
+// claudeMCPTool reads Claude's MCP permission request: the server from
+// _meta.claudeCode.mcpServer.name, the tool from what follows
+// mcp__<server>__ in the tool's name.
+func (tc ToolCallInfo) claudeMCPTool() (server, tool string, ok bool) {
+	var m struct {
+		Claude struct {
+			MCPServer struct {
+				Name string `json:"name"`
+			} `json:"mcpServer"`
+		} `json:"claudeCode"`
+	}
+	if len(tc.Meta) == 0 || json.Unmarshal(tc.Meta, &m) != nil || m.Claude.MCPServer.Name == "" {
+		return "", "", false
+	}
+	server = m.Claude.MCPServer.Name
+	tool, ok = strings.CutPrefix(tc.ToolName(), "mcp__"+claudeNamePart(server)+"__")
+	if !ok || tool == "" {
+		return "", "", false
+	}
+	return server, tool, true
+}
+
+// claudeNamePart is a server's name as Claude's adapter puts it into a
+// tool's name: every character outside A-Z, a-z, 0-9, _ and - becomes _
+// (config.mcpNamePart, which acp cannot import).
+func claudeNamePart(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return '_'
+	}, s)
 }
 
 // ---- subagents and self-started runs (harness specific, in _meta) ----

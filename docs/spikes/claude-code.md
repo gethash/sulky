@@ -144,6 +144,8 @@ They were triggered with `mode=default` and "file write". In contrast, an `ls -l
 - The option IDs are adapter-specific. sulky therefore always selects based on `kind` (`acp.PickOption`).
 - For permission rules (M2), the `toolCall.kind` and `rawInput` (`command`, `file_path`) fields are the appropriate ones.
 
+**MCP tools** (adapter 0.117.1, from sulky's own logs, no probe; plan mode and `ask`): the request names the tool as `name` and `_meta.claudeCode.toolName` (`mcp__<server>__<tool>`, server and tool with every character outside A-Z, a-z, 0-9, `_` and `-` as `_`), the server unchanged as `_meta.claudeCode.mcpServer {name, source}` (`dynamic` for servers from `session/new`), the arguments as the whole `rawInput` (`{}` for none), `kind: "other"`, title `<server>: <tool>`. In plan mode the options are `allow_once` ("Yes") and `reject_once` ("No") only. The `tool_call` frames carry `toolName` but no `mcpServer`. **Implemented:** `acp.ToolCallInfo.MCPTool` reads server and tool from a request with `mcpServer` and nothing else, since a server's name may hold `__`; the approval then carries `<server>.<tool>` and its arguments, and a tool rule matches it in the neutral form (issue #48, where the card showed the bare `{}`).
+
 ## session/load and `claude --resume` (§11, §19.4)
 
 - **`session/load` works in a new process:**

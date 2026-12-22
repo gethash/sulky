@@ -1270,7 +1270,8 @@ path = %q
 	say("web/a", "PERMIT:mcp:sulky.commit", "permission: allow")
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/a"}, Text: "PERMIT:mcp:sulky.pull_request"}, nil)
 	ap := e.waitApproval("web/a")
-	if ap.Title != "sulky: pull_request" {
+	// The UIs word it as sulky's call, without its "{}" (issue #48).
+	if ap.Title != "sulky: pull_request" || ap.MCP != "sulky.pull_request" || ap.Detail != "" {
 		t.Fatalf("approval for another tool: %+v", ap)
 	}
 	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: ap.ID, Decision: "reject_once"}, nil)
