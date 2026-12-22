@@ -20,8 +20,8 @@ import Testing
     static let prompt = Entry(seq: 1, ts: now - 200_000, kind: "prompt", text: "go")
 
     /// A subagent that runs or waits shows, with or without a turn (a
-    /// background one outlives its turn); one that ended shows only while
-    /// the turn it ended in runs; one that ended before the turn does not.
+    /// background one outlives its turn); one that ended is no tile – it
+    /// counts in “+n done” while the turn it ended in runs.
     @Test func visibility() {
         let running = [Self.sub("a", SubagentStatus.running, started: Self.now - 10_000)]
         #expect(StripWords.visible(subagents: running, entries: [Self.prompt], turnRunning: false, nowMs: Self.now))
@@ -30,7 +30,8 @@ import Testing
         #expect(!StripWords.visible(subagents: [], entries: [Self.prompt], turnRunning: true, nowMs: Self.now))
         #expect(StripWords.visible(subagents: running, entries: [Self.prompt], turnRunning: true, nowMs: Self.now))
         let doneNow = [Self.sub("a", SubagentStatus.done, started: Self.now - 100_000, ended: Self.now - 50_000)]
-        #expect(StripWords.visible(subagents: doneNow, entries: [Self.prompt], turnRunning: true, nowMs: Self.now))
+        #expect(!StripWords.visible(subagents: doneNow, entries: [Self.prompt], turnRunning: true, nowMs: Self.now))
+        #expect(StripWords.tiles(subagents: doneNow, entries: [Self.prompt], turnRunning: true, nowMs: Self.now).moreDone == 1)
         #expect(!StripWords.visible(subagents: doneNow, entries: [Self.prompt], turnRunning: false, nowMs: Self.now))
         // After the turn: the running one alone, no "+n done" for the rest.
         let mixed = running + [Self.sub("d", SubagentStatus.done, started: Self.now - 100_000, ended: Self.now - 50_000)]
@@ -44,12 +45,12 @@ import Testing
         #expect(StripWords.visible(subagents: running, entries: [], turnRunning: true, nowMs: Self.now))
     }
 
-    /// Ended ones past `maxTiles` fold into “+n done”; waiting ones first.
+    /// Ended ones fold into “+n done”; waiting ones first.
     @Test func moreDone() {
         let subs = [Self.sub("r", SubagentStatus.running, started: Self.now - 50_000),
                     Self.sub("w", SubagentStatus.waits, started: Self.now - 40_000),
                     Self.sub("d", SubagentStatus.done, started: Self.now - 90_000, ended: Self.now - 30_000)]
-        let made = StripWords.tiles(subagents: subs, entries: [Self.prompt], turnRunning: true, nowMs: Self.now, maxTiles: 2)
+        let made = StripWords.tiles(subagents: subs, entries: [Self.prompt], turnRunning: true, nowMs: Self.now)
         #expect(made.tiles.map(\.id) == ["w", "r"])
         #expect(made.moreDone == 1)
         #expect(StripWords.more(1).contains("1"))

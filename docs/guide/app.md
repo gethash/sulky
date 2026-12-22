@@ -87,9 +87,13 @@ Each turn stands on one hairline, its spine, from the turn's first step to its e
 
 #### The running turn
 
-Your prompt stands between spines. While a turn runs, a two-line block saying what the agent does right now is its last node; while a call waits on you, that call is. It is led by sulky's `s_` as a small dot display. Line 1 says what the agent does: where it only thinks, a joke word instead of “Thinking” (in English in every language; VoiceOver still says “Thinking”), a new one every few seconds that fades into the next; real work keeps its words (“Editing `tax.ts`”); three green dots after it wave as fast as the output flows.
+Your prompt stands between spines. While a turn runs, one line saying what the agent does right now is its last node; while a call waits on you, that call is. It is led by sulky's `s_` as a small dot display. It says what the agent does: where it only thinks, a joke word instead of “Thinking” (in English in every language; VoiceOver still says “Thinking”), a new one every few seconds that fades into the next; real work keeps its words (“Editing `tax.ts`”), and while the agent only waits for its subagents, “Waiting on 2 subagents”; three green dots after it wave as fast as the output flows.
 
-Line 2 has the turn's time, its tools, the context it added and “esc to interrupt”. The display lights column by column on each new word, its cursor row blinks while output arrives, and after a few quiet seconds (“quiet for 12s”) its dots sink and come back with the next output. The block stands a little below the running turn's spine.
+After the words come the turn's time, its tools, the context it added and “esc to interrupt”, faint; in a narrow column they cut first, the words stay. The display lights column by column on each new word, its cursor row blinks while output arrives, and after a few quiet seconds (“quiet for 12s”) its dots sink and come back with the next output. The line stands a little below the running turn's spine.
+
+The running turn folds as it goes: each of the agent's messages and thoughts heads a step, and once a newer one follows, the calls under it fold into one row (“2 reads · 1 edit +6 −2 · 0.4 s”, “· 1 failed” when one failed): a click, ↩ or → opens it, ← closes it, ⌥⌘O opens every step. A failure, a call that waits on you, your own decisions, a running subagent and a plan stay visible as rows. A message the agent wrote on its way, not its answer, reads dim with a faint dot; the answer stays in ink. An ended thought is one line (“Thought · first words…”) that opens to the whole thought; only the thought being written shows three lines. Rows sit 4 pt apart, a message or thought 20 pt below the work before it; opening and closing moves 0.2 s, not at all with Reduce Motion.
+
+Paths read short: inside the workspace relative to it, your home as `~`, `/private` dropped before `/tmp` and `/var`, and a path too long for the row cut in the middle, keeping its last two parts. A command that starts with `cd dir &&` shows the rest with a faint “in dir”. The full text is in the tooltip, the command's IN card, Copy Command and ⌘C.
 
 With Reduce Motion the display is lit and still, one word plainly fades into the next and the dots stand still. While a call runs its icon works (a fetch's globe turns, a read's book pages, a search's lens sweeps, an edit's pencil writes, a command types after its prompt, anything else turns a gear) and rests once the call ended.
 
@@ -113,7 +117,7 @@ They are labelled “as the file stands now”, since they come from the run's d
 
 A tool call that put out text ends in a chevron after its words. A click on the row, or → on the focused row, opens that call's output under it; ← or another click closes it. The block shows the last 10 lines in SF Mono, unwrapped (a long line scrolls sideways); “Show all 42 lines” on top opens the rest in place, and when the daemon cut some (it keeps the last 200 lines, at most 16 KB, per call) the top line says “… 160 lines cut”. ⌥⌘O opens every call's output at once in the same block; ⌥⌘O again closes them, the calls you opened stay open. What is open survives scrolling. A failed call carries a red dot and “· failed” on its own row.
 
-Select text inside a tool’s output and press ⌘C, or hover over the block and click Copy to take the whole retained output. The tool row’s context menu offers Copy Command and Copy Output. Pressing ⌘C on the focused row copies the full command, even when the row shows a shortened version. Thoughts show bold, italic and code and are limited to three lines.
+Select text inside a tool’s output and press ⌘C, or hover over the block and click Copy to take the whole retained output. The tool row’s context menu offers Copy Command and Copy Output. Pressing ⌘C on the focused row copies the full command, even when the row shows a shortened version. Thoughts show bold, italic and code; an ended one is one line until you open it.
 
 Drag through an agent’s answer to select paragraphs, headings, lists and quotes. You can keep dragging into other answers in the same run. The app highlights intervening code blocks, tables and images and copies them whole. Your prompts, thoughts and tool output each have their own selection and are skipped when you drag between answers.
 
@@ -141,11 +145,11 @@ The icons come from the cited sites themselves (`/favicon.ico`, else the page's 
 
 ### Subagents in the transcript
 
-A subagent's head on the trail says `Subagent · <task> · running 2m · 9 tools · 3 files`; the head starts folded, also while the subagent works, so several at once don't bury the agent's own words: → or a click unfolds its own calls (and those of the subagents it starts) on an inner trail below it, ← folds them again. Once its run ended the folded head shows the first line of its report.
+A subagent's head on the trail says `Subagent · <task> · running 2m · 9 tools · 3 files`; the head starts folded, also while the subagent works, so several at once don't bury the agent's own words: → or a click unfolds its own calls (and those of the subagents it starts) on an inner trail below it, ← folds them again. The head is one row; its tooltip holds the task and, once its run ended, its report. A failed one keeps the first line of its report below the head, in ink, and a red dot before its facts.
 
 The Subagents chip lists them as a tree with status, time, tools, files and model; tokens and cost only where the harness reports them per subagent. The capsule List | Timeline in its head (or `L`; the choice stays) shows one turn over time instead: the agent's row first, then a bar per subagent from its start to its end on an axis from 0:00 to now, a tick per call (an edit in ink), ◆ where it waits for you, a dashed line once it has said nothing for a minute, a ring where it ended and a red dot where it failed; “turn 4 · 2m 48s so far” is a menu when earlier turns of the loaded transcript had subagents too.
 
-Hovering a tick names the call and its time; a click on a row opens that subagent in its lane, a click on a tick opens the lane at that step (on the agent's row: the transcript at that step). A strip above the cards shows one tile per subagent that runs or waits: the one that waits for you first, then by start, each saying what it does now or how long it has been quiet. It stays after the agent's turn ended while a subagent works on (a background subagent, as Claude Code starts with `run_in_background`); while a turn runs, the ones that ended during it stay too, and more than fit read “+3 done” (which opens the list). ← → move between tiles.
+Hovering a tick names the call and its time; a click on a row opens that subagent in its lane, a click on a tick opens the lane at that step (on the agent's row: the transcript at that step). A strip above the cards shows one tile per subagent that runs or waits: the one that waits for you first, then by start, each saying what it does now or how long it has been quiet. It stays after the agent's turn ended while a subagent works on (a background subagent, as Claude Code starts with `run_in_background`); one that ended leaves the strip at once, and while a turn runs those that ended during it read “+3 done” (which opens the list). ← → move between tiles.
 
 Space on a tile, on a head or on a row of the Subagents popover shows its Quick Look without opening anything: its task, its last three calls with what they returned and its newest message, live while it is open (↩ opens the lane, ⌘↩ widened, Space or Esc close). A click on a tile, on a row or on a head's task, or ↩ on any of them, opens that subagent in a lane beside the transcript (430 pt; on a window narrower than 1100 pt it lies over the transcript's edge), and its head on the trail says “beside →”.
 
@@ -161,7 +165,7 @@ Nothing asks first, since nothing is lost: the turn goes on, the agent answers t
 
 ### Live subagent strip
 
-The strip keeps whole tiles as the chat column narrows. Finished tiles fold into “+n done”, which opens the Subagents list. Active tiles wrap when they need another row.
+The strip keeps whole tiles as the chat column narrows and shows only subagents that run or wait; finished ones count in “+n done”, which opens the Subagents list. Active tiles wrap when they need another row.
 
 ### Below the transcript
 

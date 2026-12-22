@@ -3,16 +3,15 @@ import SwiftUI
 
 /// The live strip above the cards (SubagentStrip): one tile per
 /// subagent that runs or waits – also after the agent's turn ended, as a
-/// background subagent works on alone – and, while a turn runs, those
-/// that ended during it: what each does right now, at a glance. A
-/// click or ↩ opens its lane, Space a Quick Look, ← → move between tiles;
-/// “+n done” opens the Subagents list. Which tiles and in what order is
-/// `StripTiles` in SulkyKit's Core; the words are `StripWords`.
+/// background subagent works on alone – waiting ones first: what each
+/// does right now, at a glance. One that ended leaves at once and counts
+/// in “+n done”, which opens the Subagents list. A click or ↩ opens its
+/// lane, Space a Quick Look, ← → move between tiles. Which tiles and in
+/// what order is `StripTiles` in SulkyKit's Core; the words are
+/// `StripWords`.
 struct SubagentStrip: View {
     @Environment(AppModel.self) private var model
     let row: BoardRow
-    /// Tiles in all before ended ones fold into “+n done”.
-    var maxTiles = 5
     @FocusState private var focus: String?
     @State private var quickLook: String?
     @State private var contentWidth: CGFloat = SubagentTile.width
@@ -20,16 +19,13 @@ struct SubagentStrip: View {
 
     var body: some View {
         let s = model.session
-        // Cheap checks first: no clock and no tiles while no turn runs
-        // and no subagent runs or waits.
-        if !s.subagents.isEmpty, s.row?.ref == row.ref,
-           s.turnRunning || s.subagents.contains(where: { !SubagentTree.ended($0.status) }) {
-            // The time ticks each second only while one runs or waits.
-            let live = s.subagents.contains { !SubagentTree.ended($0.status) }
-            TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: live ? 1 : 3600)) { ctx in
+        // Cheap checks first: no clock and no tiles while no subagent
+        // runs or waits.
+        if !s.subagents.isEmpty, s.row?.ref == row.ref, s.subagents.contains(where: { !SubagentTree.ended($0.status) }) {
+            // The time ticks each second while one runs or waits.
+            TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { ctx in
                 let nowMs = Int((AppClock.fixed ?? ctx.date).timeIntervalSince1970 * 1000)
-                let made = StripWords.tiles(subagents: s.subagents, entries: s.entries, turnRunning: s.turnRunning,
-                                            nowMs: nowMs, maxTiles: maxTiles)
+                let made = StripWords.tiles(subagents: s.subagents, entries: s.entries, turnRunning: s.turnRunning, nowMs: nowMs)
                 if !made.tiles.isEmpty {
                     strip(made.tiles, more: made.moreDone, nowMs: nowMs)
                 }
@@ -80,6 +76,7 @@ struct SubagentStrip: View {
         let s = model.session
         return SubagentTile(tile: t, nowMs: nowMs,
                             symbolKind: StripWords.symbolKind(t, entries: s.entries),
+                            paths: PathDisplay(root: s.row?.workspace.path ?? ""),
                             inLane: model.focusedSubagent == t.id, focused: focus == t.id, availableWidth: width)
             .contentShape(RoundedRectangle(cornerRadius: SubagentTile.radius))
             .onTapGesture {
@@ -158,6 +155,8 @@ struct SubagentTile: View {
     let nowMs: Int
     /// The kind whose symbol leads line 2 (`StripWords.symbolKind`).
     var symbolKind = ""
+    /// Paths in the call on line 2 short (`PathDisplay`).
+    var paths = PathDisplay()
     var inLane = false
     /// Keyboard focus: the focus ring around it.
     var focused = false
@@ -219,9 +218,16 @@ struct SubagentTile: View {
                     .frame(width: 11)
                 Text(verbatim: p.verb).fixedSize()
                 if !p.arg.isEmpty {
-                    Text(verbatim: p.arg)
-                        .font(.system(size: 11, design: .monospaced))
-                        .truncationMode(.tail)
+                    // Its paths short, cut further where the tile is narrow.
+                    let levels = paths.textLevels(p.arg)
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(levels.indices, id: \.self) { n in
+                            Text(verbatim: levels[n])
+                                .font(.system(size: 11, design: .monospaced))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                    }
                 }
             }
         case .mcpAsk(let call):
@@ -262,16 +268,13 @@ struct SubagentTile: View {
 /// The strip's words and rules, without a view (tested in
 /// `SubagentStripTests`).
 enum StripWords {
-    /// The strip's tiles: none unless the turn runs; the turn starts at the
-    /// agent's last prompt, and without one in the loaded entries only what
-    /// runs or waits shows.
-    static func tiles(subagents: [Subagent], entries: [Entry], turnRunning: Bool, nowMs: Int,
-                      maxTiles: Int = 5) -> (tiles: [StripTile], moreDone: Int) {
+    /// The strip's tiles, what runs or waits, and how many ended in the
+    /// running turn (it starts at the agent's last prompt); after the turn,
+    /// or without a prompt in the loaded entries, none count.
+    static func tiles(subagents: [Subagent], entries: [Entry], turnRunning: Bool, nowMs: Int) -> (tiles: [StripTile], moreDone: Int) {
         guard !subagents.isEmpty else { return ([], 0) }
-        // After the turn only what runs or waits: a start of Int.max drops
-        // every ended tile.
         let start = turnRunning ? TimelineLayout.turnBounds(entries)?.startMs ?? Int.max : Int.max
-        return StripTiles.make(subagents: subagents, entries: entries, turnStartMs: start, nowMs: nowMs, maxTiles: maxTiles)
+        return StripTiles.make(subagents: subagents, entries: entries, turnStartMs: start, nowMs: nowMs)
     }
 
     /// Whether the strip shows at all.

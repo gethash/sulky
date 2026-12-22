@@ -226,6 +226,22 @@ struct ActivityLineTests {
         #expect(ActivityLine.Activity.from(entries, session: session)?.note == "")
     }
 
+    /// While the agent only waits on its subagents the line counts them and
+    /// names no task (the strip's tiles carry it).
+    @Test func waitingOnSubagentsNamesNoTask() {
+        let running = Session(id: "s1", state: SessionState.running, turnStartedAt: 1_000)
+        let entries = [
+            Entry(seq: 1, ts: 1_000, kind: "prompt", text: "go"),
+            Entry(seq: 2, ts: 1_100, kind: "subagent", text: "Find callers", toolCallId: "sa1", spawns: "a1", agentStatus: "running",
+                  toolStatus: "completed"),
+            Entry(seq: 3, ts: 1_200, kind: "tool_call", text: "Run grep", toolCallId: "t3", parent: "sa1", subagent: "a1", toolKind: "execute"),
+        ]
+        let a = ActivityLine.Activity.from(entries, session: running, subagentsWorking: 3)
+        #expect(a?.what == String(localized: "Waiting on \(3) subagents") && a?.what.contains("Find callers") == false)
+        // Without the session's subagents: counted from the entries, at least one.
+        #expect(ActivityLine.Activity.from(entries, session: running)?.what == String(localized: "Waiting on \(1) subagents"))
+    }
+
     /// A joke word only where the line said “Thinking”; real work keeps its
     /// words, VoiceOver keeps “Thinking”.
     @Test func aJokeWordOnlyWhereItThinks() {

@@ -1432,7 +1432,7 @@ enum Scenes {
                 ActivityLine(activity: .init(what: String(localized: "Editing %@"), argument: "src/cart/tax.ts", turnStarted: Fixtures.now.addingTimeInterval(-62), tools: 5,
                                              contextAdded: 6000, lastOutput: Fixtures.now))
                 Caption("Waiting on subagents")
-                ActivityLine(activity: .init(what: String(localized: "\(2) subagents working"), turnStarted: Fixtures.now.addingTimeInterval(-160), tools: 11, lastOutput: Fixtures.now))
+                ActivityLine(activity: .init(what: String(localized: "Waiting on \(2) subagents"), turnStarted: Fixtures.now.addingTimeInterval(-160), tools: 11, lastOutput: Fixtures.now))
                 Caption("Quiet for more than 3 s: the cursor stands still")
                 ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test -- --watch=false", turnStarted: Fixtures.now.addingTimeInterval(-112), tools: 7,
                                              lastOutput: Fixtures.now.addingTimeInterval(-12)))

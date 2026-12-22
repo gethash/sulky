@@ -2,16 +2,16 @@ import SulkyKit
 import SwiftUI
 
 /// What the agent of the open session does right now, while a turn runs:
-/// a two-line block at the end of the running turn, led by the logo's `s_`
-/// as a dot display. Line 1 is what it does (a joke word where it would say
-/// “Thinking”, crossfading into the next, its three green dots waving as
-/// fast as the output flows); line 2 the turn's time, tools, context and
-/// “esc to interrupt”. The display is the block's motion: a new word lights
+/// one line at the end of the running turn, led by the logo's `s_` as a
+/// dot display: what it does (a joke word where it would say “Thinking”,
+/// crossfading into the next, its three green dots waving as fast as the
+/// output flows), then in `meta` the turn's time, tools, context and “esc
+/// to interrupt”, which give way first where the line is narrow. The display is the block's motion: a new word lights
 /// it column by column, streaming keeps it lit with the cursor row
 /// blinking, silence lets the lit dots sink (`ActivityDisplayMotion`).
 struct ActivityLine: View {
     struct Activity: Equatable {
-        /// “Thinking”, “Editing”, “2 subagents working”, “waiting for you”.
+        /// “Thinking”, “Editing”, “Waiting on 2 subagents”, “waiting for you”.
         var what: String
         /// The agent thinks: the line shows a joke word, VoiceOver still
         /// says `what` (“Thinking”).
@@ -76,10 +76,13 @@ struct ActivityLine: View {
         return HStack(alignment: .center, spacing: 10) {
             // In the spine's symbol column, overhanging it.
             ActivityDisplay(state: display)
-            VStack(alignment: .leading, spacing: 2) {
+            // One line: the word and its dots, then the `meta`, which
+            // gives way first where the line is narrow.
+            HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
                 ActivityWord(frame: frame, dots: !activity.waitingForYou, fade: reduceMotion && AppClock.fixed == nil)
                     .font(.style(.body))
                     .frame(height: 16, alignment: .leading)
+                    .layoutPriority(1)
                 ActivityDetails(text: details(now: now, quiet: quiet)).equatable()
             }
             .lineLimit(1)
@@ -89,7 +92,7 @@ struct ActivityLine: View {
         .padding(.trailing, 2)
     }
 
-    /// Line 2 in `meta`: how long it is quiet, the turn's time, who asks,
+    /// The `meta` after the word: how long it is quiet, the turn's time, who asks,
     /// tools, context, and “esc to interrupt” while there is something to
     /// interrupt (the ask card has the keys while the agent waits for you).
     private func details(now: Date, quiet: TimeInterval) -> String {
@@ -228,7 +231,7 @@ struct ActivityWordText: View, Equatable {
     var body: some View { ActivityWord.text(content) }
 }
 
-/// Line 2 of the activity line in `meta`. Equatable for the same reason as
+/// The activity line's `meta` after the word. Equatable for the same reason as
 /// `ActivityWordText`: its string changes about once a second.
 struct ActivityDetails: View, Equatable {
     let text: String
@@ -371,8 +374,11 @@ extension ActivityLine.Activity {
         return !e.parent.isEmpty || !e.subagent.isEmpty
     }
 
+    /// `subagentsWorking`: how many subagents run or wait by
+    /// `session.subagents` (a background one's spawn call completes at
+    /// launch, so the entries alone undercount); nil: counted from them.
     static func from(_ entries: [Entry], session: Session, approval: Approval? = nil, now: Date = AppClock.now,
-                     modelName: ((String, String) -> String?)? = nil) -> Self? {
+                     modelName: ((String, String) -> String?)? = nil, subagentsWorking: Int? = nil) -> Self? {
         guard session.state == SessionState.running || session.state == SessionState.needsApproval else { return nil }
         let promptIndex = entries.lastIndex(where: { $0.kind == "prompt" })
         let startMS = session.turnStartedAt > 0 ? session.turnStartedAt : promptIndex.map { entries[$0].ts } ?? 0
@@ -390,15 +396,14 @@ extension ActivityLine.Activity {
             return Self(what: String(localized: "waiting for you", comment: "Activity line"), turnStarted: started, tools: tools,
                         lastOutput: lastOutput, waitingForYou: true, note: String(localized: "subagent asks", comment: "Activity line: the open approval is a subagent's"))
         }
-        // Work of a subagent: how many run and the task of the
-        // newest, also while one of its tool calls is the last entry.
+        // The agent only waits on its subagents (one of theirs is the last
+        // entry): how many, never a task – each one's tile in the strip
+        // says what it does.
         if let last, last.kind == "subagent" || !last.parent.isEmpty {
-            let running = turn.filter { $0.kind == "subagent" && $0.toolStatus != "completed" && $0.toolStatus != "failed" }
-            let task = running.last.map { stripGlyph($0.text) } ?? (last.kind == "subagent" ? stripGlyph(last.text) : "")
-            let n = max(running.count, 1)
-            let what = task.isEmpty ? String(localized: "\(n) subagents working", comment: "Activity line")
-                : String(localized: "\(n) subagents working · \(task)", comment: "Activity line: how many subagents run and the newest one's task")
-            return Self(what: what, turnStarted: started, tools: tools, lastOutput: lastOutput, waitingForYou: waiting)
+            let counted = turn.filter { $0.kind == "subagent" && $0.toolStatus != "completed" && $0.toolStatus != "failed" }.count
+            let n = max(subagentsWorking ?? counted, 1)
+            return Self(what: String(localized: "Waiting on \(n) subagents", comment: "Activity line: the agent only waits on its subagents"),
+                        turnStarted: started, tools: tools, lastOutput: lastOutput, waitingForYou: waiting)
         }
         if waiting {
             return Self(what: String(localized: "waiting for you", comment: "Activity line"), turnStarted: started, tools: tools,

@@ -526,10 +526,12 @@ Where: `macos/SulkyKit/` (Swift package)
   - `SulkyWords.swift`
   - `TurnSummary.swift`
   - `CommandRuns.swift` – a run of calls folded under one head (what folds, what stays a row, the head's counts and clock), `CommandFacts` (exit, duration, folder) and `CommandInput` (an IN/OUT card's command)
-  - `TranscriptBlocks.swift` – a session's entries as the transcript's blocks (`TranscriptBlock`): subagent branches, a failure on its call's row, one spine per turn, finished turns and command runs folded (`TurnFold`, `RunBlock`), the plan rows placed (`PlanItem`)
-  - `StepTrail.swift` – the spine's geometry and a block's place on it (`TrailLink`)
+  - `TranscriptBlocks.swift` – a session's entries as the transcript's blocks (`TranscriptBlock`): subagent branches, a failure on its call's row, one spine per turn with its stepped gaps and interim messages, finished turns and command runs folded (`TurnFold`, `RunBlock`), the plan rows placed (`PlanItem`)
+  - `Steps.swift` – the running turn's finished steps folded under their message or thought (`StepFold`): what folds, what stays a row, the row's counts and clock
+  - `PathDisplay.swift` – paths short for the eye: workspace-relative, `~`, no `/private`, a middle cut that keeps the last two segments, paths inside a title, a leading `cd dir &&`; `CommandInput.asRun` (the command with its `cd`)
+  - `StepTrail.swift` – the spine's geometry, its stepped gaps and a block's place on it (`TrailLink`)
   - `HeaderChipLook.swift` – the header chips: which are live (capsule) and which plain, the hairline between the identity and object groups, the fold with it and the shim note's room (`HeaderChipLook`, `HeaderChipFold`)
-  - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip, the timeline
+  - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip (running and waiting tiles, the ended counted), the timeline
   - `ActivityTape.swift`
   - `SpinnerWords.swift`
   - `ToolMotion.swift`
@@ -615,7 +617,8 @@ Where: `macos/Sulky/Components/`
 - `StartedList.swift`
 - `OptionsSwitcher.swift`
 - `ModeRing.swift`
-- `Transcript.swift` – the blocks' views, the trail's hairline, `TurnFolds` (the fold choices per session); the blocks themselves are Core's `TranscriptBlocks.swift`
+- `Transcript.swift` – the blocks' views, the trail's hairline, `TurnFolds` (the fold choices per session: turns, steps, runs, opened thoughts); the blocks themselves are Core's `TranscriptBlocks.swift`
+- `StepFoldRow.swift` – a finished step's fold row in the running turn, an ended thought on one line
 - `CommandCard.swift` – an opened command's IN/OUT card and facts line
 - `CommandRunView.swift` – a folded run's head and the rows it keeps
 - `EditPatch.swift` – an edit folded open
@@ -625,7 +628,7 @@ Where: `macos/Sulky/Components/`
 - `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
 - `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks
 - `SulkyCallLine.swift`
-- `ActivityLine.swift` – the activity block and its dot display
+- `ActivityLine.swift` – the activity line and its dot display
 - `ToolGlyph.swift`
 - `SourceChips.swift`
 - `PlanList.swift`

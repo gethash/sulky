@@ -80,7 +80,7 @@ extension Scenes {
             return AnyView(VStack(alignment: .leading, spacing: 0) {
                 Caption("Above the cards: the one that waits first, then by start; the one in the lane has an ink ring; “+1 done” opens the list")
                 VStack(spacing: 0) {
-                    if let row = m.session.row { SubagentStrip(row: row, maxTiles: 2) }
+                    if let row = m.session.row { SubagentStrip(row: row) }
                 }
                 .padding(.top, Space.s3)
                 .frame(width: 760, alignment: .leading)

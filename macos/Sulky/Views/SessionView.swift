@@ -172,7 +172,8 @@ struct TranscriptView: View {
         let stale = model.session.isStale && !entries.isEmpty
         let activity = model.session.row.flatMap { row in memo.activity(model.session, workspace: row.workspace.displayTitle, modelName: { model.modelName(harness: $0, value: $1) }) }
         // Finished turns folded, the activity line at the running turn's end.
-        let folded = memo.folded(blocks, open: model.session.turnFolds.open, runs: model.session.turnFolds.runs, info: model.session.subagentsByID,
+        let folded = memo.folded(blocks, open: model.session.turnFolds.open, runs: model.session.turnFolds.runs,
+                                 steps: model.session.turnFolds.steps, info: model.session.subagentsByID,
                                  keepOpen: model.session.expandToolOutput, activity: activity != nil)
         // Every plan once, at the end of its turn (`TranscriptBlock.blocks`);
         // the last one with its outcome and Read Plan. An older daemon
@@ -189,6 +190,8 @@ struct TranscriptView: View {
         let hit = model.session.revealSeq.flatMap { TranscriptBlock.id(of: $0, in: shown) }
         let ids = shown.map(\.id)
         let streaming = TranscriptBlock.streaming(blocks, running: model.session.turnRunning)
+        let thinking = TranscriptBlock.streamingThought(blocks, running: model.session.turnRunning)
+        let paths = PathDisplay(root: model.session.row?.workspace.path ?? "")
         let messages = shown.compactMap { block -> ProseSelection.Message? in
             guard case .message(let e, _) = block else { return nil }
             return .init(entry: e.seq, text: e.text, streaming: streaming == e.seq)
@@ -218,7 +221,8 @@ struct TranscriptView: View {
                 ForEach(model.session.earlierRuns.reversed()) { run in
                     EarlierRunView(run: run, session: model.session,
                                    divider: run.id != model.session.earlierRuns.first?.id ? model.session.divider(run) : nil,
-                                   open: model.session.turnFolds.open, runs: model.session.turnFolds.runs)
+                                   open: model.session.turnFolds.open, runs: model.session.turnFolds.runs,
+                                   steps: model.session.turnFolds.steps)
                 }
                 if let first = model.session.earlierRuns.first {
                     RunDividerView(text: model.session.divider(first))
@@ -247,6 +251,8 @@ struct TranscriptView: View {
                 .environment(\.markdownMemo, model.session.markdown)
                 .environment(\.proseSelection, proseSelection)
                 .environment(\.streamingMessage, streaming)
+                .environment(\.streamingThought, thinking)
+                .environment(\.pathDisplay, paths)
                 .environment(\.expandToolOutput, model.session.expandToolOutput)
                 .environment(\.toolOutputs, model.session.toolOutputs)
                 .environment(\.readPlan, EnvironmentAction(id: ObjectIdentifier(model)) { _ in
@@ -436,6 +442,7 @@ struct TranscriptView: View {
         var approval: Approval?
         var workspace: String
         var model: String?
+        var subagentsWorking: Int
     }
 
     private var activityKey: ActivityKey?
@@ -447,6 +454,7 @@ struct TranscriptView: View {
         var blocks: [TranscriptBlock]
         var open: [String: Bool]
         var runs: [String: Bool]
+        var steps: [String: Bool]
         var info: [String: Subagent]
         var keepOpen: Bool
         var activity: Bool
@@ -460,7 +468,8 @@ struct TranscriptView: View {
         let last = session.entries.last
         let key = ActivityKey(entries: session.entries, state: session.session?.state, turnStartedAt: session.session?.turnStartedAt,
                               turnTools: session.session?.turnTools, approval: session.openApprovals.first, workspace: workspace,
-                              model: last?.sulky.flatMap { modelName?($0.input?.harness ?? "", $0.input?.model ?? "") })
+                              model: last?.sulky.flatMap { modelName?($0.input?.harness ?? "", $0.input?.model ?? "") },
+                              subagentsWorking: ActivityRow.workingSubagents(session))
         if let cached = activityKey, cached == key { return activityValue }
         let value = ActivityRow.activity(session, workspace: workspace, modelName: modelName)
         activityKey = key
@@ -469,11 +478,11 @@ struct TranscriptView: View {
     }
 
     /// `TranscriptBlock.folded`, kept per change of its inputs.
-    func folded(_ blocks: [TranscriptBlock], open: [String: Bool], runs: [String: Bool], info: [String: Subagent],
+    func folded(_ blocks: [TranscriptBlock], open: [String: Bool], runs: [String: Bool], steps: [String: Bool], info: [String: Subagent],
                 keepOpen: Bool, activity: Bool) -> [TranscriptBlock] {
-        let key = FoldKey(blocks: blocks, open: open, runs: runs, info: info, keepOpen: keepOpen, activity: activity)
+        let key = FoldKey(blocks: blocks, open: open, runs: runs, steps: steps, info: info, keepOpen: keepOpen, activity: activity)
         if let cached = foldKey, cached == key { return foldValue }
-        let value = TranscriptBlock.folded(blocks, open: open, runs: runs, info: info, keepOpen: keepOpen, activity: activity)
+        let value = TranscriptBlock.folded(blocks, open: open, runs: runs, steps: steps, info: info, keepOpen: keepOpen, activity: activity)
         foldKey = key
         foldValue = value
         return value
@@ -814,18 +823,20 @@ private struct EarlierRunView: View, Equatable {
     /// so equality sees a fold the person made in this run.
     let open: [String: Bool]
     let runs: [String: Bool]
+    let steps: [String: Bool]
 
     static func == (a: Self, b: Self) -> Bool {
-        a.run == b.run && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.session === b.session
+        a.run == b.run && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.steps == b.steps && a.session === b.session
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: StepTrail.blockGap) {
-            ForEach(TranscriptBlock.folded(run.blocks, open: open, runs: runs, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
+            ForEach(TranscriptBlock.folded(run.blocks, open: open, runs: runs, steps: steps, run: run.id)) { TranscriptBlockView(block: $0, marks: []) }
         }
         .environment(\.markdownMemo, session.markdown)
         .environment(\.turnFolds, session.turnFolds)
         .environment(\.toolOutputs, session.runToolOutputs(run.id))
+        .environment(\.pathDisplay, PathDisplay(root: session.row?.workspace.path ?? ""))
         .environment(\.startWarnings, run.session.warnings)
         .opacity(0.85)
         if let divider { RunDividerView(text: divider) }
@@ -1024,10 +1035,16 @@ struct ActivityRow: View {
     /// the card below says the rest.
     static func activity(_ session: SessionModel, workspace: String, modelName: ((String, String) -> String?)? = nil) -> ActivityLine.Activity? {
         guard let s = session.session,
-              var a = ActivityLine.Activity.from(session.entries, session: s, approval: session.openApprovals.first, modelName: modelName),
+              var a = ActivityLine.Activity.from(session.entries, session: s, approval: session.openApprovals.first, modelName: modelName,
+                                                 subagentsWorking: session.subagents.isEmpty ? nil : workingSubagents(session)),
               !a.waitingForYou else { return nil }
         a.workspace = workspace
         return a
+    }
+
+    /// The session's subagents that run or wait.
+    static func workingSubagents(_ session: SessionModel) -> Int {
+        session.subagents.filter { !SubagentTree.ended($0.status) }.count
     }
 }
 

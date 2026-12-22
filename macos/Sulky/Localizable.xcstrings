@@ -4235,89 +4235,6 @@
         }
       }
     },
-    "%lld subagents working": {
-      "comment": "Activity line",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Subagent arbeitet"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Subagenten arbeiten"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld subagent working"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld subagents working"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld subagents working · %@": {
-      "comment": "Activity line: how many subagents run and the newest one's task",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Subagent arbeitet · %@"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Subagenten arbeiten · %@"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld subagent working · %@"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld subagents working · %@"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld tools": {
       "comment": "Activity line: tool calls this turn",
       "localizations": {
@@ -15930,6 +15847,18 @@
         }
       }
     },
+    "Show All": {
+      "comment": "Transcript: VoiceOver action of an ended thought, which opens it whole",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles zeigen"
+          }
+        }
+      }
+    },
     "Show All Turns": {
       "comment": "Diff window: the rail lists every turn",
       "extractionState": "manual",
@@ -16056,6 +15985,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ignorierte Ordner zeigen"
+          }
+        }
+      }
+    },
+    "Show Less": {
+      "comment": "Transcript: the tooltip and VoiceOver action of an open thought, which folds it to one line",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weniger zeigen"
           }
         }
       }
@@ -18203,6 +18144,30 @@
         }
       }
     },
+    "Thought ·": {
+      "comment": "Transcript: an ended thought's one line, before its first words",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gedanke ·"
+          }
+        }
+      }
+    },
+    "Thought, %@": {
+      "comment": "Transcript for VoiceOver: an agent's thought, read whole",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gedanke, %@"
+          }
+        }
+      }
+    },
     "Through sulky.app, while it runs": {
       "comment": "Settings › Notifications",
       "localizations": {
@@ -19059,6 +19024,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet auf dich: %@"
+          }
+        }
+      }
+    },
+    "Waiting on %lld subagents": {
+      "comment": "Activity line: the agent only waits on its subagents",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wartet auf %lld Subagenten"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wartet auf %lld Subagenten"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Waiting on %lld subagent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Waiting on %lld subagents"
+                }
+              }
+            }
           }
         }
       }
