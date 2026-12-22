@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -646,9 +647,20 @@ func TestFileLogFollowsRenames(t *testing.T) {
 
 func TestFileLogPages(t *testing.T) {
 	t.Parallel()
-	_, r := worktreeRepo(t)
+	repo, r := worktreeRepo(t)
+	// The commits of one file, in one fast-import instead of one git per
+	// commit: the pages read the log, not the worktree.
+	var stream strings.Builder
+	stream.WriteString("reset refs/heads/sulky/x\nfrom refs/heads/trunk\n\n")
 	for i := range fileLogPage + 5 {
-		commitFile(t, r.Path, "f.txt", fmt.Sprint(i, "\n"), fmt.Sprint("c", i))
+		msg := fmt.Sprintf("c%d", i)
+		content := fmt.Sprintf("%d\n", i)
+		fmt.Fprintf(&stream, "commit refs/heads/sulky/x\ncommitter t <t@t> %d +0000\ndata %d\n%s\nM 644 inline f.txt\ndata %d\n%s\n\n", 1000+i, len(msg), msg, len(content), content)
+	}
+	cmd := exec.Command("git", "-C", repo, "fast-import", "--quiet")
+	cmd.Stdin = strings.NewReader(stream.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fast-import: %v %s", err, out)
 	}
 	p1 := FileLog(t.Context(), r, "f.txt", "", 0)
 	if len(p1.Entries) != fileLogPage || p1.Next == "" {
