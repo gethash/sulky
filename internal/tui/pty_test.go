@@ -20,6 +20,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/paths"
+	"github.com/gethash/sulky/internal/terminal"
 	"github.com/gethash/sulky/internal/testenv"
 )
 
@@ -54,14 +55,25 @@ func startPTYDaemon(t *testing.T) *ptyDaemon {
 	os.WriteFile(filepath.Join(d.home, "config.toml"), []byte(testenv.Config(cfg)), 0o600)
 	d.start(t)
 	t.Cleanup(func() {
-		_ = d.call(api.MSessionStop, api.Target{Workspace: "shop"}, nil)
-		testenv.Eventually(t, 10*time.Second, "the session ends", func() bool {
-			var s struct {
-				EndedAt int64 `json:"ended_at"`
-			}
-			return d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &s) != nil || s.EndedAt != 0
-		})
+		// Shims outlive the daemon: every session and terminal a test
+		// started (a planner's child, an attached terminal) is stopped
+		// before it, and what still runs afterwards is ended and, after a
+		// daemon that stopped everything, fails the test.
+		stopped := d.stopAll(t)
 		d.stop()
+		if stopped {
+			// Stopped sessions' shims go once the daemon told them to close.
+			for deadline := time.Now().Add(5 * time.Second); len(testenv.Shims(bins.Dir, d.home)) > 0 && time.Now().Before(deadline); {
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+		found, survivors := testenv.KillShims(bins.Dir, d.home)
+		if stopped && len(found) > 0 {
+			t.Errorf("shims left behind after the teardown stopped every session and terminal:\n%s", strings.Join(found, "\n"))
+		}
+		if len(survivors) > 0 {
+			t.Errorf("shims still running after SIGKILL:\n%s", strings.Join(survivors, "\n"))
+		}
 		if t.Failed() {
 			t.Logf("daemon log (tail):\n%s", d.logTail())
 		}
@@ -70,6 +82,53 @@ func startPTYDaemon(t *testing.T) *ptyDaemon {
 		}
 	})
 	return d
+}
+
+// stopAll stops every running session and terminal of the daemon and
+// waits until they ended. It reports false when the daemon no longer
+// answers (a test stopped it): then nothing could be stopped.
+func (d *ptyDaemon) stopAll(t *testing.T) bool {
+	t.Helper()
+	var v api.VersionResult
+	if d.call(api.MVersion, nil, &v) != nil {
+		return false
+	}
+	running := func() (sessions, terms []string) {
+		var st api.StatusResult
+		_ = d.call(api.MStatus, nil, &st)
+		for _, r := range st.Rows {
+			if r.Session != nil && r.Session.EndedAt == 0 {
+				sessions = append(sessions, r.Workspace.Ref())
+			}
+		}
+		var ts []terminal.Info
+		_ = d.call(api.MTerminalList, api.WorkspaceRef{}, &ts)
+		for _, x := range ts {
+			if x.Running {
+				terms = append(terms, x.ID)
+			}
+		}
+		return sessions, terms
+	}
+	sessions, terms := running()
+	for _, ref := range sessions {
+		_ = d.call(api.MSessionStop, api.Target{Workspace: ref}, nil)
+	}
+	for _, id := range terms {
+		_ = d.call(api.MTerminalKill, api.TerminalID{ID: id}, nil)
+	}
+	// Not testenv.Eventually: a Fatal would skip the rest of the cleanup,
+	// which ends the shims.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		s, ts := running()
+		if len(s) == 0 && len(ts) == 0 {
+			return true
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("still running 10s into the teardown: sessions %v, terminals %v", s, ts)
+			return true
+		}
+	}
 }
 
 // start runs the daemon and waits until it has recovered its sessions.
