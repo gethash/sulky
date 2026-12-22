@@ -18,20 +18,16 @@ struct SplitRowTests {
         }
     }
 
-    @Test func pureAdds() {
-        #expect(Self.rows(" a\n+b\n+c\n d\n") == ["0/0", "-/1", "-/2", "3/3"])
-    }
-
-    @Test func pureDels() {
-        #expect(Self.rows(" a\n-b\n-c\n d\n") == ["0/0", "1/-", "2/-", "3/3"])
-    }
-
-    @Test func longerDelRun() {
-        #expect(Self.rows("-a\n-b\n-c\n+x\n") == ["0/3", "1/-", "2/-"])
-    }
-
-    @Test func longerAddRun() {
-        #expect(Self.rows("-a\n+x\n+y\n+z\n") == ["0/1", "-/2", "-/3"])
+    /// A pure run of added or removed lines, and a longer run on one side:
+    /// each line pairs with the other side, blank where it has none.
+    @Test(arguments: [
+        (" a\n+b\n+c\n d\n", ["0/0", "-/1", "-/2", "3/3"]), // pure adds
+        (" a\n-b\n-c\n d\n", ["0/0", "1/-", "2/-", "3/3"]), // pure dels
+        ("-a\n-b\n-c\n+x\n", ["0/3", "1/-", "2/-"]), // a longer del run
+        ("-a\n+x\n+y\n+z\n", ["0/1", "-/2", "-/3"]), // a longer add run
+    ])
+    func runsPairLineForLine(body: String, rows: [String]) {
+        #expect(Self.rows(body) == rows)
     }
 
     @Test func runsSeparatedByContext() {

@@ -4,25 +4,19 @@ import Testing
 /// Settings › Projects: ↑↓ through the custom list (the system List drew the
 /// focused selection in the accent colour).
 struct ProjectListStepTests {
-    let ids = ["a", "b", "c"]
+    static let ids = ["a", "b", "c"]
 
-    @Test func stepsDownAndUp() {
-        #expect(ProjectSettings.step(1, from: "a", in: ids) == "b")
-        #expect(ProjectSettings.step(-1, from: "c", in: ids) == "b")
-    }
-
-    @Test func stopsAtTheEnds() {
-        #expect(ProjectSettings.step(-1, from: "a", in: ids) == "a")
-        #expect(ProjectSettings.step(1, from: "c", in: ids) == "c")
-    }
-
-    @Test func fromNoneOrUnknownTheFirstOrTheLast() {
-        #expect(ProjectSettings.step(1, from: nil, in: ids) == "a")
-        #expect(ProjectSettings.step(-1, from: nil, in: ids) == "c")
-        #expect(ProjectSettings.step(1, from: "gone", in: ids) == "a")
-    }
-
-    @Test func emptyListSelectsNothing() {
-        #expect(ProjectSettings.step(1, from: "a", in: []) == nil)
+    @Test(arguments: [
+        (1, "a", ids, "b"),
+        (-1, "c", ids, "b"),
+        (-1, "a", ids, "a"),
+        (1, "c", ids, "c"),
+        (1, nil, ids, "a"),
+        (-1, nil, ids, "c"),
+        (1, "gone", ids, "a"),
+        (1, "a", [], nil),
+    ] as [(Int, String?, [String], String?)])
+    func stepsThroughTheList(_ delta: Int, from: String?, in ids: [String], expected: String?) {
+        #expect(ProjectSettings.step(delta, from: from, in: ids) == expected)
     }
 }
