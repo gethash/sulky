@@ -16,7 +16,7 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
-// The Timeline (l in the diff view, board 109 E) shows the diff's current
+// The Timeline (l in the diff view, board 923 E) shows the diff's current
 // file's own history in the side column under the file list, in History's
 // place (they share the slot; h and l switch, the same key again closes):
 // the commits of the workspace branch that changed it (renames followed)

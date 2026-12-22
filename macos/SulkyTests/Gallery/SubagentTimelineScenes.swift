@@ -106,7 +106,7 @@ extension Scenes {
         GalleryScene(id: "SubagentTimeline", source: .component, title: "The Subagents popover as a timeline: one turn, a bar per subagent", width: 944) {
             AnyView(timelinePanels)
         },
-        GalleryScene(id: "15d-subagent-timeline", source: .board, title: "Subagents over time: the Timeline", width: 944) {
+        GalleryScene(id: "311-subagent-timeline", source: .board, title: "Subagents over time: the Timeline", width: 944) {
             AnyView(timelinePanels)
         },
     ]

@@ -120,7 +120,7 @@ func TestNewWorkspaceNoCommits(t *testing.T) {
 	if !strings.Contains(v, "project shop has no commits yet: direct until its first commit") || strings.Contains(v, "✓") {
 		t.Fatalf("tab line:\n%s", v)
 	}
-	// With a commit it is board 92 again.
+	// With a commit it is board 907 again.
 	r.noCommits["shop"] = false
 	key(t, mm, "esc", "N")
 	if mm.form.noCommits || mm.form.place != api.PlaceNew {

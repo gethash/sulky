@@ -46,7 +46,7 @@ final class UsageEdgeUITests: XCTestCase {
         XCTAssertGreaterThan(abs(head.frame.minY - before), 50, "the content scrolls: the API keys head moved from \(before) to \(head.frame.minY) in a window \(usage.frame.height) pt high")
     }
 
-    /// Board 37 (H-17): “Usage” beside the traffic lights, over the
+    /// Board 412 (H-17): “Usage” beside the traffic lights, over the
     /// sidebar, as the Diff window's title; with the sidebar hidden it
     /// stays in the title bar. The frames go into every message: only the
     /// summary leaves the VM.

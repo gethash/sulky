@@ -126,15 +126,15 @@ extension Scenes {
     }
 
     static let usageFootScenes: [GalleryScene] = [
-        GalleryScene(id: "05b-meter-dense", source: .board, title: "Three accounts and OpenCode: one row each (B), expanded every account full", width: 640) {
+        GalleryScene(id: "109-meter-dense", source: .board, title: "Three accounts and OpenCode: one row each (B), expanded every account full", width: 640) {
             footRow([("Compact · three accounts and OpenCode", AnyView(usageFoot(FootUsageFixtures.three))),
                      ("Expanded (⌃⌘U)", AnyView(usageFoot(FootUsageFixtures.three, expanded: true)))])
         },
-        GalleryScene(id: "05b-meter-four", source: .board, title: "Four accounts: claude-team's Opus week binds", width: 640) {
+        GalleryScene(id: "109-meter-four", source: .board, title: "Four accounts: claude-team's Opus week binds", width: 640) {
             footRow([("Compact · four accounts", AnyView(usageFoot(FootUsageFixtures.four))),
                      ("Expanded · four accounts", AnyView(usageFoot(FootUsageFixtures.four, expanded: true)))])
         },
-        GalleryScene(id: "05b-meter-narrow", source: .board, title: "B at the sidebar's narrowest and widest: no meter below 240 pt", width: 600) {
+        GalleryScene(id: "109-meter-narrow", source: .board, title: "B at the sidebar's narrowest and widest: no meter below 240 pt", width: 600) {
             AnyView(VStack(alignment: .leading, spacing: 0) {
                 footRow([("220 pt · three accounts", AnyView(usageFoot(FootUsageFixtures.three, width: 220))),
                          ("280 pt · three accounts", AnyView(usageFoot(FootUsageFixtures.three, width: 280)))])
@@ -142,17 +142,17 @@ extension Scenes {
                          ("280 pt · four accounts", AnyView(usageFoot(FootUsageFixtures.four, width: 280)))])
             })
         },
-        GalleryScene(id: "05b-meter-limit", source: .board, title: "An account at its limit: a dense row, a week-only block", width: 640) {
+        GalleryScene(id: "109-meter-limit", source: .board, title: "An account at its limit: a dense row, a week-only block", width: 640) {
             footRow([("Codex at its 5-hour limit", AnyView(usageFoot(FootUsageFixtures.threeAtLimit))),
                      ("Antigravity CLI at its weekly limit", AnyView(usageFoot(FootUsageFixtures.antigravityAtLimit)))])
         },
-        GalleryScene(id: "05b-meter-groups", source: .board, title: "Up to two accounts: full blocks; a week-only account, a binding Opus week", width: 940) {
+        GalleryScene(id: "109-meter-groups", source: .board, title: "Up to two accounts: full blocks; a week-only account, a binding Opus week", width: 940) {
             footRow([("Claude Code and Antigravity CLI", AnyView(usageFoot(FootUsageFixtures.claudeAndAntigravity))),
                      ("Claude Code, its Opus week binds", AnyView(usageFoot(FootUsageFixtures.opus))),
                      ("Expanded", AnyView(usageFoot(FootUsageFixtures.opus, expanded: true)))])
         },
-        GalleryScene(id: "10-inbox-foot", source: .board, title: "Board 10's foot: three accounts in B beside OpenCode", width: 320) {
-            footRow([("Board 10", AnyView(usageFoot(FootUsageFixtures.board10, width: 260, working: 1, waiting: 5)))])
+        GalleryScene(id: "201-inbox-foot", source: .board, title: "Board 201's foot: three accounts in B beside OpenCode", width: 320) {
+            footRow([("Board 201", AnyView(usageFoot(FootUsageFixtures.board10, width: 260, working: 1, waiting: 5)))])
         },
     ]
 }

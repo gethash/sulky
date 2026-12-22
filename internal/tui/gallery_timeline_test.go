@@ -7,7 +7,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 )
 
-// A file's Timeline in the diff view (l, board 109 E): src/cart/tax.ts of
+// A file's Timeline in the diff view (l, board 923 E): src/cart/tax.ts of
 // “Round tax per order”, edited by its run in turns 7 and 4, before that
 // three commits, the oldest the move from src/tax.ts.
 
@@ -75,7 +75,7 @@ func tlScene(variant string, keys ...string) func(t *testing.T, m *Model) {
 
 func init() {
 	scenes = append(scenes,
-		scene{id: "diff-timeline", group: "History", title: "l in the diff: the current file's Timeline in History's place; enter on an edit shows its turn against the previous entry (board 109 E)", cols: 120, rows: 30,
+		scene{id: "diff-timeline", group: "History", title: "l in the diff: the current file's Timeline in History's place; enter on an edit shows its turn against the previous entry (board 923 E)", cols: 120, rows: 30,
 			data: rewindDay, concept: true, setup: tlScene("", "j", "enter")},
 		scene{id: "diff-timeline-80", group: "History", title: "Below 100 columns the Timeline covers the patch, one line per entry", cols: 80, rows: 18,
 			data: rewindDay, concept: true, setup: tlScene("")},

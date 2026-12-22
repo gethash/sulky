@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// What every hover card shares (the commit card, board 48h, and the
-/// workspace card, board 10e): when it opens and closes, the arrow, and where
+/// What every hover card shares (the commit card, board 609, and the
+/// workspace card, board 206): when it opens and closes, the arrow, and where
 /// it stands beside its row. Pure: the app owns the panel.
 public enum HoverCardLayout {
     /// How long the pointer rests on a row before the card opens.

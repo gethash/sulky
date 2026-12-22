@@ -25,7 +25,7 @@ struct SidebarGroupsTests {
 
     @Test func workspacesStandMainFirstThenNewestFirst() {
         let m = model()
-        // Board 10b: not by urgency, whatever each one's dot says. The Board
+        // Board 203: not by urgency, whatever each one's dot says. The Board
         // and Needs you keep a fresh folder; only the tree hides it.
         #expect(m.rows(of: "shop").map(\.ref) == ["shop/main", "shop/cart-tax", "shop/search-ui", "shop/checkout-v2", "shop/coupon-api"])
         #expect(m.rows(of: "blog").map(\.ref) == ["blog/main", "blog/rss-fix", "blog/redesign"])
@@ -40,7 +40,7 @@ struct SidebarGroupsTests {
         return status
     }
 
-    /// Board 10d: the project row is the folder, so a fresh main has no row
+    /// Board 205: the project row is the folder, so a fresh main has no row
     /// of its own in the tree; with a session it is first again.
     @Test func aFreshFolderIsHiddenFromTheTreeUntilItHasASession() {
         let fresh = model()

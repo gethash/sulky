@@ -3,7 +3,7 @@ import SulkyKit
 import SwiftUI
 
 /// What an opened execute call shows under its row (Transcript README,
-/// “The IN/OUT card”; board 15j): 21 pt in, on `fill-1` like fenced code.
+/// “The IN/OUT card”; board 306): 21 pt in, on `fill-1` like fenced code.
 /// IN is the whole command, every line, wrapped; OUT the last ten lines of
 /// its output, never wrapped, “Show all n lines” on its head line
 /// (`ToolOutputSlice`); then one facts line, “exit 2 · 4.2 s · in web/”.

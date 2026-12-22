@@ -74,7 +74,7 @@ extension Fixtures {
             + (fork ? [GraphEdge(from: 0, to: 0, kind: "fork")] : []))
     }
 
-    /// `workspace.file_history` of tax.ts (board 46b): two edits of this
+    /// `workspace.file_history` of tax.ts (board 610): two edits of this
     /// workspace's agent, a commit another workspace's agent made, two by
     /// hand – the oldest moved the file from src/tax.ts.
     static let taxTimeline = FileHistory(
@@ -180,69 +180,69 @@ extension Scenes {
     }
 
     static let filesSidebarScenes: [GalleryScene] = [
-        GalleryScene(id: "48-layout", source: .board, title: "Three columns: projects, workspace, files and git", width: 1600, height: 900, window: true) {
+        GalleryScene(id: "601-layout", source: .board, title: "Three columns: projects, workspace, files and git", width: 1600, height: 900, window: true) {
             mainWindow(sidebarApp())
         },
-        GalleryScene(id: "48b-changes", source: .board, title: "Changes: git in the sidebar, a file's patch as a tab", width: 1520, height: 900, window: true) {
+        GalleryScene(id: "602-changes", source: .board, title: "Changes: git in the sidebar, a file's patch as a tab", width: 1520, height: 900, window: true) {
             mainWindow(sidebarApp(running: true, tab: .filePatch(repo: "/w/web", path: "src/cart/tax.ts")))
         },
-        GalleryScene(id: "48c-agent", source: .board, title: "Agent: what it read and touched; the stale card", width: 1520, height: 900, window: true) {
+        GalleryScene(id: "603-agent", source: .board, title: "Agent: what it read and touched; the stale card", width: 1520, height: 900, window: true) {
             mainWindow(sidebarApp(running: true, lens: .agent, stale: true, entries: Fixtures.sidebarRunningTurn, subagents: [Fixtures.sidebarSubagent]))
         },
-        GalleryScene(id: "48d-hidden", source: .board, title: "Hidden: the chips stay the summary", width: 1240, height: 760, window: true) {
+        GalleryScene(id: "605-hidden", source: .board, title: "Hidden: the chips stay the summary", width: 1240, height: 760, window: true) {
             mainWindow(sidebarApp(open: false))
         },
-        GalleryScene(id: "48d-narrow", source: .board, title: "A narrow window: files open, the left sidebar steps aside", width: 1000, height: 760, window: true) {
+        GalleryScene(id: "605-narrow", source: .board, title: "A narrow window: files open, the left sidebar steps aside", width: 1000, height: 760, window: true) {
             mainWindow(sidebarApp(), sidebar: false)
         },
         // One grid for every lens – surfaces 8 from both edges,
         // text from 16, trailing content to 16; the sidebars alone.
-        GalleryScene(id: "48f-changes", source: .board, title: "Changes on the grid: no tool row, the content 8 under the control", width: 300, height: 560) {
+        GalleryScene(id: "607-changes", source: .board, title: "Changes on the grid: no tool row, the content 8 under the control", width: 300, height: 560) {
             gridSidebar(sidebarApp(running: true))
         },
-        GalleryScene(id: "48f-agent", source: .board, title: "Agent on the grid: the filter as a field-like tool row", width: 300, height: 560) {
+        GalleryScene(id: "607-agent", source: .board, title: "Agent on the grid: the filter as a field-like tool row", width: 300, height: 560) {
             gridSidebar(sidebarApp(running: true, lens: .agent, entries: Fixtures.sidebarRunningTurn, subagents: [Fixtures.sidebarSubagent]))
         },
-        GalleryScene(id: "48f-all", source: .board, title: "All on the grid: the Filter field, one hint 4 under it, the tree's chevrons on 16", width: 300, height: 560) {
+        GalleryScene(id: "607-all", source: .board, title: "All on the grid: the Filter field, one hint 4 under it, the tree's chevrons on 16", width: 300, height: 560) {
             gridSidebar(browserModel())
         },
-        GalleryScene(id: "48f-narrow", source: .board, title: "The narrowest column, 260 pt: the segments still fit", width: 260, height: 240) {
+        GalleryScene(id: "607-narrow", source: .board, title: "The narrowest column, 260 pt: the segments still fit", width: 260, height: 240) {
             gridSidebar(sidebarApp(running: true), width: 260, height: 240)
         },
-        GalleryScene(id: "48f-popup", source: .board, title: "Too narrow for the segments: the lens pop-up from 8 to 8", width: 200, height: 160) {
+        GalleryScene(id: "607-popup", source: .board, title: "Too narrow for the segments: the lens pop-up from 8 to 8", width: 200, height: 160) {
             gridSidebar(sidebarApp(running: true), width: 200, height: 160)
         },
-        // The Timeline under All's tree (board 46b): tax.ts with its
+        // The Timeline under All's tree (board 610): tax.ts with its
         // edits and commits, nothing selected, a new file.
-        GalleryScene(id: "46b-timeline", source: .board, title: "Timeline: one file's commits and agent edits", width: 1600, height: 920, window: true) {
+        GalleryScene(id: "610-timeline", source: .board, title: "Timeline: one file's commits and agent edits", width: 1600, height: 920, window: true) {
             mainWindow(timelineApp(selected: FileTimelineRow.id(Fixtures.taxTimeline.entries[1])))
         },
-        GalleryScene(id: "46b-sidebar", source: .board, title: "Timeline: tax.ts under the tree, a rename says where it was", width: 320, height: 760) {
+        GalleryScene(id: "610-sidebar", source: .board, title: "Timeline: tax.ts under the tree, a rename says where it was", width: 320, height: 760) {
             gridSidebar(timelineApp(), width: 320, height: 760)
         },
-        GalleryScene(id: "46b-empty", source: .board, title: "Timeline: nothing selected", width: 320, height: 560) {
+        GalleryScene(id: "610-empty", source: .board, title: "Timeline: nothing selected", width: 320, height: 560) {
             gridSidebar(timelineApp(path: nil, history: nil), width: 320)
         },
-        GalleryScene(id: "46b-new-file", source: .board, title: "Timeline: a new file, only the agent's edit", width: 320, height: 560) {
+        GalleryScene(id: "610-new-file", source: .board, title: "Timeline: a new file, only the agent's edit", width: 320, height: 560) {
             var diff = Fixtures.sidebarDiff
             diff[0].numstat[5].uncommitted = true
             return gridSidebar(timelineApp(path: "notes.md", history: Fixtures.notesTimeline, diff: diff), width: 320)
         },
-        // History under the split (board 48g): the Branch scope, a
+        // History under the split (board 608): the Branch scope, a
         // commit opened, Branch + base with the merge-base.
-        GalleryScene(id: "48g-history", source: .board, title: "History: the branch as a graph, each commit with its agent", width: 300, height: 760) {
+        GalleryScene(id: "608-history", source: .board, title: "History: the branch as a graph, each commit with its agent", width: 300, height: 760) {
             gridSidebar(sidebarApp(running: true), height: 760)
         },
-        GalleryScene(id: "48g-opened", source: .board, title: "History: a commit opened, its files under it", width: 300, height: 760) {
+        GalleryScene(id: "608-opened", source: .board, title: "History: a commit opened, its files under it", width: 300, height: 760) {
             gridSidebar(sidebarApp(running: true, expanded: ["b2c3d4e5f6": Fixtures.sidebarCommitFiles]), height: 760)
         },
-        GalleryScene(id: "48g-base", source: .board, title: "History: Branch + base, what landed and the merge-base", width: 300, height: 760) {
+        GalleryScene(id: "608-base", source: .board, title: "History: Branch + base, what landed and the merge-base", width: 300, height: 760) {
             gridSidebar(sidebarApp(running: true, history: Fixtures.sidebarHistoryBase, scope: .base), height: 760)
         },
-        GalleryScene(id: "48f-splits", source: .board, title: "The inbox filter: the standard segments from 10 to 10, All without a count", width: 272, height: 420) {
+        GalleryScene(id: "607-splits", source: .board, title: "The inbox filter: the standard segments from 10 to 10, All without a count", width: 272, height: 420) {
             splitsSidebar(width: 272)
         },
-        GalleryScene(id: "48f-splits-narrow", source: .board, title: "The inbox filter at 220 pt: the pop-up button", width: 220, height: 300) {
+        GalleryScene(id: "607-splits-narrow", source: .board, title: "The inbox filter at 220 pt: the pop-up button", width: 220, height: 300) {
             splitsSidebar(width: 220, split: .approve)
         },
     ]

@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // Dragging projects and groups in the sidebar (ProjectTreeRow README, Drag
-// and drop; board 10c). The sidebar is a custom list, so SwiftUI draws no
+// and drop; board 204). The sidebar is a custom list, so SwiftUI draws no
 // line between rows: each row measures the pointer's place and the sidebar
 // draws the line (`DropLine`) or the target look (`DropTargetEdge`) itself.
 // The rules of what a drop does live in SulkyKit (`SidebarDrop`,

@@ -229,7 +229,7 @@ struct RepoStatus: View {
         .padding(.bottom, 2)
     }
 
-    /// Fetch after Push (board 40c cell 14): ahead, behind and origin above
+    /// Fetch after Push (board 703 cell 14): ahead, behind and origin above
     /// are only as fresh as the last fetch. Left out without an origin; while
     /// the project fetches it is dimmed and keeps its label, since
     /// “Fetching…” would wrap the row in a 300 pt sidebar. The hint itself

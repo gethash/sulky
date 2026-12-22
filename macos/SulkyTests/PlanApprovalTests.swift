@@ -3,7 +3,7 @@ import SulkyKit
 import Testing
 @testable import Sulky
 
-/// Approve plan in the inbox row (issue #8, board 33): the row says what
+/// Approve plan in the inbox row (issue #8, board 408): the row says what
 /// approving does, never the request's detail, which is the daemon's
 /// English plan summary (or, from an older daemon, the request's JSON).
 @MainActor struct PlanApprovalTests {

@@ -11,7 +11,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 )
 
-// O walks the tool calls (board 114): a cursor on the trail's call lines,
+// O walks the tool calls (board 912): a cursor on the trail's call lines,
 // enter opens a call's last 10 lines under it, O opens them all, enter on
 // an open call with more reads it whole in the pager.
 
@@ -107,25 +107,25 @@ func toolOutFixedDay() []projSpec {
 
 func init() {
 	scenes = append(scenes,
-		scene{id: "tool-walk", group: "Concept", title: "O: the trail's calls get a cursor, the newest call selected, the footer names the walk's keys (board 114)", cols: 100, rows: 30,
+		scene{id: "tool-walk", group: "Concept", title: "O: the trail's calls get a cursor, the newest call selected, the footer names the walk's keys (board 912)", cols: 100, rows: 30,
 			data: toolOutDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O") }},
-		scene{id: "tool-open", group: "Concept", title: "enter or → on the selected call: its last 10 lines under it behind a dim │ guide, “… 32 more” first (board 114)", cols: 100, rows: 30,
+		scene{id: "tool-open", group: "Concept", title: "enter or → on the selected call: its last 10 lines under it behind a dim │ guide, “… 32 more” first (board 912)", cols: 100, rows: 30,
 			data: toolOutDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter") }},
-		scene{id: "tool-all", group: "Concept", title: "O again inside the walk: every call with output open, the app's ⌥⌘O; ← on one closes it (board 114)", cols: 100, rows: 44,
+		scene{id: "tool-all", group: "Concept", title: "O again inside the walk: every call with output open, the app's ⌥⌘O; ← on one closes it (board 912)", cols: 100, rows: 44,
 			data: toolOutDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "O") }},
-		scene{id: "tool-pager", group: "Concept", title: "enter on an open call with more reads the whole kept output in the pager (board 114)", cols: 100, rows: 24,
+		scene{id: "tool-pager", group: "Concept", title: "enter on an open call with more reads the whole kept output in the pager (board 912)", cols: 100, rows: 24,
 			data: toolOutDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter", "enter") }},
-		scene{id: "tool-copied", group: "Concept", title: "y copies the selected call's whole command to the clipboard through the terminal (OSC 52); the flash line says so (board 114)", cols: 100, rows: 30,
+		scene{id: "tool-copied", group: "Concept", title: "y copies the selected call's whole command to the clipboard through the terminal (OSC 52); the flash line says so (board 912)", cols: 100, rows: 30,
 			data: toolOutDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "k", "y") }},
-		scene{id: "tool-no-color", group: "Concept", title: "NO_COLOR: the cursor is a “>” in place of the call's first space; the guide and the glyphs stay (board 114)", cols: 100, rows: 30, noColor: true,
+		scene{id: "tool-no-color", group: "Concept", title: "NO_COLOR: the cursor is a “>” in place of the call's first space; the guide and the glyphs stay (board 912)", cols: 100, rows: 30, noColor: true,
 			data: toolOutDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter") }},
-		scene{id: "tool-fixed", group: "Concept", title: "A thought's **bold** renders bold (dim italic, three rows), a failure is “failed <command>” on its call's row, a reviewer decision names its command (board 114)", cols: 100, rows: 30,
+		scene{id: "tool-fixed", group: "Concept", title: "A thought's **bold** renders bold (dim italic, three rows), a failure is “failed <command>” on its call's row, a reviewer decision names its command (board 912)", cols: 100, rows: 30,
 			data: toolOutFixedDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax") }},
 	)

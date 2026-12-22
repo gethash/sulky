@@ -121,7 +121,7 @@ enum Fixtures {
     }
 
     /// When each workspace was made: the tree and the Board list the newest
-    /// first after `main`, which is the oldest (board 10b).
+    /// first after `main`, which is the oldest (board 203).
     static let made: [String: Int] = [
         "cart-tax": ago(120), "search-ui": ago(480), "checkout-v2": ago(14_400), "coupon-api": ago(86_400),
         "rss-fix": ago(3_600), "redesign": ago(18_000), "tf-upgrade": ago(7_200), "dns-cleanup": ago(172_800),
@@ -330,7 +330,7 @@ enum Fixtures {
         return s
     }()
 
-    /// The sidebar after the person's layout (boards 10b, 10c, 14c): shop,
+    /// The sidebar after the person's layout (boards 203, 204 and 211): shop,
     /// blog and website in no group, Work with infra and api, Private with
     /// dotfiles and recipes. The daemon sends the projects in this order.
     static let groupedStatus: StatusResult = {
@@ -350,7 +350,7 @@ enum Fixtures {
         return s
     }()
 
-    /// Board 10c, cell 4: blog dropped onto shop made the first group.
+    /// Board 204, cell 4: blog dropped onto shop made the first group.
     static let newGroupStatus: StatusResult = {
         var s = groupedStatus
         s.projects = [ProjectSummary(id: "website", name: "website"),

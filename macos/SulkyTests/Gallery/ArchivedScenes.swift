@@ -142,12 +142,12 @@ extension Fixtures {
 
 extension Scenes {
     static let archivedScenes: [GalleryScene] = [
-        GalleryScene(id: "24b-history", source: .board, title: "Archived workspace: its history, read only", width: 1600, height: 900, window: true) {
+        GalleryScene(id: "517-history", source: .board, title: "Archived workspace: its history, read only", width: 1600, height: 900, window: true) {
             let m = Fixtures.archivedApp(history: Fixtures.taxHistory())
             m.filesSidebarInbox = true
             return mainWindow(m)
         },
-        GalleryScene(id: "24c-restore", source: .board, title: "Restore: the branch back, a fresh agent", width: 1720) {
+        GalleryScene(id: "518-restore", source: .board, title: "Restore: the branch back, a fresh agent", width: 1720) {
             let m = Fixtures.archivedApp(history: nil)
             var cart = Fixtures.shopArchived[1]
             cart.name = "spike-x"
@@ -169,7 +169,7 @@ extension Scenes {
                 }
             }.padding(16).environment(m))
         },
-        GalleryScene(id: "24d-restore-place", source: .board, title: "Restore: the place picker, a branch of one's own, a branch with other work", width: 1720) {
+        GalleryScene(id: "516-restore-place", source: .board, title: "Restore: the place picker, a branch of one's own, a branch with other work", width: 1720) {
             let m = Fixtures.archivedApp(history: nil)
             let sheets: [(String, RestoreModel)] = [
                 ("A new branch of one's own name, at the archived commit",

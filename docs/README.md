@@ -37,6 +37,7 @@ Every document of the repository, by who reads it. Each topic lives in one place
 | [development.md](development.md) | building from source, the app, releasing, contributing |
 | [testing.md](testing.md) | the test environment in detail and the fake agent's keywords |
 | [open-points.md](open-points.md) | what is still open, briefly |
+| [boards.md](boards.md) | the design boards' numbers and chapters, the old ids beside them, how to number a new board |
 | [handtest.md](handtest.md) | the person's checklist for what only a real machine shows: the app, the TUI, real harnesses, the system, the release |
 
 ## Specification and research

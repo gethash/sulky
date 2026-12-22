@@ -2,7 +2,7 @@ import AppKit
 import SulkyKit
 import SwiftUI
 
-/// The project folder in the sidebar (ProjectTreeRow README, board 10d):
+/// The project folder in the sidebar (ProjectTreeRow README, board 205):
 /// the project row is the folder, so a click or ↩ on it opens main's view
 /// and the selection stays on the project row.
 extension AppModel {

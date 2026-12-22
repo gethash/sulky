@@ -13,7 +13,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
-// Fetch and "origin moved" (boards 103 and 109 of the fetch round): the
+// Fetch and "origin moved" (boards 922 and 923 of the fetch round): the
 // forge's word that origin/main or a pull request's branch moved, the
 // Git view's f and the status line that says what it did.
 
@@ -124,49 +124,49 @@ func init() {
 		drive(t, m, m.fetchSnapshot(), 0)
 	}
 	scenes = append(scenes,
-		scene{id: "git-shop-moved-nocount", group: "Git", title: "The forge has not said how many: origin/main moved and branch moved stand without a count (board 103)", cols: 160, rows: 34,
+		scene{id: "git-shop-moved-nocount", group: "Git", title: "The forge has not said how many: origin/main moved and branch moved stand without a count (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowedWith(hintedCounts(true, 0, 0, "shop/round-tax"), nil)},
-		scene{id: "git-shop-moved-bases", group: "Git", title: "Several bases, each with its own count, joined with \"; \"; 100 or more read 99+ (board 103)", cols: 160, rows: 34,
+		scene{id: "git-shop-moved-bases", group: "Git", title: "Several bases, each with its own count, joined with \"; \"; 100 or more read 99+ (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowedWith(moreBases, nil)},
-		scene{id: "git-all-moved-bases", group: "Git", title: "Across every project the bases stand in the project's head line (board 103)", cols: 160, rows: 40,
+		scene{id: "git-all-moved-bases", group: "Git", title: "Across every project the bases stand in the project's head line (board 922)", cols: 160, rows: 40,
 			data: conceptDay, concept: true, setup: func(t *testing.T, m *Model) {
 				moreBases(t, m)
 				key(t, m, "3")
 			}},
-		scene{id: "git-shop-moved", group: "Git", title: "3 on shop with the forge's hints: origin/main moved first in the foot, a branch moved in the State column (board 103)", cols: 160, rows: 34,
+		scene{id: "git-shop-moved", group: "Git", title: "3 on shop with the forge's hints: origin/main moved first in the foot, a branch moved in the State column (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(nil)},
-		scene{id: "git-all-moved", group: "Git", title: "3 across every project: origin/main moved once in the project's head line, rows keep their counts (board 103)", cols: 160, rows: 40,
+		scene{id: "git-all-moved", group: "Git", title: "3 across every project: origin/main moved once in the project's head line, rows keep their counts (board 922)", cols: 160, rows: 40,
 			data: conceptDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hinted(true, "shop/round-tax")(t, m)
 				key(t, m, "3")
 			}},
-		scene{id: "git-fetching", group: "Git", title: "f: the status line says what is under way until the answer comes (board 103)", cols: 160, rows: 34,
+		scene{id: "git-fetching", group: "Git", title: "f: the status line says what is under way until the answer comes (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(func(t *testing.T, m *Model) {
 				// The key only: the answer has not come yet.
 				m.Update(kp("f"))
 			})},
-		scene{id: "git-fetched", group: "Git", title: "f, answered: fetched repos named, the hints gone, the counts exact (board 103)", cols: 160, rows: 34,
+		scene{id: "git-fetched", group: "Git", title: "f, answered: fetched repos named, the hints gone, the counts exact (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(func(t *testing.T, m *Model) {
 				key(t, m, "f")
 				fetchEvent(t, m)
 			})},
-		scene{id: "git-fetch-failed", group: "Git", title: "f when git fails: the error stays until the next key, the hint stays too (board 103)", cols: 160, rows: 34,
+		scene{id: "git-fetch-failed", group: "Git", title: "f when git fails: the error stays until the next key, the hint stays too (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(func(t *testing.T, m *Model) {
 				m.conn.(*galleryConn).fetchErr = &api.Error{Code: api.CodeApp,
 					Message: "shop/site: git fetch: exit status 128: fatal: unable to access 'https://github.com/acme/shop/': Could not resolve host: github.com"}
 				key(t, m, "f")
 			})},
-		scene{id: "diff-history-moved", group: "History", title: "origin/main moved: a dim line after the head's facts, f fetch in the footer while it is up (board 109)", cols: 120, rows: 34,
+		scene{id: "diff-history-moved", group: "History", title: "origin/main moved: a dim line after the head's facts, f fetch in the footer while it is up (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hintedCounts(true, 3, 0)(t, m)
 				histScene("")(t, m)
 			}},
-		scene{id: "diff-history-moved-nocount", group: "History", title: "Without a count: origin/main moved, origin/<branch> has new commits (board 109)", cols: 120, rows: 34,
+		scene{id: "diff-history-moved-nocount", group: "History", title: "Without a count: origin/main moved, origin/<branch> has new commits (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hintedCounts(true, 0, 0, "shop/round-tax")(t, m)
 				histScene("")(t, m)
 			}},
-		scene{id: "diff-history-branch-moved", group: "History", title: "An open pull request's branch has commits the local one lacks: origin/<branch> has 2 new commits, the ref giving way with … in the 40-cell column (board 109)", cols: 120, rows: 34,
+		scene{id: "diff-history-branch-moved", group: "History", title: "An open pull request's branch has commits the local one lacks: origin/<branch> has 2 new commits, the ref giving way with … in the 40-cell column (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hintedCounts(false, 0, 2, "shop/round-tax")(t, m)
 				histScene("")(t, m)

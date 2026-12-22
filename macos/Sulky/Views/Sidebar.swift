@@ -26,7 +26,7 @@ struct Sidebar: View {
 
     init() {}
 
-    /// A sidebar in the middle of a drag, for the gallery (board 10c).
+    /// A sidebar in the middle of a drag, for the gallery (board 204).
     init(dragging: SidebarDragItem?, feedback: DropFeedback?) {
         _dragging = State(initialValue: dragging)
         _feedback = State(initialValue: feedback)

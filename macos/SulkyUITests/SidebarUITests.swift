@@ -148,7 +148,7 @@ final class SidebarUITests: XCTestCase {
 
     // MARK: The folder
 
-    /// The project row is the folder (board 10d): a click opens main's view
+    /// The project row is the folder (board 205): a click opens main's view
     /// and the selection stays on the project row; a fresh main has no row
     /// of its own until an agent has talked there, and Clear Folder
     /// Conversation… (its menu item, the same sheet as archive) takes it away

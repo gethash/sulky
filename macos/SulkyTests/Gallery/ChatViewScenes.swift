@@ -62,7 +62,7 @@ extension Fixtures {
     - [Antonelli: the youngest champion](https://www.bbc.co.uk/sport/formula1/articles/antonelli)
     """
 
-    /// Board 15e's message: every block Markdown has.
+    /// Board 301's message: every block Markdown has.
     static let everyBlock = """
     # Rounding tax per order
 
@@ -123,7 +123,7 @@ extension Scenes {
             }
             .font(.style(.body)).padding(16))
         },
-        GalleryScene(id: "15e-markdown", source: .board, title: "Markdown in the transcript: every block of one agent message", width: 760) {
+        GalleryScene(id: "301-markdown", source: .board, title: "Markdown in the transcript: every block of one agent message", width: 760) {
             AnyView(TranscriptBlockView(block: .message(Fixtures.message(5, Fixtures.everyBlock), trail: .none))
                 .font(.style(.body)).padding(16))
         },

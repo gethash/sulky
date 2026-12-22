@@ -861,7 +861,7 @@ import SulkyKit
     }
 
     nonisolated static func ordered(_ list: [TerminalInfo]) -> [TerminalInfo] {
-        let rank = ["run": 0, "shell": 1, "setup": 2]  // board 22b: run, shell, setup, then the rest
+        let rank = ["run": 0, "shell": 1, "setup": 2]  // board 509: run, shell, setup, then the rest
         return list.sorted { a, b in
             let ra = rank[a.name] ?? 3, rb = rank[b.name] ?? 3
             return ra != rb ? ra < rb : (a.startedAt, a.name) < (b.startedAt, b.name)

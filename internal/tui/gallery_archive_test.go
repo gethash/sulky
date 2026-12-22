@@ -350,7 +350,7 @@ func init() {
 			}
 		}
 	}
-	// markedArchives marks three archives of shop (board 106); ask opens
+	// markedArchives marks three archives of shop (board 926); ask opens
 	// D's confirm, live adds a marked workspace for the footer that counts both.
 	markedArchives := func(ask, live bool) func(t *testing.T, m *Model) {
 		return func(t *testing.T, m *Model) {
@@ -372,11 +372,11 @@ func init() {
 		}
 	}
 	scenes = append(scenes,
-		scene{id: "archive-landed", group: "Archive", title: "w on a landed workspace: the dry run above the footer, the branch sulky deletes (board 105)", cols: 100, rows: 30,
+		scene{id: "archive-landed", group: "Archive", title: "w on a landed workspace: the dry run above the footer, the branch sulky deletes (board 925)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: w("shop/coupon-api", false)},
 		scene{id: "archive-force", group: "Archive", title: "Something would be lost: the check says what, the question names --force", cols: 100, rows: 30,
 			data: archiveDay, concept: true, archive: true, setup: w("shop/cart-tax", true)},
-		scene{id: "archive-stop", group: "Archive", title: "w while the agent works: it stops mid-turn, a yellow !, the question says so (board 105)", cols: 100, rows: 30,
+		scene{id: "archive-stop", group: "Archive", title: "w while the agent works: it stops mid-turn, a yellow !, the question says so (board 925)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: w("shop/cart-tax", false)},
 		scene{id: "archive-waits", group: "Archive", title: "w while the agent waits for you: w stops it, the question stays archive?", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: w("shop/facet-panel", false)},
@@ -390,17 +390,17 @@ func init() {
 			data: conceptDay, concept: true, archive: true, setup: marked(false)},
 		scene{id: "archive-many", group: "Archive", title: "w with marks: one dry-run line per workspace, one question that counts what goes", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: marked(true)},
-		scene{id: "archive-marked-archives", group: "Archive", title: "M marks archived rows too (* in the accent); D then purges the marked ones (board 106)", cols: 100, rows: 30,
+		scene{id: "archive-marked-archives", group: "Archive", title: "M marks archived rows too (* in the accent); D then purges the marked ones (board 926)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: markedArchives(false, false)},
-		scene{id: "archive-purge-many", group: "Archive", title: "D with marks: one line per archive, one question (board 106)", cols: 100, rows: 30,
+		scene{id: "archive-purge-many", group: "Archive", title: "D with marks: one line per archive, one question (board 926)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: markedArchives(true, false)},
-		scene{id: "archive-marked-mixed", group: "Archive", title: "Marks on live and archived rows: the footer counts both, w and D each take their own (board 106)", cols: 100, rows: 30,
+		scene{id: "archive-marked-mixed", group: "Archive", title: "Marks on live and archived rows: the footer counts both, w and D each take their own (board 926)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: markedArchives(false, true)},
 		scene{id: "archive-direct", group: "Archive", title: "A direct workspace: the folder stays", cols: 100, rows: 30,
 			data: directIdleDay, concept: true, setup: w("shop/login", false)},
-		scene{id: "archive-purge", group: "Archive", title: "D on an archive: purge only after confirmation (board 106)", cols: 100, rows: 30,
+		scene{id: "archive-purge", group: "Archive", title: "D on an archive: purge only after confirmation (board 926)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: arch("D")},
-		scene{id: "archived-folded", group: "Archive", title: "Every open project ends with a dim archived line; space or enter unfolds it (board 106)", cols: 100, rows: 30,
+		scene{id: "archived-folded", group: "Archive", title: "Every open project ends with a dim archived line; space or enter unfolds it (board 926)", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: func(t *testing.T, m *Model) { pickArchHead(m, "shop") }},
 		scene{id: "archived-pane", group: "Archive", title: "An archived workspace: its pane is read only – every run, d diff, R restore", cols: 100, rows: 30,
 			data: conceptDay, concept: true, archive: true, setup: arch()},

@@ -3,7 +3,7 @@ import SulkyKit
 import SwiftUI
 
 /// The Plan window: an agent's plan, read in a window of its own before
-/// deciding how to go on (board 33b). A sibling of the Diff window, one per
+/// deciding how to go on (board 409). A sibling of the Diff window, one per
 /// workspace, never opened by itself. A header with the state, harness and
 /// workspace; the plan as the transcript's Markdown in a 640 pt column; at
 /// the foot the Approve Plan card's options with their consequences, or –

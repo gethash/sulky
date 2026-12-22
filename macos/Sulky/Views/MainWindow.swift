@@ -355,7 +355,7 @@ struct ScopePicker: View {
             Text("All Projects", comment: "Project pop-up and Go › Project: every project").tag(String?.none)
             Divider()
             // The person's order: the ungrouped first, then a dim head per
-            // group (board 14c).
+            // group (board 211).
             let layout = model.sidebarLayout
             ForEach(layout.ungrouped, id: \.id) { p in item(p) }
             ForEach(layout.groups, id: \.name) { g in

@@ -196,13 +196,13 @@ extension Scenes {
     }
 
     static let agentWorkspaceScenes: [GalleryScene] = [
-        GalleryScene(id: "19b-workspace-proposals", source: .board, title: "Workspace proposals: start or decline", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "313-workspace-proposals", source: .board, title: "Workspace proposals: start or decline", width: 1328, height: 740, window: true) {
             mainWindow(proposalsApp())
         },
-        GalleryScene(id: "19c-started-workspaces", source: .board, title: "What an agent started: the Started chip, the nested tree", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "314-started-workspaces", source: .board, title: "What an agent started: the Started chip, the nested tree", width: 1328, height: 740, window: true) {
             mainWindow(startedApp(selected: "shop/plan-checkout", entries: Fixtures.plannerTranscript))
         },
-        GalleryScene(id: "19c-started-by", source: .board, title: "A started workspace: Started by, the prompt from the agent", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "314-started-by", source: .board, title: "A started workspace: Started by, the prompt from the agent", width: 1328, height: 740, window: true) {
             mainWindow(startedApp(selected: "shop/tax-tests", entries: Fixtures.childTranscript))
         },
         GalleryScene(id: "WorkspaceProposalCard", source: .component, title: "A proposed workspace above the composer; another agent chosen", width: 720) {

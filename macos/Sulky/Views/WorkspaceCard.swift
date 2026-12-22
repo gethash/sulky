@@ -1,7 +1,7 @@
 import SulkyKit
 import SwiftUI
 
-/// The workspace card (WorkspaceHoverCard README, board 10e): every fact of
+/// The workspace card (WorkspaceHoverCard README, board 206): every fact of
 /// a tree row, read-only, beside the sidebar while the pointer rests on the
 /// row. The lines come from `WorkspaceFacts`; this file says them in words.
 extension AppModel {
@@ -158,7 +158,7 @@ enum WorkspaceCardWords {
     }
 }
 
-/// The card's lines (board 10e), 11 pt, 6 pt apart; the title in 13 medium.
+/// The card's lines (board 206), 11 pt, 6 pt apart; the title in 13 medium.
 struct WorkspaceCardBody: View {
     /// Width 320, text 16 pt in from both edges.
     static let width: CGFloat = 320

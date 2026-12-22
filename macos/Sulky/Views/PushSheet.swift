@@ -191,7 +191,7 @@ struct PushSheet: View {
 
     private var project: String { model.row(for: ref)?.project.id ?? "" }
 
-    /// The row in its three states (board 43): “origin/<branch> has new
+    /// The row in its three states (board 707): “origin/<branch> has new
     /// commits – fetch first” with Fetch; while it runs “fetching…” with
     /// “Fetching…”; afterwards how far behind, without a button.
     @ViewBuilder private var fetchRows: some View {

@@ -27,7 +27,7 @@ import SwiftUI
     /// besides these.
     private(set) var open: Set<String> = []
     /// The calls the person closed after they opened by themselves (a
-    /// failed command's card, board 15j): they stay closed.
+    /// failed command's card, board 306): they stay closed.
     private(set) var closed: Set<String> = []
     /// The open calls whose block shows every kept line (Show all); a
     /// block closed and opened again starts at the last ten.

@@ -206,7 +206,7 @@ struct UsageWindow: View {
         } else {
             NavigationSplitView(columnVisibility: $columns) {
                 sidebar.navigationSplitViewColumnWidth(min: 220, ideal: Layout.sidebarW, max: 360)
-                    // Board 37 (H-17): the title beside the traffic lights,
+                    // Board 412 (H-17): the title beside the traffic lights,
                     // over the sidebar, as the Diff window's.
                     .toolbar {
                         ToolbarItem(placement: .navigation) { title }

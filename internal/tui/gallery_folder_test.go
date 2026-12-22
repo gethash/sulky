@@ -10,7 +10,7 @@ import (
 
 // Projects in the sidebar rethink: a fresh main is no row, a main with a
 // session is "your folder", and a resting row says the first fact that
-// applies (boards 10d and 10e of the Mac canvas, TUI README "The sidebar
+// applies (boards 205 and 206 of the Mac canvas, TUI README "The sidebar
 // rethink").
 
 // rest is a session that ended d ago and left a summary: its workspace

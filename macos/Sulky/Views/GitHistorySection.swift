@@ -3,7 +3,7 @@ import SulkyKit
 import SwiftUI
 
 // History under the Changes lens (HistorySection and CommitGraph READMEs,
-// board 48g): one repo's commits as a graph, each with the agent that made
+// board 608): one repo's commits as a graph, each with the agent that made
 // it. `HistorySplit` puts it under the lens behind a draggable split;
 // `GitHistorySection` is its head and list; `CommitGraph` draws a row's
 // lanes. The rows and the graph come from SulkyKit's `GitHistory` and
@@ -211,7 +211,7 @@ struct GitHistorySection: View {
     @ViewBuilder private func head(_ log: GitLogModel) -> some View {
         let repos = log.repos
         if repos.count > 1, let current = log.repo {
-            // Board 48g: the closed pop-up a folder and the repo, its menu
+            // Board 608: the closed pop-up a folder and the repo, its menu
             // each repo with its branch.
             SegmentPopUp(segments: repos.map { SegmentBar<String>.Segment(value: $0.path, title: repoShortName($0.repoId, path: $0.path), detail: $0.branch) },
                          selection: Binding(get: { current.path }, set: { p in if let r = repos.first(where: { $0.path == p }) { log.choose(repo: r) } }),

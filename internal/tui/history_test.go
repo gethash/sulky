@@ -150,7 +150,7 @@ func hasLine(lines []string, want string) bool {
 	return false
 }
 
-// History draws board 109: the side column two lines per commit (subject
+// History draws board 923: the side column two lines per commit (subject
 // and age, then the session's badge or the author and the chips), the
 // merge-base after the branch's last commit; base scope with the incoming
 // commit in its lane; below 100 columns one line per commit; the states.

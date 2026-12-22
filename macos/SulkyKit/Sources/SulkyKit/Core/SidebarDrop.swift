@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a drop in the sidebar does to the layout (board 10c). The view
+/// What a drop in the sidebar does to the layout (board 204). The view
 /// decides which of these a pointer position means; the layout answers
 /// with the new layout, unchanged when nothing would move.
 public enum SidebarDrop: Equatable, Sendable {

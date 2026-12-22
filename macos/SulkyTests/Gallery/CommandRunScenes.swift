@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 @testable import Sulky
 
-/// Command runs and the IN/OUT card (boards 15i and 15j): a stretch of
+/// Command runs and the IN/OUT card (boards 305 and 306): a stretch of
 /// calls folded into one node of the spine, an opened command with its
 /// facts.
 extension Fixtures {
@@ -72,7 +72,7 @@ extension GalleryScene {
 
 extension Scenes {
     static let commandRunScenes: [GalleryScene] = [
-        GalleryScene(id: "15i-command-runs", source: .board, title: "Command runs: a run of calls folds into one node", width: 760) {
+        GalleryScene(id: "305-command-runs", source: .board, title: "Command runs: a run of calls folds into one node", width: 760) {
             let turn = Fixtures.runTurn
             // The running turn: no turn end, the first stretch (3, 4, 5, 6, 7, 8, 9) folds.
             let key = RunBlock.key(call: "g3")
@@ -97,7 +97,7 @@ extension Scenes {
             }
             .font(.style(.body)).padding(16))
         },
-        GalleryScene(id: "15j-command-card", source: .board, title: "An opened command: IN, OUT and its facts", width: 720) {
+        GalleryScene(id: "306-command-card", source: .board, title: "An opened command: IN, OUT and its facts", width: 720) {
             let short = Fixtures.runCall(2, "npm test -- cart", output: Fixtures.testOutput, took: 4200)
             var long = Fixtures.runCall(3, "git diff --stat origin/main...HEAD && npm run lint -- --max-warnings=0 src/cart src/checkout src/invoice && docker compose -f compose.dev.yml run --rm web npm test -- cart checkout invoice --reporter=dot --coverage=false",
                                         output: " src/cart/tax.ts | 15 ++++++---\n 2 files changed, 18 insertions(+), 3 deletions(-)", took: 38_000)

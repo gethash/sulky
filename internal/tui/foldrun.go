@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A command run (board 117): 3 or more consecutive calls that are not edits
+// A command run (board 913): 3 or more consecutive calls that are not edits
 // are one node of the trail, "Ran 4 commands · read 3 files · 12 s", with
 // the words and counts of the app's head. A message, a thought, an edit, a
 // subagent or a decision ends the stretch. A failed call, a request that

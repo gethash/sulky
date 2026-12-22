@@ -1,7 +1,7 @@
 import Foundation
 import SulkyKit
 
-/// Fetch (boards 40c, 40, 40b, 43, 48g): `project.fetch` brings a project's
+/// Fetch (boards 608, 701, 702, 703 and 707): `project.fetch` brings a project's
 /// remote-tracking refs up to date and nothing else, so it asks nothing
 /// first. The Git view's section heads, History's hint row, the Push
 /// sheet's row and Workspace › Fetch all come through `fetch(_:repos:)`;
@@ -102,7 +102,7 @@ extension AppModel {
     }
 }
 
-/// The words of the forge's hints with their counts (boards 40c, 40, 40b,
+/// The words of the forge's hints with their counts (boards 701, 702 and 703,
 /// 43, 48g): which count says what is `FetchHints`' (SulkyKit), these are
 /// the localized sentences. A count the daemon has not read yet leaves the
 /// words as they were before; the count itself never breaks inside, and

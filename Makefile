@@ -262,7 +262,7 @@ app-l10n:
 # Contrast, in English and German, beside its board or component preview
 # from the design system → .app-gallery/index.html. The references come
 # from the local copies in .artifact/ and headless Chrome. ONLY=<ids> limits
-# it (comma-separated scene ids, e.g. ONLY=InboxRow,10-inbox). Built once,
+# it (comma-separated scene ids, e.g. ONLY=InboxRow,201-inbox). Built once,
 # run once per language.
 app-gallery:
 	rm -rf .app-gallery
