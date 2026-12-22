@@ -104,9 +104,11 @@ type item struct {
 	// is the planner's).
 	proposal   *api.InboxReview
 	wsProposal *api.InboxReview
-	summary    api.ProjectSummary
-	conflicts  []workspace.Conflict
-	terminals  []terminal.Info
+	// failure: the proposal failed to open (nil until it does).
+	failure   *proposalFailure
+	summary   api.ProjectSummary
+	conflicts []workspace.Conflict
+	terminals []terminal.Info
 	// nested: a workspace an agent started, listed under its planner in
 	// Projects.
 	nested bool
@@ -1406,7 +1408,7 @@ func (m *Model) rebuildRows() []item {
 		rows[r.Workspace.Ref()] = r
 	}
 	var items []item
-	for _, e := range m.inbox {
+	for i, e := range m.inbox {
 		r := rows[e.Workspace]
 		it := item{section: "inbox", ref: e.Workspace, projectID: e.ProjectID, project: e.ProjectName, wsID: r.Workspace.ID, session: r.Session, approvals: e.Approvals, ws: r.Workspace, conflicts: m.status.Conflicts[e.Workspace], terminals: r.Terminals, setup: e.State == attention.SetupFailed, since: e.Since, entryID: e.ID}
 		if it.ws.Name == "" { // a row the status does not have (yet)
@@ -1414,7 +1416,7 @@ func (m *Model) rebuildRows() []item {
 			it.ws.Name = cmp.Or(it.ws.Name, "main")
 		}
 		if e.Review != nil && e.Review.Kind == api.ReviewPRProposed {
-			it.proposal, it.setup = e.Review, false
+			it.proposal, it.setup, it.failure = e.Review, false, failureOf(&m.inbox[i])
 		}
 		if e.Review != nil && e.Review.Kind == api.ReviewWorkspaceProposed {
 			it.wsProposal, it.setup = e.Review, false
@@ -1991,7 +1993,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if it.archived || it.archHead {
 		switch key {
-		case "y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "u", "t", "r", "o", "w", "i", "I":
+		case "y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
 			return m, flash("archived – read only: "+hints(scopeArchived, "d", "R", "D"), true)
 		}
 		return m, nil
@@ -2017,7 +2019,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.walkStart(it)
 	case "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "R":
 		return m, m.agentKey(key, it)
-	case "C", "P", "u", "t", "r", "o", "d", "w":
+	case "C", "P", "b", "u", "t", "r", "o", "d", "w":
 		return m, m.workspaceKey(key, it)
 	}
 	return m, nil
@@ -2169,6 +2171,8 @@ func (m *Model) workspaceKey(key string, it item) tea.Cmd {
 		return tea.Batch(m.startInput(inputCommit, it, ""), m.commitPreview(it.ref))
 	case "P":
 		return m.pushKey(it)
+	case "b":
+		return m.sendBackKey(it)
 	case "u":
 		ref, wsID := it.ref, it.wsID
 		done := "setup started again in " + wsTitle(it.ws)

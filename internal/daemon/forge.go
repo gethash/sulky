@@ -210,8 +210,39 @@ func (d *Daemon) forgeAccount(kind, host string) (forgeAccount, error) {
 	return forgeAccount{}, fmt.Errorf("forge.%s has several hosts – name one", kind)
 }
 
-// pushError is a failed git push with git's words as the message's detail.
+// pushError is a failed git push. A push origin refused because its
+// branch has commits the local one lacks says so (msg.PushRejected: how
+// many, and whether the branch was rewritten or someone else pushed; sulky
+// asks origin for that, on the person's own push); any other failure
+// carries git's words as the detail (msg.PushFailed).
 func pushError(r store.WorkspaceRepo, err error) error {
+	var rej *workspace.PushRejected
+	if errors.As(err, &rej) {
+		commits, rewritten, ferr := workspace.RemoteOnly(r)
+		cause, n := "", ""
+		if ferr == nil && commits > 0 {
+			cause, n = "moved", strconv.Itoa(commits)
+			if rewritten {
+				cause = "rewritten"
+			}
+		}
+		what := "commits that are not here"
+		switch commits {
+		case 0:
+		case 1:
+			what = "1 commit that is not here"
+		default:
+			what = fmt.Sprintf("%d commits that are not here", commits)
+		}
+		text := fmt.Sprintf("push rejected in %s: origin/%s has %s", r.RepoID, r.Branch, what)
+		switch cause {
+		case "rewritten":
+			text += " – the branch was rebased or amended after it was pushed"
+		case "moved":
+			text += " – someone else pushed"
+		}
+		return &api.Error{Code: api.CodeApp, Message: text, Msg: msg.New(msg.PushRejected, "repo", r.RepoID, "branch", r.Branch, "commits", n, "cause", cause)}
+	}
 	detail := strings.TrimPrefix(err.Error(), r.RepoID+": ")
 	return &api.Error{Code: api.CodeApp, Message: err.Error(), Msg: msg.New(msg.PushFailed, "repo", r.RepoID, "detail", detail)}
 }
@@ -577,9 +608,22 @@ func (d *Daemon) openPRsOf(ctx context.Context, w store.Workspace, q api.Workspa
 		q.Title, q.Body, q.Draft = proposal.Title, proposal.Body, q.Draft || proposal.Draft
 	}
 	res, err := d.makePRs(ctx, w, q)
-	if err == nil && perr == nil {
-		if gone, _ := d.store.DeletePRProposal(w.ID); gone {
-			d.bus.Publish(bus.Event{Type: bus.InboxChanged})
+	if perr == nil {
+		switch {
+		case err == nil:
+			if gone, _ := d.store.DeletePRProposal(w.ID); gone {
+				d.bus.Publish(bus.Event{Type: bus.InboxChanged})
+			}
+		default:
+			// A rejected push stays on the proposal's inbox entry, so every
+			// client shows why and can send it back to the agent; any other
+			// failure is the result line's alone, and Open is its retry.
+			var ae *api.Error
+			if errors.As(err, &ae) && ae.Msg != nil && ae.Msg.ID == msg.PushRejected {
+				if ok, _ := d.store.SetPRProposalFailure(w.ID, ae.Message, ae.Msg); ok {
+					d.bus.Publish(bus.Event{Type: bus.InboxChanged})
+				}
+			}
 		}
 	}
 	return res, err

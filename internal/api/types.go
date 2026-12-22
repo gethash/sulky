@@ -816,12 +816,17 @@ type InboxReview struct {
 	PRNumber int    `json:"pr_number,omitempty"`
 	PRURL    string `json:"pr_url,omitempty"`
 	Checks   string `json:"checks,omitempty"`
-	// pr_proposed: the title, body and draft flag the agent proposed.
+	// pr_proposed: the title, body and draft flag the agent proposed; when
+	// opening it failed, the entry's LastError and LastErrorMessage say
+	// why (inbox.send_back tells the agent).
 	// workspace_proposed: Title is the workspace's name (made from the
 	// prompt when the agent gave none), Body the first prompt.
 	Title string `json:"title,omitempty"`
 	Body  string `json:"body,omitempty"`
 	Draft bool   `json:"draft,omitempty"`
+	// pr_proposed: when the person sent the failure of opening it back to
+	// the agent (unix seconds, absent until then).
+	SentBackAt int64 `json:"sent_back_at,omitempty"`
 	// workspace_proposed: the proposal (workspace.accept_proposal), the
 	// harness, model and effort it would start with ("": the project's),
 	// where it would work (Place: new, a worktree on a new branch, or
@@ -849,6 +854,12 @@ type InboxReview struct {
 const (
 	MInboxSnooze      = "inbox.snooze"      // params InboxSnoozeParams; result InboxResult
 	MInboxAcknowledge = "inbox.acknowledge" // params InboxEntryParams; result InboxResult
+	// MInboxSendBack tells the agent that proposed a pull request why
+	// opening it failed (the entry's LastError) and what to do about it: a
+	// prompt after its running turn. Only for a "proposal:" entry that has
+	// a failure; the proposal stays, marked with Review.SentBackAt until
+	// the agent proposes again.
+	MInboxSendBack = "inbox.send_back" // params InboxSendBackParams; result InboxResult
 )
 
 // Snooze conditions.
@@ -864,6 +875,10 @@ type InboxSnoozeParams struct {
 	Until   string `json:"until"` // reset | checks | session | time
 	Session string `json:"session,omitempty"`
 	At      int64  `json:"at,omitempty"`
+}
+
+type InboxSendBackParams struct {
+	Entry string `json:"entry"` // InboxEntry.ID of a proposed pull request whose opening failed
 }
 
 type InboxEntryParams struct {

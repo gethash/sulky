@@ -16,7 +16,7 @@ extension AppModel {
 
     /// What the proposal's buttons do now (card, Peek, rows).
     func proposalActions(for ref: String) -> ProposalActions.State {
-        ProposalActions.state(opening: isOpeningPR(ref), online: isOnline)
+        ProposalActions.state(opening: isOpeningPR(ref), online: isOnline, phase: proposal(for: ref)?.proposalPhase ?? .proposed)
     }
 
     /// Open: `workspace.pr` without a title, so the daemon takes the
@@ -36,7 +36,37 @@ extension AppModel {
             await refreshInbox()
             return true
         } catch {
-            show(ok: false, PushSheet.reason(SulkyError(error)))
+            let e = SulkyError(error)
+            if case .rpc(let rpc) = e, let m = rpc.errorMessage, m.id == "push_rejected" {
+                // The reason lives in the card (the daemon stored it); the
+                // line only says that it happened.
+                show(ok: false, String(localized: "push rejected in \(repoShortName(m.args["repo"] ?? ""))", comment: "Result line: origin refused the push of a proposed pull request; the repo (the card says why)"))
+            } else {
+                show(ok: false, PushSheet.reason(e))
+            }
+            await refreshInbox()
+            return false
+        }
+    }
+
+    /// Send to Agent: `inbox.send_back` queues a prepared prompt (pull,
+    /// then propose again) to the proposing agent. The proposal stays, marked
+    /// as sent, until the agent proposes again. Nothing is forced.
+    @discardableResult
+    func sendBackProposal(_ e: InboxEntry) async -> Bool {
+        guard proposalActions(for: e.workspace).canSendBack else { return false }
+        do {
+            let r = try await client.call(SulkyMethods.inboxSendBack, InboxSendBackParams(entry: e.id))
+            applyInbox(r.entries)
+            show(ok: true, String(localized: "sent to the agent in \(title(of: e.workspace))", comment: "Result line: the rejected push of a proposal was sent to the agent that proposed it; the workspace's title"))
+            return true
+        } catch {
+            let err = SulkyError(error)
+            if case .rpc(let rpc) = err, rpc.errorMessage?.id == "proposer_ended" {
+                show(ok: false, String(localized: "the agent has ended – pull in the terminal, then open it again", comment: "Result line: Send to Agent refused, the proposing agent's run has ended"))
+            } else {
+                report(error)
+            }
             await refreshInbox()
             return false
         }
@@ -62,7 +92,9 @@ extension AppModel {
 /// The card above the composer while an agent's proposal waits: the title,
 /// the body's first line in `dim`, a Description disclosure that opens the
 /// whole body in place, Decline… and Open Pull Request. Nobody needs the
-/// body to decide, so it does not stand open.
+/// body to decide, so it does not stand open. When opening it failed
+/// because origin refused the push, the card says why and Send to Agent
+/// leads.
 struct ProposalCard: View {
     @Environment(AppModel.self) private var model
     let entry: InboxEntry
@@ -101,12 +133,8 @@ struct ProposalCard: View {
             }
             if !body.isEmpty { description(body) }
             let buttons = model.proposalActions(for: entry.workspace)
-            CardActions(actions: [
-                CardAction(title: LocalizedStringResource("Decline…", comment: "Ask card: drop an agent's pull request proposal"),
-                           identifier: "proposal.decline", disabled: !buttons.canDecline) { declining = true },
-                CardAction(title: Self.openTitle(buttons),
-                           role: .primary, identifier: "proposal.open", disabled: !buttons.canOpen) { Task { await model.openProposal(entry) } },
-            ], showKeys: false)
+            if buttons.phase != .proposed { rejection(buttons.phase) }
+            CardActions(actions: actions(buttons), showKeys: false)
         }
         .accessibilityLabel(Text("\(Text("Pull request proposed", comment: "Ask label: an agent proposed a pull request")): \(r.title)"))
         .alert(Text("Decline the proposed pull request?", comment: "Alert: decline an agent's proposal"), isPresented: $declining) {
@@ -122,6 +150,46 @@ struct ProposalCard: View {
                 ? String(localized: "The agent's run has ended, so a reason cannot reach it.", comment: "Alert: decline a proposal of an ended session")
                 : String(localized: "A reason goes to the agent once its turn ends.", comment: "Alert: decline a proposal"))
         }
+    }
+
+    /// Decline… · Open Pull Request · Send to Agent (while the rejection has
+    /// not gone to the agent); the one that leads is the primary.
+    private func actions(_ buttons: ProposalActions.State) -> [CardAction] {
+        var actions = [
+            CardAction(title: LocalizedStringResource("Decline…", comment: "Ask card: drop an agent's pull request proposal"),
+                       identifier: "proposal.decline", disabled: !buttons.canDecline) { declining = true },
+            CardAction(title: Self.openTitle(buttons),
+                       role: buttons.primary == .open ? .primary : .normal, identifier: "proposal.open", disabled: !buttons.canOpen) { Task { await model.openProposal(entry) } },
+        ]
+        if buttons.offersSendBack {
+            actions.append(CardAction(title: LocalizedStringResource("Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again"),
+                                      role: .primary, identifier: "proposal.sendBack", disabled: !buttons.canSendBack) { Task { await model.sendBackProposal(entry) } })
+        }
+        return actions
+    }
+
+    /// Why opening failed: a red dot and the daemon's words in `ink`, then
+    /// one dim line, the remedy until the agent was told, then when.
+    private func rejection(_ phase: ProposalActions.Phase) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                Dot(color: Palette.red)
+                Text(verbatim: entry.rejectionReason).foregroundStyle(Palette.ink).textSelection(.enabled)
+                    .accessibilityIdentifier("proposal.rejection")
+            }
+            Text(verbatim: Self.remedy(phase, sentBackAt: entry.review?.sentBackAt ?? 0)).foregroundStyle(Palette.dim)
+                .padding(.leading, Layout.smallDot + Space.s2)
+                .accessibilityIdentifier("proposal.remedy")
+        }
+    }
+
+    /// The dim line under the reason.
+    static func remedy(_ phase: ProposalActions.Phase, sentBackAt: Int, now: Date = AppClock.now) -> String {
+        if phase == .sentBack {
+            let ago = String(localized: "\(age(since: sentBackAt * 1000, now: now)) ago", comment: "Ask card: since when")
+            return String(localized: "sent to the agent \(ago) – it proposes again when it is done", comment: "Proposal card after Send to Agent: how long ago; the card stays until the agent proposes again")
+        }
+        return String(localized: "Send to Agent has it pull and propose again – nothing is forced", comment: "Proposal card, push rejected: what Send to Agent does")
     }
 
     /// The Description disclosure: a chevron and the word in `dim`; open,
@@ -162,4 +230,20 @@ struct ProposalCard: View {
     static func firstLine(_ body: String) -> String? {
         body.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
     }
+}
+
+extension InboxEntry {
+    /// The proposal's open failed because origin refused the push (the
+    /// daemon stores it on the entry): the card shows the reason and offers
+    /// Send to Agent. Other failures (no token, no network) stay in the
+    /// result line, as the person fixes those, not the agent.
+    var hasProposalFailure: Bool { isProposal && lastErrorMessage?.id == "push_rejected" }
+
+    /// Waiting as proposed, rejected by origin, or sent back to the agent.
+    var proposalPhase: ProposalActions.Phase {
+        .of(rejected: hasProposalFailure, sentBackAt: review?.sentBackAt ?? 0)
+    }
+
+    /// The daemon's words for the rejection, in the app's language.
+    var rejectionReason: String { said(lastErrorMessage, else: lastError) }
 }

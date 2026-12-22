@@ -2363,6 +2363,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
     public var title: String
     public var body: String
     public var draft: Bool
+    public var sentBackAt: Int
     public var proposal: String
     public var harness: String
     public var model: String
@@ -2372,7 +2373,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
     public var stop: String
     public var plannerArchived: Bool
 
-    public init(kind: String = "", files: Int = 0, repo: String = "", prNumber: Int = 0, prUrl: String = "", checks: String = "", title: String = "", body: String = "", draft: Bool = false, proposal: String = "", harness: String = "", model: String = "", effort: String = "", place: String = "", base: String = "", stop: String = "", plannerArchived: Bool = false) {
+    public init(kind: String = "", files: Int = 0, repo: String = "", prNumber: Int = 0, prUrl: String = "", checks: String = "", title: String = "", body: String = "", draft: Bool = false, sentBackAt: Int = 0, proposal: String = "", harness: String = "", model: String = "", effort: String = "", place: String = "", base: String = "", stop: String = "", plannerArchived: Bool = false) {
         self.kind = kind
         self.files = files
         self.repo = repo
@@ -2382,6 +2383,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
         self.title = title
         self.body = body
         self.draft = draft
+        self.sentBackAt = sentBackAt
         self.proposal = proposal
         self.harness = harness
         self.model = model
@@ -2402,6 +2404,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
         case title
         case body
         case draft
+        case sentBackAt = "sent_back_at"
         case proposal
         case harness
         case model
@@ -2423,6 +2426,7 @@ public struct InboxReview: Codable, Sendable, Equatable {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
         draft = try c.decodeIfPresent(Bool.self, forKey: .draft) ?? false
+        sentBackAt = try c.decodeIfPresent(Int.self, forKey: .sentBackAt) ?? 0
         proposal = try c.decodeIfPresent(String.self, forKey: .proposal) ?? ""
         harness = try c.decodeIfPresent(String.self, forKey: .harness) ?? ""
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
@@ -2431,6 +2435,23 @@ public struct InboxReview: Codable, Sendable, Equatable {
         base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
         stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
         plannerArchived = try c.decodeIfPresent(Bool.self, forKey: .plannerArchived) ?? false
+    }
+}
+
+public struct InboxSendBackParams: Codable, Sendable, Equatable {
+    public var entry: String
+
+    public init(entry: String = "") {
+        self.entry = entry
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case entry
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entry = try c.decodeIfPresent(String.self, forKey: .entry) ?? ""
     }
 }
 
@@ -2905,14 +2926,22 @@ public struct PRProposal: Codable, Sendable, Equatable {
     public var body: String
     public var draft: Bool
     public var createdAt: Int
+    public var failureText: String
+    public var failure: Message?
+    public var failedAt: Int
+    public var sentBackAt: Int
 
-    public init(workspaceId: String = "", sessionId: String = "", title: String = "", body: String = "", draft: Bool = false, createdAt: Int = 0) {
+    public init(workspaceId: String = "", sessionId: String = "", title: String = "", body: String = "", draft: Bool = false, createdAt: Int = 0, failureText: String = "", failure: Message? = nil, failedAt: Int = 0, sentBackAt: Int = 0) {
         self.workspaceId = workspaceId
         self.sessionId = sessionId
         self.title = title
         self.body = body
         self.draft = draft
         self.createdAt = createdAt
+        self.failureText = failureText
+        self.failure = failure
+        self.failedAt = failedAt
+        self.sentBackAt = sentBackAt
     }
 
     enum CodingKeys: String, CodingKey {
@@ -2922,6 +2951,10 @@ public struct PRProposal: Codable, Sendable, Equatable {
         case body
         case draft
         case createdAt = "created_at"
+        case failureText = "failure_text"
+        case failure
+        case failedAt = "failed_at"
+        case sentBackAt = "sent_back_at"
     }
 
     public init(from decoder: Decoder) throws {
@@ -2932,6 +2965,10 @@ public struct PRProposal: Codable, Sendable, Equatable {
         body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
         draft = try c.decodeIfPresent(Bool.self, forKey: .draft) ?? false
         createdAt = try c.decodeIfPresent(Int.self, forKey: .createdAt) ?? 0
+        failureText = try c.decodeIfPresent(String.self, forKey: .failureText) ?? ""
+        failure = try c.decodeIfPresent(Message.self, forKey: .failure)
+        failedAt = try c.decodeIfPresent(Int.self, forKey: .failedAt) ?? 0
+        sentBackAt = try c.decodeIfPresent(Int.self, forKey: .sentBackAt) ?? 0
     }
 }
 
@@ -8883,6 +8920,7 @@ public enum SulkyMethods {
     public static let inboxList = SulkyMethod<InboxListParams, InboxResult>("inbox.list")
     public static let inboxSnooze = SulkyMethod<InboxSnoozeParams, InboxResult>("inbox.snooze")
     public static let inboxAcknowledge = SulkyMethod<InboxEntryParams, InboxResult>("inbox.acknowledge")
+    public static let inboxSendBack = SulkyMethod<InboxSendBackParams, InboxResult>("inbox.send_back")
     public static let digest = SulkyMethod<DigestParams, DigestResult>("digest")
     public static let accountUsage = SulkyMethod<Empty, AccountUsageResult>("account.usage")
     public static let systemCheck = SulkyMethod<Empty, SystemCheckResult>("system.check")

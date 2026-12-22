@@ -144,6 +144,30 @@ extension Scenes {
                 ResultLine(message: ResultMessage(ok: false, text: "push failed in web: rejected (non-fast-forward) – pull and push again"))
             }.padding(16))
         },
+        GalleryScene(id: "ProposalCard-rejected", source: .component, title: "A proposal whose push origin refused: the reason in the card, Send to Agent leads; after sending, Open Pull Request leads again", width: 720) {
+            @MainActor func model(_ e: InboxEntry) -> AppModel {
+                AppModel.staged(status: Fixtures.proposalStatus, inbox: [e], selected: "shop/price-rules", options: Fixtures.claudeAsk)
+            }
+            let rejected = Fixtures.rejectedProposalEntry()
+            let sent = Fixtures.rejectedProposalEntry(sentBack: true)
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("Rejected: the card says why; the result line only that it happened")
+                ProposalCard(entry: rejected).environment(model(rejected))
+                ResultLine(message: ResultMessage(ok: false, text: "push rejected in web"))
+                Caption("After Send to Agent: the dim line says when, Open Pull Request leads again")
+                ProposalCard(entry: sent).environment(model(sent))
+                ResultLine(message: ResultMessage(ok: true, text: "sent to the agent in price-rules"))
+                Caption("Rows: the first words say where the proposal stands")
+                SidebarList {
+                    InboxRow(entry: rejected)
+                    InboxRow(entry: sent)
+                }
+                .frame(width: 300)
+                Caption("The agent has ended")
+                ProposalCard(entry: rejected).environment(model(rejected))
+                ResultLine(message: ResultMessage(ok: false, text: "the agent has ended – pull in the terminal, then open it again"))
+            }.padding(16))
+        },
         GalleryScene(id: "MCPApproval", source: .component, title: "An MCP approval in words: the inbox row, the card and the peek's head; the arguments as key: value lines", width: 720) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             @MainActor func entry(_ a: Approval) -> InboxEntry { Fixtures.entry(Fixtures.shop, "checkout-v2", Fixtures.checkout, approvals: [a]) }

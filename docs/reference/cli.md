@@ -87,6 +87,7 @@ Each entry ends its first line with its id, for `sulky inbox ack` (and `sulky in
 Commands:
 
 - [`sulky inbox ack`](#sulky-inbox-ack): Put an inbox entry aside until something new happens
+- [`sulky inbox send-back`](#sulky-inbox-send-back): Tell the agent why its proposed pull request failed to open
 - [`sulky inbox start`](#sulky-inbox-start): Start a workspace an agent proposed
 
 Flags:
@@ -115,6 +116,22 @@ sulky inbox ack wsproposal:w4k8m2q7x3dn --reason "do the cart first"
 Flags:
 
 - `--reason string`: why a proposed pull request or workspace is declined, for its agent
+
+### sulky inbox send-back
+
+Tell the agent why its proposed pull request failed to open
+
+```
+sulky inbox send-back <entry-id>
+```
+
+When `sulky ws pr` fails for a pull request an agent proposed (a rejected push, a missing token), the proposal stays in the inbox with the reason. This sends the agent that reason and what to do about it, after its turn; for a push origin rejected it names `git pull --rebase`, since sulky never force-pushes. The agent then proposes the pull request again.
+
+Examples:
+
+```
+sulky inbox send-back proposal:p5n2r7t4w6yc
+```
 
 ### sulky inbox start
 

@@ -41,6 +41,25 @@ struct MessageTests {
         #expect(rpc.partial(as: WorkspacePushResult.self)?.pushed == ["shop/web"])
     }
 
+    /// A rejected push says how many commits origin has and why; neither is
+    /// known when sulky could not ask origin.
+    @Test func pushRejected() {
+        func text(_ args: [String: String]) -> String? { Message(id: "push_rejected", args: ["repo": "shop/web", "branch": "sulky/a"].merging(args) { $1 }).text }
+        #expect(text(["commits": "2", "cause": "rewritten"])
+            == "push rejected in web: origin/sulky/a has 2 commits that are not here – the branch was rebased or amended after it was pushed")
+        #expect(text(["commits": "1", "cause": "moved"]) == "push rejected in web: origin/sulky/a has 1 commit that is not here – someone else pushed")
+        #expect(text(["commits": "3", "cause": "moved"]) == "push rejected in web: origin/sulky/a has 3 commits that are not here – someone else pushed")
+        #expect(text([:]) == "push rejected in web: origin/sulky/a has commits that are not here")
+        #expect(text(["commits": "", "cause": ""]) == "push rejected in web: origin/sulky/a has commits that are not here")
+    }
+
+    /// The card's dim line: the remedy, then when the agent was told.
+    @MainActor @Test func proposalRemedyLine() {
+        #expect(ProposalCard.remedy(.rejected, sentBackAt: 0) == "Send to Agent has it pull and propose again – nothing is forced")
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(ProposalCard.remedy(.sentBack, sentBackAt: 1_700_000_000 - 120, now: now) == "sent to the agent 2m ago – it proposes again when it is done")
+    }
+
     @Test func notificationLines() {
         var n = SulkyKit.Notification(state: SessionState.needsApproval, body: "Approval needed: Run npm test\nsulky approve s:7",
                                       lines: [Message(id: "approval_needed", args: ["title": "Run npm test"])])
