@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -14,13 +15,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
 // newForm is N: a new workspace in one small form – the project, the
 // place (a new branch, an existing one, the project folder directly) and
-// the prompt. There is no name: the daemon makes it from the prompt.
+// the prompt. The daemon names the workspace from the prompt unless the
+// person types a name for a new branch (ctrl+r).
 type newForm struct {
 	projects []string
 	pi       int
@@ -38,6 +41,14 @@ type newForm struct {
 	bsel     int
 	picking  bool
 	chosen   *workspace.Branch
+
+	// name is the person's own short name of a new branch ("": the prompt
+	// names it). Once set the prompt no longer changes it. naming: the field
+	// has the keys. taken: the name is held by an active workspace, and this
+	// is the free name the daemon suggests.
+	name   string
+	naming bool
+	taken  string
 
 	preview  []string            // what the dry run says, in words
 	holder   *store.BranchHolder // the dry run: a workspace that has the branch (place branch)
@@ -64,10 +75,12 @@ type formPreviewMsg struct {
 	gen    int
 	lines  []string
 	holder *store.BranchHolder
+	taken  string // the dry run refused the name; this is the free one
 }
 
 // formFailedMsg: create failed; the form stays open with the prompt.
-type formFailedMsg struct{ err string }
+// taken: the name was held by an active workspace; the free one.
+type formFailedMsg struct{ err, taken string }
 
 type formTickMsg struct{ gen int }
 
@@ -187,9 +200,14 @@ func (m *Model) applyFormConfig(msg formConfigMsg) tea.Cmd {
 	return m.formPreview()
 }
 
-// focusForm gives the keys to the branch filter while a branch is picked,
-// else to the prompt.
+// focusForm gives the keys to the name field while one is edited, to the
+// branch filter while a branch is picked, else to the prompt.
 func (m *Model) focusForm() {
+	if m.form.naming {
+		m.ta.Blur()
+		m.form.filter.Blur()
+		return
+	}
 	if m.form.picking {
 		m.ta.Blur()
 		m.form.filter.Focus()
@@ -246,6 +264,7 @@ func (m *Model) formPreview() tea.Cmd {
 			return formPreviewMsg{gen: gen, lines: []string{"open in " + title + " – enter goes there"}, holder: h}
 		}
 	}
+	look := previewLook{named: prompt != "" || q.Name != "", mine: q.Name != "", naming: f.naming}
 	titles := map[string]string{}
 	for _, r := range m.status.Rows {
 		titles[r.Workspace.Ref()] = wsTitle(r.Workspace)
@@ -254,6 +273,9 @@ func (m *Model) formPreview() tea.Cmd {
 		q.DryRun, q.Prompt = true, cmp.Or(prompt, "new workspace")
 		var w store.Workspace
 		if err := m.call(api.MWorkspaceCreate, q, &w); err != nil {
+			if _, free := nameTaken(err); free != "" {
+				return formPreviewMsg{gen: gen, taken: free}
+			}
 			return formPreviewMsg{gen: gen, lines: []string{"! " + err.Error()}}
 		}
 		for _, r := range w.Repos {
@@ -261,12 +283,29 @@ func (m *Model) formPreview() tea.Cmd {
 				return formPreviewMsg{gen: gen, lines: []string{"open in " + cmp.Or(titles[h.Workspace], h.Title, h.Workspace) + " – enter goes there"}, holder: h}
 			}
 		}
-		return formPreviewMsg{gen: gen, lines: previewLines(w, q.Place, prompt != "", portSize, shares)}
+		return formPreviewMsg{gen: gen, lines: previewLines(w, q.Place, look, portSize, shares)}
 	}
 }
 
+// previewLook is what the form holds that changes how the dry run reads.
+type previewLook struct {
+	named  bool // the branch name is known: the prompt has words, or the person gave a name
+	mine   bool // the person's own name, not the prompt's
+	naming bool // the name field shows the branch: the line leaves it out
+}
+
+// nameTaken reads the daemon's refusal of a name an active workspace
+// holds: the name and the next free one ("" when err is another error).
+func nameTaken(err error) (name, free string) {
+	var ae *api.Error
+	if errors.As(err, &ae) && ae.Msg != nil && ae.Msg.ID == msg.WorkspaceNameTaken {
+		return ae.Msg.Args["name"], ae.Msg.Args["suggestion"]
+	}
+	return "", ""
+}
+
 // previewLines put the dry run in words.
-func previewLines(w store.Workspace, place string, named bool, portSize int, shares []string) []string {
+func previewLines(w store.Workspace, place string, look previewLook, portSize int, shares []string) []string {
 	var parts []string
 	ports := ""
 	if w.PortBase > 0 {
@@ -299,8 +338,15 @@ func previewLines(w store.Workspace, place string, named bool, portSize int, sha
 			continue
 		}
 		branch := r.Branch
-		if !named && place != api.PlaceBranch {
+		if !look.named && place != api.PlaceBranch {
 			branch = "sulky/<from the prompt>"
+		}
+		source := ""
+		switch {
+		case look.mine:
+			source = "your name"
+		case look.named:
+			source = "from the prompt"
 		}
 		switch {
 		case r.CheckedOut != nil:
@@ -308,9 +354,17 @@ func previewLines(w store.Workspace, place string, named bool, portSize int, sha
 		case place == api.PlaceBranch:
 			parts = append(parts, "works on "+branch)
 		case r.Reused:
-			parts = append(parts, "continues branch "+branch)
+			parts = append(parts, "continues "+branch)
+			if !look.naming && source != "" {
+				parts = append(parts, source)
+			}
+		case look.naming:
+			// the name field above shows the branch
 		default:
 			parts = append(parts, "branch "+branch)
+			if source != "" {
+				parts = append(parts, source)
+			}
 		}
 		break
 	}
@@ -346,6 +400,9 @@ func (m *Model) formParams() api.WorkspaceCreateParams {
 	if f.place == api.PlaceBranch && f.chosen != nil {
 		q.Branch = f.chosen.Name // a remote's: the daemon makes the local branch tracking it
 	}
+	if f.place == api.PlaceNew {
+		q.Name = f.name
+	}
 	return q
 }
 
@@ -353,7 +410,17 @@ func (m *Model) formParams() api.WorkspaceCreateParams {
 func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	f := m.form
 	key := k.String()
+	if f.naming {
+		return m.nameKey(k)
+	}
 	switch key {
+	case "ctrl+r":
+		if f.place != api.PlaceNew || f.picking {
+			return m, m.formNote("ctrl+r names a new branch: tab to that place first")
+		}
+		f.naming = true
+		m.focusForm()
+		return m, m.formPreview()
 	case "esc":
 		if f.place == api.PlaceBranch && f.chosen != nil && !f.picking {
 			f.chosen, f.picking = nil, true // back to the list
@@ -364,15 +431,11 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "tab":
 		if f.noGit || f.noCommits {
-			// A key that does nothing says why, but is no success: dim,
-			// without the green mark.
 			text := "project " + f.project() + " has no git repo: its workspaces work in the folder directly"
 			if !f.noGit {
 				text = "project " + f.project() + " has no commits yet: direct until its first commit"
 			}
-			m.flash, m.flashErr, m.flashBusy, m.flashAt = text, false, true, m.now()
-			at := m.flashAt
-			return m, m.after(flashTTL, func(time.Time) tea.Msg { return flashExpireMsg{at} })
+			return m, m.formNote(text)
 		}
 		i := 0
 		for j, p := range placeOrder {
@@ -381,7 +444,7 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 		f.place = placeOrder[(i+1)%len(placeOrder)]
-		f.chosen, f.picking = nil, f.place == api.PlaceBranch
+		f.chosen, f.picking, f.taken = nil, f.place == api.PlaceBranch, ""
 		f.filter.SetValue("")
 		f.bsel = 0
 		m.focusForm()
@@ -390,7 +453,7 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if (f.picking || strings.TrimSpace(m.ta.Value()) == "") && len(f.projects) > 1 {
 			d := map[string]int{"left": -1, "right": 1}[key]
 			f.pi = (f.pi + d + len(f.projects)) % len(f.projects)
-			f.branches, f.chosen = nil, nil
+			f.branches, f.chosen, f.taken = nil, nil, ""
 			m.inputTarget = item{projectID: f.project()}
 			return m, m.loadFormConfig()
 		}
@@ -445,9 +508,91 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.ta, cmd = m.ta.Update(k)
 	m.resizeComposer()
+	return m, tea.Batch(cmd, m.formEdited())
+}
+
+// takenNote says enter did not create: the name is held by an active
+// workspace.
+func (m *Model) takenNote() tea.Cmd {
+	return m.formNote("sulky/" + m.form.name + " is taken by an active workspace – ctrl+r, then tab uses " + m.form.taken)
+}
+
+// formEdited asks for a new dry run once the person paused typing.
+func (m *Model) formEdited() tea.Cmd {
 	m.formGen++
 	gen := m.formGen
-	return m, tea.Batch(cmd, m.after(400*time.Millisecond, func(time.Time) tea.Msg { return formTickMsg{gen} }))
+	return m.after(400*time.Millisecond, func(time.Time) tea.Msg { return formTickMsg{gen} })
+}
+
+// formNote says why a key did nothing: dim, without the green mark, since
+// that is no success.
+func (m *Model) formNote(text string) tea.Cmd {
+	m.flash, m.flashErr, m.flashBusy, m.flashAt = text, false, true, m.now()
+	at := m.flashAt
+	return m.after(flashTTL, func(time.Time) tea.Msg { return flashExpireMsg{at} })
+}
+
+// branchName is what a typed new-branch name keeps of s: lower case, space
+// and / become -, other characters outside [a-z0-9._-] are dropped, it
+// starts with a letter or digit and is at most 63 long: ids.ValidSlug's
+// rule, which the daemon checks.
+func branchName(s string) string {
+	var b strings.Builder
+	for _, c := range strings.ToLower(s) {
+		switch {
+		case c == ' ' || c == '/':
+			c = '-'
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '.', c == '_', c == '-':
+		default:
+			continue
+		}
+		if b.Len() == 0 && !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			continue
+		}
+		if b.Len() < 63 {
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// nameEdited puts text into the name field, cleaned as it goes in.
+func (m *Model) nameEdited(name string) tea.Cmd {
+	f := m.form
+	f.name, f.taken = name, ""
+	return m.formEdited()
+}
+
+// nameKey handles a key while the name field has the keys: typing, tab
+// (takes the free name when this one is taken), enter (back to the prompt,
+// the name stays) and esc (back to the prompt, which names it again).
+func (m *Model) nameKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	f := m.form
+	switch key := k.String(); key {
+	case "esc":
+		f.name, f.taken, f.naming = "", "", false
+		m.focusForm()
+		return m, m.formPreview()
+	case "enter":
+		f.naming = false
+		m.focusForm()
+		return m, m.formPreview()
+	case "tab":
+		if f.taken == "" {
+			return m, nil
+		}
+		f.name, f.taken = f.taken, ""
+		return m, m.formPreview()
+	case "backspace":
+		if r := []rune(f.name); len(r) > 0 {
+			return m, m.nameEdited(string(r[:len(r)-1]))
+		}
+	default:
+		if k.Text != "" {
+			return m, m.nameEdited(branchName(f.name + k.Text))
+		}
+	}
+	return m, nil
 }
 
 func (m *Model) closeForm() {
@@ -484,13 +629,17 @@ func (m *Model) submitForm() tea.Cmd {
 	if text == "" && len(atts) == 0 {
 		return flash("write the first prompt: it names the workspace and starts the agent", true)
 	}
+	if f.taken != "" && f.place == api.PlaceNew && f.name != "" {
+		return m.takenNote()
+	}
 	q := m.formParams()
 	q.Prompt, q.Attachments = text, atts
 	f.submitting = true // the form stays until the daemon answers
 	return func() tea.Msg {
 		var w store.Workspace
 		if err := m.call(api.MWorkspaceCreate, q, &w); err != nil {
-			return formFailedMsg{err.Error()}
+			_, free := nameTaken(err)
+			return formFailedMsg{err.Error(), free}
 		}
 		msg := "workspace " + w.Ref() + " created"
 		if w.State == store.WSSettingUp {
@@ -567,6 +716,22 @@ func (m *Model) formView() string {
 			}
 		}
 	}
+	custom := f.place == api.PlaceNew && !f.picking && (f.naming || f.name != "")
+	switch {
+	case custom && f.naming:
+		row := sDim.Render("branch   sulky/") + sBold.Render(f.name) + "█"
+		if f.taken != "" {
+			row += "   taken by an active workspace" + sDim.Render(" · tab uses "+f.taken)
+		} else {
+			row += sDim.Render("   your name · also the folder · empty follows the prompt")
+		}
+		lines = append(lines, row)
+		if f.taken != "" {
+			lines = append(lines, indent+sDim.Render("enter waits until the name is free"))
+		}
+	case custom && f.taken != "":
+		lines = append(lines, indent+sDim.Render("branch sulky/"+f.name+" · your name · ")+"taken by an active workspace"+sDim.Render(" · ctrl+r name"))
+	}
 	for _, p := range f.preview {
 		if strings.HasPrefix(p, "! ") {
 			lines = append(lines, indent+sErr.Render(p))
@@ -587,13 +752,25 @@ func (m *Model) formView() string {
 	label := "new workspace in " + f.project()
 	keys := []string{hint(scopeForm, "enter"), hint(scopeForm, "alt+enter")}
 	switch {
+	case f.naming:
+		label = "branch name"
+		keys = []string{"enter back to the prompt", "esc the prompt’s name again"}
+		if f.taken != "" {
+			keys = []string{"tab " + f.taken, "enter back to the prompt", "esc the prompt’s name"}
+		}
 	case f.picking:
 		keys = []string{hint(scopeForm, "up"), hint(scopeForm, "enter", "use it")}
 	case f.goesTo() != nil:
 		label = "go to " + m.titleOfRef(f.goesTo().Workspace)
 		keys = []string{hint(scopeForm, "enter", "goes there")}
 	}
-	keys = append(keys, hint(scopeForm, "tab"), hint(scopeForm, "esc"))
+	if !f.naming {
+		keys = append(keys, hint(scopeForm, "tab"))
+		if f.place == api.PlaceNew && !f.picking && f.goesTo() == nil {
+			keys = append(keys, hint(scopeForm, "ctrl+r"))
+		}
+		keys = append(keys, hint(scopeForm, "esc"))
+	}
 	lines = append(lines, composerRule(label, "", strings.Join(keys, " · "), w))
 	var b strings.Builder
 	for _, l := range lines {
