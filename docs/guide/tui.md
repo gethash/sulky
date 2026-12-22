@@ -207,6 +207,8 @@ The terminal picker and the subagent views name their own keys.
 
 A dim line says what the daemon will do (the branch, setup, ports; a shared folder).
 
+On a new branch, `ctrl+r` turns that line into a field for the branch's short name (`sulky/<name>`, also the workspace's folder). Space and `/` become `-`, letters are lower-cased, and characters outside `a-z 0-9 . _ -` are left out. `enter` goes back to the prompt and keeps the name, which the prompt no longer changes; `esc` gives naming back to the prompt; an emptied field does the same. If an active workspace already has the name, the field says so and `tab` takes the next free one; `enter` from the prompt creates nothing until the name is free. A name whose `sulky/<name>` branch is left from an archived workspace is fine: the line says it continues that branch.
+
 On an existing branch a list opens, newest first, `↑`/`↓` and `enter` pick one; the folder's own branch makes the place direct, and a branch open in another workspace goes there instead (`enter` selects it and sends the prompt to it).
 
 ### Composer

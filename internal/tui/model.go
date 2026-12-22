@@ -1048,13 +1048,17 @@ func (m *Model) updateWorkspace(msg tea.Msg) (tea.Cmd, bool) {
 
 	case formPreviewMsg:
 		if m.form != nil && msg.gen == m.formGen {
-			m.form.preview, m.form.holder = msg.lines, msg.holder
+			m.form.preview, m.form.holder, m.form.taken = msg.lines, msg.holder, msg.taken
 		}
 		return nil, true
 
 	case formFailedMsg:
 		if m.form != nil {
 			m.form.submitting = false
+			if msg.taken != "" { // another workspace took the name since the dry run
+				m.form.taken = msg.taken
+				return m.formNote("sulky/" + m.form.name + " is taken by an active workspace: ctrl+r, then tab uses " + msg.taken), true
+			}
 		}
 		return flash(msg.err, true), true
 
@@ -2723,6 +2727,8 @@ func (m *Model) paste(p tea.PasteMsg) (tea.Model, tea.Cmd) {
 	case m.mode == inputNone || m.mode == inputConfirm || (m.mode == inputRestore && (m.restore == nil || m.restore.editing == "")):
 	case m.attaching || (m.mode != inputNewForm && !m.composing()):
 		m.input, cmd = m.input.Update(p)
+	case m.mode == inputNewForm && m.form.naming:
+		cmd = m.nameEdited(branchName(m.form.name + p.Content))
 	case m.mode == inputNewForm && m.form.picking:
 		m.form.filter, cmd = m.form.filter.Update(p)
 		m.form.bsel = min(m.form.bsel, max(0, len(m.form.visibleBranches())-1))
@@ -2731,9 +2737,7 @@ func (m *Model) paste(p tea.PasteMsg) (tea.Model, tea.Cmd) {
 		m.ta, cmd = m.ta.Update(p)
 		m.resizeComposer()
 		if m.mode == inputNewForm {
-			m.formGen++
-			gen := m.formGen
-			cmd = tea.Batch(cmd, m.after(400*time.Millisecond, func(time.Time) tea.Msg { return formTickMsg{gen} }))
+			cmd = tea.Batch(cmd, m.formEdited())
 		}
 	}
 	return m, cmd
