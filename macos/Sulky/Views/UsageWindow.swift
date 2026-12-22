@@ -158,28 +158,6 @@ struct UsageWindow: View {
         split
             .navigationTitle(Text("Usage", comment: "Window title"))
             .toolbar(removing: .title)
-            .toolbar {
-                // With the sidebar shown the title belongs to its column
-                // (`split`); hidden, or in the gallery's flat window, it
-                // stands beside the lights here.
-                if flat || columns == .detailOnly {
-                    ToolbarItem(placement: .navigation) { title }
-                        .sharedBackgroundVisibility(.hidden)
-                }
-                // The range trailing, as the Diff window's Commit…
-                ToolbarSpacer(.flexible)
-                ToolbarItem {
-                    Picker(selection: $range) {
-                        ForEach(UsageRange.allCases, id: \.self) { Text($0.title).tag($0) }
-                    } label: {
-                        Text("Range", comment: "Usage window: the time range in the toolbar")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityIdentifier("usage.range")
-                }
-            }
             .frame(minWidth: 820, minHeight: 520)
             // Every range is loaded at once: a new range needs no reload.
             .task(id: "\(model.projects.map(\.id))#\(model.isOnline)") {
@@ -203,18 +181,53 @@ struct UsageWindow: View {
                 Rectangle().fill(Palette.line).frame(width: 0.5)
                 content
             }
+            .toolbar { windowToolbar }
         } else {
             NavigationSplitView(columnVisibility: $columns) {
                 sidebar.navigationSplitViewColumnWidth(min: 220, ideal: Layout.sidebarW, max: 360)
                     // Board 37 (H-17): the title beside the traffic lights,
-                    // over the sidebar, as the Diff window's.
+                    // over the sidebar, as the Diff window's. `.navigation`
+                    // here lands after the sidebar (VM, macOS 26): the
+                    // sidebar's own part of the toolbar takes `.automatic`,
+                    // and the spacer holds it to the lights. With the
+                    // sidebar hidden macOS keeps this part beside the
+                    // lights, so the title stays there and the detail adds
+                    // none of its own (it read “Usage ⧉ Usage”).
                     .toolbar {
-                        ToolbarItem(placement: .navigation) { title }
+                        ToolbarItem(placement: .automatic) { title }
                             .sharedBackgroundVisibility(.hidden)
+                        ToolbarSpacer(.flexible)
                     }
             } detail: {
                 content
+                    // On the detail column, not the split view: there macOS
+                    // 26 left the range beside the title (as the main
+                    // window's trailing group).
+                    .toolbar { windowToolbar }
             }
+        }
+    }
+
+    /// The range trailing, as the Diff window's Commit…; the title before
+    /// it in the gallery's flat window, which has no sidebar column to
+    /// carry it.
+    @ToolbarContentBuilder
+    private var windowToolbar: some ToolbarContent {
+        if flat {
+            ToolbarItem(placement: .navigation) { title }
+                .sharedBackgroundVisibility(.hidden)
+        }
+        ToolbarSpacer(.flexible)
+        ToolbarItem {
+            Picker(selection: $range) {
+                ForEach(UsageRange.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("Range", comment: "Usage window: the time range in the toolbar")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("usage.range")
         }
     }
 
