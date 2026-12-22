@@ -3,7 +3,7 @@ import SulkyKit
 import Testing
 
 /// A stretch of 3 or more calls folds into one node (Transcript README,
-/// “Command runs”, board 15i); the facts line of a command's card.
+/// “Command runs”, board 305); the facts line of a command's card.
 struct CommandRunsTests {
     static func call(_ seq: Int, _ title: String, kind: String = "execute", status: String = "completed", ts: Int = 0,
                      started: Int = 0, ended: Int = 0) -> Entry {

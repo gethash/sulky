@@ -291,7 +291,7 @@ func init() {
 		return func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, keys...) }
 	}
 	scenes = append(scenes,
-		scene{id: "rewind", group: "Rewind and turns", title: "z: the run's prompts, newest first, with the files each turn changed (board 99)", cols: 120, rows: 20,
+		scene{id: "rewind", group: "Rewind and turns", title: "z: the run's prompts, newest first, with the files each turn changed (board 920)", cols: 120, rows: 20,
 			data: rewindDay, concept: true, setup: rw("z", "j")},
 		scene{id: "rewind-choose", group: "Rewind and turns", title: "↩ on a prompt: what goes back, each choice in words", cols: 120, rows: 20,
 			data: rewindDay, concept: true, setup: rw("z", "j", "enter")},
@@ -301,11 +301,11 @@ func init() {
 			data: rewindDay, concept: true, setup: rw("z", "j", "enter", "enter", "y"), after: rewoundDay},
 		scene{id: "rewind-first", group: "Rewind and turns", title: "Before turn 1: no conversation to fork – a new run, the files from before the first prompt", cols: 120, rows: 22,
 			data: rewindDay, concept: true, setup: rw("z", "j", "j", "j", "j", "j", "j", "j", "enter")},
-		scene{id: "rewind-shared", group: "Rewind and turns", title: "In a folder another workspace works in, only the conversation (board 96's words)", cols: 100, rows: 22,
+		scene{id: "rewind-shared", group: "Rewind and turns", title: "In a folder another workspace works in, only the conversation (board 908's words)", cols: 100, rows: 22,
 			data: rewindSharedDay, concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/invoice"); key(t, m, "z", "enter") }},
 		scene{id: "rewind-80", group: "Rewind and turns", title: "z at 80 × 24: over the whole screen", cols: 80, rows: 24,
 			data: rewindDay, concept: true, setup: rw("z")},
-		scene{id: "diff-turns", group: "Rewind and turns", title: "d: all turns of the run, the turn rail above the files (board 100)", cols: 120, rows: 36,
+		scene{id: "diff-turns", group: "Rewind and turns", title: "d: all turns of the run, the turn rail above the files (board 921)", cols: 120, rows: 36,
 			data: rewindDay, concept: true, setup: rw("d")},
 		scene{id: "diff-turn", group: "Rewind and turns", title: "t: one turn, only what it changed; the file list follows", cols: 120, rows: 26,
 			data: rewindDay, concept: true, setup: rw("d", "t")},

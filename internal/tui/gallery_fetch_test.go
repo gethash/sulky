@@ -13,7 +13,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
-// Fetch and "origin moved" (boards 103 and 109 of the fetch round): the
+// Fetch and "origin moved" (boards 922 and 923 of the fetch round): the
 // forge's word that origin/main or a pull request's branch moved, the
 // Git view's f and the status line that says what it did.
 
@@ -124,49 +124,49 @@ func init() {
 		drive(t, m, m.fetchSnapshot(), 0)
 	}
 	scenes = append(scenes,
-		scene{id: "git-shop-moved-nocount", group: "Git", title: "The forge has not said how many: origin/main moved and branch moved stand without a count (board 103)", cols: 160, rows: 34,
+		scene{id: "git-shop-moved-nocount", group: "Git", title: "The forge has not said how many: origin/main moved and branch moved stand without a count (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowedWith(hintedCounts(true, 0, 0, "shop/round-tax"), nil)},
-		scene{id: "git-shop-moved-bases", group: "Git", title: "Several bases, each with its own count, joined with \"; \"; 100 or more read 99+ (board 103)", cols: 160, rows: 34,
+		scene{id: "git-shop-moved-bases", group: "Git", title: "Several bases, each with its own count, joined with \"; \"; 100 or more read 99+ (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowedWith(moreBases, nil)},
-		scene{id: "git-all-moved-bases", group: "Git", title: "Across every project the bases stand in the project's head line (board 103)", cols: 160, rows: 40,
+		scene{id: "git-all-moved-bases", group: "Git", title: "Across every project the bases stand in the project's head line (board 922)", cols: 160, rows: 40,
 			data: conceptDay, concept: true, setup: func(t *testing.T, m *Model) {
 				moreBases(t, m)
 				key(t, m, "3")
 			}},
-		scene{id: "git-shop-moved", group: "Git", title: "3 on shop with the forge's hints: origin/main moved first in the foot, a branch moved in the State column (board 103)", cols: 160, rows: 34,
+		scene{id: "git-shop-moved", group: "Git", title: "3 on shop with the forge's hints: origin/main moved first in the foot, a branch moved in the State column (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(nil)},
-		scene{id: "git-all-moved", group: "Git", title: "3 across every project: origin/main moved once in the project's head line, rows keep their counts (board 103)", cols: 160, rows: 40,
+		scene{id: "git-all-moved", group: "Git", title: "3 across every project: origin/main moved once in the project's head line, rows keep their counts (board 922)", cols: 160, rows: 40,
 			data: conceptDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hinted(true, "shop/round-tax")(t, m)
 				key(t, m, "3")
 			}},
-		scene{id: "git-fetching", group: "Git", title: "f: the status line says what is under way until the answer comes (board 103)", cols: 160, rows: 34,
+		scene{id: "git-fetching", group: "Git", title: "f: the status line says what is under way until the answer comes (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(func(t *testing.T, m *Model) {
 				// The key only: the answer has not come yet.
 				m.Update(kp("f"))
 			})},
-		scene{id: "git-fetched", group: "Git", title: "f, answered: fetched repos named, the hints gone, the counts exact (board 103)", cols: 160, rows: 34,
+		scene{id: "git-fetched", group: "Git", title: "f, answered: fetched repos named, the hints gone, the counts exact (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(func(t *testing.T, m *Model) {
 				key(t, m, "f")
 				fetchEvent(t, m)
 			})},
-		scene{id: "git-fetch-failed", group: "Git", title: "f when git fails: the error stays until the next key, the hint stays too (board 103)", cols: 160, rows: 34,
+		scene{id: "git-fetch-failed", group: "Git", title: "f when git fails: the error stays until the next key, the hint stays too (board 922)", cols: 160, rows: 34,
 			data: conceptDay, concept: true, setup: narrowed(func(t *testing.T, m *Model) {
 				m.conn.(*galleryConn).fetchErr = &api.Error{Code: api.CodeApp,
 					Message: "shop/site: git fetch: exit status 128: fatal: unable to access 'https://github.com/acme/shop/': Could not resolve host: github.com"}
 				key(t, m, "f")
 			})},
-		scene{id: "diff-history-moved", group: "History", title: "origin/main moved: a dim line after the head's facts, f fetch in the footer while it is up (board 109)", cols: 120, rows: 34,
+		scene{id: "diff-history-moved", group: "History", title: "origin/main moved: a dim line after the head's facts, f fetch in the footer while it is up (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hintedCounts(true, 3, 0)(t, m)
 				histScene("")(t, m)
 			}},
-		scene{id: "diff-history-moved-nocount", group: "History", title: "Without a count: origin/main moved, origin/<branch> has new commits (board 109)", cols: 120, rows: 34,
+		scene{id: "diff-history-moved-nocount", group: "History", title: "Without a count: origin/main moved, origin/<branch> has new commits (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hintedCounts(true, 0, 0, "shop/round-tax")(t, m)
 				histScene("")(t, m)
 			}},
-		scene{id: "diff-history-branch-moved", group: "History", title: "An open pull request's branch has commits the local one lacks: origin/<branch> has 2 new commits, the ref giving way with … in the 40-cell column (board 109)", cols: 120, rows: 34,
+		scene{id: "diff-history-branch-moved", group: "History", title: "An open pull request's branch has commits the local one lacks: origin/<branch> has 2 new commits, the ref giving way with … in the 40-cell column (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
 				hintedCounts(false, 0, 2, "shop/round-tax")(t, m)
 				histScene("")(t, m)
@@ -176,63 +176,72 @@ func init() {
 
 // The hints say once per project, in the narrowed view first in the foot
 // and across every project in the project's head line; the row says
-// "branch moved", the counts stay plain.
+// "branch moved", the counts stay plain. Without the forge's count the
+// words stay as they were; several bases each name their own count,
+// joined with "; ".
 func TestGitMovedHints(t *testing.T) {
-	narrow := histScreen(sceneView(t, "git-shop-moved"))
-	lines := strings.Split(narrow, "\n")
-	if foot := lineWith(lines, "forge github.com"); !strings.HasPrefix(foot, "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago") {
-		t.Errorf("foot %q", foot)
-	}
-	if n := strings.Count(narrow, "origin/main moved"); n != 1 {
-		t.Errorf("origin/main moved stands %d times in the narrowed view:\n%s", n, narrow)
-	}
-	if row := lineWith(lines, "Round tax per order"); !strings.Contains(row, "branch moved · 2 new") || !strings.Contains(row, "+36 −7") {
-		t.Errorf("row %q", row)
-	}
-	if row := lineWith(lines, "New facet panel"); strings.Contains(row, "moved") {
-		t.Errorf("a row without the hint says moved: %q", row)
-	}
-	// The branch that moved ranks with behind, above what is only ahead.
-	if strings.Index(narrow, "Round tax per order") > strings.Index(narrow, "New facet panel") {
-		t.Errorf("rows:\n%s", narrow)
-	}
-	across := histScreen(sceneView(t, "git-all-moved"))
-	if head := lineWith(strings.Split(across, "\n"), "shop · "); !strings.Contains(head, "shop · 4 workspaces") || !strings.HasSuffix(strings.TrimSpace(head), "origin/main moved · 3 new commits") {
-		t.Errorf("head %q", head)
-	}
-	if n := strings.Count(across, "origin/main moved"); n != 1 {
-		t.Errorf("origin/main moved stands %d times across every project:\n%s", n, across)
+	for _, c := range []struct {
+		name   string
+		scene  string // the narrowed view
+		foot   string // the foot's start
+		state  string // the moved row's State column
+		plain  bool   // the row carries no count
+		plus   string // the moved row's other fact
+		bad    string // a row without the hint must not say "moved"
+		order  bool   // the moved row ranks above the one only ahead
+		across string // the across-every-project scene
+		head   string // that head line's end
+	}{
+		{name: "counted", scene: "git-shop-moved", foot: "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago", state: "branch moved · 2 new", plus: "+36 −7", bad: "New facet panel", order: true, across: "git-all-moved", head: "origin/main moved · 3 new commits"},
+		{name: "without a count", scene: "git-shop-moved-nocount", foot: "origin/main moved · forge github.com", state: "branch moved", plain: true},
+		{name: "several bases", scene: "git-shop-moved-bases", foot: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit · forge", across: "git-all-moved-bases", head: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			narrow := histScreen(sceneView(t, c.scene))
+			lines := strings.Split(narrow, "\n")
+			if foot := lineWith(lines, "forge github.com"); !strings.HasPrefix(foot, c.foot) {
+				t.Errorf("foot %q", foot)
+			}
+			if n := strings.Count(narrow, "origin/main moved"); n != 1 {
+				t.Errorf("origin/main moved stands %d times in the narrowed view:\n%s", n, narrow)
+			}
+			if c.state != "" {
+				row := lineWith(lines, "Round tax per order")
+				if !strings.Contains(row, c.state) {
+					t.Errorf("row %q", row)
+				}
+				if c.plain && strings.Contains(row, "new") {
+					t.Errorf("a row without a count says one: %q", row)
+				}
+				if c.plus != "" && !strings.Contains(row, c.plus) {
+					t.Errorf("row %q", row)
+				}
+			}
+			if c.bad != "" {
+				if row := lineWith(lines, c.bad); strings.Contains(row, "moved") {
+					t.Errorf("a row without the hint says moved: %q", row)
+				}
+			}
+			// The branch that moved ranks with behind, above what is only
+			// ahead.
+			if c.order && strings.Index(narrow, "Round tax per order") > strings.Index(narrow, "New facet panel") {
+				t.Errorf("rows:\n%s", narrow)
+			}
+			if c.across != "" {
+				across := histScreen(sceneView(t, c.across))
+				if head := lineWith(strings.Split(across, "\n"), "shop · "); !strings.Contains(head, "shop · 4 workspaces") || !strings.HasSuffix(strings.TrimSpace(head), c.head) {
+					t.Errorf("head %q", head)
+				}
+				if n := strings.Count(across, "origin/main moved"); n != 1 {
+					t.Errorf("origin/main moved stands %d times across every project:\n%s", n, across)
+				}
+			}
+		})
 	}
 }
 
 // histScreen is a scene as plain text.
 func histScreen(v string) string { return strings.Join(histLines(v), "\n") }
-
-// Without the forge's count the words stay as they were; the Behind
-// column stays plain either way.
-func TestGitMovedWithoutCount(t *testing.T) {
-	narrow := histScreen(sceneView(t, "git-shop-moved-nocount"))
-	lines := strings.Split(narrow, "\n")
-	if foot := lineWith(lines, "forge github.com"); !strings.HasPrefix(foot, "origin/main moved · forge github.com") {
-		t.Errorf("foot %q", foot)
-	}
-	if row := lineWith(lines, "Round tax per order"); !strings.Contains(row, "branch moved") || strings.Contains(row, "new") {
-		t.Errorf("row %q", row)
-	}
-}
-
-// Several bases each name their own count, joined with "; "; a hundred
-// or more read 99+.
-func TestGitMovedBasesInScenes(t *testing.T) {
-	narrow := histScreen(sceneView(t, "git-shop-moved-bases"))
-	if foot := lineWith(strings.Split(narrow, "\n"), "forge github.com"); !strings.HasPrefix(foot, "origin/main moved · 99+ new commits; origin/release moved · 1 new commit · forge") {
-		t.Errorf("foot %q", foot)
-	}
-	across := histScreen(sceneView(t, "git-all-moved-bases"))
-	if head := lineWith(strings.Split(across, "\n"), "shop · "); !strings.HasSuffix(strings.TrimSpace(head), "origin/main moved · 99+ new commits; origin/release moved · 1 new commit") {
-		t.Errorf("head %q", head)
-	}
-}
 
 // The counts' words, the State column and the foot's time per account.
 func TestNewCommitsWords(t *testing.T) {

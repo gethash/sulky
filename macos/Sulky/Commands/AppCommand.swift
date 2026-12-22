@@ -256,7 +256,7 @@ enum CommandID: String, CaseIterable, Sendable {
     // Read Plan: Workspace › Read Plan (⌃⌘P) and Space on the Approve Plan card.
     case readPlan, readPlanCard
     // Inbox
-    case peek, splitAll, splitApprove, splitAsk, splitReview, snooze, acknowledge
+    case peek, splitAll, splitApprove, splitAsk, splitReview, snooze, acknowledge, sendToAgent
     // Workspace
     case diff, commit, push, fetch, openInEditor, openTerminal, toggleDevServer, rerunSetup, archive, prune
     case copyPath, terminalDrawer, rename, useAgentTitle

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -80,11 +81,13 @@ func leftBehind() string {
 			}
 		}
 	}
+	var kill []int
 	for _, p := range left {
 		if pid, err := strconv.Atoi(p); err == nil {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			kill = append(kill, pid)
 		}
 	}
+	testenv.KillTree(kill...)
 	return report
 }
 
@@ -253,50 +256,30 @@ func (e *env) stopSessions() {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	e.t.Logf("still running at teardown: sessions %v, setting up %v, terminals %v", stop(), settingUp, terms())
+	e.t.Errorf("still running 10s into the teardown: sessions %v, setting up %v, terminals %v", stop(), settingUp, terms())
 }
 
-// killLeftShims ends the session shims of this env that still run after
-// its daemon stopped, and fails the test that left them: a session the
-// teardown could not stop would otherwise surface only at the end of the
-// whole run (leftBehind), far from its test.
-func (e *env) killLeftShims() {
-	dirs, err := os.ReadDir(e.layout.SessionsDir())
-	if err != nil {
-		return
-	}
-	pids := func(id string) []int {
-		out, _ := exec.Command("pgrep", "-f", sulkyBin+" shim "+id).Output()
-		var ps []int
-		for _, f := range strings.Fields(string(out)) {
-			if pid, err := strconv.Atoi(f); err == nil {
-				ps = append(ps, pid)
-			}
-		}
-		return ps
-	}
-	left := func() (ids []string) {
-		for _, d := range dirs {
-			if len(pids(d.Name())) > 0 {
-				ids = append(ids, d.Name())
-			}
-		}
-		return ids
-	}
-	// Stopped sessions' shims go once the daemon told them to close.
-	for deadline := time.Now().Add(5 * time.Second); len(left()) > 0 && time.Now().Before(deadline); {
-		time.Sleep(100 * time.Millisecond)
-	}
-	ids := left()
-	if len(ids) == 0 {
-		return
-	}
-	for _, id := range ids {
-		for _, pid := range pids(id) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+// killLeftShims ends this env's shims, session and terminal ones, that
+// still run once its daemon is gone, with everything they started. After
+// a teardown that stopped every session and terminal (stopped), any shim
+// still there is a leak and fails its test right here, not only at the end
+// of the whole run (leftBehind), far from it. A daemon the test killed, or
+// one that exited on its own, stopped nothing: its sessions and terminals
+// still run by design (they outlive the daemon) and are only ended.
+func (e *env) killLeftShims(stopped bool) {
+	if stopped {
+		// Stopped sessions' shims go once the daemon told them to close.
+		for deadline := time.Now().Add(5 * time.Second); len(testenv.Shims(bins.Dir, e.layout.Home)) > 0 && time.Now().Before(deadline); {
+			time.Sleep(100 * time.Millisecond)
 		}
 	}
-	e.t.Errorf("session shims left behind after the teardown: %v", ids)
+	found, survivors := testenv.KillShims(bins.Dir, e.layout.Home)
+	if stopped && len(found) > 0 {
+		e.t.Errorf("shims left behind after the teardown stopped every session and terminal:\n%s", strings.Join(found, "\n"))
+	}
+	if len(survivors) > 0 {
+		e.t.Errorf("shims still running after SIGKILL:\n%s", strings.Join(survivors, "\n"))
+	}
 }
 
 func (e *env) teardown() {
@@ -307,11 +290,12 @@ func (e *env) teardown() {
 			sessionsOf.Store(d.Name(), e.t.Name())
 		}
 	}
-	if e.running() {
+	stopped := e.running()
+	if stopped {
 		e.stopSessions()
 		e.stopDaemon()
-		e.killLeftShims()
 	}
+	e.killLeftShims(stopped)
 	if r := bins.TakeRaceReports(); r != "" {
 		e.t.Errorf("data race in a sulky process:\n%s", r)
 	}
@@ -420,6 +404,45 @@ func alive(pid int) bool {
 	}
 	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
 	return err == nil && !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
+}
+
+// TestTeardownEndsShimsOfDeadDaemon: a test that leaves its daemon dead
+// (killed, or exited on its own) still leaves no session or terminal
+// running. Its teardown has no daemon to stop them, so it ends both shims
+// and what they run itself.
+func TestTeardownEndsShimsOfDeadDaemon(t *testing.T) {
+	t.Parallel()
+	var pids []int
+	t.Run("killed", func(t *testing.T) {
+		e := newEnv(t)
+		repo := filepath.Join(t.TempDir(), "app")
+		gitRepo(t, repo)
+		e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.app]
+harness = "fake"
+[[project.app.repo]]
+name = "app"
+path = %q
+`, fakeBin, repo))
+		e.startDaemon()
+		e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "hello"}, nil)
+		s := e.waitState("app", attention.AwaitingInput)
+		var term terminal.Info
+		e.must(api.MTerminalOpen, api.TerminalOpenParams{Workspace: "app", Name: "sleeper", Command: "sleep 600"}, &term)
+		shims := testenv.Shims(bins.Dir, e.layout.Home)
+		if len(shims) != 2 || !alive(s.PID) || !alive(term.PID) {
+			t.Fatalf("want a session shim, a terminal shim and their processes running: shims %v, harness %d, terminal %d", shims, s.PID, term.PID)
+		}
+		pids = append(shims, s.PID, term.PID)
+		e.killDaemon()
+	})
+	testenv.Eventually(t, 5*time.Second, "the killed daemon's shims and their processes end with its test", func() bool {
+		return !slices.ContainsFunc(pids, alive)
+	})
 }
 
 // TestDaemonKillKeepsSessions checks daemon recovery: three sessions in

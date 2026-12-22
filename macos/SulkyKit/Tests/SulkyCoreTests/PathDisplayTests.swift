@@ -2,7 +2,7 @@ import Foundation
 import SulkyKit
 import Testing
 
-/// Paths short in the row, full one step away (board 15k, panel 8; the
+/// Paths short in the row, full one step away (board 307, panel 8; the
 /// rule in order, panel 9).
 struct PathDisplayTests {
     static let root = "/Users/dev/.sulky/worktrees/app-sulky/transcript-let-go/sulky"

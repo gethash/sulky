@@ -10,7 +10,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
-// i reads an agent's plan full screen (board 108): “Tax on discounted
+// i reads an agent's plan full screen (board 919): “Tax on discounted
 // items” asks to leave plan mode with a plan in Markdown.
 
 // stagedPlan is the plan the screens read: 38 lines, a heading, a list
@@ -134,9 +134,9 @@ func init() {
 		}
 	}
 	scenes = append(scenes,
-		scene{id: "plan-ask", group: "Plan", title: "An Approve Plan row: the plan's heading and length under the ask, i reads it, a is the first option that keeps approvals on, x keeps planning (board 108)",
+		scene{id: "plan-ask", group: "Plan", title: "An Approve Plan row: the plan's heading and length under the ask, i reads it, a is the first option that keeps approvals on, x keeps planning (board 919)",
 			cols: 140, rows: 30, data: planWindowDay, concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/cart-tax") }},
-		scene{id: "plan-pager", group: "Plan", title: "i: the plan full screen, the request's options at the foot (board 108)", cols: 120, rows: 34,
+		scene{id: "plan-pager", group: "Plan", title: "i: the plan full screen, the request's options at the foot (board 919)", cols: 120, rows: 34,
 			data: planWindowDay, concept: true, setup: open()},
 		scene{id: "plan-pager-scrolled", group: "Plan", title: "space: a page further; the position line says where", cols: 120, rows: 34,
 			data: planWindowDay, concept: true, setup: open("space")},
@@ -155,7 +155,7 @@ func init() {
 			data: planAntigravityDay, concept: true, setup: open()},
 		scene{id: "plan-pager-80", group: "Plan", title: "At 80 × 24 the pager keeps its foot", cols: 80, rows: 24,
 			data: planWindowDay, concept: true, setup: open()},
-		scene{id: "plan-help", group: "Plan", title: "? in the pager: the pager's keys first, over the plan (board 101)", cols: 120, rows: 34,
+		scene{id: "plan-help", group: "Plan", title: "? in the pager: the pager's keys first, over the plan (board 906)", cols: 120, rows: 34,
 			data: planWindowDay, concept: true, setup: open("?")},
 		scene{id: "plan-line", group: "Plan", title: "A kept plan under the header of a workspace that goes on: i reads it again", cols: 140, rows: 30,
 			data: planDecidedDay, concept: true, setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/cart-tax") }},

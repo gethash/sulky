@@ -74,25 +74,19 @@ func TestPermissionLifecycle(t *testing.T) {
 	}
 }
 
-func TestPromptCancelClosesApprovals(t *testing.T) {
-	steps := append(append([]step{}, handshake...),
-		step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`},
-		step{"in", `{"jsonrpc":"2.0","id":5,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"t1"},"options":[]}}`},
-		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"cancelled"}}`},
-	)
-	s, rs := run(t, steps)
-	if s.Status != AwaitingInput || len(s.Approvals) != 0 || rs[len(rs)-1].Closed["sess1:7"] != "cancelled" {
-		t.Fatalf("status=%s approvals=%v closed=%v", s.Status, s.Approvals, rs[len(rs)-1].Closed)
-	}
-}
-
 func TestRateLimitAndError(t *testing.T) {
 	base := append(append([]step{}, handshake...),
 		step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`})
-	s, _ := run(t, append(append([]step{}, base...),
-		step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"Internal error","data":{"errorKind":"rate_limit","rateLimit":{"resetsAt":1}}}}`}))
+	rateLimit := step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"Internal error","data":{"errorKind":"rate_limit","rateLimit":{"resetsAt":1}}}}`}
+	s, _ := run(t, append(append([]step{}, base...), rateLimit))
 	if s.Status != RateLimited || s.RateLimitResetsAt != 1 {
 		t.Fatalf("want rate_limited until 1, got %s %d", s.Status, s.RateLimitResetsAt)
+	}
+	// The reset time lives only while rate limited: the next prompt clears it.
+	s, _ = run(t, append(append([]step{}, base...), rateLimit,
+		step{"out", `{"jsonrpc":"2.0","id":"b-4","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`}))
+	if s.Status != Running || s.RateLimitResetsAt != 0 {
+		t.Fatalf("after the next prompt: %s %d", s.Status, s.RateLimitResetsAt)
 	}
 	s, _ = run(t, append(append([]step{}, base...),
 		step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"boom","data":{"errorKind":"server_error"}}}`}))
@@ -460,18 +454,6 @@ func upd(u string) step {
 	return step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":` + u + `}}`}
 }
 
-// TestRateLimitResetClears: the reset time lives only while rate limited.
-func TestRateLimitResetClears(t *testing.T) {
-	s, _ := run(t, append(append([]step{}, handshake...),
-		step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`},
-		step{"in", `{"jsonrpc":"2.0","id":"b-3","error":{"code":-32603,"message":"limit","data":{"errorKind":"rate_limit","rateLimit":{"resetsAt":1796260200,"rateLimitType":"five_hour"}}}}`},
-		step{"out", `{"jsonrpc":"2.0","id":"b-4","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[]}}`},
-	))
-	if s.Status != Running || s.RateLimitResetsAt != 0 {
-		t.Fatalf("after the next prompt: %s %d", s.Status, s.RateLimitResetsAt)
-	}
-}
-
 // TestSelfStartedRun: Claude works after the turn when a background
 // subagent finishes, without a prompt, and closes the run with a
 // usage_update naming its origin. An approval in such a run must not leave
@@ -633,6 +615,13 @@ func TestBackgroundApproval(t *testing.T) {
 		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"cancelled"}}`}))
 	if len(s.Approvals) != 0 || s.Status != AwaitingInput {
 		t.Fatalf("cancelled turn: %s %d", s.Status, len(s.Approvals))
+	}
+	// a cancelled turn closes a plain request too, and the result says so
+	s, rs := run(t, append(append([]step{}, handshake...), prompt3,
+		step{"in", `{"jsonrpc":"2.0","id":5,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"t1"},"options":[]}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"cancelled"}}`}))
+	if s.Status != AwaitingInput || len(s.Approvals) != 0 || rs[len(rs)-1].Closed["sess1:7"] != "cancelled" {
+		t.Fatalf("status=%s approvals=%v closed=%v", s.Status, s.Approvals, rs[len(rs)-1].Closed)
 	}
 }
 

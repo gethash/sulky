@@ -120,12 +120,12 @@ func TestOncePerStateEntryAlsoAfterRestart(t *testing.T) {
 // Within min_interval a new state is held back and sent once the interval
 // is over, if the session still waits.
 func TestDebounceRechecks(t *testing.T) {
-	f := newFixture(t, "400ms", nil)
+	f := newFixture(t, "300ms", nil)
 	defer f.stop()
 	f.enter(t, attention.AwaitingInput)
 	testenv.Eventually(t, 2*time.Second, "first", func() bool { return f.rec.count() == 1 })
 	f.enter(t, attention.Error)
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if f.rec.count() != 1 {
 		t.Fatal("second notification inside min_interval")
 	}
@@ -136,7 +136,7 @@ func TestDebounceRechecks(t *testing.T) {
 // and Notification Center); ntfy still waits for the interval and gets it
 // then, once.
 func TestApprovalSkipsDebounceLocally(t *testing.T) {
-	f := newFixture(t, "600ms", nil)
+	f := newFixture(t, "300ms", nil)
 	defer f.stop()
 	mac := &recorder{name: (MacOS{}).Name()}
 	f.senders = []Sender{mac, f.rec}
@@ -161,7 +161,7 @@ func TestApprovalSkipsDebounceLocally(t *testing.T) {
 		t.Fatal("ntfy got the approval inside min_interval")
 	}
 	testenv.Eventually(t, 2*time.Second, "ntfy after the interval", func() bool { return f.rec.count() == 2 })
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if mac.count() != 2 {
 		t.Fatalf("Notification Center got the approval %d times", mac.count()-1)
 	}
@@ -243,7 +243,7 @@ func TestNtfyWithoutDetails(t *testing.T) {
 // An agent's proposals are told once each, workspaces apart from a pull
 // request, debounced per workspace; a restart does not tell them again.
 func TestProposals(t *testing.T) {
-	f := newFixture(t, "400ms", nil)
+	f := newFixture(t, "300ms", nil)
 	defer f.stop()
 	sub := f.bus.Subscribe("notify")
 	defer f.bus.Unsubscribe(sub)
@@ -291,7 +291,7 @@ func TestProposals(t *testing.T) {
 	// Two more inside the interval: one notification once it is over.
 	propose("b", `{"prompt":"write the   tests\nfor coupons"}`)
 	propose("c", `{"name":"third","prompt":"y"}`)
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if f.rec.count() != 2 {
 		t.Fatal("a proposal inside min_interval was told at once")
 	}
@@ -303,7 +303,7 @@ func TestProposals(t *testing.T) {
 	// After a restart the waiting ones are not told again; a new one is.
 	f.start()
 	changed()
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if f.rec.count() != 3 {
 		t.Fatalf("a restart told the proposals again: %+v", sent(3))
 	}

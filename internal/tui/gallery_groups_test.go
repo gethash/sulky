@@ -8,7 +8,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
-// groupsDay is conceptDay with the person's order and groups (board 112):
+// groupsDay is conceptDay with the person's order and groups (board 905):
 // shop, blog and website ungrouped; Work holds infra and api; Private
 // holds recipes.
 func groupsDay() []projSpec {
@@ -53,16 +53,16 @@ func pickGroup(m *Model, name string) {
 
 func init() {
 	scenes = append(scenes,
-		scene{id: "overview-groups", group: "Groups", title: "Projects: the ungrouped projects, then each group under its header; Private folded (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-groups", group: "Groups", title: "Projects: the ungrouped projects, then each group under its header; Private folded (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
 				key(t, m, "space")
 				pickHeader(m, "shop")
 			}},
-		scene{id: "overview-groups-open", group: "Groups", title: "Every group open: a group's projects stand two cells in, with their workspaces (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-groups-open", group: "Groups", title: "Every group open: a group's projects stand two cells in, with their workspaces (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) { pickHeader(m, "api") }},
-		scene{id: "overview-groups-folded", group: "Groups", title: "Both groups folded to their header line (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-groups-folded", group: "Groups", title: "Both groups folded to their header line (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				for _, g := range []string{"Work", "Private"} {
@@ -71,7 +71,7 @@ func init() {
 				}
 				pickHeader(m, "shop")
 			}},
-		scene{id: "overview-move", group: "Groups", title: "J on the last ungrouped project: it crosses Work's header and is the group's first (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-move", group: "Groups", title: "J on the last ungrouped project: it crosses Work's header and is the group's first (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
@@ -79,13 +79,13 @@ func init() {
 				pickHeader(m, "website")
 				key(t, m, "J")
 			}},
-		scene{id: "overview-move-last", group: "Groups", title: "K on the last project of Private: it goes up into Work, and Private is gone (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-move-last", group: "Groups", title: "K on the last project of Private: it goes up into Work, and Private is gone (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickHeader(m, "recipes")
 				key(t, m, "K")
 			}},
-		scene{id: "overview-group-name", group: "Groups", title: "G on a project: the group's name is asked for in the footer's place (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-group-name", group: "Groups", title: "G on a project: the group's name is asked for in the footer's place (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
@@ -93,7 +93,7 @@ func init() {
 				pickHeader(m, "blog")
 				key(t, m, "G")
 			}},
-		scene{id: "overview-group-made", group: "Groups", title: "enter: the group stands first among the groups, with the project (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-group-made", group: "Groups", title: "enter: the group stands first among the groups, with the project (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
@@ -103,14 +103,14 @@ func init() {
 				typeText(m, "Content")
 				key(t, m, "enter")
 			}},
-		scene{id: "overview-group-selected", group: "Groups", title: "A group's header selected: its own keys lead the footer (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-group-selected", group: "Groups", title: "A group's header selected: its own keys lead the footer (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
 				key(t, m, "space")
 				pickGroup(m, "Work")
 			}},
-		scene{id: "overview-group-rename", group: "Groups", title: "e on a group's header: the name is asked for, the old one in the field (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-group-rename", group: "Groups", title: "e on a group's header: the name is asked for, the old one in the field (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
@@ -118,7 +118,7 @@ func init() {
 				pickGroup(m, "Work")
 				key(t, m, "e")
 			}},
-		scene{id: "overview-group-ungrouped", group: "Groups", title: "G on a header: the group goes, its projects join the ungrouped ones (board 112)", cols: 80, rows: 44,
+		scene{id: "overview-group-ungrouped", group: "Groups", title: "G on a header: the group goes, its projects join the ungrouped ones (board 905)", cols: 80, rows: 44,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) {
 				foldedProjects(t, m)
 				pickGroup(m, "Private")
@@ -126,7 +126,7 @@ func init() {
 				pickGroup(m, "Work")
 				key(t, m, "G")
 			}},
-		scene{id: "overview-groups-wide", group: "Groups", title: "A group's header at 140 columns: its pane lists the projects (board 112)", cols: 140, rows: 40,
+		scene{id: "overview-groups-wide", group: "Groups", title: "A group's header at 140 columns: its pane lists the projects (board 905)", cols: 140, rows: 40,
 			data: groupsDay, concept: true, setup: func(t *testing.T, m *Model) { pickGroup(m, "Work") }},
 	)
 }

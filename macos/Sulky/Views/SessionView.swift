@@ -154,6 +154,8 @@ struct SessionHeaderView: View {
 struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.transcriptJumpAnimation) private var jumpAnimation
+    @Environment(\.displayAsleep) private var displayAsleep
     @State private var position = ScrollPosition(edge: .bottom)
     /// Following the output, “New output” and the pinned prompt
     /// (`TranscriptFollow`).
@@ -403,8 +405,12 @@ struct TranscriptView: View {
         }
     }
 
+    /// The person's jumps, animated unless Reduce Motion is on or the
+    /// display sleeps: then no animation moves, and an animated scroll
+    /// would never leave where it started (⌘↑ left the view at the end it
+    /// was let go of).
     private func animate(_ body: () -> Void) {
-        if reduceMotion { body() } else { withAnimation(.smooth(duration: 0.3), body) }
+        if reduceMotion || (displayAsleep ?? (CGDisplayIsAsleep(CGMainDisplayID()) != 0)) { body() } else { withAnimation(jumpAnimation, body) }
     }
 
     /// The pinned prompt, clicked: back to the whole prompt, a little room
@@ -1065,6 +1071,17 @@ extension Foundation.Notification.Name {
     static let transcriptTop = Foundation.Notification.Name("io.sulky.transcriptTop")
     /// ⌘↓: the transcript to its end; it follows the output again.
     static let transcriptEnd = Foundation.Notification.Name("io.sulky.transcriptEnd")
+}
+
+extension EnvironmentValues {
+    /// The animation of the person's jumps in the transcript (⌘↑, ⌘↓, the
+    /// pinned prompt). Tests give one that never arrives, as none does
+    /// while the display sleeps.
+    @Entry var transcriptJumpAnimation: Animation = .smooth(duration: 0.3)
+    /// Whether the display sleeps (nothing draws, so no animation moves);
+    /// nil asks the main display. Tests say so without putting the
+    /// person's display to sleep.
+    @Entry var displayAsleep: Bool? = nil
 }
 
 /// The result line in the session: between the cards and the composer,

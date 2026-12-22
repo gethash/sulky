@@ -1,7 +1,7 @@
 import Foundation
 
 /// A finished step of the running turn as one row (StepTrail, “A finished
-/// step folds in the running turn”; board 15k): the step's calls in the
+/// step folds in the running turn”; board 307): the step's calls in the
 /// Worked fold's words, “1 edit +4 −1 · 1 command · 1 subagent · 1m 4s ·
 /// 1 failed”. It stands under the message or thought that heads the step;
 /// what never folds stays as rows under it.
@@ -60,7 +60,7 @@ public struct StepFold: Equatable, Sendable {
     }
 }
 
-/// Steps in the running turn (StepTrail; board 15k). A step is a message
+/// Steps in the running turn (StepTrail; board 307). A step is a message
 /// or a thought and the calls after it, up to the next message or thought;
 /// the calls before the turn's first words are a step without a head.
 /// When the next message or thought arrives, a finished step with 2 or

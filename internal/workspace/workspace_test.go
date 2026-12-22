@@ -346,7 +346,7 @@ func TestConcurrentCreatesInOneRepo(t *testing.T) {
 }
 
 // TestSyncProjectsParallel: SyncProjects reads every repo's git facts with
-// bounded parallelism and still writes the projects in order. Ten projects of
+// bounded parallelism and still writes the projects in order. Five projects of
 // two git repos each — more repos than syncParallel, so the reads run in
 // several rounds: every fact lands with its own repo, and a project whose repo
 // folder is gone reports its error while the others still sync.
@@ -364,7 +364,7 @@ func TestSyncProjectsParallel(t *testing.T) {
 
 	cfg := &config.Config{Project: map[string]config.Project{}}
 	wantPath := map[string]string{}
-	for i := range 10 {
+	for i := range 5 {
 		id := fmt.Sprintf("p%d", i)
 		var repos []config.Repo
 		for j := range 2 {

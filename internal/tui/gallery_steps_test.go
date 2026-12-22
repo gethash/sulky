@@ -8,7 +8,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 )
 
-// Steps in the running turn (board 118): a finished step's calls fold into
+// Steps in the running turn (board 914): a finished step's calls fold into
 // one dim node under its message, a blank row stands before each step,
 // interim messages are dim, an ended thought is one line, a subagent head
 // one row, paths short, and line 1 says the agent waits on its subagents.
@@ -147,28 +147,28 @@ func init() {
 		key(t, m, keys...)
 	}
 	scenes = append(scenes,
-		scene{id: "steps-pane", group: "Concept", title: "The running turn: older steps are one dim node under their message, the newest is open; a blank row before each step; line 1 “waiting on 1 subagent” (board 118)", cols: 170, rows: 40,
+		scene{id: "steps-pane", group: "Concept", title: "The running turn: older steps are one dim node under their message, the newest is open; a blank row before each step; line 1 “waiting on 1 subagent” (board 914)", cols: 170, rows: 40,
 			data:  stepsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "steps-cursor", group: "Concept", title: "O: the cursor stands on a step as on a command run; enter or → opens it, y copies its commands (board 118)", cols: 170, rows: 40,
+		scene{id: "steps-cursor", group: "Concept", title: "O: the cursor stands on a step as on a command run; enter or → opens it, y copies its commands (board 914)", cols: 170, rows: 40,
 			data:  stepsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "k", "k", "k") }},
-		scene{id: "steps-open", group: "Concept", title: "Opened: its calls hang under it as a second trail; ← closes it (board 118)", cols: 170, rows: 40,
+		scene{id: "steps-open", group: "Concept", title: "Opened: its calls hang under it as a second trail; ← closes it (board 914)", cols: 170, rows: 40,
 			data:  stepsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "k", "k", "k", "enter") }},
-		scene{id: "steps-thought", group: "Concept", title: "enter on an ended thought opens it whole (board 118)", cols: 170, rows: 40,
+		scene{id: "steps-thought", group: "Concept", title: "enter on an ended thought opens it whole (board 914)", cols: 170, rows: 40,
 			data:  stepsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "enter") }},
-		scene{id: "steps-failed", group: "Concept", title: "A call failed: the node counts it, the failed call stays a line, open by itself (board 118)", cols: 170, rows: 40,
+		scene{id: "steps-failed", group: "Concept", title: "A call failed: the node counts it, the failed call stays a line, open by itself (board 914)", cols: 170, rows: 40,
 			data:  stepsFailedDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "steps-heads", group: "Concept", title: "A subagent head is one row; the failed one keeps its report line, in red (board 118)", cols: 150, rows: 18,
+		scene{id: "steps-heads", group: "Concept", title: "A subagent head is one row; the failed one keeps its report line, in red (board 914)", cols: 150, rows: 18,
 			data:  stepsHeadsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "steps-paths", group: "Concept", title: "Paths: relative to the workspace, ~/ under home, no /private, cut in the middle; a dim “in dir” after a cd command (board 118)", cols: 150, rows: 18,
+		scene{id: "steps-paths", group: "Concept", title: "Paths: relative to the workspace, ~/ under home, no /private, cut in the middle; a dim “in dir” after a cd command (board 914)", cols: 150, rows: 18,
 			data:  stepsPathsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m) }},
-		scene{id: "steps-no-color", group: "Concept", title: "NO_COLOR: the steps keep their glyphs and the cursor is a “>” (board 118)", cols: 170, rows: 40, noColor: true,
+		scene{id: "steps-no-color", group: "Concept", title: "NO_COLOR: the steps keep their glyphs and the cursor is a “>” (board 914)", cols: 170, rows: 40, noColor: true,
 			data:  stepsDay,
 			setup: func(t *testing.T, m *Model) { pickRound(t, m, "O", "k", "k", "k", "k", "k") }},
 	)

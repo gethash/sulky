@@ -19,7 +19,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// The TUI's one Markdown renderer (board 107): the plan pager and the
+// The TUI's one Markdown renderer (board 911): the plan pager and the
 // transcript's agent messages draw through renderMarkdown. Text stays in
 // ink; emphasis is SGR only (bold, italic, underline, strikethrough), and
 // a mark the reader does not need goes while every structure keeps a

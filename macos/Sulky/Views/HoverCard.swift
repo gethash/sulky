@@ -3,8 +3,8 @@ import Observation
 import SulkyKit
 import SwiftUI
 
-/// What a hover card shows and where it stands: the commit card (board 48h)
-/// beside a commit row of the files sidebar, the workspace card (board 10e)
+/// What a hover card shows and where it stands: the commit card (board 609)
+/// beside a commit row of the files sidebar, the workspace card (board 206)
 /// beside a row of the sidebar's tree.
 struct HoverCardContent {
     /// Which row asked: a repeated enter on the same row changes nothing.
@@ -300,7 +300,7 @@ extension View {
 
 // MARK: - The surface
 
-/// The card's surface (boards 48h and 10e): `raised`, radius 12, a 0.5 pt
+/// The card's surface (boards 206 and 609): `raised`, radius 12, a 0.5 pt
 /// edge, the window's shadow, text 16 pt in and 12 pt top and bottom; the
 /// arrow on the edge facing the row points at its node.
 struct HoverCardView: View {

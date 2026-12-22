@@ -73,7 +73,7 @@ nonisolated enum ProseSegment: Equatable, Sendable {
         }
     }
 
-    /// Its words in `dim`: an interim message (board 15k). Tables, code
+    /// Its words in `dim`: an interim message (board 307). Tables, code
     /// and images keep their look.
     var dimmed: ProseSegment {
         guard case .prose(let ls) = self else { return self }

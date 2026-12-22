@@ -2,7 +2,7 @@ import Foundation
 import SulkyKit
 import Testing
 
-/// Steps in the running turn (StepTrail; board 15k): a finished step's
+/// Steps in the running turn (StepTrail; board 307): a finished step's
 /// calls fold into one row under its message or thought; the newest step,
 /// a single call and what never folds stay; stepped gaps; interim messages.
 struct StepsTests {

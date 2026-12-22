@@ -8,7 +8,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 )
 
-// The bottom of the session (board 113): a start warning stands in the
+// The bottom of the session (board 201): a start warning stands in the
 // trail at the start of its run, and an MCP approval is said in words with
 // its arguments as key: value lines.
 
@@ -80,19 +80,19 @@ func asMCP(es []attention.Entry, a store.Approval) {
 
 func init() {
 	scenes = append(scenes,
-		scene{id: "trail-start-warning", group: "Concept", title: "A start warning stands in the trail under its run's divider, yellow, wrapped under its own text; the header carries no warning line (board 113)", cols: 100, rows: 40,
+		scene{id: "trail-start-warning", group: "Concept", title: "A start warning stands in the trail under its run's divider, yellow, wrapped under its own text; the header carries no warning line (board 201)", cols: 100, rows: 40,
 			data: startWarningDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax") }},
-		scene{id: "approval-mcp", group: "Concept", title: "An MCP approval of sulky's own tool, in words: the row and the pane's first line read “Approve · propose pull request …”, the arguments follow as key: value (board 113)", cols: 120, rows: 40,
+		scene{id: "approval-mcp", group: "Concept", title: "An MCP approval of sulky's own tool, in words: the row and the pane's first line read “Approve · propose pull request …”, the arguments follow as key: value (board 201)", cols: 120, rows: 40,
 			data: mcpApprovalDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax") }},
-		scene{id: "approval-mcp-other", group: "Concept", title: "Another server's tool reads “Approve · server: tool”, long values cut with …; a, A and x answer as before (board 113)", cols: 120, rows: 40,
+		scene{id: "approval-mcp-other", group: "Concept", title: "Another server's tool reads “Approve · server: tool”, long values cut with …; a, A and x answer as before (board 201)", cols: 120, rows: 40,
 			data: mcpApprovalDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/facet-panel") }},
-		scene{id: "trail-plan-node", group: "Concept", title: "A plan stands in the trail of its turn as one line, “▤ plan · heading”, also in an earlier run; the newest plan is read with i (board 113)", cols: 120, rows: 40,
+		scene{id: "trail-plan-node", group: "Concept", title: "A plan stands in the trail of its turn as one line, “▤ plan · heading”, also in an earlier run; the newest plan is read with i (board 201)", cols: 120, rows: 40,
 			data: conceptDay, concept: true, archive: true,
 			setup: func(t *testing.T, m *Model) { openArchivedRow(t, m, "shop", archTaxID) }},
-		scene{id: "approval-mcp-args", group: "Concept", title: "I reads the MCP call's arguments whole in the pager: each key on its line, its value under it, line breaks kept (board 113)", cols: 100, rows: 24,
+		scene{id: "approval-mcp-args", group: "Concept", title: "I reads the MCP call's arguments whole in the pager: each key on its line, its value under it, line breaks kept (board 201)", cols: 100, rows: 24,
 			data: mcpApprovalDay, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "I") }},
 	)

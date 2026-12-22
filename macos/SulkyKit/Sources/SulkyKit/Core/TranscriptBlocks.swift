@@ -401,7 +401,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
         return out
     }
 
-    /// The space between two nodes of a spine (board 15k): `prose` around
+    /// The space between two nodes of a spine (board 307): `prose` around
     /// a finished turn's answer and before a turn end after words; `step`
     /// before a message or thought, a new step; `own` from one to its own
     /// calls; `tight` between calls.
@@ -545,7 +545,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A command run in the transcript (board 15i): the head and the rows that
+/// A command run in the transcript (board 305): the head and the rows that
 /// stay under it, which are every call while it is open.
 public struct RunBlock: Equatable, Sendable {
     public let run: CommandRun

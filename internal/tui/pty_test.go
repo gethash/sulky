@@ -20,7 +20,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/paths"
-	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/terminal"
 	"github.com/gethash/sulky/internal/testenv"
 )
 
@@ -30,13 +30,11 @@ type ptyDaemon struct {
 	bins   testenv.Bins
 	home   string
 	layout paths.Layout
-	repo   string
 	cmd    *exec.Cmd // the daemon's process (restart replaces it)
 }
 
-// startPTYDaemon starts it; extra is TOML added to its config.toml
-// (more harnesses, a project's settings).
-func startPTYDaemon(t *testing.T, extra ...string) *ptyDaemon {
+// startPTYDaemon starts it.
+func startPTYDaemon(t *testing.T) *ptyDaemon {
 	t.Helper()
 	bins, err := testenv.Build()
 	if err != nil {
@@ -49,25 +47,33 @@ func startPTYDaemon(t *testing.T, extra ...string) *ptyDaemon {
 	// The temp folder as it is, unresolved: on macOS it sits behind
 	// /var → /private/var, harnesses name files resolved, and an edit's
 	// +n −m still has to match (workspace.diff's real_path).
-	d.repo = filepath.Join(t.TempDir(), "site")
-	os.MkdirAll(d.repo, 0o755)
-	exec.Command("git", "-C", d.repo, "init", "-q", "-b", "main").Run()
-	exec.Command("git", "-C", d.repo, "commit", "-q", "--allow-empty", "-m", "i").Run()
-	cfg := fmt.Sprintf("[harness.fake]\ncommand=[%q]\nauth=\"provider\"\n[project.shop]\nharness=\"fake\"\n[[project.shop.repo]]\nname=\"site\"\npath=%q\n", bins.Fake, d.repo)
-	for _, x := range extra {
-		cfg += "\n" + strings.ReplaceAll(x, "{fake}", fmt.Sprintf("%q", bins.Fake)) + "\n"
-	}
+	repo := filepath.Join(t.TempDir(), "site")
+	os.MkdirAll(repo, 0o755)
+	exec.Command("git", "-C", repo, "init", "-q", "-b", "main").Run()
+	exec.Command("git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "i").Run()
+	cfg := fmt.Sprintf("[harness.fake]\ncommand=[%q]\nauth=\"provider\"\n[project.shop]\nharness=\"fake\"\n[[project.shop.repo]]\nname=\"site\"\npath=%q\n", bins.Fake, repo)
 	os.WriteFile(filepath.Join(d.home, "config.toml"), []byte(testenv.Config(cfg)), 0o600)
 	d.start(t)
 	t.Cleanup(func() {
-		_ = d.call(api.MSessionStop, api.Target{Workspace: "shop"}, nil)
-		testenv.Eventually(t, 10*time.Second, "the session ends", func() bool {
-			var s struct {
-				EndedAt int64 `json:"ended_at"`
-			}
-			return d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &s) != nil || s.EndedAt != 0
-		})
+		// Shims outlive the daemon: every session and terminal a test
+		// started (a planner's child, an attached terminal) is stopped
+		// before it, and what still runs afterwards is ended and, after a
+		// daemon that stopped everything, fails the test.
+		stopped := d.stopAll(t)
 		d.stop()
+		if stopped {
+			// Stopped sessions' shims go once the daemon told them to close.
+			for deadline := time.Now().Add(5 * time.Second); len(testenv.Shims(bins.Dir, d.home)) > 0 && time.Now().Before(deadline); {
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+		found, survivors := testenv.KillShims(bins.Dir, d.home)
+		if stopped && len(found) > 0 {
+			t.Errorf("shims left behind after the teardown stopped every session and terminal:\n%s", strings.Join(found, "\n"))
+		}
+		if len(survivors) > 0 {
+			t.Errorf("shims still running after SIGKILL:\n%s", strings.Join(survivors, "\n"))
+		}
 		if t.Failed() {
 			t.Logf("daemon log (tail):\n%s", d.logTail())
 		}
@@ -76,6 +82,53 @@ func startPTYDaemon(t *testing.T, extra ...string) *ptyDaemon {
 		}
 	})
 	return d
+}
+
+// stopAll stops every running session and terminal of the daemon and
+// waits until they ended. It reports false when the daemon no longer
+// answers (a test stopped it): then nothing could be stopped.
+func (d *ptyDaemon) stopAll(t *testing.T) bool {
+	t.Helper()
+	var v api.VersionResult
+	if d.call(api.MVersion, nil, &v) != nil {
+		return false
+	}
+	running := func() (sessions, terms []string) {
+		var st api.StatusResult
+		_ = d.call(api.MStatus, nil, &st)
+		for _, r := range st.Rows {
+			if r.Session != nil && r.Session.EndedAt == 0 {
+				sessions = append(sessions, r.Workspace.Ref())
+			}
+		}
+		var ts []terminal.Info
+		_ = d.call(api.MTerminalList, api.WorkspaceRef{}, &ts)
+		for _, x := range ts {
+			if x.Running {
+				terms = append(terms, x.ID)
+			}
+		}
+		return sessions, terms
+	}
+	sessions, terms := running()
+	for _, ref := range sessions {
+		_ = d.call(api.MSessionStop, api.Target{Workspace: ref}, nil)
+	}
+	for _, id := range terms {
+		_ = d.call(api.MTerminalKill, api.TerminalID{ID: id}, nil)
+	}
+	// Not testenv.Eventually: a Fatal would skip the rest of the cleanup,
+	// which ends the shims.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		s, ts := running()
+		if len(s) == 0 && len(ts) == 0 {
+			return true
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("still running 10s into the teardown: sessions %v, terminals %v", s, ts)
+			return true
+		}
+	}
 }
 
 // start runs the daemon and waits until it has recovered its sessions.
@@ -386,239 +439,6 @@ func greenish(c color.Color) bool {
 	return g > r && g > b
 }
 
-// TestUIRewindBeforeFirstInTerminal (hand test, TUI: z on the first turn)
-// goes back to before the first prompt in a real terminal: the first turn
-// offers a new run, the footer asks before the files go back, and then a
-// new run is the workspace's session, the file the first turn wrote is
-// gone and that turn's prompt waits in the composer.
-func TestUIRewindBeforeFirstInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	d := startPTYDaemon(t)
-	d.turns(t, "WRITE:first.txt", "hello")
-	var before struct {
-		ID string `json:"id"`
-	}
-	if err := d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &before); err != nil {
-		t.Fatal(err)
-	}
-	s := d.openUI(t, 110, 32, color.Black)
-	s.waitFor("shop")
-	s.key(uv.KeyEnter)
-	s.waitFor("Edit first.txt +1")
-	s.keys("z")
-	s.waitFor("turn 2  hello", "turn 1  WRITE:first.txt")
-	s.key(uv.KeyDown)
-	s.waitFor("▶ turn 1")
-	s.key(uv.KeyEnter)
-	s.waitFor("to before turn 1:", "new run and files", "new run only", "a new run starts here without the conversation")
-	if strings.Contains(s.text(), "conversation only") {
-		t.Fatalf("before turn 1 offers a fork:\n%s", s.text())
-	}
-	s.frameHolds()
-	s.key(uv.KeyEnter)
-	s.waitFor("rewind 1 file to before turn 1?")
-	s.keys("y")
-	s.waitFor("a new run, as before turn 1")
-	testenv.Eventually(t, 10*time.Second, "a new run is the workspace's session", func() bool {
-		var now struct {
-			ID string `json:"id"`
-		}
-		return d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &now) == nil && now.ID != "" && now.ID != before.ID
-	})
-	if _, err := os.Stat(filepath.Join(d.repo, "first.txt")); !os.IsNotExist(err) {
-		t.Fatalf("the first turn's file is still there: %v", err)
-	}
-	s.waitFor("WRITE:first.txt")
-	s.frameHolds()
-}
-
-// turns starts the workspace's session on the first prompt and sends the
-// others, each after the turn before ended.
-func (d *ptyDaemon) turns(t *testing.T, prompts ...string) {
-	t.Helper()
-	for i, p := range prompts {
-		var err error
-		if i == 0 {
-			err = d.call(api.MSessionStart, api.SessionStartParams{Workspace: "shop", Prompt: p}, nil)
-		} else {
-			err = d.call(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "shop"}, Text: p}, nil)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		testenv.Eventually(t, 10*time.Second, p+": the turn ends", func() bool {
-			var s struct {
-				State     string `json:"state"`
-				LastEvent int64  `json:"last_event_seq"`
-			}
-			var h api.SessionContextHistoryResult
-			return d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &s) == nil && s.State == "awaiting_input" &&
-				d.call(api.MSessionContextHistory, api.Target{Workspace: "shop"}, &h) == nil && len(h.Turns) == i+1
-		})
-	}
-}
-
-// TestUIProjectOptionsInTerminal (hand test, TUI: m on a project) opens a
-// project's options from its line, sets Agent workspaces to start and
-// the workspace limit to one more than its default, and enter writes
-// both into config.toml.
-func TestUIProjectOptionsInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	d := startPTYDaemon(t)
-	d.turns(t, "hello")
-	s := d.openUI(t, 160, 32, color.Black)
-	s.waitFor("▼ shop")
-	s.keys("j") // from the inbox's entry down to the project's line
-	s.waitFor("m options")
-	s.keys("m")
-	s.waitFor("Project options · shop", "Agent workspaces", "Workspace limit   ‹ 3 ›")
-	s.frameHolds()
-	for i := 0; !strings.Contains(s.text(), "‹ start ›"); i++ {
-		if i == 3 {
-			t.Fatalf("no start among the values:\n%s", s.text())
-		}
-		s.keys("l")
-		time.Sleep(100 * time.Millisecond)
-	}
-	s.waitFor("an agent starts at most 3 at once")
-	s.keys("j")
-	s.keys("l")
-	s.waitFor("‹ 4 ›", "at most 4 at once")
-	s.key(uv.KeyEnter)
-	s.waitFor("max_agent_workspaces = 4")
-	testenv.Eventually(t, 5*time.Second, "config.toml has both", func() bool {
-		b, _ := os.ReadFile(filepath.Join(d.home, "config.toml"))
-		c := string(b)
-		return strings.Contains(c, `agent_workspaces = 'start'`) && strings.Contains(c, "max_agent_workspaces = 4")
-	})
-}
-
-// TestUIRestoreInTerminal (hand test, TUI: R on an archived workspace)
-// unfolds a project's archived line, picks the archived workspace and
-// restores it: R's confirm names what the repo does, tab walks the
-// places (the branch field, direct in the project folder) and each place
-// gets its dry run, enter restores it as a new branch.
-func TestUIRestoreInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	d := startPTYDaemon(t)
-	d.turns(t, "hello")
-	if err := d.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "shop", Name: "tax"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.call(api.MSessionStart, api.SessionStartParams{Workspace: "shop/tax", Prompt: "WRITE:t.txt"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	testenv.Eventually(t, 10*time.Second, "shop/tax ends its turn", func() bool {
-		var s struct {
-			State string `json:"state"`
-		}
-		return d.call(api.MSessionGet, api.Target{Workspace: "shop/tax"}, &s) == nil && s.State == "awaiting_input"
-	})
-	if err := d.call(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: "shop/tax", Force: true, Stop: true}, nil); err != nil {
-		t.Fatal(err)
-	}
-	s := d.openUI(t, 160, 40, color.Black)
-	s.waitFor("► archived · 1")
-	for i := 0; !strings.Contains(s.text(), "archived in shop · space or enter shows them"); i++ {
-		if i == 8 {
-			t.Fatalf("never reached the archived line:\n%s", s.text())
-		}
-		s.keys("j")
-		time.Sleep(100 * time.Millisecond)
-	}
-	s.keys(" ")
-	s.waitFor("▼ archived · 1", "↓ picks one")
-	s.keys("j")
-	s.waitFor("archived today")
-	s.keys("R")
-	s.waitFor("as tax?", "site: continue sulky/tax", "place ‹ new branch ›", "e name · b branch · tab place")
-	s.frameHolds()
-	s.key(uv.KeyTab) // to place branch: it asks for the branch
-	s.key(uv.KeyEnter)
-	s.key(uv.KeyTab)
-	s.key(uv.KeyTab) // past the branch field to direct
-	s.waitFor("place ‹ direct in the project folder ›", "the work stays on sulky/tax")
-	s.frameHolds()
-	s.key(uv.KeyTab)
-	s.waitFor("place ‹ new branch ›")
-	s.key(uv.KeyEnter)
-	s.waitFor("restored")
-	testenv.Eventually(t, 10*time.Second, "shop/tax is back", func() bool {
-		var list []struct {
-			Name       string `json:"name"`
-			ArchivedAt int64  `json:"archived_at"`
-		}
-		if d.call(api.MWorkspaceList, api.WorkspaceListParams{Project: "shop"}, &list) != nil {
-			return false
-		}
-		for _, w := range list {
-			if w.Name == "tax" && w.ArchivedAt == 0 {
-				return true
-			}
-		}
-		return false
-	})
-}
-
-// TestUIPlanGroupsInTerminal (hand test, TUI: the footer's plan windows
-// per model group) runs a Codex-like harness whose model-specific limit
-// (GPT-5.3-Codex-Spark at 50 %) binds harder than its main one (8 %):
-// the footer names the group beside the main windows.
-func TestUIPlanGroupsInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	d := startPTYDaemon(t, `[harness.codex]
-command = [{fake}]
-env     = { FAKE_CODEX_LIMITS = "8,2", FAKE_CODEX_LIMITS_BY_ID = "codex_spark,GPT-5.3-Codex-Spark,50,20" }`)
-	if err := d.call(api.MSessionStart, api.SessionStartParams{Workspace: "shop", Harness: "codex", Prompt: "hello"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	testenv.Eventually(t, 15*time.Second, "codex's plan windows", func() bool {
-		var u api.AccountUsageResult
-		return d.call(api.MAccountUsage, nil, &u) == nil && len(u.Windows) >= 3
-	})
-	for _, w := range []int{180, 200} { // the footer's keys win; Z compact takes room at 160
-		s := d.openUI(t, w, 24, color.Black)
-		s.waitFor("GPT-5.3-Codex-Spark 5h 50%")
-		s.frameHolds()
-	}
-	// Narrow, the windows give way; the frame still holds.
-	s := d.openUI(t, 80, 24, color.Black)
-	s.waitFor("Fake session")
-	s.frameHolds()
-}
-
-// TestUIPlannerModelNamesInTerminal (hand test, TUI: the step trail of a
-// planner) starts a workspace through sulky's start_workspace with a
-// model id: the planner's trail names the model as its harness lists it
-// ("Fake M1"), not by its id.
-func TestUIPlannerModelNamesInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	d := startPTYDaemon(t)
-	start := "start"
-	if err := d.call(api.MProjectUpdate, api.ProjectUpdateParams{Project: "shop", AgentWorkspaces: &start}, nil); err != nil {
-		t.Fatal(err)
-	}
-	d.turns(t, `MCPCALL:sulky.start_workspace {"harness":"fake","model":"m1","name":"kid","prompt":"hello child"}`)
-	s := d.openUI(t, 160, 32, color.Black)
-	s.waitFor("▼ shop")
-	s.key(uv.KeyEnter)
-	s.waitFor("Started workspace shop/kid", "Fake M1")
-	if strings.Contains(s.text(), "· m1") {
-		t.Fatalf("the trail names the model by its id:\n%s", s.text())
-	}
-	s.frameHolds()
-}
-
 // TestTermAttachInTerminal (hand test, System: sulky ws term, terminals
 // after a daemon restart) attaches to a workspace's terminal in a real
 // terminal, types into it, detaches with Ctrl-], restarts the daemon and
@@ -645,105 +465,4 @@ func TestTermAttachInTerminal(t *testing.T) {
 	s.waitFor("first-line", "abc\nabc")
 	s.keys("def\r")
 	s.waitFor("def\ndef")
-}
-
-// TestUIPlanInTerminal (hand test, TUI: i, the plan pager) reads a plan
-// the fake agent asks to leave plan mode with, in a real terminal: i opens
-// the pager over the whole screen with the request's options at its foot,
-// 1 answers with the first, and after the decision i shows the plan
-// read-only with how it ended.
-func TestUIPlanInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	d := startPTYDaemon(t)
-	if err := d.call(api.MSessionStart, api.SessionStartParams{Workspace: "shop", Prompt: "PLANEXIT"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	s := d.openUI(t, 140, 30, color.Black)
-	s.waitFor("Approve Plan · Write hi.txt · 4 lines", "i read plan · a exit plan, keep asking · x keep planning")
-	s.keys("i")
-	s.waitFor("1 Exit Plan, Keep Asking", "4 Keep Planning", "1. Write hi.txt with one line.", "q/esc close")
-	if ls := s.lines(); !strings.HasPrefix(ls[0], "plan · ") || !strings.Contains(ls[len(ls)-1], "q/esc close") {
-		t.Fatalf("the pager does not fill the screen:\n%s", s.text())
-	}
-	s.keys("1")
-	testenv.Eventually(t, 10*time.Second, "the plan is decided", func() bool {
-		var sess store.Session
-		return d.call(api.MSessionGet, api.Target{Workspace: "shop"}, &sess) == nil && sess.LastPlan != nil && sess.LastPlan.Decided != nil
-	})
-	s.waitFor("allowed once", "sulky")
-	s.keys("i")
-	s.waitFor("✓ approved · Exit Plan, Keep Asking · ", "1. Write hi.txt with one line.")
-	if strings.Contains(s.text(), "1 Exit Plan") {
-		t.Fatalf("a decided plan offers options:\n%s", s.text())
-	}
-	s.keys("q")
-	s.waitFor("sulky")
-}
-
-// TestUIProjectGroupsInTerminal (hand test, TUI: J/K, G and e on a group
-// in Projects) groups a project, moves it out of the group again and
-// renames the group, against a real daemon: the daemon's [sidebar] in
-// config.toml follows each key, and the list is the daemon's layout.
-func TestUIProjectGroupsInTerminal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration")
-	}
-	project := func(id string) string {
-		dir := filepath.Join(t.TempDir(), id)
-		os.MkdirAll(dir, 0o755)
-		exec.Command("git", "-C", dir, "init", "-q", "-b", "main").Run()
-		exec.Command("git", "-C", dir, "commit", "-q", "--allow-empty", "-m", "i").Run()
-		return fmt.Sprintf("[project.%s]\nharness=\"fake\"\n[[project.%s.repo]]\nname=\"site\"\npath=%q\n", id, id, dir)
-	}
-	d := startPTYDaemon(t, project("blog"), project("docs"))
-	config := func() string {
-		b, _ := os.ReadFile(filepath.Join(d.home, "config.toml"))
-		return string(b)
-	}
-	s := d.openUI(t, 100, 30, color.Black)
-	s.waitFor("▼ blog", "▼ docs", "▼ shop")
-	s.keys("k") // from blog's main workspace to its line
-	s.waitFor("J/K move · G group")
-
-	s.keys("G")
-	s.waitFor("group name (empty: New Group):")
-	s.keys("Work")
-	s.key(uv.KeyEnter)
-	s.waitFor("▼ Work ───", "group Work made with blog")
-	testenv.Eventually(t, 5*time.Second, "config.toml has [sidebar] with the group", func() bool {
-		c := config()
-		return strings.Contains(c, "[sidebar]") && strings.Contains(c, "Work")
-	})
-	if i, j := strings.Index(s.text(), "▼ docs"), strings.Index(s.text(), "▼ Work"); i < 0 || j < i {
-		t.Fatalf("the ungrouped projects come before the group:\n%s", s.text())
-	}
-
-	// K on the group's first project takes it out again; the group goes.
-	s.keys("K")
-	s.waitFor("blog left Work · Work had no project left and is gone")
-	if strings.Contains(s.text(), "▼ Work") {
-		t.Fatalf("an emptied group stays:\n%s", s.text())
-	}
-	if i, j := strings.Index(s.text(), "▼ shop"), strings.Index(s.text(), "▼ blog"); i < 0 || j < i {
-		t.Fatalf("blog is the last ungrouped project now:\n%s", s.text())
-	}
-
-	// G on a project, then e on the group's header renames it.
-	s.keys("G")
-	s.waitFor("group name")
-	s.keys("Old")
-	s.key(uv.KeyEnter)
-	s.waitFor("group Old made with blog")
-	s.keys("k") // the group's header
-	s.waitFor("e rename · J/K move · G ungroup")
-	s.keys("e")
-	s.waitFor("rename group: Old")
-	s.keys("\x7f\x7f\x7fNew") // backspace ×3
-	s.key(uv.KeyEnter)
-	s.waitFor("▼ New ───")
-	testenv.Eventually(t, 5*time.Second, "config.toml names the renamed group", func() bool {
-		return strings.Contains(config(), "New") && !strings.Contains(config(), "Old")
-	})
 }

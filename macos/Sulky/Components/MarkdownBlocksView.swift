@@ -92,7 +92,7 @@ struct MessageBody: View {
     /// The message's seq: its place in the transcript's selection across
     /// messages (`proseSelection`); nil: it selects on its own.
     var entry: Int?
-    /// An interim message: its words in `dim` (board 15k).
+    /// An interim message: its words in `dim` (board 307).
     var quiet = false
 
     var body: some View {

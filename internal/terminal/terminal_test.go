@@ -34,8 +34,9 @@ func TestDetachAndRecover(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "first output", func() bool { return strings.Contains(string(term.Output()), "before") })
+	// Detach only lets go of the shim, which takes another client at
+	// once: the second manager reattaches without waiting.
 	m.Detach()
-	time.Sleep(50 * time.Millisecond)
 
 	m2 := NewManager(m.Dir, m.Spawn)
 	exited := make(chan Info, 1)
@@ -249,7 +250,6 @@ func TestOffsetsAndBatching(t *testing.T) {
 	}
 
 	m.Detach()
-	time.Sleep(50 * time.Millisecond)
 	m2 := NewManager(m.Dir, m.Spawn)
 	defer m2.Close()
 	m2.Recover()

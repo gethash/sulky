@@ -2,7 +2,7 @@ import AppKit
 import SulkyKit
 import SwiftUI
 
-/// One tool call's output under its row (board 15h): 21 pt in, a 0.5 pt
+/// One tool call's output under its row (board 304): 21 pt in, a 0.5 pt
 /// `line-strong` hairline on its left, the text 8 pt after it in SF Mono 12
 /// `dim`, never wrapped – a long line scrolls sideways, like fenced code.
 /// It shows the last ten lines (`ToolOutputSlice`); one `meta` line on top

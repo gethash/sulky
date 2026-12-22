@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/forge/forgetest"
@@ -324,8 +325,9 @@ type movedEnv struct {
 // is a bare repository the fake forge serves (a file:// URL for host
 // gl.test: git fetches from the bare while sulky reads the forge's
 // repository from the URL) and a repo "local" without origin. The daemon
-// has the forge token only when withToken.
-func movedSetup(t *testing.T, withToken bool) *movedEnv {
+// has the forge token only when withToken. extra is more config, appended
+// to the project (policies).
+func movedSetup(t *testing.T, withToken bool, extra ...string) *movedEnv {
 	e := newEnv(t)
 	fake := forgetest.NewForge("gitlab")
 	srv := httptest.NewServer(fake)
@@ -379,7 +381,7 @@ path = %q
 [[project.web.repo]]
 name = "local"
 path = %q
-`, srv.URL, fakeBin, m.site, local))
+`+strings.Join(extra, "\n"), srv.URL, fakeBin, m.site, local))
 	e.startDaemon()
 	m.siteRepo = func(ref string) store.WorkspaceRepo {
 		for _, r := range e.workspace(ref).Repos {
@@ -1270,7 +1272,8 @@ path = %q
 	say("web/a", "PERMIT:mcp:sulky.commit", "permission: allow")
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/a"}, Text: "PERMIT:mcp:sulky.pull_request"}, nil)
 	ap := e.waitApproval("web/a")
-	if ap.Title != "sulky: pull_request" {
+	// The UIs word it as sulky's call, without its "{}" (issue #48).
+	if ap.Title != "sulky: pull_request" || ap.MCP != "sulky.pull_request" || ap.Detail != "" {
 		t.Fatalf("approval for another tool: %+v", ap)
 	}
 	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: ap.ID, Decision: "reject_once"}, nil)
@@ -1365,4 +1368,145 @@ path = %q
 	if s := e.session("plain/d"); s.LastSummary != "mcp=" {
 		t.Fatalf("sulky_tools = false: %q", s.LastSummary)
 	}
+}
+
+// rejectedSetup is movedSetup for an agent whose commits and pull request
+// proposals go through sulky's tools; say sends it a prompt and waits for
+// the summary to contain want.
+func rejectedSetup(t *testing.T) (m *movedEnv, say func(text, want string)) {
+	m = movedSetup(t, true, `
+[[project.web.policy]]
+tool   = "sulky.commit"
+action = "allow"
+[[project.web.policy]]
+tool   = "sulky.pull_request"
+action = "allow"
+`)
+	var w store.Workspace
+	m.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "a"}, &w)
+	m.must(api.MSessionStart, api.SessionStartParams{Workspace: "web/a", Prompt: "hello"}, nil)
+	m.waitSummary("web/a", "echo: hello")
+	say = func(text, want string) {
+		t.Helper()
+		m.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/a"}, Text: text}, nil)
+		m.eventually(20*time.Second, "the agent says "+want, func() bool {
+			s := m.session("web/a")
+			return s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, want)
+		})
+	}
+	return m, say
+}
+
+// proposalEntry is the inbox entry of web/a's proposed pull request.
+func (e *env) proposalEntry() (api.InboxEntry, bool) {
+	e.t.Helper()
+	for _, x := range e.inboxAll() {
+		if x.Workspace == "web/a" && x.Review != nil && x.Review.Kind == api.ReviewPRProposed {
+			return x, true
+		}
+	}
+	return api.InboxEntry{}, false
+}
+
+// TestProposalPushRejected: when the person opens an agent's proposed pull
+// request and origin refuses the push because its branch has commits the
+// branch does not, the error says how many and why (someone else pushed, or
+// the branch was rewritten after its first push), the proposal stays with
+// that failure for every client, and inbox.send_back tells the agent what
+// to do. Nothing is forced.
+func TestProposalPushRejected(t *testing.T) {
+	open := func(t *testing.T, m *movedEnv) *api.Error {
+		t.Helper()
+		err := m.call(api.MWorkspacePR, api.WorkspacePRParams{Workspace: "web/a"}, nil)
+		ae, ok := err.(*api.Error)
+		if !ok || ae.Msg == nil || ae.Msg.ID != msg.PushRejected {
+			t.Fatalf("open: want push_rejected, got %#v", err)
+		}
+		return ae
+	}
+	commit := func(t *testing.T, m *movedEnv, say func(string, string), file string) {
+		t.Helper()
+		os.WriteFile(filepath.Join(m.siteRepo("web/a").Path, file), []byte(file+"\n"), 0o644)
+		say(`MCPCALL:sulky.commit {"message":"agent `+file+`"}`, "committed")
+	}
+	propose := func(say func(string, string)) {
+		say(`MCPCALL:sulky.pull_request {"title":"agent pr","body":"why"}`, "Proposed the pull request")
+	}
+
+	t.Run("someone else pushed", func(t *testing.T) {
+		m, say := rejectedSetup(t)
+		commit(t, m, say, "one.txt")
+		m.must(api.MWorkspacePush, api.WorkspaceRef{Workspace: "web/a"}, nil)
+		branch := m.siteRepo("web/a").Branch
+		other := m.pushOther(branch, "theirs.txt")
+		commit(t, m, say, "two.txt")
+		propose(say)
+
+		ae := open(t, m)
+		if a := ae.Msg.Args; a["repo"] != "web/site" || a["branch"] != branch || a["commits"] != "1" || a["cause"] != "moved" {
+			t.Fatalf("args: %v", a)
+		}
+		want := "push rejected in web/site: origin/" + branch + " has 1 commit that is not here – someone else pushed"
+		if ae.Message != want {
+			t.Fatalf("message %q, want %q", ae.Message, want)
+		}
+		if got := strings.TrimSpace(m.git(m.bare, "rev-parse", branch)); got != other {
+			t.Fatalf("origin's branch moved to %s, want %s: the push was forced", got, other)
+		}
+
+		x, ok := m.proposalEntry()
+		if !ok {
+			t.Fatal("the proposal left the inbox")
+		}
+		if x.LastError != want || x.LastErrorMessage == nil || x.LastErrorMessage.ID != msg.PushRejected || x.Review.SentBackAt != 0 {
+			t.Fatalf("entry: %+v", x)
+		}
+
+		var res api.InboxResult
+		m.must(api.MInboxSendBack, api.InboxSendBackParams{Entry: x.ID}, &res)
+		m.eventually(20*time.Second, "the agent hears the failure", func() bool {
+			s := m.session("web/a")
+			return s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, "has 1 commit your branch does not have (someone else pushed them)")
+		})
+		if x, _ := m.proposalEntry(); x.Review == nil || x.Review.SentBackAt == 0 || x.LastError != want {
+			t.Fatalf("after send_back: %+v", x)
+		}
+
+		propose(say) // the agent proposes again: the old failure is gone
+		if x, ok := m.proposalEntry(); !ok || x.LastError != "" || x.LastErrorMessage != nil || x.Review.SentBackAt != 0 {
+			t.Fatalf("after a new proposal: %+v", x)
+		}
+		err := m.call(api.MInboxSendBack, api.InboxSendBackParams{Entry: x.ID}, nil)
+		if ae, ok := err.(*api.Error); !ok || ae.Code != acp.CodeInvalidParams {
+			t.Fatalf("send_back without a failure: %#v", err)
+		}
+		err = m.call(api.MInboxSendBack, api.InboxSendBackParams{Entry: "session:" + m.session("web/a").ID}, nil)
+		if ae, ok := err.(*api.Error); !ok || ae.Code != acp.CodeInvalidParams {
+			t.Fatalf("send_back of another entry: %#v", err)
+		}
+	})
+
+	t.Run("branch rewritten", func(t *testing.T) {
+		m, say := rejectedSetup(t)
+		commit(t, m, say, "one.txt")
+		m.must(api.MWorkspacePush, api.WorkspaceRef{Workspace: "web/a"}, nil)
+		r := m.siteRepo("web/a")
+		m.git(r.Path, "commit", "-q", "--amend", "-m", "agent one, reworded")
+		propose(say)
+
+		ae := open(t, m)
+		if a := ae.Msg.Args; a["commits"] != "1" || a["cause"] != "rewritten" {
+			t.Fatalf("args: %v", a)
+		}
+		if !strings.HasSuffix(ae.Message, "has 1 commit that is not here – the branch was rebased or amended after it was pushed") {
+			t.Fatalf("message %q", ae.Message)
+		}
+		x, _ := m.proposalEntry()
+		var res api.InboxResult
+		m.must(api.MInboxSendBack, api.InboxSendBackParams{Entry: x.ID}, &res)
+		m.eventually(20*time.Second, "the agent hears the failure", func() bool {
+			s := m.session("web/a")
+			return s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, "has 1 commit your branch does not have (they look like an earlier version")
+		})
+	})
 }

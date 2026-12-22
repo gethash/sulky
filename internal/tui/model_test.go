@@ -1434,6 +1434,9 @@ func TestUsageText(t *testing.T) {
 		{"a binding week of another limit", cat(claude, []store.PlanWindow{opus}), 100, "5h 62% · 7d 31% · Opus 7d 81%"},
 		{"a binding week of another limit stays", cat(claude, []store.PlanWindow{opus}), 26, "5h 62% · Opus 7d 81%"},
 		{"another limit that does not bind", cat(claude, []store.PlanWindow{{Harness: "claude", Limit: "opus", LimitName: "Opus", Window: "seven_day_opus", Utilization: f(0.1), ResetsAt: later}}), 100, "5h 62% · 7d 31%"},
+		// A model-specific limit of the same harness: its five_hour binds
+		// harder than the main one, so it stands beside the main windows.
+		{"a binding five_hour of another limit", cat(codex, []store.PlanWindow{{Harness: "codex", Limit: "codex_spark", LimitName: "GPT-5.3-Codex-Spark", Window: "five_hour", Utilization: f(0.5), ResetsAt: later}, {Harness: "codex", Limit: "codex_spark", LimitName: "GPT-5.3-Codex-Spark", Window: "seven_day", Utilization: f(0.2), ResetsAt: later}}), 100, "5h 34% · 7d 12% · GPT-5.3-Codex-Spark 5h 50%"},
 		// Antigravity has no main limit: the binding group's, named when
 		// there are several.
 		{"two groups", cat(claude[:1], []store.PlanWindow{agy("Gemini Models", 0.3), agy("Claude Models", 0.5)}), 100, "Claude 5h 62%  Antigravity Claude Models 7d 50%"},
@@ -1943,50 +1946,42 @@ func compactSetup(t *testing.T, commands ...string) (*Model, *fakeConn) {
 }
 
 // Z sends /compact as a prompt to an idle agent that offers it, and the
-// footer offers the key only then.
+// footer offers the key only then: while a turn runs Z waits, and an agent
+// without the command gets nothing.
 func TestCompactKey(t *testing.T) {
-	m, f := compactSetup(t, "compact", "context")
-	if !strings.Contains(plain(m), "Z compact") {
-		t.Fatalf("the footer misses Z compact:\n%s", plain(m))
-	}
-	key(t, m, "Z")
-	if c := f.find(api.MSessionPrompt); len(c) != 1 || !strings.Contains(c[0], `"text":"/compact"`) || !strings.Contains(c[0], `"session":"s2"`) || strings.Contains(c[0], "attachments") {
-		t.Fatalf("prompt calls: %q", c)
-	}
-	if !strings.Contains(m.flash, "compacting") {
-		t.Fatalf("flash = %q", m.flash)
-	}
-}
-
-// While a turn runs Z waits: nothing is sent, the footer does not offer it.
-func TestCompactWaitsForTheTurn(t *testing.T) {
-	m, f := compactSetup(t, "compact")
-	m.status.Rows[1].Session.State = attention.Running
-	m.rebuild()
-	if strings.Contains(plain(m), "Z compact") {
-		t.Fatal("the footer offers Z while a turn runs")
-	}
-	key(t, m, "Z")
-	if n := len(f.find(api.MSessionPrompt)); n != 0 {
-		t.Fatalf("%d prompts sent while the turn runs", n)
-	}
-	if m.flash != "Z waits until the turn ends" {
-		t.Fatalf("flash = %q", m.flash)
-	}
-}
-
-// An agent without /compact gets nothing and says so.
-func TestCompactNotOffered(t *testing.T) {
-	m, f := compactSetup(t, "context")
-	if strings.Contains(plain(m), "Z compact") {
-		t.Fatal("the footer offers Z without the command")
-	}
-	key(t, m, "Z")
-	if n := len(f.find(api.MSessionPrompt)); n != 0 {
-		t.Fatalf("%d prompts sent", n)
-	}
-	if m.flash != "this agent offers no /compact" {
-		t.Fatalf("flash = %q", m.flash)
+	for _, c := range []struct {
+		name    string
+		cmds    []string
+		running bool
+		offer   bool
+		flash   string
+	}{
+		{"idle and offered", []string{"compact", "context"}, false, true, "compacting"},
+		{"a turn runs", []string{"compact"}, true, false, "Z waits until the turn ends"},
+		{"no command", []string{"context"}, false, false, "this agent offers no /compact"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, f := compactSetup(t, c.cmds...)
+			if c.running {
+				m.status.Rows[1].Session.State = attention.Running
+				m.rebuild()
+			}
+			if got := strings.Contains(plain(m), "Z compact"); got != c.offer {
+				t.Fatalf("the footer offers Z compact: %v, want %v:\n%s", got, c.offer, plain(m))
+			}
+			key(t, m, "Z")
+			calls := f.find(api.MSessionPrompt)
+			if c.offer {
+				if len(calls) != 1 || !strings.Contains(calls[0], `"text":"/compact"`) || !strings.Contains(calls[0], `"session":"s2"`) || strings.Contains(calls[0], "attachments") {
+					t.Fatalf("prompt calls: %q", calls)
+				}
+			} else if len(calls) != 0 {
+				t.Fatalf("%d prompts sent: %q", len(calls), calls)
+			}
+			if !strings.Contains(m.flash, c.flash) {
+				t.Fatalf("flash = %q", m.flash)
+			}
+		})
 	}
 }
 

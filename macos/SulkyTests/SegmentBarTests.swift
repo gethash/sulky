@@ -147,7 +147,7 @@ struct SegmentBarTests {
         #expect(first >= Layout.lensText && first <= Layout.lensText + 1, "the title's first ink: \(first)")
     }
 
-    /// History's repo pop-up (board 48g): closed, a folder on the text
+    /// History's repo pop-up (board 608): closed, a folder on the text
     /// line and the repo's name after it, without its branch; the menu
     /// names each repo with its branch.
     @Test func popUpWithSymbolAndDetail() throws {

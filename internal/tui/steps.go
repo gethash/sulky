@@ -10,7 +10,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 )
 
-// Steps in the running turn (board 118): a step is an agent message or
+// Steps in the running turn (board 914): a step is an agent message or
 // thought and the calls after it, up to the next message or thought. Once
 // the next one arrives, the finished step's calls fold into one dim node
 // under it in the turn fold's words ("1 edit +4 −1 · 1 command · 1 subagent

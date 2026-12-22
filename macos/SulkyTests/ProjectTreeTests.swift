@@ -51,7 +51,7 @@ struct ProjectTreeTests {
         #expect(plain.noGit && plain.facts == String(localized: "no git"))
     }
 
-    /// Board 10d: what the folder (main) is doing leads the line.
+    /// Board 205: what the folder (main) is doing leads the line.
     @Test func testFactsLineLeadsWithTheFolder() {
         func folder(_ changed: Int, branches: [String] = ["main"]) -> BoardRow {
             row("main", kind: "main", repos: branches.enumerated().map {

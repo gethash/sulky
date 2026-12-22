@@ -9,7 +9,7 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
-// History in the diff view (h, board 109): “Round tax per order”'s branch
+// History in the diff view (h, board 923): “Round tax per order”'s branch
 // sulky/checkout-v2 with three commits of its own, two by its session; in
 // the base scope main's commit by “Coupon endpoint” comes in.
 
@@ -175,15 +175,15 @@ func histScene(variant string, keys ...string) func(t *testing.T, m *Model) {
 
 func init() {
 	scenes = append(scenes,
-		scene{id: "diff-history", group: "History", title: "h in the diff: History under the file list, the commit's card at the right; the turn rail folds away (board 109 A)", cols: 120, rows: 34,
+		scene{id: "diff-history", group: "History", title: "h in the diff: History under the file list, the commit's card at the right; the turn rail folds away (board 923 A)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: histScene("")},
-		scene{id: "diff-history-expanded", group: "History", title: "enter opens a commit into its files, enter on a file shows its patch (board 109 B)", cols: 120, rows: 34,
+		scene{id: "diff-history-expanded", group: "History", title: "enter opens a commit into its files, enter on a file shows its patch (board 923 B)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: histScene("", "enter", "j", "enter")},
-		scene{id: "diff-history-base", group: "History", title: "s: Branch + base – main's commit ○ comes in, the merge-base, the next page (board 109 C)", cols: 120, rows: 34,
+		scene{id: "diff-history-base", group: "History", title: "s: Branch + base – main's commit ○ comes in, the merge-base, the next page (board 923 C)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: histScene("", "s", "j", "j", "j")},
 		scene{id: "diff-history-all", group: "History", title: "s twice: All – the base's commit the branch lacks is hollow here too", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: histScene("", "s", "s")},
-		scene{id: "diff-history-80", group: "History", title: "Below 100 columns History covers the patch, one line per commit (board 109 D)", cols: 80, rows: 18,
+		scene{id: "diff-history-80", group: "History", title: "Below 100 columns History covers the patch, one line per commit (board 923 D)", cols: 80, rows: 18,
 			data: rewindDay, concept: true, setup: histScene("")},
 		scene{id: "diff-history-detached", group: "History", title: "A detached HEAD: no upstream, the head chip says HEAD", cols: 120, rows: 20,
 			data: rewindDay, concept: true, setup: histScene("detached")},

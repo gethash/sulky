@@ -137,6 +137,9 @@ func TestSulkyModelLabel(t *testing.T) {
 	if len(nodes) != 1 || !strings.HasSuffix(nodes[0].text, "OpenCode · Sonnet 5.5") {
 		t.Fatalf("the trail shows the listed name: %+v", nodes)
 	}
+	if strings.Contains(nodes[0].text, "sonnet-5.5") {
+		t.Fatalf("the trail names the model by its id: %+v", nodes)
+	}
 }
 
 // A live tool call and its updates carry the facts of the command they run

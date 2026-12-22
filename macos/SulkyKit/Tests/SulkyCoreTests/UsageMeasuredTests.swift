@@ -40,7 +40,7 @@ struct UsageMeasuredTests {
         #expect(f.turns == 9)
         #expect(f.inputTokens == 332_000 && f.outputTokens == 3_500 && f.thoughtTokens == 600)
         #expect(f.tokens == 332_000 + 3_500 + 1_500)
-        #expect(f.tokensPerSecond == Int((1_500.0 / 18_000 * 1000).rounded()))
+        #expect(f.tokensPerSecond == 83)
         #expect(f.contextPeak == 35_000 && f.contextSize == 262_144)
         let share = f.contextShare ?? 0
         #expect(abs(share - 35_000.0 / 262_144) < 1e-9)

@@ -63,7 +63,7 @@ enum UsageWindowFixtures {
                                                 loginProvider: "Google")
     /// Claude Code with plan windows beside OpenCode with its own provider:
     /// no plan windows, a reported cost of 0, the figures sulky measured
-    /// (board 37, “Without plan limits”): 336k tokens in 9 turns, 70 tok/s
+    /// (board 412, “Without plan limits”): 336k tokens in 9 turns, 70 tok/s
     /// over 1 400 tokens in 20 s, the largest context 35k of 262k.
     static let measuredData: UsageData = {
         var d = Fixtures.usageData
@@ -87,7 +87,7 @@ enum UsageWindowFixtures {
         return d
     }()
 
-    /// Codex beside the others (board 37, “Codex selected”): its
+    /// Codex beside the others (board 412, “Codex selected”): its
     /// subscription in shop and blog at list price, two models, and its
     /// own workspaces and days as `project.usage` sends them for one
     /// account.
@@ -133,35 +133,35 @@ enum UsageWindowFixtures {
 
 extension Scenes {
     static let usageWindowScenes: [GalleryScene] = [
-        GalleryScene(id: "37-usage-window", source: .board, title: "Usage window: three accounts with model groups, a row per account", width: 1328, height: 1180,
+        GalleryScene(id: "412-usage-window", source: .board, title: "Usage window: three accounts with model groups, a row per account", width: 1328, height: 1180,
                      window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             m.stagedUsage = Fixtures.usageData
             m.planUsage = UsageWindowFixtures.threeAccounts
             return AnyView(UsageWindow().environment(m).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "37-usage-window-account", source: .board, title: "Usage window: Codex selected, every section filtered to it", width: 1328,
+        GalleryScene(id: "412-usage-window-account", source: .board, title: "Usage window: Codex selected, every section filtered to it", width: 1328,
                      height: 760, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             m.stagedUsage = UsageWindowFixtures.codexData
             m.planUsage = UsageWindowFixtures.threeAccounts
             return AnyView(UsageWindow(selection: .account(UsageWindowFixtures.codex)).environment(m).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "37-usage-window-today", source: .board, title: "Usage window: Today, the grid frames today and the tables band it", width: 1328,
+        GalleryScene(id: "412-usage-window-today", source: .board, title: "Usage window: Today, the grid frames today and the tables band it", width: 1328,
                      height: 1180, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             m.stagedUsage = Fixtures.usageData
             m.planUsage = UsageWindowFixtures.threeAccounts
             return AnyView(UsageWindow(range: .today).environment(m).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "37-usage-window-measured", source: .board, title: "Usage window: OpenCode with its own provider, measured figures", width: 1328,
+        GalleryScene(id: "412-usage-window-measured", source: .board, title: "Usage window: OpenCode with its own provider, measured figures", width: 1328,
                      height: 900, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             m.stagedUsage = UsageWindowFixtures.measuredData
             m.planUsage = UsageWindowFixtures.claudeAndOpenCode
             return AnyView(UsageWindow().environment(m).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "51-harnesses", source: .board, title: "Settings › Harnesses with Codex and Antigravity CLI", width: 940, height: 520) {
+        GalleryScene(id: "802-harnesses", source: .board, title: "Settings › Harnesses with Codex and Antigravity CLI", width: 940, height: 520) {
             AnyView(HarnessSettings(staged: Fixtures.harnesses + [Fixtures.codex, UsageWindowFixtures.antigravityHarness],
                                     checks: UsageWindowFixtures.harnessChecks, forge: Fixtures.github)
                 .environment(AppModel.staged(status: Fixtures.status, inbox: [])))

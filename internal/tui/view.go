@@ -899,7 +899,7 @@ func proposalRows(it item, w int, now time.Time) []string {
 	}
 	title, meta := entryTitle(wsTitle(it.ws), it.projectID, rest, w-inboxLabelW-1)
 	label := sProposal.Bold(true).Render(cell("PROPOSED", inboxLabelW))
-	return []string{label + " " + title + sDim.Render(meta), strings.Repeat(" ", inboxLabelW+1) + sDim.Render(proposalLine(it.proposal))}
+	return []string{label + " " + title + sDim.Render(meta), strings.Repeat(" ", inboxLabelW+1) + sDim.Render(it.failure.rowWords()+proposalLine(it.proposal))}
 }
 
 // proposalLine: "draft pull request: Add the checkout page".
@@ -1412,7 +1412,7 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 	}
 	switch {
 	case ok && it.groupHead && m.view == viewOverview:
-		// A group's header: its own keys lead (board 112).
+		// A group's header: its own keys lead (board 905).
 		return []string{k("e", "rename"), k("J"), k("G", "ungroup")}, []string{hint(scopeAnyView, "?"), k("space"), k("q")}
 	case ok && it.header && m.view == viewOverview:
 		return []string{k("J"), k("G", "group"), k("m")}, []string{hint(scopeAnyView, "?"), k("space"), k("enter"), k("q")}
@@ -1440,6 +1440,9 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 			}
 		case it.proposal != nil:
 			keys = []string{k("P", "open PR"), k("x", "decline"), k("d")}
+			if f := it.failure; f != nil && f.sentAt == 0 {
+				keys = append([]string{k("b")}, keys...)
+			}
 		case it.wsProposal != nil && it.wsProposal.PlannerArchived:
 			keys = []string{k("x", "decline")}
 		case it.wsProposal != nil:
@@ -1640,7 +1643,11 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 		if len(it.approvals) > 0 {
 			keys = "P open it · x declines it once the approval is answered"
 		}
-		block += sDim.Render(keys)
+		if f := failureOf(p); f != nil && len(it.approvals) == 0 {
+			block += f.paneLines(w, m.now())
+		} else {
+			block += sDim.Render(keys)
+		}
 		head = append(head, block)
 	}
 	head = append(head, m.wsProposalBlocks(it, w)...)

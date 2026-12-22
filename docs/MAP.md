@@ -16,7 +16,7 @@ Where: `cmd/sulky/`
 - `titles.go`
 - `subagents.go`
 - `options.go`
-- `inbox.go`
+- `inbox.go` – also `inbox send-back`
 - `harness.go` – also doctor
 - `policy.go`
 - `projectorder.go` – `project move`, `project group`
@@ -42,8 +42,8 @@ Where: `internal/daemon/`
 - `titles.go`
 - `fork.go`
 - `queue.go` – held prompts
-- `inbox.go` – inbox, reviews, proposals, PR poll with the forge's base tips and pull request heads, digest
-- `forge.go` – forge accounts, commit, push, `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
+- `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, PR poll with the forge's base tips and pull request heads, digest
+- `forge.go` – forge accounts, commit, push (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
 - `ghtoken.go` – the token from `gh`
 - `editor.go` – the installed editors (cached 30 s), `config.editor`, `config.set_editor`, what `workspace.open` runs
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
@@ -79,6 +79,8 @@ Where: `internal/daemon/`
 - `daemon_test.go` – `newEnv`, the leak check
 - `api_test.go` – every method, the spec's acceptance tests
 - `attention_test.go` – policies, stalled, inbox, notifications
+- `forge_test.go` – forge flows, including `TestProposalPushRejected` (a rejected push on a proposal, send-back)
+- `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
 - `recovery_test.go` – crash, reclaim
@@ -208,7 +210,7 @@ Where: `internal/store/`
 - `snapshots.go`
 - `plan.go` – plan windows
 - `fork.go`
-- `proposals.go`
+- `proposals.go` – pull request and workspace proposals; a pull request proposal keeps a rejected push (`push_rejected`) and when it was sent back to the agent
 - `filesread.go` – files read and edited, a workspace's edit rows
 - `places.go` – shared folders
 - `titles.go`
@@ -273,7 +275,7 @@ Where: `internal/workspace/`
 - `gitcache.go` – filter and ref caches, the Log preamble cache, `IsAncestor`
 - `files.go`
 - `filesearch.go` – index, grep
-- `vcs.go` – commit, push, fetch, conflicts, landed
+- `vcs.go` – commit, push (`PushRejected`), `RemoteOnly` (what origin has after a rejected push), fetch, conflicts, landed
 - `snapshot.go` – turn snapshots and archived file reads
 - `treestate.go` – a folder's picture around a shell call
 - `provenance.go` – the turns behind each hunk
@@ -360,15 +362,15 @@ Where: `internal/tui/`
 - `plan.go` – `i`, the plan pager
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
-  - `gallery_toolout_test.go`: board 114
+  - `gallery_toolout_test.go`: board 912
 - `foldrun.go` – command runs: 3 or more calls that are not edits as one trail node (“Ran 4 commands · read 3 files · 12 s”), an open command's `$` lines and facts, a failed command's card open by itself:
   - `foldrun_test.go`
-  - `gallery_commandruns_test.go`: board 117
+  - `gallery_commandruns_test.go`: board 913
 - `steps.go` – steps in the running turn: a finished step's calls as one dim node in the turn fold's words, the blank row before a step, interim messages dim, an ended thought as one line the walk opens:
   - `steps_test.go`: the grouping, the words, the walk, line 1's “waiting on n subagents” (`waitingOn` in `subagents.go`)
-  - `gallery_steps_test.go`: board 118
+  - `gallery_steps_test.go`: board 914
 - `paths.go` – a path in the trail worded short (workspace-relative, `~/`, no `/private`, cut in the middle), a leading `cd dir &&` as a dim “in dir”: `paths_test.go`
-- `markdown.go` – the one Markdown renderer (goldmark's parse, board 107), used by the pager and the transcript's agent messages
+- `markdown.go` – the one Markdown renderer (goldmark's parse, board 911), used by the pager and the transcript's agent messages
 - `diffrail.go` – `d`'s turn rail
 - `history.go` – `h` in the diff: History (commit graph, cards, patches)
 - `timeline.go` – `l` in the diff: the current file's Timeline in History's place
@@ -381,6 +383,7 @@ Where: `internal/tui/`
 - `projectform.go`
 - `archive.go` – `w`, marks (`M`), archived workspaces, restore
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
+- `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
 
 Tests:
@@ -391,20 +394,21 @@ Tests:
 - `pty_test.go` – `sulky ui` in a pseudo-terminal through a VT emulator
 - `render_test.go` – layout, NO_COLOR
 - `gallery*_test.go` – `make gallery`:
-  - `gallery_plan_test.go`: the plan pager, board 108
-  - `gallery_markdown_test.go`: an agent message as Markdown, board 107
+  - `gallery_plan_test.go`: the plan pager, board 919
+  - `gallery_markdown_test.go`: an agent message as Markdown, board 911
   - `gallery_fetch_test.go`: the forge's "origin moved" hints and `f` fetch, with their tests
-  - `gallery_groups_test.go`: board 112, the groups of Projects
+  - `gallery_groups_test.go`: board 905, the groups of Projects
   - `gallery_folder_test.go`: your folder, hidden while fresh, and the rows' facts, with `rowfacts_test.go`
-  - `gallery_bottom_test.go`: board 113, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
-  - `gallery_prune_test.go`: board 116, the Prune screen's staged report and archives, with their scenes
+  - `gallery_bottom_test.go`: board 201, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
+  - `gallery_prune_test.go`: board 927, the Prune screen's staged report and archives, with their scenes
   - `prune_test.go`: the screen's keys, reports and confirm
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
 - `timeline_test.go` – the Timeline's keys, lease and reloads
 - `plan_test.go` – the pager's keys, decisions and read-only states
-- `markdown_test.go` – the renderer (board 107's message, every construct, widths)
+- `sendback_test.go` – `b` on a rejected proposal: the pane, the row, the call, the sent state and its refusals
+- `markdown_test.go` – the renderer (board 911's message, every construct, widths)
 - `perf_test.go` – the render path's benchmarks: a long transcript's frame, streaming chunks, the Markdown renderer, the trail's blocks
 
 ## Paths, ids
@@ -447,6 +451,7 @@ Where: `internal/testenv/`
 
 - `build.go` – builds sulky and fakeagent once
 - `testenv.go` – minimal environment, `Eventually`, `LeaveSession` (drops a surrounding sulky session's git hooks and variables)
+- `shims.go` – `Shims`/`KillShims`: finds and ends the session and terminal shims a test's daemon left, with what they run
 
 Tests: used by the daemon and TUI tests
 
@@ -799,7 +804,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
 - `SulkyTests/` (`make app-test`):
   - `*Tests.swift`, one suite per part
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
-  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go
+  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
@@ -828,7 +833,7 @@ Tests:
   - `*Scenes.swift` – by topic:
     - `PlanReaderScenes.swift` – the Plan window
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
-    - `EditorScenes.swift` – board 22d and the Editor row
+    - `EditorScenes.swift` – board 511 and the Editor row
 
 ## App live tests
 

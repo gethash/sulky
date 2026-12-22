@@ -512,16 +512,101 @@ func RemoteURL(r store.WorkspaceRepo) (string, error) {
 	return strings.TrimSpace(o), nil
 }
 
+// PushRejected is a push origin refused because its branch holds commits
+// the local one does not: someone else pushed, or the local branch was
+// rebased or amended after an earlier push. A push never forces, so the
+// person (or the agent) has to bring the two together first. Test for it
+// with errors.As; Error says what git said.
+type PushRejected struct {
+	Repo, Branch string
+	Detail       string // git's own words
+	err          error
+}
+
+func (e *PushRejected) Error() string {
+	return e.Repo + ": git push: " + e.err.Error() + ": " + e.Detail
+}
+func (e *PushRejected) Unwrap() error { return e.err }
+
+// pushRejected tells whether git's report of a failed push is the
+// divergence refusal ("! [rejected] ... (non-fast-forward)" or "(fetch
+// first)"; the push ran with LC_ALL=C), not another refusal of the remote
+// (a hook, a protected branch).
+func pushRejected(out string) bool {
+	return strings.Contains(out, "[rejected]") && (strings.Contains(out, "non-fast-forward") || strings.Contains(out, "fetch first"))
+}
+
 // Push publishes the worktree branch to origin and sets the upstream. It
-// never forces: a rejected push is reported as an error.
+// never forces: a rejected push is a *PushRejected, any other failure a
+// plain error.
 func Push(r store.WorkspaceRepo) error {
 	if r.Branch == "" {
 		return fmt.Errorf("%s: no branch", r.RepoID)
 	}
-	if o, err := gitOut(r.Path, "push", "-u", "origin", r.Branch); err != nil {
-		return fmt.Errorf("%s: git push: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+	o, e, err := gitExec(r.Path, "", pushEnv, "push", "-u", "origin", r.Branch)
+	if err != nil {
+		detail := strings.TrimSpace(o + e)
+		if pushRejected(detail) {
+			return &PushRejected{Repo: r.RepoID, Branch: r.Branch, Detail: detail, err: err}
+		}
+		return fmt.Errorf("%s: git push: %v: %s", r.RepoID, err, detail)
 	}
 	return nil
+}
+
+// pushEnv makes git push report in English, so pushRejected can read it.
+var pushEnv = []string{"LC_ALL=C"}
+
+// RemoteOnly says how origin's copy of the branch differs from the local
+// one after a rejected push: commits is how many commits origin has that
+// the branch does not, rewritten whether they are earlier versions of the
+// branch's own commits (it was rebased or amended after an earlier push:
+// each has a patch-equivalent here, or origin's tip was once the branch's
+// tip) rather than someone else's work. With commits 0 nothing could be
+// told. It fetches the one branch into refs/remotes/origin/<branch> (like
+// Fetch: no hook, no submodules, no other ref), so it belongs only where
+// the person's own push or pull request open just failed: sulky fetches
+// only on the person's action. A failed fetch is returned; the caller says
+// the rejection without a cause.
+func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) {
+	if r.Branch == "" {
+		return 0, false, fmt.Errorf("%s: no branch", r.RepoID)
+	}
+	remote := "refs/remotes/origin/" + r.Branch
+	if err := func() error {
+		lock := r.Path
+		if _, common, ok := gitDirs(r.Path); ok {
+			lock = common
+		}
+		defer lockRepo(lock)()
+		if o, err := gitOut(r.Path, "-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules", "--refmap=", "origin",
+			"+refs/heads/"+r.Branch+":"+remote); err != nil {
+			return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+		}
+		return nil
+	}(); err != nil {
+		return 0, false, err
+	}
+	forgetMissing(r.Path)
+	o, err := gitOut(r.Path, "rev-list", "--count", tip(r)+".."+remote, "--")
+	if err != nil {
+		return 0, false, fmt.Errorf("%s: %s", r.RepoID, strings.TrimSpace(o))
+	}
+	if commits, err = strconv.Atoi(strings.TrimSpace(o)); err != nil || commits == 0 {
+		return 0, false, err
+	}
+	// Origin's tip was this branch's tip once (the reflog keeps it for a
+	// while): everything origin has was ours.
+	if tipID := tipOf(r.Path, remote); tipID != "" {
+		if log, err := gitOut(r.Path, "reflog", "show", "--format=%H", tip(r), "--"); err == nil && slices.Contains(strings.Fields(log), tipID) {
+			return commits, true, nil
+		}
+	}
+	rest, err := gitOut(r.Path, "rev-list", "--right-only", "--cherry-pick", "--no-merges", tip(r)+"..."+remote, "--")
+	if err != nil {
+		return commits, false, nil
+	}
+	return commits, strings.TrimSpace(rest) == "", nil
 }
 
 // ErrNoOrigin is what Fetch returns for a repo without a remote "origin"

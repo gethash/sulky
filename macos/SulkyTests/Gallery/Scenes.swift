@@ -264,18 +264,18 @@ enum Scenes {
 
     /// Views with a staged model.
     static let views: [GalleryScene] = [
-        GalleryScene(id: "10-inbox", source: .board, title: "Inbox and workspace", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "201-inbox", source: .board, title: "Inbox and workspace", width: 1328, height: 740, window: true) {
             // The call the card asks about ends the spine.
             let waiting = Entry(seq: Fixtures.approvalTest.requestSeq, ts: Fixtures.ago(120), kind: "permission",
                                 text: Fixtures.approvalTest.title, toolCallId: "t4", toolKind: "execute")
             return mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                               entries: Fixtures.transcript + [waiting], approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff))
         },
-        GalleryScene(id: "12-board", source: .board, title: "Board view", width: 1440, height: 680, window: true) {
+        GalleryScene(id: "207-board", source: .board, title: "Board view", width: 1440, height: 680, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                        approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff))
         },
-        GalleryScene(id: "10b-sidebar-groups", source: .board, title: "Sidebar: groups, and the order of projects and workspaces", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "203-sidebar-groups", source: .board, title: "Sidebar: groups, and the order of projects and workspaces", width: 1328, height: 740, window: true) {
             // The ungrouped projects, then Work (infra open, api folded) and
             // Private (folded); each project's workspaces main first, then
             // newest first.
@@ -285,7 +285,7 @@ enum Scenes {
             m.foldedGroups = ["Private"]
             return mainWindow(m)
         },
-        GalleryScene(id: "10c-sidebar-drag", source: .board, title: "Sidebar: drag to reorder, group and name", width: 1228, height: 560) {
+        GalleryScene(id: "204-sidebar-drag", source: .board, title: "Sidebar: drag to reorder, group and name", width: 1228, height: 560) {
             @MainActor func cell(_ caption: String, status: StatusResult? = nil, dragging: SidebarDragItem? = nil, feedback: DropFeedback? = nil,
                                  renaming: String? = nil) -> some View {
                 let status = status ?? Fixtures.groupedStatus
@@ -314,7 +314,7 @@ enum Scenes {
                 cell("4 · The result: New Group, its name open", status: Fixtures.newGroupStatus, renaming: "New Group")
             }.padding(16))
         },
-        GalleryScene(id: "14c-scope-groups", source: .board, title: "Project order everywhere: the Board in layout order (the pop-up is the system's menu: ungrouped first, a dim head per group)", width: 1480, height: 640, window: true) {
+        GalleryScene(id: "211-scope-groups", source: .board, title: "Project order everywhere: the Board in layout order (the pop-up is the system's menu: ungrouped first, a dim head per group)", width: 1480, height: 640, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.groupedStatus, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                        approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff))
         },
@@ -329,7 +329,7 @@ enum Scenes {
             }
             .frame(width: 300).padding(10))
         },
-        GalleryScene(id: "14-project", source: .board, title: "Board, narrowed to a project", width: 1480, height: 560, window: true) {
+        GalleryScene(id: "209-project", source: .board, title: "Board, narrowed to a project", width: 1480, height: 560, window: true) {
             // Waiting, Working, Done; the selected card answers
             // in place (CardReply), a landed one offers to clean up.
             var status = Fixtures.status
@@ -347,18 +347,18 @@ enum Scenes {
             }
             return mainWindow(m)
         },
-        GalleryScene(id: "14-project-reply", source: .board, title: "A card's one-line reply", width: 1480, height: 560, window: true) {
+        GalleryScene(id: "209-project-reply", source: .board, title: "A card's one-line reply", width: 1480, height: 560, window: true) {
             // The question card selected: Reply… and Snooze.
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, view: .board, selected: "shop/search-ui", options: Fixtures.claudeAsk,
                                     approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff)
             m.scope = "shop"
             return mainWindow(m)
         },
-        GalleryScene(id: "21-setup", source: .board, title: "Setup running and failed", width: 980, height: 560, window: true) {
+        GalleryScene(id: "507-setup", source: .board, title: "Setup running and failed", width: 980, height: 560, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "blog/redesign")
             return mainWindow(m)
         },
-        GalleryScene(id: "22-runtime", source: .board, title: "Dev server, terminals, VS Code", width: 1180, height: 780, window: true) {
+        GalleryScene(id: "508-runtime", source: .board, title: "Dev server, terminals, VS Code", width: 1180, height: 780, window: true) {
             let row = Fixtures.rows[0]
             var s = Fixtures.checkout
             s.state = SessionState.running
@@ -376,7 +376,7 @@ enum Scenes {
             return mainWindow(AppModel.staged(status: status, inbox: Array(Fixtures.needs.dropFirst()), selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                               entries: entries, diff: Fixtures.checkoutDiff))
         },
-        GalleryScene(id: "22b-terminal", source: .board, title: "Terminals in a drawer", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "509-terminal", source: .board, title: "Terminals in a drawer", width: 1328, height: 740, window: true) {
             // Left window: a turn runs, the drawer is open on the dev server,
             // the shell beside it. SwiftTerm draws the staged bytes off screen
             // like any NSView.
@@ -410,7 +410,7 @@ enum Scenes {
             m.terminalDrawer.stage(ref: running.ref, terminals: [shell, run], selected: run.id, text: [run.id: vite, shell.id: "$ "])
             return mainWindow(m)
         },
-        GalleryScene(id: "22b-strip", source: .board, title: "The terminal strip under the composer", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "509-strip", source: .board, title: "The terminal strip under the composer", width: 1328, height: 740, window: true) {
             // The drawer closed: the strip lists the row's terminals with
             // their dots – one renamed, one that failed, one that ended.
             var row = Fixtures.rows[0]
@@ -427,7 +427,7 @@ enum Scenes {
             m.terminalDrawer.stage(ref: row.ref, terminals: row.terminals, selected: "t1", text: [:], open: false)
             return mainWindow(m)
         },
-        GalleryScene(id: "22b-strip-empty", source: .board, title: "No terminal yet", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "509-strip-empty", source: .board, title: "No terminal yet", width: 1328, height: 740, window: true) {
             var row = Fixtures.rows[0]
             row.terminals = []
             var status = Fixtures.status
@@ -437,7 +437,7 @@ enum Scenes {
             m.terminalDrawer.stage(ref: row.ref, terminals: [], selected: nil, text: [:], open: false)
             return mainWindow(m)
         },
-        GalleryScene(id: "22b-terminal-empty", source: .board, title: "Terminal drawer without terminals", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "509-terminal-empty", source: .board, title: "Terminal drawer without terminals", width: 1328, height: 740, window: true) {
             // A workspace without terminals: the bar shows only + and ✕,
             // no empty tab capsule; the drawer says how to open a shell.
             var row = Fixtures.rows[0]
@@ -449,31 +449,31 @@ enum Scenes {
             m.terminalDrawer.stage(ref: row.ref, terminals: [], selected: nil, text: [:])
             return mainWindow(m)
         },
-        GalleryScene(id: "23-handoff", source: .board, title: "Handed off", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "512-handoff", source: .board, title: "Handed off", width: 1328, height: 740, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "infra/dns-cleanup", entries: Array(Fixtures.transcript.prefix(3))))
         },
-        GalleryScene(id: "31-limits", source: .board, title: "Rate limit", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "410-limits", source: .board, title: "Rate limit", width: 1000, height: 600, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "blog/rss-fix", entries: Fixtures.rssTranscript)
             m.session.stagedDraft = "Continue with the feed parser."
             return mainWindow(m)
         },
-        GalleryScene(id: "31-limits-stalled", source: .board, title: "Stalled", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "410-limits-stalled", source: .board, title: "Stalled", width: 1000, height: 600, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "infra/tf-upgrade", entries: Fixtures.tfTranscript)
             return mainWindow(m)
         },
-        GalleryScene(id: "33-plan", source: .board, title: "Approve plan", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "408-plan", source: .board, title: "Approve plan", width: 1328, height: 740, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                        entries: Array(Fixtures.transcript.prefix(2)), approvals: [Fixtures.planApproval], diff: Fixtures.checkoutDiff))
         },
-        GalleryScene(id: "60-connecting", source: .board, title: "Connecting: the wordmark", width: 1100, height: 600, window: true) {
+        GalleryScene(id: "113-connecting", source: .board, title: "Connecting: the wordmark", width: 1100, height: 600, window: true) {
             mainWindow(AppModel.staged(status: nil, inbox: [], connection: .connecting))
         },
-        GalleryScene(id: "60-offline", source: .board, title: "Daemon not reachable", width: 1100, height: 600, window: true) {
+        GalleryScene(id: "113-offline", source: .board, title: "Daemon not reachable", width: 1100, height: 600, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                     connection: .offline("dial unix ~/.sulky/run/sulky.sock: connection refused"))
             return mainWindow(m)
         },
-        GalleryScene(id: "61-errors", source: .board, title: "Errors and refusals in place", width: 1180, height: 640, window: true) {
+        GalleryScene(id: "114-errors", source: .board, title: "Errors and refusals in place", width: 1180, height: 640, window: true) {
             var row = Fixtures.rows.first { $0.ref == "blog/redesign" }!
             row.session = Fixtures.session("s3", state: SessionState.error, since: Fixtures.ago(180), used: 61_000, size: 200_000,
                                            lastError: "adapter exited with code 1")
@@ -487,7 +487,7 @@ enum Scenes {
             m.result = ResultMessage(ok: false, text: "pushed web; api failed: rejected (non-fast-forward) – pull and push again")
             return mainWindow(m)
         },
-        GalleryScene(id: "72-help", source: .board, title: "Keyboard shortcuts over the window", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "809-help", source: .board, title: "Keyboard shortcuts over the window", width: 1328, height: 740, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                     entries: Fixtures.transcript, approvals: [Fixtures.approvalTest], diff: Fixtures.checkoutDiff)
             m.showHelp = true
@@ -495,10 +495,10 @@ enum Scenes {
         },
         // 652: the window's 600 pt minimum under its 52 pt toolbar; a
         // shorter scene pushed the content up under the toolbar.
-        GalleryScene(id: "40-git", source: .board, title: "Git across a project's workspaces", width: 1180, height: 652, window: true) {
+        GalleryScene(id: "701-git", source: .board, title: "Git across a project's workspaces", width: 1180, height: 652, window: true) {
             AnyView(mainWindow(gitModel(), sidebar: false).frame(minWidth: 1180, minHeight: 600))
         },
-        GalleryScene(id: "40b-git-all", source: .board, title: "Git across every project", width: 1480, height: 740, window: true) {
+        GalleryScene(id: "702-git-all", source: .board, title: "Git across every project", width: 1480, height: 740, window: true) {
             // Shop, blog and infra in sections, one overlap in
             // shop; notes has no workspace and is named in the foot.
             var status = Fixtures.status
@@ -510,15 +510,15 @@ enum Scenes {
             m.stagedGitProjects = Fixtures.gitAcross
             return mainWindow(m)
         },
-        GalleryScene(id: "44-overlaps", source: .board, title: "Overlaps before they become conflicts", width: 1180, height: 700, window: true) {
+        GalleryScene(id: "708-overlaps", source: .board, title: "Overlaps before they become conflicts", width: 1180, height: 700, window: true) {
             AnyView(mainWindow(gitModel(), sidebar: false).frame(minWidth: 1180, minHeight: 648))
         },
-        GalleryScene(id: "41-changes", source: .board, title: "Changes per repo, unified diff", width: 1180, height: 540, window: true) {
+        GalleryScene(id: "704-changes", source: .board, title: "Changes per repo, unified diff", width: 1180, height: 540, window: true) {
             let m = diffApp()
             return AnyView(DiffWindowContent(diff: DiffModel.staged(ref: "shop/checkout-v2", app: m, diffs: Fixtures.patchDiff, selected: "src/cart/tax.ts"))
                 .environment(m))
         },
-        GalleryScene(id: "42-split", source: .board, title: "Split diff and comments to the agent", width: 1180, height: 640, window: true) {
+        GalleryScene(id: "706-split", source: .board, title: "Split diff and comments to the agent", width: 1180, height: 640, window: true) {
             let m = diffApp()
             let d = DiffModel.staged(ref: "shop/checkout-v2", app: m, diffs: Fixtures.patchDiff, selected: "src/cart/total.ts", layout: .split)
             d.click(line: 2, extend: false)
@@ -533,7 +533,7 @@ enum Scenes {
             d.draft = "Keep a comment with the rounding rule in lineTax too, so callers know it is unrounded."
             return AnyView(DiffWindowContent(diff: d).environment(m))
         },
-        GalleryScene(id: "41b-diff-options", source: .board, title: "Diff view options: wrap, whitespace, context", width: 1180, height: 961, window: true) {
+        GalleryScene(id: "705-diff-options", source: .board, title: "Diff view options: wrap, whitespace, context", width: 1180, height: 961, window: true) {
             // Wrap Lines off and Hide Whitespace on: tax.ts with its gap
             // rows (More Context), then format.ts, which changed only in
             // whitespace and keeps its row (its counts leave the whitespace out).
@@ -550,7 +550,7 @@ enum Scenes {
             }
             .environment(m))
         },
-        GalleryScene(id: "45-provenance", source: .board, title: "Hunk ↔ the turn that produced it", width: 1621, height: 900, window: true) {
+        GalleryScene(id: "709-provenance", source: .board, title: "Hunk ↔ the turn that produced it", width: 1621, height: 900, window: true) {
             let m = diffApp()
             let d = DiffModel.staged(ref: "shop/checkout-v2", app: m, diffs: Fixtures.provenanceDiff, selected: "src/cart/tax.ts",
                                      turns: Fixtures.diffTurns, session: Fixtures.turnSession, runningPrompt: "Run the tests")
@@ -569,7 +569,7 @@ enum Scenes {
             }
             .environment(m))
         },
-        GalleryScene(id: "47-turns", source: .board, title: "Turns above the files, Last turn, comments in the tray", width: 1180, height: 941, window: true) {
+        GalleryScene(id: "710-turns", source: .board, title: "Turns above the files, Last turn, comments in the tray", width: 1180, height: 941, window: true) {
             let m = diffApp()
             let d = DiffModel.staged(ref: "shop/checkout-v2", app: m, diffs: Fixtures.provenanceDiff, selected: "src/cart/tax.ts",
                                      scope: .lastTurn, turns: Fixtures.diffTurns, session: Fixtures.turnSession, runningPrompt: "Run the tests")
@@ -591,7 +591,7 @@ enum Scenes {
             }
             .environment(m))
         },
-        GalleryScene(id: "43-commit", source: .board, title: "Commit, push, pull request", width: 1060) {
+        GalleryScene(id: "707-commit", source: .board, title: "Commit, push, pull request", width: 1060) {
             let m = diffApp()
             let gl = gitLabApp()
             let preview = WorkspaceCommitResult(commits: [
@@ -625,13 +625,13 @@ enum Scenes {
             .environment(m)
             .padding(20))
         },
-        GalleryScene(id: "46-files", source: .board, title: "All: the tree in the files sidebar, a file as a tab beside Chat", width: 1520, height: 920, window: true) {
+        GalleryScene(id: "604-files", source: .board, title: "All: the tree in the files sidebar, a file as a tab beside Chat", width: 1520, height: 920, window: true) {
             // Display the stale-file card beside the window.
             let m = browserModel()
             if let f = m.files.staleFile { m.files.dismiss(f) }
             return mainWindow(m)
         },
-        GalleryScene(id: "46-files-changes", source: .board, title: "Changes in the sidebar, a file's patch with each hunk's turn as a tab", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "604-files-changes", source: .board, title: "Changes in the sidebar, a file's patch with each hunk's turn as a tab", width: 1328, height: 740, window: true) {
             let m = browserModel()
             guard let row = m.status?.rows.first(where: { $0.ref == "shop/checkout-v2" }) else { return AnyView(EmptyView()) }
             let web = row.workspace.repos[0]
@@ -641,25 +641,25 @@ enum Scenes {
             return mainWindow(m)
         },
         // ⇧⌘F is the files sidebar's Search lens.
-        GalleryScene(id: "46-files-find", source: .board, title: "⌘P opens a file by a few letters (the palette's panel)", width: 640) {
+        GalleryScene(id: "604-files-find", source: .board, title: "⌘P opens a file by a few letters (the palette's panel)", width: 640) {
             let m = browserModel()
             m.files.stageQuick("tot", Fixtures.quickTot)
             return AnyView(QuickOpenPanel()
                 .environment(m)
                 .padding(20))
         },
-        GalleryScene(id: "74-quick-open", source: .board, title: "⌘P with nothing typed: what the agent touched first, over the window", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "808-quick-open", source: .board, title: "⌘P with nothing typed: what the agent touched first, over the window", width: 1328, height: 740, window: true) {
             let m = browserModel()
             m.files.stageQuick("", Fixtures.quickEmpty)
             return paletteOver(m) { QuickOpenPanel() }
         },
-        GalleryScene(id: "46-files-diff", source: .board, title: "Files in the Diff window: an unchanged file as a preview", width: 1180, height: 560, window: true) {
+        GalleryScene(id: "604-files-diff", source: .board, title: "Files in the Diff window: an unchanged file as a preview", width: 1180, height: 560, window: true) {
             let m = filesModel()
             let d = DiffModel.staged(ref: "shop/checkout-v2", app: m, diffs: Fixtures.filesDiff)
             d.stagePreview(Fixtures.packageJSON, repoPath: "/w/web")
             return AnyView(DiffWindowContent(diff: d).environment(m))
         },
-        GalleryScene(id: "05b-meter", source: .board, title: "The menu bar meter", width: 780) {
+        GalleryScene(id: "109-meter", source: .board, title: "The menu bar meter", width: 780) {
             // Calm at 40 %, something needs you at 62 %, the limit, no share
             // known, stale (dimmed), the daemon down.
             let tiles: [(String, Double?, Bool)] = [("", 0.4, false), ("3", 0.62, false), ("", 1, false), ("", nil, false), ("3", 0.62, true), ("!", nil, false)]
@@ -686,7 +686,7 @@ enum Scenes {
                 }
             }.padding(20))
         },
-        GalleryScene(id: "05b-meter-two", source: .board, title: "The menu bar meter with two accounts: the tightest; the foot per account", width: 780) {
+        GalleryScene(id: "109-meter-two", source: .board, title: "The menu bar meter with two accounts: the tightest; the foot per account", width: 780) {
             // The tile follows the tightest account: Claude Code at 62 % with
             // three waiting, then Codex at its limit with its reset beside.
             let tile = { (windows: [PlanWindow], inbox: [InboxEntry]) in
@@ -721,12 +721,12 @@ enum Scenes {
                 }
             }.padding(20))
         },
-        GalleryScene(id: "05-menubar-two", source: .board, title: "Menu bar extra with two accounts: one plan section each", width: 420, ground: Palette.raised) {
+        GalleryScene(id: "108-menubar-two", source: .board, title: "Menu bar extra with two accounts: one plan section each", width: 420, ground: Palette.raised) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Array(Fixtures.needs.prefix(3)))
             m.planWindows = Fixtures.twoAccountPlanWindows
             return AnyView(MenuBarContent().environment(m))
         },
-        GalleryScene(id: "05-menubar", source: .board, title: "Menu bar extra; beside it while Claude names no share", width: 780, ground: Palette.raised) {
+        GalleryScene(id: "108-menubar", source: .board, title: "Menu bar extra; beside it while Claude names no share", width: 780, ground: Palette.raised) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Array(Fixtures.needs.prefix(3)))
             m.planWindows = Fixtures.planWindows
             let quiet = PlanAccount.group(Fixtures.quietPlanWindows)
@@ -737,42 +737,42 @@ enum Scenes {
                     .frame(width: 380, alignment: .leading)
             })
         },
-        GalleryScene(id: "07b-ambient", source: .board, title: "The ambient panel", width: 360, ground: .clear) {
+        GalleryScene(id: "112-ambient", source: .board, title: "The ambient panel", width: 360, ground: .clear) {
             AnyView(AmbientContent().environment(AppModel.staged(status: Fixtures.status, inbox: Array(Fixtures.needs.prefix(2)))).padding(10))
         },
-        GalleryScene(id: "18-caught-up", source: .board, title: "All caught up", width: 1100, height: 640, window: true) {
+        GalleryScene(id: "214-caught-up", source: .board, title: "All caught up", width: 1100, height: 640, window: true) {
             let m = AppModel.staged(status: Fixtures.caughtUpStatus, inbox: [])
             m.stagedCaughtUp = Fixtures.caughtUpDigest
             return mainWindow(m)
         },
-        GalleryScene(id: "01-daemon", source: .board, title: "First run: the daemon", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "101-daemon", source: .board, title: "First run: the daemon", width: 1000, height: 600, window: true) {
             AnyView(FirstRunView(staged: .daemon).environment(AppModel.staged(status: Fixtures.status, inbox: [])).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "02-alerts", source: .board, title: "First run: ask for notifications", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "103-alerts", source: .board, title: "First run: ask for notifications", width: 1000, height: 600, window: true) {
             AnyView(FirstRunView(staged: .alerts, skipped: [.cli]).environment(AppModel.staged(status: Fixtures.status, inbox: [])).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "02-path", source: .board, title: "First run: Shell PATH", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "102-path", source: .board, title: "First run: Shell PATH", width: 1000, height: 600, window: true) {
             AnyView(FirstRunView(staged: .path, data: .init(shellPath: Fixtures.shellPath, effective: Fixtures.effectivePath))
                 .environment(AppModel.staged(status: Fixtures.status, inbox: [])).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "02-path-cli", source: .board, title: "First run: the command line", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "102-path-cli", source: .board, title: "First run: the command line", width: 1000, height: 600, window: true) {
             AnyView(FirstRunView(staged: .cli).environment(AppModel.staged(status: Fixtures.status, inbox: [])).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "03-doctor", source: .board, title: "First run: system.check as a doctor", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "104-doctor", source: .board, title: "First run: system.check as a doctor", width: 1000, height: 600, window: true) {
             AnyView(FirstRunView(staged: .check, skipped: [.cli], data: .init(check: Fixtures.doctor)).environment(AppModel.staged(status: Fixtures.status, inbox: [])).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "04-takeover", source: .board, title: "First run: take over an old install", width: 1000, height: 600, window: true) {
+        GalleryScene(id: "105-takeover", source: .board, title: "First run: take over an old install", width: 1000, height: 600, window: true) {
             AnyView(FirstRunView(staged: .daemon, data: .init(legacy: true, legacyProgram: "/opt/homebrew/bin/sulky")).environment(AppModel.staged(status: Fixtures.status, inbox: [])).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "11-inbox-dark", source: .board, title: "Inbox and workspace: a question from an API-key agent", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "202-inbox-dark", source: .board, title: "Inbox and workspace: a question from an API-key agent", width: 1328, height: 740, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/search-ui", entries: Fixtures.searchTurn))
         },
-        GalleryScene(id: "15-subagents", source: .board, title: "Subagents in the transcript", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "309-subagents", source: .board, title: "Subagents in the transcript", width: 1328, height: 740, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                        entries: Fixtures.subagentTranscript, approvals: [Fixtures.approvalSubagent], diff: Fixtures.checkoutDiff,
                                        history: Fixtures.subagentHistory, subagents: Fixtures.subagents))
         },
-        GalleryScene(id: "15c-subagent-lanes", source: .board, title: "A subagent in a lane beside the transcript", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "310-subagent-lanes", source: .board, title: "A subagent in a lane beside the transcript", width: 1328, height: 740, window: true) {
             mainWindow(laneModel(["agent-1"]))
         },
         GalleryScene(id: "SubagentLane", source: .component, title: "A nested subagent: its parent folded to a rail", width: 980, height: 440, window: true) {
@@ -784,18 +784,18 @@ enum Scenes {
             m.composer(for: "shop/checkout-v2").setDraft("Skip src/legacy, those callers go away next week")
             return mainWindow(m, sidebar: false)
         },
-        GalleryScene(id: "15-subagents-lane", source: .board, title: "An ended subagent's lane: its report and files", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "309-subagents-lane", source: .board, title: "An ended subagent's lane: its report and files", width: 1328, height: 740, window: true) {
             mainWindow(laneModel(["agent-2"], approvals: []))
         },
-        GalleryScene(id: "32-options", source: .board, title: "Agent info: model, mode, effort", width: 360) {
+        GalleryScene(id: "407-options", source: .board, title: "Agent info: model, mode, effort", width: 360) {
             AnyView(AgentInfo(workspace: "checkout-v2", session: Fixtures.checkout, options: Fixtures.claudeOptions)
                 .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.panel)))
         },
         // Rewind sheet on its own: selection 6 pt in, text 16 pt in.
-        GalleryScene(id: "39-rewind", source: .board, title: "Esc Esc: rewind to an earlier prompt", width: 560) {
+        GalleryScene(id: "401-rewind", source: .board, title: "Esc Esc: rewind to an earlier prompt", width: 560) {
             AnyView(RewindSheet(staged: Fixtures.rewindTurns).environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
-        GalleryScene(id: "39-composer", source: .board, title: "Composer: everything the terminal does", width: 1344) {
+        GalleryScene(id: "401-composer", source: .board, title: "Composer: everything the terminal does", width: 1344) {
             let ws = "checkout-v2"
             let total = ComposerToken(kind: .file, label: "@web/src/cart/total.ts", attachment: Attachment(path: "/w/web/src/cart/total.ts"))
             let lines = ComposerToken(kind: .lines, label: "@tax.ts:15-24", attachment: Attachment(path: "/w/web/src/cart/tax.ts", range: AttachmentRange(from: 15, to: 24)))
@@ -857,7 +857,7 @@ enum Scenes {
             }
             .padding(16))
         },
-        GalleryScene(id: "39c-modes", source: .board, title: "⇧⇥ modes: one ring for every harness", width: 1180) {
+        GalleryScene(id: "403-modes", source: .board, title: "⇧⇥ modes: one ring for every harness", width: 1180) {
             /// One state of the board's left column: the ring as ⇧⇥ shows it,
             /// then the mode button in a composer with the stop's edge and
             /// the mode line under it.
@@ -932,7 +932,7 @@ enum Scenes {
                         OneLineRow(state: SessionState.running, workspace: "cart-tax", project: "shop",
                                    accessory: OneLineRow.accessory(state: SessionState.running, since: Fixtures.ago(120), stop: StopID.ask))
                     }
-                    Caption("The plan pinned above the activity line while it runs (board 39b)")
+                    Caption("The plan pinned above the activity line while it runs (board 402)")
                     VStack(alignment: .leading, spacing: 6) {
                         PlanList(entries: Fixtures.plan)
                         ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test", turnStarted: Fixtures.now.addingTimeInterval(-48), tools: 4,
@@ -948,7 +948,7 @@ enum Scenes {
             }
             .padding(16))
         },
-        GalleryScene(id: "38-money", source: .board, title: "Money: the agent's facts by billing", width: 720) {
+        GalleryScene(id: "413-money", source: .board, title: "Money: the agent's facts by billing", width: 720) {
             var sub = Fixtures.checkout
             sub.cost = 1.12
             sub.costCurrency = "USD"
@@ -959,10 +959,10 @@ enum Scenes {
             .background(Palette.raised)
             .padding(10))
         },
-        GalleryScene(id: "34-usage", source: .board, title: "Context across workspaces: sidebar and board", width: 1440, height: 680, window: true) {
+        GalleryScene(id: "411-usage", source: .board, title: "Context across workspaces: sidebar and board", width: 1440, height: 680, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, view: .board, selected: "shop/search-ui"))
         },
-        GalleryScene(id: "35-attach", source: .board, title: "Attachments and the agent's commands", width: 700) {
+        GalleryScene(id: "404-attach", source: .board, title: "Attachments and the agent's commands", width: 700) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 Caption("Attachments")
                 ComposerFrame(hints: "/ commands · @ files · ! shell · # memory · ↑ history") {
@@ -981,7 +981,7 @@ enum Scenes {
                 }
             }.padding(16))
         },
-        GalleryScene(id: "35b-dictation", source: .board, title: "Dictate a prompt", width: 700) {
+        GalleryScene(id: "405-dictation", source: .board, title: "Dictate a prompt", width: 700) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 Caption("Listening")
                 ComposerFrame(hints: "Listening · English · ⇧⌘D stops · Esc discards", listening: true, levels: [0.2, 0.5, 0.8, 0.6, 0.9, 0.4, 0.3, 0.1]) {
@@ -992,11 +992,11 @@ enum Scenes {
             }.padding(16))
         },
         // 800 pt wide, as tall as its content.
-        GalleryScene(id: "54-daemon", source: .board, title: "Settings › Daemon", width: 940) {
+        GalleryScene(id: "805-daemon", source: .board, title: "Settings › Daemon", width: 940) {
             AnyView(DaemonSettings(staged: Fixtures.doctor, path: ConfigPathResult(configured: Fixtures.shellPath, effective: Fixtures.shellPath))
                 .environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
-        GalleryScene(id: "54-daemon-external", source: .board, title: "Settings › Daemon: an external daemon", width: 940) {
+        GalleryScene(id: "805-daemon-external", source: .board, title: "Settings › Daemon: an external daemon", width: 940) {
             // The daemon runs on devbox: the Editor row says why Open in Editor is off.
             var devbox = Fixtures.doctor
             (devbox.host, devbox.os, devbox.owner) = ("devbox", "linux", "manual")
@@ -1006,10 +1006,10 @@ enum Scenes {
             return AnyView(DaemonSettings(staged: Fixtures.doctor, path: ConfigPathResult(configured: Fixtures.shellPath, effective: Fixtures.shellPath))
                 .environment(m))
         },
-        GalleryScene(id: "71-board-terms", source: .board, title: "Terminals and dev servers on the board", width: 1440, height: 680, window: true) {
+        GalleryScene(id: "812-board-terms", source: .board, title: "Terminals and dev servers on the board", width: 1440, height: 680, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.boardTerminals, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk))
         },
-        GalleryScene(id: "20-new", source: .board, title: "New workspace: the composer creates it", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "501-new", source: .board, title: "New workspace: the composer creates it", width: 1328, height: 740, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, harnesses: Fixtures.harnesses)
             m.projectConfigs["shop"] = Fixtures.shopConfig
             m.harnessOptions["claude"] = Fixtures.claudeOptions
@@ -1019,7 +1019,7 @@ enum Scenes {
             m.creating = draft
             return mainWindow(m)
         },
-        GalleryScene(id: "20-new-agent", source: .board, title: "The Agent chip: harness, model and effort in one menu", width: 760) {
+        GalleryScene(id: "501-new-agent", source: .board, title: "The Agent chip: harness, model and effort in one menu", width: 760) {
             let m = newApp()
             let draft = NewWorkspaceDraft(staged: "shop", config: Fixtures.shopConfig, preview: nil, branches: Fixtures.shopBranches, app: m)
             return AnyView(VStack(alignment: .leading, spacing: Space.s2) {
@@ -1029,7 +1029,7 @@ enum Scenes {
             .padding(.vertical, Space.s4)
             .environment(m))
         },
-        GalleryScene(id: "20b-place", source: .board, title: "Where a new workspace works: the place chip", width: 1340) {
+        GalleryScene(id: "502-place", source: .board, title: "Where a new workspace works: the place chip", width: 1340) {
             let m = newApp()
             @MainActor func draft(_ place: Sulky.Place?, branch: String = "", project: String = "shop", words: String = "", preview: Workspace? = nil) -> NewWorkspaceDraft {
                 let d = NewWorkspaceDraft(staged: project, config: project == "shop" ? Fixtures.shopConfig : Fixtures.notesConfig, preview: preview,
@@ -1066,12 +1066,12 @@ enum Scenes {
             .padding(.vertical, Space.s4)
             .environment(m))
         },
-        GalleryScene(id: "20c-direct", source: .board, title: "Direct workspaces sharing the project folder", width: 1180, height: 780, window: true) {
+        GalleryScene(id: "504-direct", source: .board, title: "Direct workspaces sharing the project folder", width: 1180, height: 780, window: true) {
             let m = AppModel.staged(status: Fixtures.directStatus, inbox: Array(Fixtures.needs.prefix(2)), selected: "shop/tidy-invoice", options: Fixtures.claudeAsk,
                                     entries: Fixtures.directEntries)
             return mainWindow(m)
         },
-        GalleryScene(id: "15b-runs", source: .board, title: "One workspace, several runs; a title you can rename", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "308-runs", source: .board, title: "One workspace, several runs; a title you can rename", width: 1328, height: 740, window: true) {
             var status = Fixtures.status
             status.rows[0].session = Fixtures.secondRun
             status.rows[0].approvals = []
@@ -1081,24 +1081,14 @@ enum Scenes {
                                                      blocks: TranscriptBlock.blocks(Fixtures.firstRunEntries), cut: false)], more: true)
             return mainWindow(m)
         },
-        GalleryScene(id: "26-create", source: .board, title: "New Project", width: 600) {
+        GalleryScene(id: "506-create", source: .board, title: "New Project", width: 600) {
             let folders = ["shop-web", "shop-api", "shop-docs"].map { NSHomeDirectory() + "/code/\($0)" }
             let labels = [folders[0]: "git · main", folders[1]: "git · main", folders[2]: "no git – referenced"]
             return AnyView(NewProjectSheet(staged: "shop", folders: folders, choice: StartChoice(harness: "claude", model: "opus", mode: "default", effort: "high"),
                                            labels: labels)
                 .environment(Fixtures.creating()))
         },
-        GalleryScene(id: "30-start", source: .board, title: "Start an agent: harness, auth, options", width: 1328, height: 740, window: true) {
-            var status = Fixtures.status
-            status.rows.insert(Fixtures.row(Fixtures.shop, "main-banner", nil, repos: [Fixtures.repo("web", branch: "sulky/main-banner")]), at: 4)
-            let m = AppModel.staged(status: status, inbox: Fixtures.needs, selected: "shop/main-banner", harnesses: Fixtures.harnesses)
-            var config = Fixtures.shopConfig
-            (config.harness, config.model, config.mode, config.effort) = ("opencode", "sonnet", "build", "high")
-            m.projectConfigs["shop"] = config
-            m.harnessOptions["opencode"] = Fixtures.openCodeOptions
-            return mainWindow(m)
-        },
-        GalleryScene(id: "24-archive", source: .board, title: "Archive, with refusals and Force", width: 540) {
+        GalleryScene(id: "513-archive", source: .board, title: "Archive, with refusals and Force", width: 540) {
             var status = Fixtures.status
             status.rows[3].workspace.portBase = 10080
             let m = Fixtures.creating(status)
@@ -1110,14 +1100,14 @@ enum Scenes {
             return AnyView(ArchiveSheet(staged: "shop/coupon-api", checks: checks, landed: ws, ports: DaemonConfig(portBlock: 10), deleteBranch: true)
                 .environment(m))
         },
-        GalleryScene(id: "24d-archive-main", source: .board, title: "Archive main: the folder stays, a fresh main follows", width: 560) {
+        GalleryScene(id: "516-archive-main", source: .board, title: "Archive main: the folder stays, a fresh main follows", width: 560) {
             var status = Fixtures.status
             let i = status.rows.firstIndex { $0.ref == "shop/main" }!
             status.rows[i].workspace.repos = ["web", "api"].map { WorkspaceRepo(repoId: "shop/\($0)", path: NSHomeDirectory() + "/code/shop-\($0)", base: "main", isGit: true) }
             let m = AppModel.staged(status: status, inbox: [])
             return AnyView(ArchiveSheet(staged: "shop/main", checks: [], landed: nil, ports: nil, deleteBranch: false).environment(m))
         },
-        GalleryScene(id: "24e-archive-many", source: .board, title: "Archive several workspaces at once", width: 600) {
+        GalleryScene(id: "515-archive-many", source: .board, title: "Archive several workspaces at once", width: 600) {
             let ok = ArchiveCheck(repo: "shop/web", ok: true)
             var landedWs = Fixtures.status.rows.first { $0.ref == "shop/coupon-api" }!.workspace
             landedWs.repos = [Fixtures.repo("web", branch: "sulky/coupon-api")]
@@ -1132,12 +1122,12 @@ enum Scenes {
             return AnyView(ArchiveManySheet(staged: entries, landed: ["shop/coupon-api": landedWs], deleteBranch: true)
                 .environment(Fixtures.creating(Fixtures.status)))
         },
-        GalleryScene(id: "24f-purge-many", source: .board, title: "Purge several archives at once", width: 560) {
+        GalleryScene(id: "519-purge-many", source: .board, title: "Purge several archives at once", width: 560) {
             let three = Array(Fixtures.shopArchived.prefix(3))
             return AnyView(PurgeManySheet(staged: three, runs: Dictionary(uniqueKeysWithValues: zip(three.map(\.id), [2, 1, 3])))
                 .environment(Fixtures.creating(Fixtures.status)))
         },
-        GalleryScene(id: "25-prune",source: .board, title: "Prune: report first, then apply", width: 900, height: 640) {
+        GalleryScene(id: "520-prune",source: .board, title: "Prune: report first, then apply", width: 900, height: 640) {
             let report = WorkspacePruneResult(items: [
                 PruneItem(workspace: "shop/coupon-api", reason: "pull request merged"),
                 PruneItem(workspace: "blog/old-banner", reason: "branch merged into base"),
@@ -1146,7 +1136,7 @@ enum Scenes {
                 PruneItem(workspace: "shop/cart-tax", reason: "branch merged", keep: "agent working"),
                 PruneItem(workspace: "infra/promo", reason: "never committed, unused for 30d", keep: "commits not merged in web"),
             ], orphans: [NSHomeDirectory() + "/.sulky/worktrees/shop/tmp-1/web"])
-            // Purge on, as board 25's lead cell draws it: its own age, count and archive lines.
+            // Purge on, as board 520's lead cell draws it: its own age, count and archive lines.
             let purge = [
                 PurgeItem(id: "w-checkout-v1", workspace: "shop/checkout-v1", title: "Checkout page v1", archivedAt: Fixtures.day(32, 17, 0), runs: 2,
                           branches: [PurgeBranch(repo: "shop/web", branch: "sulky/checkout-v1", state: "deleted")]),
@@ -1157,14 +1147,14 @@ enum Scenes {
             ]
             return AnyView(PruneSheet(staged: report, purge: purge, purgeOn: true).environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
-        GalleryScene(id: "08-quit", source: .board, title: "Uninstall sulky?", width: 460) {
+        GalleryScene(id: "106-quit", source: .board, title: "Uninstall sulky?", width: 460) {
             AnyView(UninstallSheet().environment(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)))
         },
-        GalleryScene(id: "50-projects", source: .board, title: "Settings › Projects", width: 940, height: 640) {
+        GalleryScene(id: "801-projects", source: .board, title: "Settings › Projects", width: 940, height: 640) {
             AnyView(ProjectSettings(staged: Fixtures.shopConfig, findings: Fixtures.shopFindings, options: Fixtures.claudeOptions, bases: ["docs": ""])
                 .environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
-        GalleryScene(id: "52-policies", source: .board, title: "Settings › Approvals", width: 940, height: 500) {
+        GalleryScene(id: "803-policies", source: .board, title: "Settings › Approvals", width: 940, height: 500) {
             // Rule 2 selected, the tester's trace.
             AnyView(PolicySettings(staged: "shop", rules: Fixtures.shopRules, command: "npm test && rm -rf ~",
                                    result: PolicyTestResult(action: PolicyAction.deny, rule: 3,
@@ -1173,10 +1163,10 @@ enum Scenes {
                                    selected: 1)
                 .environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
-        GalleryScene(id: "53-notify", source: .board, title: "Settings › Notifications", width: 940) {
+        GalleryScene(id: "804-notify", source: .board, title: "Settings › Notifications", width: 940) {
             AnyView(NotificationSettings().environment(AppModel.staged(status: Fixtures.status, inbox: [])))
         },
-        GalleryScene(id: "70-search", source: .board, title: "Search across transcripts", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "807-search", source: .board, title: "Search across transcripts", width: 1328, height: 740, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                     entries: Array(Fixtures.transcript.prefix(2)), diff: Fixtures.checkoutDiff)
             m.session.stage(row: Fixtures.rows[0], entries: Array(Fixtures.transcript.prefix(2)), reveal: 1, words: ["rounded"])
@@ -1184,7 +1174,7 @@ enum Scenes {
             m.search = "rounding"
             return mainWindow(m)
         },
-        GalleryScene(id: "73-activity", source: .board, title: "Activity, narrowed to a project: the tape", width: 1180, height: 500, window: true) {
+        GalleryScene(id: "810-activity", source: .board, title: "Activity, narrowed to a project: the tape", width: 1180, height: 500, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, view: .board, selected: "shop/checkout-v2", options: Fixtures.claudeAsk)
             m.view = .activity
             m.scope = "shop"
@@ -1192,7 +1182,7 @@ enum Scenes {
             m.stagedActivityEntries = Fixtures.shopActivityEntries
             return mainWindow(m, sidebar: false)
         },
-        GalleryScene(id: "73b-activity-all", source: .board, title: "Activity across every project", width: 1440, height: 740, window: true) {
+        GalleryScene(id: "811-activity-all", source: .board, title: "Activity across every project", width: 1440, height: 740, window: true) {
             // Every project's answer; blog/main sat there and has no lane.
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, view: .board)
             m.view = .activity
@@ -1200,22 +1190,22 @@ enum Scenes {
             m.stagedActivityEntries = Fixtures.shopActivityEntries
             return mainWindow(m)
         },
-        GalleryScene(id: "37-usage-window-one", source: .board, title: "Usage window with Claude Code alone", width: 1328, height: 880, window: true) {
+        GalleryScene(id: "412-usage-window-one", source: .board, title: "Usage window with Claude Code alone", width: 1328, height: 880, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             m.stagedUsage = Fixtures.usageData
             m.planWindows = Fixtures.planWindows
             return AnyView(UsageWindow().environment(m).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "37-usage-window-two", source: .board, title: "Usage window with two accounts: a pace chart per account and window", width: 1328, height: 1100, window: true) {
+        GalleryScene(id: "412-usage-window-two", source: .board, title: "Usage window with two accounts: a pace chart per account and window", width: 1328, height: 1100, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
             m.stagedUsage = Fixtures.usageData
             m.planWindows = Fixtures.twoAccountPlanWindows
             return AnyView(UsageWindow().environment(m).environment(\.galleryFlat, true))
         },
-        GalleryScene(id: "36-context", source: .board, title: "The context popover", width: 420) {
+        GalleryScene(id: "406-context", source: .board, title: "The context popover", width: 420) {
             AnyView(ContextPopover(workspace: "search-ui", session: Fixtures.searchUI, turns: Fixtures.history, canCompact: true))
         },
-        GalleryScene(id: "74-palette", source: .board, title: "Command palette: nothing typed, centred on the window, 12 pt under the toolbar", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "808-palette", source: .board, title: "Command palette: nothing typed, centred on the window, 12 pt under the toolbar", width: 1328, height: 740, window: true) {
             // The call the card asks about ends the spine: the approval's actions come first.
             let waiting = Entry(seq: Fixtures.approvalTest.requestSeq, ts: Fixtures.ago(120), kind: "permission",
                                 text: Fixtures.approvalTest.title, toolCallId: "t4", toolKind: "execute")
@@ -1224,28 +1214,28 @@ enum Scenes {
             m.palette.stage(m, query: "")
             return paletteOver(m) { CommandPaletteView() }
         },
-        GalleryScene(id: "74-palette-query", source: .board, title: "Command palette with a query: every match, grouped", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "808-palette-query", source: .board, title: "Command palette with a query: every match, grouped", width: 1328, height: 740, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                     entries: Fixtures.transcript, diff: Fixtures.checkoutDiff)
             m.palette.stage(m, query: "com", hits: [Fixtures.componentHit])
             return paletteOver(m) { CommandPaletteView() }
         },
-        GalleryScene(id: "16-peek", source: .board, title: "Peek and reply", width: 1000, height: 640, window: true) {
+        GalleryScene(id: "212-peek", source: .board, title: "Peek and reply", width: 1000, height: 640, window: true) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                     entries: Fixtures.transcript, approvals: [Fixtures.approvalTest])
             m.peek.stage(Fixtures.needs[1], entries: Fixtures.searchTurn, draft: "Yes, and keep the old URL parameters as aliases")
             return mainWindow(m)
         },
-        GalleryScene(id: "19-proposals", source: .board, title: "Pull request proposals: open or decline", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "312-proposals", source: .board, title: "Pull request proposals: open or decline", width: 1328, height: 740, window: true) {
             mainWindow(AppModel.staged(status: Fixtures.proposalStatus, inbox: Fixtures.proposalInbox, selected: "shop/price-rules", options: Fixtures.claudeAsk,
                                        entries: Fixtures.proposalTranscript))
         },
-        GalleryScene(id: "17-splits", source: .board, title: "Triage: splits, snooze, acknowledge, rules", width: 1000, height: 660, window: true) {
+        GalleryScene(id: "213-splits", source: .board, title: "Triage: splits, snooze, acknowledge, rules", width: 1000, height: 660, window: true) {
             let m = AppModel.staged(status: Fixtures.triageStatus, inbox: Fixtures.triage, selected: "shop/checkout-v2", options: Fixtures.claudeAsk)
             m.ruleOffer = Fixtures.npmTestOffer
             return mainWindow(m)
         },
-        GalleryScene(id: "13-triage", source: .board, title: "Triage: answer, next, reply", width: 1328, height: 740, window: true) {
+        GalleryScene(id: "208-triage", source: .board, title: "Triage: answer, next, reply", width: 1328, height: 740, window: true) {
             let m = AppModel.staged(status: Fixtures.afterAllow, inbox: Array(Fixtures.needs.dropFirst()), selected: "shop/search-ui",
                                     entries: Fixtures.searchTurnPlain,
                                     diff: [RepoDiff(repo: "web", path: "/w/web", numstat: [FileStat(path: "src/search/facets.tsx", added: 41, deleted: 17)], ahead: 5)])

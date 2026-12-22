@@ -233,7 +233,7 @@ final class FilesUITests: XCTestCase {
         try await t.eventually("a pull request on the fake GitHub") { try await gh.pulls("web").count == 1 }
         try await t.eventually("web/a's PR known") { try await t.row("web/a")?.workspace.repos.first?.prNumber ?? 0 > 0 }
 
-        // Fetch beside Push (board 40c cell 14): no sheet, and it comes back once the fetch ends.
+        // Fetch beside Push (board 703 cell 14): no sheet, and it comes back once the fetch ends.
         let fetch = t.element("changes.fetch")
         XCTAssertTrue(fetch.waitForExistence(timeout: 5), "Fetch beside Push")
         fetch.click()

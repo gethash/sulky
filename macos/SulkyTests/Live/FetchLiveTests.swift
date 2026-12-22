@@ -3,7 +3,7 @@ import SulkyKit
 import Testing
 @testable import Sulky
 
-/// Fetch against a real daemon and real repositories (boards 40c, 40, 43):
+/// Fetch against a real daemon and real repositories (boards 701, 703 and 707):
 /// Workspace › Fetch's scope and state, and the result line's words after
 /// a fetch that worked and one that did not.
 @Suite(.serialized)

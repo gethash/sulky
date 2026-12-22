@@ -20,7 +20,7 @@ struct DotMarkTests {
         #expect(MeterDots.filled(share: -0.1) == 0)
     }
 
-    /// The centres board 05b draws: the s's first lit dot, its lowest
+    /// The centres board 109 draws: the s's first lit dot, its lowest
     /// row, and the cursor row in the second cell.
     @Test func menuBarTileCentres() {
         let g = DotGrid.menuBarTile

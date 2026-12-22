@@ -120,13 +120,27 @@ func TestToolOutput(t *testing.T) {
 	if len(text) > MaxOutputBytes || !utf8.ValidString(text) || cut != 1 {
 		t.Fatalf("one long line: %d bytes, valid %v, cut %d", len(text), utf8.ValidString(text), cut)
 	}
+	// unfence takes off fences of three or more backticks or tildes, closed
+	// by the same fence, and leaves a text alone whose body holds that fence.
 	for in, want := range map[string]string{
-		"```\nx\n```":           "x",
-		"```console\n$ ls\n```": "$ ls",
-		"``` a ` b\nx\n```":     "``` a ` b\nx\n```",
-		"```\nx\n```\ny\n```":   "```\nx\n```\ny\n```",
-		"plain":                 "plain",
-		"```\n```":              "",
+		"```\nx\n```":                    "x",
+		"```console\n$ ls\n```":          "$ ls",
+		"``` a ` b\nx\n```":              "``` a ` b\nx\n```",
+		"```\nx\n```\ny\n```":            "```\nx\n```\ny\n```",
+		"plain":                          "plain",
+		"```\n```":                       "",
+		"````console\na\n```\nb\n````":   "a\n```\nb",
+		"~~~\nx\n~~~":                    "x",
+		"~~~~sh\nx\n~~~\n~~~~":           "x\n~~~",
+		"````\nx\n```":                   "````\nx\n```",
+		"```\nx\n````":                   "```\nx\n````",
+		"````\nx\n````\ny\n````":         "````\nx\n````\ny\n````",
+		"````\n````":                     "",
+		"``\nx\n``":                      "``\nx\n``",
+		"~~~\nx\n```":                    "~~~\nx\n```",
+		"```` a ` b\nx\n````":            "```` a ` b\nx\n````",
+		"````console\n$ ls\n\n````\n\n":  "$ ls",
+		"\n````console\n$ ls\n````\n\n ": "$ ls",
 	} {
 		if got := unfence(in); got != want {
 			t.Errorf("unfence(%q) = %q, want %q", in, got, want)
@@ -494,29 +508,6 @@ func TestToolOutputCwdTrailer(t *testing.T) {
 		got, appendTo, ok := ToolOutput(frame(c.update))
 		if got != c.want || appendTo || !ok {
 			t.Errorf("%s: %q %v %v, want %q", c.update, got, appendTo, ok, c.want)
-		}
-	}
-}
-
-// unfence takes off fences of three or more backticks or tildes, closed by
-// the same fence, and leaves a text alone whose body holds that fence.
-func TestUnfenceLonger(t *testing.T) {
-	for in, want := range map[string]string{
-		"````console\na\n```\nb\n````":   "a\n```\nb",
-		"~~~\nx\n~~~":                    "x",
-		"~~~~sh\nx\n~~~\n~~~~":           "x\n~~~",
-		"````\nx\n```":                   "````\nx\n```",
-		"```\nx\n````":                   "```\nx\n````",
-		"````\nx\n````\ny\n````":         "````\nx\n````\ny\n````",
-		"````\n````":                     "",
-		"``\nx\n``":                      "``\nx\n``",
-		"~~~\nx\n```":                    "~~~\nx\n```",
-		"```` a ` b\nx\n````":            "```` a ` b\nx\n````",
-		"````console\n$ ls\n\n````\n\n":  "$ ls",
-		"\n````console\n$ ls\n````\n\n ": "$ ls",
-	} {
-		if got := unfence(in); got != want {
-			t.Errorf("unfence(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

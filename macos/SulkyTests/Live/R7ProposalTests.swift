@@ -118,6 +118,69 @@ struct R7ProposalTests {
         }
     }
 
+    /// Origin refuses the push because someone else pushed the branch: the
+    /// result line only says that it happened, the card's reason and
+    /// Send to Agent come from the stored failure, Send to Agent queues the
+    /// prompt (pull, propose again) to the agent and is gone afterwards,
+    /// and the agent proposing again clears it. Nothing is forced.
+    @Test func proposalPushRejectedSendsBack() async throws {
+        var o = DaemonFixture.Options()
+        o.forge = true
+        try await withApp(o) { d, model, api in
+            let ref = "web/s"
+            let p = try await Self.propose(d, api, model, name: "s", title: "rejected")
+            let repo = try #require(model.row(ref)?.workspace.repos.first)
+            let bare = d.home + "/origin/web.git"
+            let other = d.home + "/other"
+            // origin holds main and someone else's commit on the branch.
+            try await d.git(repo.path, "push", "-q", "origin", "main")
+            try await d.git(d.home, "clone", "-q", bare, other)
+            try await d.git(other, "checkout", "-q", "-b", repo.branch, "origin/main")
+            try d.write("theirs.txt", "theirs\n", in: other)
+            try await d.commit(in: other, "theirs")
+            try await d.git(other, "push", "-q", "origin", repo.branch)
+            let theirs = try await d.git(other, "rev-parse", "HEAD").trimmingCharacters(in: .whitespacesAndNewlines)
+
+            #expect(model.proposalActions(for: ref) == ProposalActions.state(opening: false, online: true))
+            #expect(await !model.openProposal(p))
+            #expect(model.result?.ok == false && model.result?.text == "push rejected in web", "\(String(describing: model.result))")
+            let e = try #require(model.proposal(for: ref))
+            #expect(e.proposalPhase == .rejected)
+            // The fixture's origin is a gh.test URL with a local push URL, so
+            // sulky cannot fetch to count: the words without count and cause
+            // (MessageTests covers the others).
+            #expect(e.rejectionReason == "push rejected in web: origin/\(repo.branch) has commits that are not here", "\(e.rejectionReason)")
+            let buttons = model.proposalActions(for: ref)
+            #expect(buttons.offersSendBack && buttons.canSendBack && buttons.primary == .sendBack && buttons.canOpen && buttons.canDecline)
+            #expect(Ask.of(e).label.map { String(localized: $0) } == "Push rejected")
+            #expect(!e.needsYou)
+            // b on the selected row.
+            model.open(e, acknowledgeReview: false)
+            model.view = .inbox
+            #expect(AppCommand.command(.sendToAgent).isEnabled(model))
+            #expect(try await d.git(bare, "rev-parse", repo.branch).trimmingCharacters(in: .whitespacesAndNewlines) == theirs, "the push was forced")
+
+            #expect(await model.sendBackProposal(e))
+            #expect(model.result?.ok == true && model.result?.text == "sent to the agent in \(model.title(of: ref))", "\(String(describing: model.result))")
+            let sent = try #require(model.proposal(for: ref))
+            #expect(sent.proposalPhase == .sentBack && (sent.review?.sentBackAt ?? 0) > 0)
+            #expect(sent.rejectionReason == e.rejectionReason)
+            let after = model.proposalActions(for: ref)
+            #expect(!after.offersSendBack && !after.canSendBack && after.primary == .open)
+            #expect(!AppCommand.command(.sendToAgent).isEnabled(model))
+            #expect(Ask.of(sent).label.map { String(localized: $0) } == "Sent to the agent")
+            #expect(await !model.sendBackProposal(sent), "a second send says the same words twice")
+            try await waitUntil("the agent hears why", timeout: 20) {
+                model.row(ref)?.session?.lastSummary.contains("the push of \(repo.branch) to origin was rejected") == true
+            }
+            #expect(try await d.fakeGH!.pulls("web").isEmpty)
+
+            // The agent proposes again: a plain proposal.
+            try await Self.say(api, model, ref, #"MCPCALL:sulky.pull_request {"title":"rebased"}"#, want: "Proposed")
+            try await waitUntil("a plain proposal again") { model.proposal(for: ref)?.proposalPhase == .proposed }
+        }
+    }
+
     /// Decline with a reason: the proposal leaves, no pull request opens,
     /// and the agent hears why once its turn ended. Without a reason it
     /// just leaves.

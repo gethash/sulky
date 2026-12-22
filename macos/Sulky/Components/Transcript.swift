@@ -7,7 +7,7 @@ import Synchronization
 /// it. The blocks themselves (`TranscriptBlock`, `StepTrail`) are Core's.
 @MainActor @Observable final class TurnFolds {
     var open: [String: Bool] = [:]
-    /// The command runs the person opened or closed (board 15i), by
+    /// The command runs the person opened or closed (board 305), by
     /// `RunBlock.key`: a call being read never moves while its run grows.
     var runs: [String: Bool] = [:]
     /// The steps of the running turn the person opened or closed (board
@@ -308,7 +308,7 @@ struct ToolLine: View {
     var trailBelow = false
     /// How far past its bottom the segment runs: to the next node's mark.
     var reach = StepTrail.reach
-    /// A failed command's card opens by itself (board 15j) – in the
+    /// A failed command's card opens by itself (board 306) – in the
     /// running turn and under a fold the person opened – unless the person
     /// closed it.
     var opensFailed = false

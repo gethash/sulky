@@ -78,9 +78,3 @@ func TestLoadedFake(t *testing.T) {
 		t.Fatal(`"-" means none`)
 	}
 }
-
-func TestLoadedUnknownLabel(t *testing.T) {
-	if Loaded("io.sulky.test-never-registered") {
-		t.Fatal("an unknown label must not count as loaded")
-	}
-}

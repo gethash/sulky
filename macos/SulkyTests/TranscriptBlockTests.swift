@@ -137,20 +137,6 @@ import Testing
         #expect(SubagentWords.headline(status: SubagentStatus.done, startedAt: 1_000, endedAt: 41_000, tools: 1, files: 1) == "done · 40s · 1 tool · 1 file")
     }
 
-    /// The Subagents list: nested under their parent, newest first; a
-    /// folded one hides what it started.
-    @Test func subagentListTree() {
-        let list = [
-            Subagent(id: "a", task: "A", status: "done", depth: 1),
-            Subagent(id: "b", task: "B", status: "running", depth: 1),
-            Subagent(id: "b1", task: "B1", status: "running", depth: 2, parent: "b"),
-            Subagent(id: "b1x", task: "B1x", status: "running", depth: 3, parent: "b1"),
-        ]
-        #expect(SubagentWords.visible(list, folded: []).map(\.id) == ["b", "b1", "b1x", "a"])
-        #expect(SubagentWords.visible(list, folded: ["b1"]).map(\.id) == ["b", "b1", "a"])
-        #expect(SubagentWords.visible(list, folded: ["b"]).map(\.id) == ["b", "a"])
-    }
-
     /// A turn that worked, then the next one still running.
     static var twoTurns: [Entry] {
         [
@@ -454,7 +440,7 @@ import Testing
         #expect(list[0].sulkyWords()?.plain == "Waited for a" && list[0].sulkyWords()?.detail == "go/a: waits for input")
     }
 
-    // MARK: Command runs (board 15i)
+    // MARK: Command runs (board 305)
 
     static func call(_ seq: Int, _ title: String, kind: String = "execute", status: String = "completed", started: Int = 0, ended: Int = 0) -> Entry {
         Entry(seq: seq, ts: seq * 1000, kind: "tool_call", text: title, toolCallId: "c\(seq)", toolKind: kind, toolStatus: status, startedTs: started, endedTs: ended)

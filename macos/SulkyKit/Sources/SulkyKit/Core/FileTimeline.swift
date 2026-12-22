@@ -1,6 +1,6 @@
 import Foundation
 
-/// One row of a file's Timeline (FileTimeline README, board 46b), with
+/// One row of a file's Timeline (FileTimeline README, board 610), with
 /// what its graph cell draws.
 public struct FileTimelineRow: Identifiable, Equatable, Sendable {
     public enum Kind: Equatable, Sendable {

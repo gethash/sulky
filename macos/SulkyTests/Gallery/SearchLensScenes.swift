@@ -109,41 +109,41 @@ extension Scenes {
     }
 
     static let searchLensScenes: [GalleryScene] = [
-        GalleryScene(id: "48e-search", source: .board, title: "⇧⌘F typed “round(”: hit 3 of 7 open in the preview, the hit stays selected",
+        GalleryScene(id: "606-search", source: .board, title: "⇧⌘F typed “round(”: hit 3 of 7 open in the preview, the hit stays selected",
                      width: 1520, height: 900, window: true) {
             let m = searchApp(preview: Fixtures.totalFile, selection: 8...8)
             m.files.stageGrep("round(", Fixtures.grepRound7, selected: 2, opened: true)
             return mainWindow(m)
         },
-        GalleryScene(id: "48e-search-names", source: .board, title: "Typing “tax”: file names first, then contents", width: 300, height: 420) {
+        GalleryScene(id: "606-search-names", source: .board, title: "Typing “tax”: file names first, then contents", width: 300, height: 420) {
             let m = searchApp()
             let folded = Set(Fixtures.grepTax200.map(GrepCursor.file)).subtracting([GrepCursor.file(Fixtures.grepTax200[0])])
             m.files.stageGrep("tax", Fixtures.grepTax200, truncated: true, folded: folded, names: Fixtures.namesTax, selectedName: 0)
             return searchSidebar(m, height: 420)
         },
-        GalleryScene(id: "48e-search-recent", source: .board, title: "Nothing typed: recent searches, Clear, × on hover", width: 300, height: 300) {
+        GalleryScene(id: "606-search-recent", source: .board, title: "Nothing typed: recent searches, Clear, × on hover", width: 300, height: 300) {
             let m = searchApp()
             m.files.stageGrep("", [])
             m.files.stageRecent(Fixtures.recentRound, ref: m.files.ref ?? "")
             m.files.recentHover = 1
             return searchSidebar(m)
         },
-        GalleryScene(id: "48e-search-none", source: .board, title: "No hits with changed only on: Search All Files", width: 300, height: 300) {
+        GalleryScene(id: "606-search-none", source: .board, title: "No hits with changed only on: Search All Files", width: 300, height: 300) {
             let m = searchApp()
             m.files.stageGrep("roundTo(", [], changedOnly: true)
             return searchSidebar(m)
         },
-        GalleryScene(id: "48e-search-error", source: .board, title: "An error: .* is on and the pattern does not compile", width: 300, height: 300) {
+        GalleryScene(id: "606-search-error", source: .board, title: "An error: .* is on and the pattern does not compile", width: 300, height: 300) {
             let m = searchApp()
             m.files.stageGrep("round(", [], error: "git grep: exit status 128: fatal: Unmatched ( or \\(", regex: true)
             return searchSidebar(m)
         },
-        GalleryScene(id: "48e-search-narrow", source: .board, title: "Narrow, 260 pt: the options under the field", width: 260, height: 380) {
+        GalleryScene(id: "606-search-narrow", source: .board, title: "Narrow, 260 pt: the options under the field", width: 260, height: 380) {
             let m = searchApp()
             m.files.stageGrep("round(", Fixtures.grepRound7, selected: 2, folded: [GrepCursor.file(Fixtures.grepRound7[5])])
             return searchSidebar(m, width: 260, height: 380)
         },
-        GalleryScene(id: "48e-search-popup", source: .board, title: "Too narrow for four segments: the lens is a pop-up button", width: 220, height: 220) {
+        GalleryScene(id: "606-search-popup", source: .board, title: "Too narrow for four segments: the lens is a pop-up button", width: 220, height: 220) {
             // Large counts, 128 changed files and 46 the agent saw: German
             // falls back at 260 pt as the board draws it, English only below.
             let seen = (0..<46).map { FileReadInfo(path: "/w/web/src/f\($0).ts", repo: "web", rel: "src/f\($0).ts", kind: "read", seq: 100 + $0, turn: 300) }

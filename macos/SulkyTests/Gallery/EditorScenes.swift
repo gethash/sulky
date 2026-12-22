@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 @testable import Sulky
 
-/// Open in Editor (board 22d): the editor found, none found, a configured
+/// Open in Editor (board 511): the editor found, none found, a configured
 /// one that is missing, and a daemon on another machine. The other boards
 /// draw VS Code (`AppModel.stagedEditor`).
 extension Fixtures {
@@ -52,7 +52,7 @@ extension Scenes {
     }
 
     static let editorScenes: [GalleryScene] = [
-        GalleryScene(id: "22d-editor", source: .board, title: "Open in Editor: the repo head with an editor and without", width: 640) {
+        GalleryScene(id: "511-editor", source: .board, title: "Open in Editor: the repo head with an editor and without", width: 640) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 24) {
                     VStack(alignment: .leading, spacing: 4) { Caption("found: Zed"); repoHead(editor: Fixtures.editorZed) }
@@ -60,16 +60,16 @@ extension Scenes {
                 }
             }.padding(16))
         },
-        GalleryScene(id: "22d-editor-diff", source: .board, title: "The Diff window's file head with Open in Zed", width: 1180, height: 540, window: true) {
+        GalleryScene(id: "511-editor-diff", source: .board, title: "The Diff window's file head with Open in Zed", width: 1180, height: 540, window: true) {
             diffWindow(editor: Fixtures.editorZed)
         },
-        GalleryScene(id: "22d-editor-diff-none", source: .board, title: "The Diff window's file head without an editor: the chip keeps the trailing edge", width: 1180, height: 540, window: true) {
+        GalleryScene(id: "511-editor-diff-none", source: .board, title: "The Diff window's file head without an editor: the chip keeps the trailing edge", width: 1180, height: 540, window: true) {
             diffWindow(editor: Fixtures.editorNone)
         },
-        GalleryScene(id: "22d-editor-settings-none", source: .board, title: "The Editor row when nothing opens", width: 940) {
+        GalleryScene(id: "511-editor-settings-none", source: .board, title: "The Editor row when nothing opens", width: 940) {
             daemonTab(editor: Fixtures.editorNone)
         },
-        GalleryScene(id: "22d-editor-settings-missing", source: .board, title: "The Editor row: Nova is set but not installed", width: 940) {
+        GalleryScene(id: "511-editor-settings-missing", source: .board, title: "The Editor row: Nova is set but not installed", width: 940) {
             daemonTab(editor: Fixtures.editorNovaMissing)
         },
     ]

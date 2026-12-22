@@ -1,7 +1,7 @@
 import Foundation
 
 /// The project folder as the sidebar's tree shows it (ProjectTreeRow
-/// README, board 10d). The project row is the folder: a click on it opens
+/// README, board 205). The project row is the folder: a click on it opens
 /// main's view. Main's own row appears under the project only once an
 /// agent has talked there, and goes again when the conversation is cleared.
 /// The Board and Needs you keep a fresh folder, as a dashed card.

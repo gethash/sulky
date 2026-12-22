@@ -63,7 +63,7 @@ type galleryConn struct {
 	restoredOf  map[string][]store.Workspace   // workspace.sessions' restored_from by workspace
 	dirty       map[string]bool                // by ref: archive_check finds uncommitted changes
 	restores    []api.WorkspaceRestoreParams   // workspace.restore as asked, dry runs too
-	histVariant string                         // workspace.history's staged state: "" (board 109), detached, shallow, empty
+	histVariant string                         // workspace.history's staged state: "" (board 923), detached, shallow, empty
 	watches     []api.WorkspaceWatchParams     // workspace.watch as asked
 	fetches     []string                       // project.fetch as asked, by project
 	fetchErr    error                          // what project.fetch answers instead of a fetch
@@ -334,6 +334,7 @@ type wsSpec struct {
 	transcript                []attention.Entry
 	toolOuts                  map[string]api.SessionToolOutputResult // by tool call id
 	proposal                  *api.InboxReview                       // the agent's pull request proposal
+	proposalErr               *msg.Message                           // why opening it failed (LastError says it in English)
 	message                   *msg.Message                           // the workspace's state message (start_failed)
 	wsProposals               []api.InboxReview                      // the agent's proposals of new workspaces
 	startedBy                 string                                 // the planner's ref: an agent started this workspace
@@ -858,6 +859,9 @@ func (g *galleryConn) load(ps []projSpec) {
 				if row.Session != nil {
 					e.SessionID, e.State, e.Harness = row.Session.ID, row.Session.State, row.Session.Harness
 				}
+				if w.proposalErr != nil {
+					e.LastError, e.LastErrorMessage = "push rejected in "+w.proposalErr.Args["repo"]+": origin/"+w.proposalErr.Args["branch"]+" has 2 commits that are not here – the branch was rebased or amended after it was pushed", w.proposalErr
+				}
 				g.inbox = append(g.inbox, e)
 			}
 			for i, r := range w.wsProposals {
@@ -1050,9 +1054,9 @@ type scene struct {
 	light            bool
 	data             func() []projSpec // nil: busyDay
 	concept          bool              // include workspace details (earlier runs, subagents, terminals, branches, plan windows)
-	archive          bool              // with archived workspaces (boards 105, 106)
+	archive          bool              // with archived workspaces (boards 925 and 926)
 	offline          bool
-	noCommits        bool // shop's repo has no commit yet (board 115)
+	noCommits        bool // shop's repo has no commit yet (board 909)
 	noColor          bool
 	setup            func(t *testing.T, m *Model)
 	after            func() []projSpec // the data after setup (an answered session runs again)
@@ -1180,6 +1184,29 @@ var checkoutProposes = changed("shop/checkout-v2", func(w *wsSpec) {
 	w.transcript = append(w.transcript, es...)
 })
 
+// checkoutRejected: its pull request failed to open because origin refused
+// the push; sent: the person has already sent the reason to the agent.
+func checkoutRejected(sent bool) func() []projSpec {
+	return func() []projSpec {
+		ps := checkoutProposes()
+		for pi := range ps {
+			for wi := range ps[pi].ws {
+				w := &ps[pi].ws[wi]
+				if w.proposal == nil {
+					continue
+				}
+				w.proposalErr = msg.New(msg.PushRejected, "repo", "shop/web", "branch", "sulky/checkout-v2", "commits", "2", "cause", "rewritten")
+				if sent {
+					r := *w.proposal
+					r.SentBackAt = galleryNow.Add(-2 * time.Minute).Unix()
+					w.proposal = &r
+				}
+			}
+		}
+		return ps
+	}
+}
+
 // stopsDay: sessions outside the Ask stop name theirs in the rows.
 var stopsDay = func() []projSpec {
 	ps := busyDay()
@@ -1248,13 +1275,13 @@ var scenes = []scene{
 		setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/checkout-v2") }},
 	{id: "first-start", group: "Empty and offline", title: "First start, no projects", cols: 120, rows: 30, data: func() []projSpec { return nil }},
 	{id: "offline", group: "Empty and offline", title: "Daemon not reachable", cols: 120, rows: 30, offline: true},
-	{id: "detail-shop", group: "Board", title: "enter in the Inbox narrows to shop: its Board, the panes by urgency under the view line (boards 95, T1)", cols: 160, rows: 34, data: conceptDay, concept: true,
+	{id: "detail-shop", group: "Board", title: "enter in the Inbox narrows to shop: its Board, the panes by urgency under the view line (boards 904, T1)", cols: 160, rows: 34, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { openBoard(m, "shop", "shop/round-tax") }},
 	{id: "board-all", group: "Board", title: "esc, or [ from shop: every project – the most urgent workspaces of all projects, each chip line starting with its project (board T1)", cols: 160, rows: 34, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { key(t, m, "2") }},
 	{id: "board-90", group: "Board", title: "Below 100 columns line 1 shows only the views' keys, the shown one bold (board T0)", cols: 90, rows: 24, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { openBoard(m, "blog", "blog/rss-dates") }},
-	{id: "detail-clean-up", group: "Board", title: "w on a landed workspace: the dry run, then archive it and delete its branch (boards 95, 105)", cols: 160, rows: 34, data: conceptDay, concept: true,
+	{id: "detail-clean-up", group: "Board", title: "w on a landed workspace: the dry run, then archive it and delete its branch (boards 904 and 925)", cols: 160, rows: 34, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { openBoard(m, "shop", "shop/coupon-api"); key(t, m, "w") }},
 	{id: "detail-busy", group: "Board", title: "Four sessions side by side", cols: 160, rows: 46,
 		setup: func(t *testing.T, m *Model) { openBoard(m, "shop", "shop/checkout-v2") }},
@@ -1262,13 +1289,13 @@ var scenes = []scene{
 		setup: func(t *testing.T, m *Model) { openBoard(m, "blog", "blog/redesign") }},
 	{id: "detail-80", group: "Board", title: "Four sessions at 80 × 24", cols: 80, rows: 24,
 		setup: func(t *testing.T, m *Model) { openBoard(m, "shop", "shop/main") }},
-	{id: "git-shop", group: "Git", title: "3 on shop: every branch with its pull request, overlaps first; the forge and the next check under it (boards 103, T2)", cols: 160, rows: 34, data: conceptDay, concept: true,
+	{id: "git-shop", group: "Git", title: "3 on shop: every branch with its pull request, overlaps first; the forge and the next check under it (boards 922, T2)", cols: 160, rows: 34, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "enter", "3") }},
 	{id: "git-all", group: "Git", title: "3 across every project: a section per project (board T2)", cols: 160, rows: 40, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { key(t, m, "3") }},
 	{id: "git-100", group: "Git", title: "Git at 100 columns: Repo and Behind go, the pull request shortens (board T2)", cols: 100, rows: 30, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "enter", "3") }},
-	{id: "activity-shop", group: "Activity", title: "4 on shop: a lane per workspace over the last 4 hours, the selected event's trail below (boards 104, T3)", cols: 160, rows: 34, data: conceptDay, concept: true,
+	{id: "activity-shop", group: "Activity", title: "4 on shop: a lane per workspace over the last 4 hours, the selected event's trail below (boards 924, T3)", cols: 160, rows: 34, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "enter", "4") }},
 	{id: "activity-all", group: "Activity", title: "4 across every project, t: today (board T3)", cols: 160, rows: 40, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { key(t, m, "4", "t") }},
@@ -1296,7 +1323,7 @@ var scenes = []scene{
 		setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/checkout-v2"); key(t, m, "m", "j", "l", "l", "l") }},
 	{id: "options-header", group: "Session options", title: "Approvals off: the header says so", cols: 140, rows: 40, data: checkoutAuto,
 		setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/checkout-v2") }},
-	{id: "help", group: "Help", title: "? over the view it came from, which stays behind it, dimmed (board 101); one column at 120", cols: 120, rows: 36,
+	{id: "help", group: "Help", title: "? over the view it came from, which stays behind it, dimmed (board 906); one column at 120", cols: 120, rows: 36,
 		setup: func(t *testing.T, m *Model) { key(t, m, "?") }},
 	{id: "help-160", group: "Help", title: "160 × 45: two columns in the frame, the view's own keys first", cols: 160, rows: 45, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "?") }},
@@ -1316,7 +1343,7 @@ var scenes = []scene{
 		setup: func(t *testing.T, m *Model) { key(t, m, "?") }},
 	{id: "input-prompt", group: "Input", title: "p: answer a waiting session (alt+enter starts a new line)", cols: 140, rows: 40, setup: multiLineAnswer},
 	{id: "input-80", group: "Input", title: "The composer at 80 × 24", cols: 80, rows: 24, setup: multiLineAnswer},
-	{id: "input-new", group: "New workspace", title: "N: a new branch from main; the prompt names it (board 92)", cols: 100, rows: 17, data: conceptDay, concept: true,
+	{id: "input-new", group: "New workspace", title: "N: a new branch from main; the prompt names it (board 907)", cols: 100, rows: 17, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) {
 			pick(m, "board", "shop/round-tax")
 			key(t, m, "N")
@@ -1342,14 +1369,14 @@ var scenes = []scene{
 			typeText(m, "Split the invoice helpers into their own module, keep the exports.")
 			formSettle(t, m)
 		}},
-	{id: "input-new-nocommits", group: "New workspace", title: "N in a repo without commits: direct, and why (board 115)", cols: 100, rows: 13, data: conceptDay, concept: true, noCommits: true,
+	{id: "input-new-nocommits", group: "New workspace", title: "N in a repo without commits: direct, and why (board 909)", cols: 100, rows: 13, data: conceptDay, concept: true, noCommits: true,
 		setup: func(t *testing.T, m *Model) {
 			pick(m, "board", "shop/round-tax")
 			key(t, m, "N")
 			typeText(m, "Add a README and a first page.")
 			formSettle(t, m)
 		}},
-	{id: "input-new-nocommits-tab", group: "New workspace", title: "tab keeps direct and says why, dim (board 115)", cols: 100, rows: 14, data: conceptDay, concept: true, noCommits: true,
+	{id: "input-new-nocommits-tab", group: "New workspace", title: "tab keeps direct and says why, dim (board 909)", cols: 100, rows: 14, data: conceptDay, concept: true, noCommits: true,
 		setup: func(t *testing.T, m *Model) {
 			pick(m, "board", "shop/round-tax")
 			key(t, m, "N", "tab")
@@ -1413,6 +1440,12 @@ var scenes = []scene{
 			key(t, m, "x")
 			typeText(m, "split the endpoint into its own pull request")
 		}},
+	{id: "proposal-rejected", group: "Agent proposals", title: "A rejected push: the reason in the pane, b sends it to the agent", cols: 140, rows: 40, data: checkoutRejected(false),
+		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
+	{id: "proposal-rejected-80", group: "Agent proposals", title: "A rejected push at 80 × 24: the row says so", cols: 80, rows: 24, data: checkoutRejected(false),
+		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
+	{id: "proposal-sent-back", group: "Agent proposals", title: "After b: the block says it was sent, the footer loses b", cols: 140, rows: 40, data: checkoutRejected(true),
+		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
 	{id: "proposal-80", group: "Agent proposals", title: "A proposal at 80 × 24", cols: 80, rows: 24, data: checkoutProposes,
 		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
 	{id: "stops-rows", group: "Stops", title: "Rows name a stop other than Ask; Edits and Auto stand out", cols: 140, rows: 40, data: stopsDay,
@@ -1440,9 +1473,9 @@ var scenes = []scene{
 			key(t, m, "p")
 			typeText(m, "@opencode Remove the summer banner and its feature flag")
 		}},
-	{id: "overview-tree", group: "Concept", title: "Needs you and Projects, every project open (board 90)", cols: 160, rows: 45, data: conceptDay, concept: true,
+	{id: "overview-tree", group: "Concept", title: "Needs you and Projects, every project open (board 901)", cols: 160, rows: 45, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax") }},
-	{id: "overview-collapsed", group: "Concept", title: "space folds blog and infra to their rollup line (board 90)", cols: 160, rows: 45, data: conceptDay, concept: true,
+	{id: "overview-collapsed", group: "Concept", title: "space folds blog and infra to their rollup line (board 901)", cols: 160, rows: 45, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) {
 			pickHeader(m, "blog")
 			key(t, m, "space")
@@ -1450,7 +1483,7 @@ var scenes = []scene{
 			key(t, m, "space")
 			pick(m, "inbox", "shop/round-tax")
 		}},
-	{id: "trail", group: "Concept", title: "The pane at 110 cells: chip line, step trail, subagents, earlier runs (board 91)", cols: 200, rows: 40, data: conceptDay, concept: true,
+	{id: "trail", group: "Concept", title: "The pane at 110 cells: chip line, step trail, subagents, earlier runs (board 902)", cols: 200, rows: 40, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax") }},
 	{id: "trail-fork", group: "Concept", title: "A fork: its divider names the run it came from, which is not shown twice; a new process in a run draws none", cols: 200, rows: 40, data: forkDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax") }},
@@ -1462,7 +1495,7 @@ var scenes = []scene{
 		setup: func(t *testing.T, m *Model) { withAntigravity(m); pick(m, "board", "shop/cart-tax") }},
 	{id: "footer-usage-three-narrow", group: "Concept", title: "Shorter still, the account with the most reserve goes", cols: 150, rows: 30, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { withAntigravity(m); pick(m, "board", "shop/cart-tax") }},
-	{id: "terminals", group: "Concept", title: "t: the workspace's terminals (board 93)", cols: 100, rows: 12, data: conceptDay, concept: true,
+	{id: "terminals", group: "Concept", title: "t: the workspace's terminals (board 910)", cols: 100, rows: 12, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/round-tax"); key(t, m, "t", "j") }},
 	{id: "terminals-rename", group: "Concept", title: "e renames in place; the daemon keeps the name", cols: 100, rows: 12, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/round-tax"); key(t, m, "t", "j", "j", "j", "e") }},
@@ -1474,7 +1507,7 @@ var scenes = []scene{
 		}},
 	{id: "terminals-stop", group: "Concept", title: "x on a running one asks first", cols: 100, rows: 13, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/round-tax"); key(t, m, "t", "j", "x") }},
-	{id: "subagents", group: "Concept", title: "v: the subagent list over the pane, newest first (board 94)", cols: 100, rows: 30, data: conceptDay, concept: true,
+	{id: "subagents", group: "Concept", title: "v: the subagent list over the pane, newest first (board 915)", cols: 100, rows: 30, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "v") }},
 	{id: "subagent-focus", group: "Concept", title: "↩: one subagent – its task, its trail, its report", cols: 100, rows: 30, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "v", "j", "enter") }},
@@ -1489,7 +1522,7 @@ var scenes = []scene{
 			a.Status, a.Cancellable, a.EndedAt = attention.SubagentCancelled, false, before(time.Second)
 			m.noteSubagent("r1", a)
 		}},
-	{id: "subagent-beside", group: "Concept", title: "↩ on a subagent from 120 columns: the pane stays on the left, the subagent opens beside it (board 94b)", cols: 140, rows: 34, data: conceptDay, concept: true,
+	{id: "subagent-beside", group: "Concept", title: "↩ on a subagent from 120 columns: the pane stays on the left, the subagent opens beside it (board 916)", cols: 140, rows: 34, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) {
 			pick(m, "inbox", "shop/round-tax")
 			stageLanes(t, m, false)
@@ -1523,7 +1556,7 @@ var scenes = []scene{
 			stageLanes(t, m, true)
 			key(t, m, "v", "t")
 		}},
-	{id: "direct-shared", group: "Concept", title: "Two direct workspaces share the project folder; a turn's changes may hold the other's (board 96)", cols: 100, rows: 30, data: directDay, concept: true,
+	{id: "direct-shared", group: "Concept", title: "Two direct workspaces share the project folder; a turn's changes may hold the other's (board 908)", cols: 100, rows: 30, data: directDay, concept: true,
 		setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/invoice") }},
 }
 

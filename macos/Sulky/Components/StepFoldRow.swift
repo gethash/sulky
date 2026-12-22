@@ -2,7 +2,7 @@ import SulkyKit
 import SwiftUI
 
 /// A finished step of the running turn folded into one node (StepTrail;
-/// board 15k): a chevron in the symbol column, then the step's calls in
+/// board 307): a chevron in the symbol column, then the step's calls in
 /// the Worked fold's words, all in `dim` – “1 edit +4 −1 · 1 command ·
 /// 1 subagent · 1m 4s · 1 failed”. A click, ↩ or Space opens and closes
 /// it, → opens, ← closes; an opened step stays open for the session. The
@@ -102,7 +102,7 @@ struct StepFoldRow: View {
     }
 }
 
-/// An ended thought in one line (Transcript; board 15k): “Thought · ” in
+/// An ended thought in one line (Transcript; board 307): “Thought · ” in
 /// `faint`, its first words in italic `dim`, cut at the end, a chevron at
 /// the trailing edge. A click or → opens it whole, and it stays open; ←
 /// or the chevron closes it. VoiceOver reads it whole either way.

@@ -75,7 +75,7 @@ struct ProjectTreeRow: View, Equatable {
 /// A workspace under its project in the tree: the state dot, its title,
 /// and one accessory, the most useful fact first (“running 40s”,
 /// “approval”, “overlaps 1”, “● #44”, “landed”, “+212 −40 · 3h”, the age;
-/// board 10e). The short name and folder are the tooltip. With summaries on,
+/// board 206). The short name and folder are the tooltip. With summaries on,
 /// a second line says what it asks or did last.
 struct TreeWorkspaceRow: View, Equatable {
     /// How much further in a started workspace sits.

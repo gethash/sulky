@@ -28,7 +28,7 @@ public struct TrailLink: Equatable, Sendable {
 /// The spine's geometry (StepTrail README): a 1 px `line-strong` hairline
 /// at the centre of the 13 pt symbol column, from 2 pt below a node's mark
 /// to 2 pt above the next one's. Rows are 18 pt. The gaps are stepped
-/// (board 15k): calls stand `Space.s1` apart, a message or thought 6 pt
+/// (board 307): calls stand `Space.s1` apart, a message or thought 6 pt
 /// above its own calls, 20 pt below whatever came before it – the start
 /// of a step – so a step reads as one block and the unbroken spine holds
 /// the steps together. The answer a finished turn ends with keeps 12 pt

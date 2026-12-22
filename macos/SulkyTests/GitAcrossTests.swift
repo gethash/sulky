@@ -54,7 +54,7 @@ struct GitAcrossTests {
         #expect(s[1].failure == "connection refused" && s[1].lines.isEmpty)
     }
 
-    /// The forge's hints (Fetch, board 40c): a sections' Fetch button needs a
+    /// The forge's hints (Fetch, board 703): a sections' Fetch button needs a
     /// repo with an origin; “branch moved” is a state per row that ranks
     /// with behind (after overlaps), the plain counts stay.
     @Test func testFetchHints() {

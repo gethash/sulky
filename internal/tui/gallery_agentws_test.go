@@ -317,7 +317,7 @@ func notInstalled(m *Model, name string) {
 func init() {
 	pickCoupon := func(t *testing.T, m *Model) { pickEntry(m, "wsproposal:p7") }
 	scenes = append(scenes,
-		scene{id: "wsproposal", group: "Agent workspaces", title: "A planning agent proposes a workspace: PROPOSED beside a pull request proposal, the block under the planner's chips (board 97)", cols: 160, rows: 24, data: planDay, concept: true,
+		scene{id: "wsproposal", group: "Agent workspaces", title: "A planning agent proposes a workspace: PROPOSED beside a pull request proposal, the block under the planner's chips (board 917)", cols: 160, rows: 24, data: planDay, concept: true,
 			setup: pickCoupon},
 		scene{id: "wsproposal-decline", group: "Agent workspaces", title: "x: decline, with a reason the planner gets after its turn", cols: 100, rows: 12, data: planDay, concept: true,
 			setup: func(t *testing.T, m *Model) {
@@ -342,7 +342,7 @@ func init() {
 			setup: func(t *testing.T, m *Model) { pickCoupon(t, m); notInstalled(m, "opencode"); key(t, m, "y") }},
 		scene{id: "wsproposal-archived", group: "Agent workspaces", title: "The planner's workspace was archived: the proposal is dim and decline only; y says why", cols: 160, rows: 24, data: planArchived, concept: true,
 			setup: func(t *testing.T, m *Model) { pickCoupon(t, m); key(t, m, "y") }},
-		scene{id: "wsproposal-stop", group: "Agent workspaces", title: "A proposal with a stop: the row and the block name it when it is not Ask (board 97)", cols: 160, rows: 24, data: planPlan, concept: true,
+		scene{id: "wsproposal-stop", group: "Agent workspaces", title: "A proposal with a stop: the row and the block name it when it is not Ask (board 917)", cols: 160, rows: 24, data: planPlan, concept: true,
 			setup: pickCoupon},
 		scene{id: "wsproposal-stop-auto", group: "Agent workspaces", title: "Auto in yellow; in a project that starts agent workspaces by itself the block says why it waits", cols: 160, rows: 24, data: planAuto, concept: true,
 			setup: func(t *testing.T, m *Model) {
@@ -359,7 +359,7 @@ func init() {
 			setup: func(t *testing.T, m *Model) { pickCoupon(t, m); key(t, m, "m") }},
 		scene{id: "wsproposal-80", group: "Agent workspaces", title: "At 80 columns the list stands alone; the keys keep their verbs", cols: 80, rows: 12, data: planDay, concept: true,
 			setup: pickCoupon},
-		scene{id: "started-list", group: "Agent workspaces", title: "Workspaces the planner started stand one level under it (↳), in the board's order among themselves (board 98)", cols: 160, rows: 34, data: planStarted, concept: true,
+		scene{id: "started-list", group: "Agent workspaces", title: "Workspaces the planner started stand one level under it (↳), in the board's order among themselves (board 918)", cols: 160, rows: 34, data: planStarted, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/coupon-tests") }},
 		scene{id: "started-from", group: "Agent workspaces", title: "Prompts the planner sent carry a dim “from <its title>” lead, not your colour; your own stays as it was", cols: 160, rows: 34, data: roundingTalk, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/cart-rounding") }},

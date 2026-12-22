@@ -224,3 +224,30 @@ func TestUnwrapShell(t *testing.T) {
 		}
 	}
 }
+
+// MCPTool reads Claude's permission request only with the server it names
+// in _meta: the tool's name alone cannot be split where a server's name
+// holds "__" (issue #48).
+func TestMCPToolClaude(t *testing.T) {
+	meta := func(server string) json.RawMessage {
+		return json.RawMessage(`{"claudeCode":{"toolName":"mcp__a__b__c","mcpServer":{"name":"` + server + `","source":"dynamic"}}}`)
+	}
+	for _, c := range []struct {
+		name         string
+		tc           ToolCallInfo
+		server, tool string
+		ok           bool
+	}{
+		{"server in meta", ToolCallInfo{Name: "mcp__a__b__c", RawInput: json.RawMessage(`{"x":1}`), Meta: meta("a__b")}, "a__b", "c", true},
+		{"name from meta", ToolCallInfo{Meta: meta("a")}, "a", "b__c", true},
+		{"normalised server", ToolCallInfo{Name: "mcp__my_tools__echo", Meta: meta("my tools")}, "my tools", "echo", true},
+		{"other server", ToolCallInfo{Name: "mcp__a__b__c", Meta: meta("z")}, "", "", false},
+		{"no server", ToolCallInfo{Name: "mcp__sulky__commit", Meta: json.RawMessage(`{"claudeCode":{"toolName":"mcp__sulky__commit"}}`)}, "", "", false},
+		{"not an MCP tool", ToolCallInfo{Name: "Bash", Meta: meta("a")}, "", "", false},
+	} {
+		server, tool, args, ok := c.tc.MCPTool()
+		if server != c.server || tool != c.tool || ok != c.ok || (ok && string(args) != string(c.tc.RawInput)) {
+			t.Errorf("%s: %q %q %s %v", c.name, server, tool, args, ok)
+		}
+	}
+}

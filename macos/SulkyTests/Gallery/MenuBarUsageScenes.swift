@@ -79,7 +79,7 @@ enum MenuBarUsageFixtures {
 
 extension Scenes {
     static let menuBarUsageScenes: [GalleryScene] = [
-        GalleryScene(id: "05-menubar-accounts", source: .board, title: "Menu bar extra: three accounts and model groups, OpenCode silent",
+        GalleryScene(id: "108-menubar-accounts", source: .board, title: "Menu bar extra: three accounts and model groups, OpenCode silent",
                      width: 420, ground: Palette.raised) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Array(Fixtures.needs.prefix(3)))
             m.planUsage = MenuBarUsageFixtures.threeAccounts
@@ -87,13 +87,13 @@ extension Scenes {
         },
         // The same menu on a screen too short for it: the part above the
         // foot scrolls, Quit stays.
-        GalleryScene(id: "05c-menubar-short-screen", source: .component, title: "Menu bar extra on a short screen: the limits scroll, the foot stays",
+        GalleryScene(id: "108-menubar-short-screen", source: .component, title: "Menu bar extra on a short screen: the limits scroll, the foot stays",
                      width: 420, ground: Palette.raised) {
             let m = AppModel.staged(status: Fixtures.status, inbox: Array(Fixtures.needs.prefix(3)))
             m.planUsage = MenuBarUsageFixtures.threeAccounts
             return AnyView(MenuBarContent(screenHeight: 640).environment(m))
         },
-        GalleryScene(id: "05b-meter-week", source: .board, title: "The menu bar meter: a week binds (Antigravity CLI), Codex at its limit",
+        GalleryScene(id: "109-meter-week", source: .board, title: "The menu bar meter: a week binds (Antigravity CLI), Codex at its limit",
                      width: 560) {
             AnyView(HStack(alignment: .top, spacing: 24) {
                 MenuBarUsageFixtures.tile(MenuBarUsageFixtures.weekBinds, inbox: Array(Fixtures.needs.prefix(2)))
