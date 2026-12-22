@@ -114,8 +114,12 @@ func attachOnce(b testing.TB, s *Supervisor, st *store.Store) {
 		b.Fatal(err)
 	}
 	<-l.done
-	for s.liveCount() > 0 { // onDisconnect lets it go
-		time.Sleep(time.Millisecond)
+	// onDisconnect lets it go. Polled every millisecond, not with
+	// testenv.Eventually's 50: benchmarks time this call.
+	for deadline := time.Now().Add(10 * time.Second); s.liveCount() > 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			b.Fatal("session s1 still live 10s after its read loop ended")
+		}
 	}
 }
 

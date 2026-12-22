@@ -443,6 +443,7 @@ Where: `internal/testenv/`
 
 - `build.go` – builds sulky and fakeagent once
 - `testenv.go` – minimal environment, `Eventually`, `LeaveSession` (drops a surrounding sulky session's git hooks and variables)
+- `shims.go` – `Shims`/`KillShims`: finds and ends the session and terminal shims a test's daemon left, with what they run
 
 Tests: used by the daemon and TUI tests
 
