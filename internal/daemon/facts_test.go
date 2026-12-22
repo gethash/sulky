@@ -676,7 +676,14 @@ command = ["/bin/echo"]
 }
 
 // TestRateLimitResetsAt: the reset time of a rate limit reaches the session
-// and the inbox, and goes when the session leaves the state.
+// and the inbox, and goes when the session leaves the state; a turn the
+// agent reports as failed on the side (Codex' threadStatus systemError) but
+// answers with end_turn reaches them as an error with the agent's text, not
+// as a turn to review, and the next prompt clears it; and a limit in
+// another harness's shape reaches the session as a rate limit with the
+// harness's words: OpenCode's error name with its delay, and Codex' 429
+// reported on the side before a turn that ends normally. Each error or
+// limit puts one entry in the inbox.
 func TestRateLimitResetsAt(t *testing.T) {
 	e := factsEnv(t)
 	var s store.Session
@@ -693,20 +700,15 @@ func TestRateLimitResetsAt(t *testing.T) {
 	if x := e.session("web"); x.RateLimitResetsAt != 0 {
 		t.Fatalf("reset time must go with the state: %+v", x)
 	}
-}
 
-// TestSystemErrorTurn: a turn the agent reports as failed on the side
-// (Codex' threadStatus systemError) but answers with end_turn reaches the
-// session and the inbox as an error with the agent's text, not as a turn
-// to review; the next prompt clears it.
-func TestSystemErrorTurn(t *testing.T) {
-	e := factsEnv(t)
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "SYSERR"}, nil)
-	s := e.waitState("web", attention.Error)
+	// A turn the agent reports as failed on the side but answers with
+	// end_turn: an error with the agent's text, not a turn to review; the
+	// next prompt clears it.
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "SYSERR"}, nil)
+	s = e.waitState("web", attention.Error)
 	if s.LastError != "fake system error" {
 		t.Fatalf("last error: %q", s.LastError)
 	}
-	var inbox api.InboxResult
 	e.must(api.MInboxList, nil, &inbox)
 	if len(inbox.Entries) != 1 || inbox.Entries[0].State != attention.Error || inbox.Entries[0].LastError != "fake system error" || inbox.Entries[0].Review != nil {
 		t.Fatalf("inbox: %+v", inbox.Entries)
@@ -716,17 +718,13 @@ func TestSystemErrorTurn(t *testing.T) {
 	if x := e.waitState("web", attention.AwaitingInput); x.LastError != "" {
 		t.Fatalf("the next prompt clears it: %q", x.LastError)
 	}
-}
 
-// TestLimitShapes: a limit in another harness's shape reaches the
-// session as a rate limit with the harness's words: OpenCode's error
-// name with its delay, and Codex' 429 reported on the side before a turn
-// that ends normally.
-func TestLimitShapes(t *testing.T) {
-	e := factsEnv(t)
+	// A limit in another harness's shape: OpenCode's error name with its
+	// delay, then Codex' 429 reported on the side before a turn that ends
+	// normally.
 	before := time.Now().Unix()
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "RATELIMIT:opencode"}, nil)
-	s := e.waitState("web", attention.RateLimited)
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "RATELIMIT:opencode"}, nil)
+	s = e.waitState("web", attention.RateLimited)
 	if s.LastError != "Rate limited by provider" {
 		t.Fatalf("opencode: %q", s.LastError)
 	}
@@ -734,12 +732,19 @@ func TestLimitShapes(t *testing.T) {
 		at := e.session("web").RateLimitResetsAt
 		return at >= before+60 && at <= time.Now().Unix()+61
 	})
-
+	e.must(api.MInboxList, nil, &inbox)
+	if len(inbox.Entries) != 1 || inbox.Entries[0].State != attention.RateLimited || inbox.Entries[0].LastError != "Rate limited by provider" {
+		t.Fatalf("inbox: %+v", inbox.Entries)
+	}
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "SYSERR:limit"}, nil)
 	e.eventually(5*time.Second, "codex 429", func() bool {
 		x := e.session("web")
 		return x.State == attention.RateLimited && x.LastError == "fake system error" && x.RateLimitResetsAt == 0
 	})
+	e.must(api.MInboxList, nil, &inbox)
+	if len(inbox.Entries) != 1 || inbox.Entries[0].State != attention.RateLimited || inbox.Entries[0].LastError != "fake system error" {
+		t.Fatalf("inbox: %+v", inbox.Entries)
+	}
 }
 
 // TestGitFacts: status carries each repo's change size and branch
@@ -1322,11 +1327,47 @@ func TestClaudeBashTitle(t *testing.T) {
 // command facts in session.transcript: the command apart from the cd the
 // model put in front (a folder inside the workspace relative, one outside
 // absolute), the exit status of the one that failed, and when each ran;
-// the same after a restart, which rebuilds them from the log.
+// the live events of the calls carry the same facts, so a UI that appends
+// them live shows the command, folder, exit status and times without a
+// reload; the same after a restart, which rebuilds them from the log.
 func TestCommandFacts(t *testing.T) {
 	e := factsEnv(t)
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "CMDRUNS"}, nil)
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
+	e.waitState("web", attention.AwaitingInput)
+	c, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "CMDRUNS"}, nil)
 	e.waitSummary("web", "ran 5")
+	// The live events of the calls carry the same command facts as the
+	// transcript, so a UI that appends them live shows the command, folder,
+	// exit status and times without a reload.
+	last := map[string]supervisor.SessionEventData{} // the latest event of each call that names its command
+	timeout := time.After(10 * time.Second)
+	for ended := 0; ended < 5; {
+		select {
+		case m := <-c.Events:
+			var d supervisor.SessionEventData
+			if m.Type != bus.SessionEvent || decode(m.Data, &d) != nil || d.Command == "" {
+				continue
+			}
+			if d.Kind != attention.KindToolCall && d.Kind != attention.KindToolUpdate {
+				t.Fatalf("command facts on a %s event: %+v", d.Kind, d)
+			}
+			if d.EndedTS > 0 && last[d.ToolCallID].EndedTS == 0 {
+				ended++
+			}
+			last[d.ToolCallID] = d
+		case <-timeout:
+			t.Fatalf("live events: %+v", last)
+		}
+	}
 	type facts struct {
 		command, cwd string
 		exit         *int
@@ -1339,6 +1380,15 @@ func TestCommandFacts(t *testing.T) {
 		"toolu_cmd3": {"make test", "", &two, "failed"},
 		"toolu_cmd4": {"echo hi", "", nil, "completed"},
 		"toolu_cmd5": {"pwd", "/tmp", nil, "completed"},
+	}
+	for id, w := range want {
+		d := last[id]
+		if d.Command != w.command || d.Cwd != w.cwd || !reflect.DeepEqual(d.ExitCode, w.exit) {
+			t.Errorf("%s: %+v", id, d)
+		}
+		if d.StartedTS == 0 || d.EndedTS < d.StartedTS {
+			t.Errorf("%s ran from %d to %d", id, d.StartedTS, d.EndedTS)
+		}
 	}
 	check := func(when string) {
 		t.Helper()
@@ -1368,69 +1418,19 @@ func TestCommandFacts(t *testing.T) {
 	check("after a restart")
 }
 
-// TestCommandFactsLive: the live events of the CMDRUNS calls carry the same
-// command facts as the transcript, so a UI that appends them live shows the
-// command, folder, exit status and times without a reload.
-func TestCommandFactsLive(t *testing.T) {
-	e := factsEnv(t)
-	var s store.Session
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
-	e.waitState("web", attention.AwaitingInput)
-	c, err := api.Dial(e.layout.APISocket())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "CMDRUNS"}, nil)
-
-	last := map[string]supervisor.SessionEventData{} // the latest event of each call that names its command
-	timeout := time.After(10 * time.Second)
-	for ended := 0; ended < 5; {
-		select {
-		case m := <-c.Events:
-			var d supervisor.SessionEventData
-			if m.Type != bus.SessionEvent || decode(m.Data, &d) != nil || d.Command == "" {
-				continue
-			}
-			if d.Kind != attention.KindToolCall && d.Kind != attention.KindToolUpdate {
-				t.Fatalf("command facts on a %s event: %+v", d.Kind, d)
-			}
-			if d.EndedTS > 0 && last[d.ToolCallID].EndedTS == 0 {
-				ended++
-			}
-			last[d.ToolCallID] = d
-		case <-timeout:
-			t.Fatalf("live events: %+v", last)
-		}
-	}
-	two := 2
-	for id, w := range map[string]struct {
-		command, cwd string
-		exit         *int
-	}{
-		"toolu_cmd1": {"ls", "", nil},
-		"toolu_cmd2": {"ls", "sub", nil},
-		"toolu_cmd3": {"make test", "", &two},
-		"toolu_cmd4": {"echo hi", "", nil},
-		"toolu_cmd5": {"pwd", "/tmp", nil},
-	} {
-		d := last[id]
-		if d.Command != w.command || d.Cwd != w.cwd || !reflect.DeepEqual(d.ExitCode, w.exit) {
-			t.Errorf("%s: %+v", id, d)
-		}
-		if d.StartedTS == 0 || d.EndedTS < d.StartedTS {
-			t.Errorf("%s ran from %d to %d", id, d.StartedTS, d.EndedTS)
-		}
-	}
-}
-
 // TestPlanMarkdown: Claude's plan mode leaves its plan as markdown (the
 // switch_mode request's rawInput.plan, then a markdown plan_update):
 // Session.plan_markdown and the session.plan event carry it, across a
-// restart; a later turn's checklist replaces it.
+// restart; a later turn's checklist replaces it. A markdown plan is an
+// entry of the transcript, one per turn, before the request that carried
+// it (they share a seq), and a live event of kind plan with the turn it
+// came in; a plan of a later turn (Antigravity's plan file) is another
+// entry, and the transcript after a restart has the same entries.
+// Session.last_plan keeps the newest markdown plan whatever clears the
+// plan line: Claude's (a switch_mode request with the plan, its answer)
+// outlives a later turn's checklist and a daemon restart, and Antigravity's
+// plan file (a write of implementation_plan.md, no request) replaces it as
+// a newer plan, revised in place by the next write.
 func TestPlanMarkdown(t *testing.T) {
 	e := factsEnv(t)
 	var s store.Session
@@ -1440,64 +1440,15 @@ func TestPlanMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
 	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
 		t.Fatal(err)
 	}
+	defer func() { c.Close() }()
 	const plan = "# Write hi.txt\n\n1. Write hi.txt with one line.\n2. Check that it reads hi."
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PLANEXIT"}, nil)
-	a := e.waitApproval("web")
-	// the approval names the plan, never the request's JSON (issue #8)
-	if a.Detail != "Write hi.txt · 4 lines" {
-		t.Fatalf("the approval's detail: %q", a.Detail)
+	last := func() *store.LastPlan { return e.session("web").LastPlan }
+	if last() != nil {
+		t.Fatalf("a plan before any: %+v", last())
 	}
-	timeout := time.After(5 * time.Second)
-	for got := ""; got != plan; {
-		select {
-		case ev := <-c.Events:
-			var p supervisor.SessionPlan
-			if ev.Type == bus.SessionPlan && decode(ev.Data, &p) == nil {
-				got = p.PlanMarkdown
-			}
-		case <-timeout:
-			t.Fatalf("no session.plan with the markdown plan (last %q)", got)
-		}
-	}
-	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "allow_once"}, nil)
-	e.waitSummary("web", "plan approved: default")
-	e.eventually(5*time.Second, "the markdown plan in the session", func() bool { return e.session("web").PlanMarkdown == plan })
-	e.killDaemon()
-	e.startDaemon()
-	if got := e.session("web").PlanMarkdown; got != plan {
-		t.Fatalf("after a restart: %q", got)
-	}
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PLAN:2"}, nil)
-	e.waitSummary("web", "planned 2")
-	e.eventually(5*time.Second, "a later turn's checklist in its place", func() bool {
-		x := e.session("web")
-		return x.PlanMarkdown == "" && len(x.Plan) == 2
-	})
-}
-
-// TestPlanEntries: a markdown plan is an entry of the transcript, one per
-// turn, before the request that carried it (they share a seq), and a live
-// event of kind plan with the turn it came in; a plan of a later turn
-// (Antigravity's plan file) is another entry. The transcript after a
-// restart has the same entries.
-func TestPlanEntries(t *testing.T) {
-	e := factsEnv(t)
-	var s store.Session
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
-	e.waitState("web", attention.AwaitingInput)
-	c, err := api.Dial(e.layout.APISocket())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	const claude = "# Write hi.txt\n\n1. Write hi.txt with one line.\n2. Check that it reads hi."
 	prompt := func(text string) {
 		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: text}, nil)
 	}
@@ -1516,41 +1467,106 @@ func TestPlanEntries(t *testing.T) {
 		return
 	}
 
+	// Claude asks to leave plan mode with the plan; the approval names the
+	// plan, never the request's JSON (issue #8).
 	prompt("PLANEXIT")
 	a := e.waitApproval("web")
+	if a.Detail != "Write hi.txt · 4 lines" {
+		t.Fatalf("the approval's detail: %q", a.Detail)
+	}
+	// Live: the plan event before its request (they share a seq), and the
+	// session.plan event with the markdown plan and the last plan.
 	var ev []supervisor.SessionEventData // plan and permission events, in order
+	var sp supervisor.SessionPlan
 	timeout := time.After(5 * time.Second)
-	for len(ev) < 2 {
+	for len(ev) < 2 || sp.PlanMarkdown != plan || sp.LastPlan == nil || sp.LastPlan.Markdown != plan {
 		select {
 		case m := <-c.Events:
-			var d supervisor.SessionEventData
-			if m.Type == bus.SessionEvent && decode(m.Data, &d) == nil && (d.Kind == attention.KindPlan && d.Text != "" || d.Kind == attention.KindPermission) {
-				ev = append(ev, d)
+			switch m.Type {
+			case bus.SessionEvent:
+				var d supervisor.SessionEventData
+				if decode(m.Data, &d) == nil && (d.Kind == attention.KindPlan && d.Text != "" || d.Kind == attention.KindPermission) {
+					ev = append(ev, d)
+				}
+			case bus.SessionPlan:
+				var p supervisor.SessionPlan
+				if decode(m.Data, &p) == nil {
+					sp = p
+				}
 			}
 		case <-timeout:
-			t.Fatalf("live events: %+v", ev)
+			t.Fatalf("live events: %+v, session.plan %+v", ev, sp)
 		}
 	}
-	if ev[0].Kind != attention.KindPlan || ev[0].Text != claude || ev[0].Turn == 0 || ev[1].Kind != attention.KindPermission || ev[0].Seq != ev[1].Seq {
+	if ev[0].Kind != attention.KindPlan || ev[0].Text != plan || ev[0].Turn == 0 || ev[1].Kind != attention.KindPermission || ev[0].Seq != ev[1].Seq {
 		t.Fatalf("plan event before its request: %+v", ev)
 	}
 	turn := ev[0].Turn
 	got, permSeq, before := plans()
-	if len(got) != 1 || got[0].Text != claude || !before || got[0].Seq != permSeq {
+	if len(got) != 1 || got[0].Text != plan || !before || got[0].Seq != permSeq {
 		t.Fatalf("transcript: plans %+v, request at %d, plan before it: %v", got, permSeq, before)
+	}
+	if x := last(); x == nil || x.Markdown != plan || x.Decided != nil || x.At == 0 || x.Turn == 0 {
+		t.Fatalf("asked: %+v", x)
 	}
 	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "allow_once"}, nil)
 	e.waitSummary("web", "plan approved: default")
-	// the markdown update after the answer repeats the plan: still one entry
+	// The markdown update after the answer repeats the plan: still one entry.
 	if got, _, _ := plans(); len(got) != 1 {
 		t.Fatalf("after the answer: %+v", got)
 	}
+	e.eventually(5*time.Second, "the answer to the plan", func() bool {
+		x := last()
+		return x != nil && x.Decided != nil && x.Decided.Kind == "allow_once" && x.Decided.Name == "Yes, manually approve edits" && x.Decided.At >= x.At
+	})
+	e.eventually(5*time.Second, "the markdown plan in the session", func() bool { return e.session("web").PlanMarkdown == plan })
+	askedAt := last().At
 
-	// another turn, another plan (Antigravity writes a plan file)
+	// A restart rebuilds the markdown plan from the log.
+	e.killDaemon()
+	e.startDaemon()
+	if got := e.session("web").PlanMarkdown; got != plan {
+		t.Fatalf("after a restart: %q", got)
+	}
+
+	// A later turn's checklist clears the plan line, not the last plan; a
+	// restart rebuilds the last plan from the log.
+	prompt("PLAN:2")
+	e.waitSummary("web", "planned 2")
+	e.eventually(5*time.Second, "the checklist in the plan line's place", func() bool {
+		x := e.session("web")
+		return x.PlanMarkdown == "" && len(x.Plan) == 2
+	})
+	e.killDaemon()
+	e.startDaemon()
+	if x := last(); x == nil || x.Markdown != plan || x.At != askedAt || x.Turn != turn || x.Decided == nil {
+		t.Fatalf("last plan after a restart: %+v", x)
+	}
+
+	// Antigravity: the written plan file is a newer plan; its revision
+	// replaces it, with no answer to wait for. The subscription died with
+	// the daemon, so dial again.
+	c.Close()
+	c, err = api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	prompt("PLANFILE:1")
 	e.waitSummary("web", "Review it with `/artifact` and reply to approve.")
+	e.eventually(5*time.Second, "the plan file as the last plan", func() bool {
+		x := last()
+		return x != nil && x.Markdown != plan && strings.Contains(x.Markdown, "Revision 1.") && x.Decided == nil && x.Turn > turn &&
+			strings.HasSuffix(x.Path, "/brain/"+e.session("web").ACPSessionID+"/implementation_plan.md") && e.session("web").PlanMarkdown == x.Markdown
+	})
+	path := last().Path
 	e.eventually(5*time.Second, "a second plan entry", func() bool { got, _, _ := plans(); return len(got) == 2 })
-	for {
+	// The live plan event of the second turn, then a restart folds the same
+	// entries from the log.
+	found := false
+	for !found {
 		select {
 		case m := <-c.Events:
 			var d supervisor.SessionEventData
@@ -1561,93 +1577,16 @@ func TestPlanEntries(t *testing.T) {
 				e.killDaemon()
 				e.startDaemon()
 				got, _, _ := plans()
-				if len(got) != 2 || got[0].Text != claude || !strings.Contains(got[1].Text, "Revision 1.") {
+				if len(got) != 2 || got[0].Text != plan || !strings.Contains(got[1].Text, "Revision 1.") {
 					t.Fatalf("after a restart: %+v", got)
 				}
-				return
+				found = true
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("no live plan event of the second turn")
 		}
 	}
-}
 
-// TestLastPlan: Session.last_plan keeps the newest markdown plan whatever
-// clears the plan line: Claude's (a switch_mode request with the plan, its
-// answer) outlives a later turn's checklist and a daemon restart, and
-// Antigravity's plan file (a write of implementation_plan.md, no request)
-// replaces it as a newer plan, revised in place by the next write.
-func TestLastPlan(t *testing.T) {
-	e := factsEnv(t)
-	var s store.Session
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
-	e.waitState("web", attention.AwaitingInput)
-	c, err := api.Dial(e.layout.APISocket())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	const claude = "# Write hi.txt\n\n1. Write hi.txt with one line.\n2. Check that it reads hi."
-	prompt := func(text string) {
-		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: text}, nil)
-	}
-	last := func() *store.LastPlan { return e.session("web").LastPlan }
-
-	if last() != nil {
-		t.Fatalf("a plan before any: %+v", last())
-	}
-	prompt("PLANEXIT")
-	a := e.waitApproval("web")
-	timeout := time.After(5 * time.Second)
-	for got := (*store.LastPlan)(nil); got == nil || got.Markdown != claude; {
-		select {
-		case ev := <-c.Events:
-			var p supervisor.SessionPlan
-			if ev.Type == bus.SessionPlan && decode(ev.Data, &p) == nil {
-				got = p.LastPlan
-			}
-		case <-timeout:
-			t.Fatalf("no session.plan with the last plan (last %+v)", got)
-		}
-	}
-	if x := last(); x == nil || x.Markdown != claude || x.Decided != nil || x.At == 0 || x.Turn == 0 {
-		t.Fatalf("asked: %+v", x)
-	}
-	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "allow_once"}, nil)
-	e.waitSummary("web", "plan approved: default")
-	e.eventually(5*time.Second, "the answer to the plan", func() bool {
-		x := last()
-		return x != nil && x.Decided != nil && x.Decided.Kind == "allow_once" && x.Decided.Name == "Yes, manually approve edits" && x.Decided.At >= x.At
-	})
-	askedAt, turn := last().At, last().Turn
-
-	// a later turn's checklist clears the plan line, not the last plan; a
-	// restart rebuilds it from the log
-	prompt("PLAN:2")
-	e.waitSummary("web", "planned 2")
-	e.eventually(5*time.Second, "the checklist in the plan line's place", func() bool {
-		x := e.session("web")
-		return x.PlanMarkdown == "" && len(x.Plan) == 2
-	})
-	e.killDaemon()
-	e.startDaemon()
-	if x := last(); x == nil || x.Markdown != claude || x.At != askedAt || x.Turn != turn || x.Decided == nil {
-		t.Fatalf("after a restart: %+v", x)
-	}
-
-	// Antigravity: the written plan file is a newer plan; its revision
-	// replaces it, with no answer to wait for
-	prompt("PLANFILE:1")
-	e.waitSummary("web", "Review it with `/artifact` and reply to approve.")
-	e.eventually(5*time.Second, "the plan file as the last plan", func() bool {
-		x := last()
-		return x != nil && x.Markdown != claude && strings.Contains(x.Markdown, "Revision 1.") && x.Decided == nil && x.Turn > turn &&
-			strings.HasSuffix(x.Path, "/brain/"+e.session("web").ACPSessionID+"/implementation_plan.md") && e.session("web").PlanMarkdown == x.Markdown
-	})
-	path := last().Path
 	prompt("PLANFILE:2")
 	e.eventually(5*time.Second, "the revised plan file", func() bool {
 		x := last()
