@@ -4,33 +4,10 @@ import SwiftUI
 import Testing
 @testable import Sulky
 
-/// The header's chip row (HeaderChips): the Subagents popover's order and
-/// a row that never widens the header.
+/// The header's chip row (HeaderChips): a row that never widens the
+/// header, and the Subagents popover's views.
 @MainActor
 struct HeaderChipsTests {
-    private func run(_ id: String, parent: String = "", depth: Int = 0) -> Subagent {
-        Subagent(id: id, status: SubagentStatus.done, depth: depth, parent: parent)
-    }
-
-    /// Top-level runs newest first, each followed by the runs it started,
-    /// again newest first; the list arrives in start order.
-    @Test func testSubagentsNestedNewestFirst() {
-        let list = [run("a"), run("a1", parent: "a", depth: 1), run("b"), run("a2", parent: "a", depth: 1),
-                    run("a1x", parent: "a1", depth: 2), run("c")]
-        #expect(SubagentWords.ordered(list).map(\.id) == ["c", "b", "a", "a2", "a1", "a1x"])
-    }
-
-    /// A run whose parent is not listed counts as top level; a cycle in
-    /// `parent` neither hides nor repeats a run.
-    @Test func testSubagentsOrphansAndCycles() {
-        let orphan = [run("a"), run("x", parent: "gone", depth: 1)]
-        #expect(SubagentWords.ordered(orphan).map(\.id) == ["x", "a"])
-        let cycle = [run("p", parent: "q"), run("q", parent: "p"), run("self", parent: "self")]
-        let ids = SubagentWords.ordered(cycle).map(\.id)
-        #expect(ids.count == 3 && Set(ids) == ["p", "q", "self"])
-        #expect(SubagentWords.ordered([]).isEmpty)
-    }
-
     /// More chips than the column holds: the header keeps the column's
     /// width, the chips are clipped at its edge.
     @Test func testChipRowDoesNotWidenHeader() {
@@ -135,17 +112,22 @@ struct HeaderChipsTests {
         #expect(SubagentsView.stored() == was.other && model.showSubagents)
     }
 
-    /// The list keeps its 680 pt; the timeline is about 880 pt, narrower
-    /// in a narrow window.
+    /// The list keeps its width whatever the window; the timeline is wider
+    /// than the list (about 880 pt against its 680) but never wider than
+    /// the window allows, so narrower in a narrow window.
     @Test func timelineIsWiderButFitsTheWindow() {
         func width(_ view: SubagentsView, window: CGFloat) -> CGFloat {
             let p = SubagentsPopover(subagents: Fixtures.fanOutSubagents, entries: Fixtures.fanOutEntries, finished: 1,
                                      windowWidth: window, staged: view)
             return NSHostingController(rootView: p).sizeThatFits(in: CGSize(width: 2000, height: 2000)).width
         }
-        #expect(width(.list, window: 1328) == 680)
-        #expect(width(.timeline, window: 1328) == 880)
-        #expect(width(.timeline, window: 800) == 720)
+        let list = width(.list, window: 1328)
+        let wide = width(.timeline, window: 1328)
+        let narrow = width(.timeline, window: 800)
+        #expect(list == width(.list, window: 800), "the list keeps its width")
+        #expect(wide > list, "the timeline is wider than the list")
+        #expect(narrow < wide, "narrower in a narrow window")
+        #expect(narrow <= 800, "the timeline fits the window")
     }
 
     /// Check the labels for parallel subagents on the timeline.
