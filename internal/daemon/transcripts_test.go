@@ -2,11 +2,8 @@ package daemon_test
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
@@ -52,61 +49,26 @@ func (e *env) sameAsFold(ref string, before int64, limit int) api.SessionTranscr
 	return tr
 }
 
-// sameWhile compares the transcript with a fresh fold, also a short page
-// and pages back, until done holds.
-func (e *env) sameWhile(ref string, done func() bool) {
-	e.t.Helper()
-	e.eventually(15*time.Second, ref+": condition while reading the transcript", func() bool {
-		tr := e.sameAsFold(ref, 0, 0)
-		e.sameAsFold(ref, 0, 7)
-		if n := len(tr.Entries); n > 2 {
-			e.sameAsFold(ref, tr.Entries[n/2].Seq, 5)
-		}
-		return done()
-	})
-}
-
-// TestTranscriptCache: session.transcript reads each log on from where
-// it stopped and still answers what a fold of the whole log gives: during
-// and after turns, a message that grows between calls, paging back, a
-// stop and reclaim (a new process epoch), a crash and its reclaim, who
-// decided an approval, and a log replaced by a shorter one.
+// TestTranscriptCache: session.transcript still answers what a fold of the
+// whole log gives across a real process epoch — a stop and reclaim, a
+// crash and its reclaim — and who decided an approval comes from the
+// daemon's store, not the log. The cache's own continuation across
+// appends, a partial last line, paging back, a replaced or removed log,
+// eviction and concurrency are proven in process in
+// transcripts_internal_test.go.
 func TestTranscriptCache(t *testing.T) {
 	e := turnsEnv(t)
 	target := api.Target{Workspace: "web"}
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hi"}, nil)
-	// Awaiting input alone can be the moment after the handshake, before
-	// the first prompt's turn: wait for its answer.
 	e.waitSummary("web", "echo: hi")
-	e.sameAsFold("web", 0, 0)
 
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "LONG:30"}, nil)
-	e.sameWhile("web", func() bool { return e.session("web").LastSummary == "long 30" })
-	tr := e.sameAsFold("web", 0, 0)
-	if len(tr.Entries) < 60 {
-		t.Fatalf("entries after LONG:30: %d", len(tr.Entries))
-	}
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "SLOW"}, nil)
-	e.sameWhile("web", func() bool { return e.session("web").State == attention.AwaitingInput })
-	tr = e.sameAsFold("web", 0, 0)
-	if last := tr.Entries[len(tr.Entries)-2]; last.Kind != attention.KindMessage || !strings.Contains(last.Text, "chunk 0") || !strings.Contains(last.Text, "chunk 9") {
-		t.Fatalf("a message read in parts: %+v", tr.Entries[len(tr.Entries)-3:])
-	}
-	// paging back to the start
-	for before := int64(0); ; {
-		page := e.sameAsFold("web", before, 10)
-		if !page.More {
-			break
-		}
-		before = page.Entries[0].Seq
-	}
-
-	// who decided, on the daemon's copy of the entries
+	// who decided, on the daemon's copy of the entries (the log does not
+	// say; the daemon's approval rows do)
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "PERMIT"}, nil)
 	a := e.waitApproval("web")
-	e.sameAsFold("web", 0, 0)
 	e.must(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: "allow_once"}, nil)
 	e.waitSummary("web", "permission: allow-once")
+	var tr api.SessionTranscriptResult
 	e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: target}, &tr)
 	var decided string
 	for _, x := range tr.Entries {
@@ -117,9 +79,9 @@ func TestTranscriptCache(t *testing.T) {
 	if decided != "user" {
 		t.Fatalf("decision entry: decided by %q in %+v", decided, tr.Entries[len(tr.Entries)-4:])
 	}
-	e.sameAsFold("web", 0, 0)
 
-	// stop and reclaim: the log goes on with a new epoch
+	// stop and reclaim: the log goes on with a new process epoch, and the
+	// cache still answers what a fresh fold gives
 	e.must(api.MSessionStop, target, nil)
 	e.waitState("web", attention.Stopped)
 	e.sameAsFold("web", 0, 0)
@@ -127,43 +89,11 @@ func TestTranscriptCache(t *testing.T) {
 	e.must(api.MSessionReclaim, target, &rc)
 	e.waitState("web", attention.AwaitingInput)
 	e.sameAsFold("web", 0, 0)
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "LONG:5"}, nil)
-	e.sameWhile("web", func() bool { return e.session("web").LastSummary == "long 5" })
 
-	// a crash and its reclaim
+	// a crash and its reclaim: another new epoch
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "CRASH"}, nil)
-	e.sameWhile("web", func() bool { return e.session("web").State == attention.Error })
+	e.waitState("web", attention.Error)
 	e.must(api.MSessionReclaim, target, &rc)
 	e.waitState("web", attention.AwaitingInput)
-	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: target, Text: "LONG:3"}, nil)
-	e.sameWhile("web", func() bool { return e.session("web").LastSummary == "long 3" })
-
-	// a log cut short in place, then replaced by another, shorter file:
-	// folded from the start
-	e.must(api.MSessionStop, target, nil)
-	e.waitState("web", attention.Stopped)
-	e.waitEnded("web")
-	full := e.sameAsFold("web", 0, 0)
-	path := e.layout.Events(full.Session.ID)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.SplitAfter(string(data), "\n")
-	if err := os.Truncate(path, int64(len(strings.Join(lines[:len(lines)/2], "")))); err != nil {
-		t.Fatal(err)
-	}
-	if cut := e.sameAsFold("web", 0, 0); cut.LastSeq >= full.LastSeq {
-		t.Fatalf("last seq after the cut: %d of %d", cut.LastSeq, full.LastSeq)
-	}
-	other := filepath.Join(filepath.Dir(path), "other.jsonl")
-	if err := os.WriteFile(other, []byte(strings.Join(lines[:10], "")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(other, path); err != nil {
-		t.Fatal(err)
-	}
-	if short := e.sameAsFold("web", 0, 0); short.LastSeq != 10 {
-		t.Fatalf("last seq of the shorter log: %d", short.LastSeq)
-	}
+	e.sameAsFold("web", 0, 0)
 }

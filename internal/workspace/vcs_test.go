@@ -1351,3 +1351,128 @@ func TestCommitReportsGitFailures(t *testing.T) {
 		})
 	}
 }
+
+// pushedBranch is a worktree branch with one commit, pushed to a bare
+// origin, and a second clone where someone else works.
+func pushedBranch(t *testing.T) (r store.WorkspaceRepo, bare, other string) {
+	t.Helper()
+	tmp := t.TempDir()
+	site := filepath.Join(tmp, "site")
+	os.MkdirAll(site, 0o755)
+	gitInit(t, site)
+	bare = filepath.Join(tmp, "origin.git")
+	run(t, tmp, "init", "-q", "--bare", bare)
+	run(t, site, "remote", "add", "origin", bare)
+	run(t, site, "push", "-q", "origin", "trunk")
+	wt := filepath.Join(tmp, "wt")
+	run(t, site, "worktree", "add", "-q", "-b", "sulky/x", wt, "trunk")
+	r = store.WorkspaceRepo{RepoID: "p/site", Path: wt, Branch: "sulky/x", Base: "trunk", IsWorktree: true}
+	os.WriteFile(filepath.Join(wt, "one.txt"), []byte("1\n"), 0o644)
+	run(t, wt, "add", ".")
+	run(t, wt, "commit", "-qm", "one")
+	if err := Push(r); err != nil {
+		t.Fatalf("first push: %v", err)
+	}
+	other = filepath.Join(tmp, "other")
+	run(t, tmp, "clone", "-q", "-b", "sulky/x", bare, other)
+	return r, bare, other
+}
+
+// A push origin refuses because its branch has commits the local one lacks
+// is a *PushRejected whatever the person's language (LC_ALL=C); RemoteOnly
+// then says how many commits those are and whether they are earlier
+// versions of the branch's own (an amend, a rebase) or someone else's. Any
+// other refusal stays a plain error, and nothing is ever forced.
+func TestPushRejectedAndRemoteOnly(t *testing.T) {
+	t.Parallel()
+	rejected := func(t *testing.T, r store.WorkspaceRepo) *PushRejected {
+		t.Helper()
+		var rej *PushRejected
+		if err := Push(r); !errors.As(err, &rej) {
+			t.Fatalf("push: want *PushRejected, got %v", err)
+		} else if rej.Repo != "p/site" || rej.Branch != "sulky/x" || !strings.Contains(err.Error(), "git push") || !strings.Contains(rej.Detail, "rejected") {
+			t.Fatalf("rejection: %v", err)
+		}
+		return rej
+	}
+
+	t.Run("someone else pushed", func(t *testing.T) {
+		t.Parallel()
+		r, bare, other := pushedBranch(t)
+		os.WriteFile(filepath.Join(other, "theirs.txt"), []byte("t\n"), 0o644)
+		run(t, other, "add", ".")
+		run(t, other, "commit", "-qm", "theirs")
+		run(t, other, "push", "-q", "origin", "sulky/x")
+		os.WriteFile(filepath.Join(r.Path, "two.txt"), []byte("2\n"), 0o644)
+		run(t, r.Path, "add", ".")
+		run(t, r.Path, "commit", "-qm", "two")
+		theirs := strings.TrimSpace(run(t, bare, "rev-parse", "sulky/x"))
+		rejected(t, r)
+		commits, rewritten, err := RemoteOnly(r)
+		if err != nil || commits != 1 || rewritten {
+			t.Fatalf("RemoteOnly = %d, %v, %v; want 1, false", commits, rewritten, err)
+		}
+		if got := strings.TrimSpace(run(t, r.Path, "rev-parse", "refs/remotes/origin/sulky/x")); got != theirs {
+			t.Fatalf("origin/sulky/x = %s, want %s", got, theirs)
+		}
+		if got := strings.TrimSpace(run(t, bare, "rev-parse", "sulky/x")); got != theirs {
+			t.Fatal("origin's branch moved: the push was forced")
+		}
+	})
+
+	t.Run("amended", func(t *testing.T) {
+		t.Parallel()
+		r, _, _ := pushedBranch(t)
+		run(t, r.Path, "commit", "-q", "--amend", "-m", "one, reworded")
+		rejected(t, r)
+		if commits, rewritten, err := RemoteOnly(r); err != nil || commits != 1 || !rewritten {
+			t.Fatalf("RemoteOnly = %d, %v, %v; want 1, true", commits, rewritten, err)
+		}
+	})
+
+	t.Run("rebased, reflog gone", func(t *testing.T) {
+		t.Parallel()
+		r, _, other := pushedBranch(t)
+		// Trunk moves and the branch is rebased onto it: same patches, new ids.
+		os.WriteFile(filepath.Join(other, "trunk.txt"), []byte("t\n"), 0o644)
+		run(t, other, "checkout", "-q", "-B", "trunk", "origin/trunk")
+		run(t, other, "add", ".")
+		run(t, other, "commit", "-qm", "trunk moves")
+		run(t, other, "push", "-q", "origin", "trunk")
+		run(t, r.Path, "fetch", "-q", "origin")
+		run(t, r.Path, "rebase", "-q", "origin/trunk")
+		run(t, r.Path, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all")
+		rejected(t, r)
+		if commits, rewritten, err := RemoteOnly(r); err != nil || commits != 1 || !rewritten {
+			t.Fatalf("RemoteOnly = %d, %v, %v; want 1, true", commits, rewritten, err)
+		}
+	})
+
+	t.Run("not a divergence", func(t *testing.T) {
+		t.Parallel()
+		r, bare, _ := pushedBranch(t)
+		hook := filepath.Join(bare, "hooks", "pre-receive")
+		os.WriteFile(hook, []byte("#!/bin/sh\necho denied by policy >&2\nexit 1\n"), 0o755)
+		os.WriteFile(filepath.Join(r.Path, "two.txt"), []byte("2\n"), 0o644)
+		run(t, r.Path, "add", ".")
+		run(t, r.Path, "commit", "-qm", "two")
+		err := Push(r)
+		var rej *PushRejected
+		if err == nil || errors.As(err, &rej) || !strings.Contains(err.Error(), "denied by policy") {
+			t.Fatalf("a remote hook's refusal: %v", err)
+		}
+	})
+
+	t.Run("fetch fails", func(t *testing.T) {
+		t.Parallel()
+		r, bare, _ := pushedBranch(t)
+		run(t, r.Path, "commit", "-q", "--amend", "-m", "again")
+		rejected(t, r)
+		if err := os.RemoveAll(bare); err != nil {
+			t.Fatal(err)
+		}
+		if commits, rewritten, err := RemoteOnly(r); err == nil || commits != 0 || rewritten {
+			t.Fatalf("RemoteOnly without origin = %d, %v, %v; want an error", commits, rewritten, err)
+		}
+	})
+}

@@ -343,6 +343,18 @@ extension AppCommand {
                        // A proposed workspace is declined, with a reason if you give one.
                        if e.isWorkspaceProposal { m.askDecline(e) } else { Task { await m.acknowledge(e) } }
                    }),
+        // A proposal whose push origin refused: tell the agent (b in the row,
+        // the peek and z's menu; no ⌘ shortcut).
+        AppCommand(id: .sendToAgent, title: LocalizedStringResource("Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again"),
+                   key: "b", menu: .inbox,
+                   isEnabled: { m in
+                       guard m.view == .inbox, let e = m.currentEntry, e.isProposal else { return false }
+                       return m.proposalActions(for: e.workspace).canSendBack
+                   },
+                   perform: { m in
+                       guard let e = m.currentEntry else { return }
+                       Task { await m.sendBackProposal(e) }
+                   }),
     ]
 
     // MARK: Workspace

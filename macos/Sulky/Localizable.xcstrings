@@ -13787,6 +13787,18 @@
         }
       }
     },
+    "Push rejected": {
+      "comment": "Ask label: origin refused the push of a proposed pull request",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push abgelehnt"
+          }
+        }
+      }
+    },
     "Pushes %@ to %@ and opens a merge request for each.": {
       "comment": "Push sheet, GitLab: repos, origin (with its host)",
       "extractionState": "manual",
@@ -15340,14 +15352,14 @@
         }
       }
     },
-    "Say what to do. Your first prompt names the workspace and starts the agent; it picks a title as it goes, and you can rename it.": {
+    "Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.": {
       "comment": "New workspace: what the first prompt does",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sag, was zu tun ist. Dein erster Prompt benennt den Workspace und startet den Agenten; der gibt ihm unterwegs einen Titel, und du kannst ihn umbenennen."
+            "value": "Sag, was zu tun ist. Dein erster Prompt benennt den Workspace und startet den Agenten. Der gibt ihm unterwegs einen Titel; den Titel kannst du später umbenennen, den Branch nicht."
           }
         }
       }
@@ -15770,6 +15782,30 @@
         }
       }
     },
+    "Send to Agent": {
+      "comment": "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Agenten senden"
+          }
+        }
+      }
+    },
+    "Send to Agent has it pull and propose again – nothing is forced": {
+      "comment": "Proposal card, push rejected: what Send to Agent does",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„An Agenten senden“ lässt ihn pullen und neu vorschlagen – nichts wird erzwungen"
+          }
+        }
+      }
+    },
     "Send ↩": {
       "comment": "Composer: the send button's tooltip",
       "extractionState": "manual",
@@ -15790,6 +15826,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurückgegeben: %@, %@"
+          }
+        }
+      }
+    },
+    "Sent to the agent": {
+      "comment": "Ask label: the rejection of a proposal's push was sent to the agent",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An den Agenten gesendet"
           }
         }
       }
@@ -26122,6 +26170,114 @@
         }
       }
     },
+    "push rejected in %@": {
+      "comment": "Result line: origin refused the push of a proposed pull request; the repo (the card says why)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push in %@ abgelehnt"
+          }
+        }
+      }
+    },
+    "push rejected in %@: origin/%@ has %lld commits that are not here – someone else pushed": {
+      "comment": "Card of a proposed pull request, push refused: the repo, its branch, how many commits origin has that are not here (plural); someone else pushed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Push in %@ abgelehnt: origin/%@ hat %lld Commit, der hier fehlt – jemand anderes hat gepusht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Push in %@ abgelehnt: origin/%@ hat %lld Commits, die hier fehlen – jemand anderes hat gepusht"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "push rejected in %@: origin/%@ has %lld commit that is not here – someone else pushed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "push rejected in %@: origin/%@ has %lld commits that are not here – someone else pushed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "push rejected in %@: origin/%@ has %lld commits that are not here – the branch was rebased or amended after it was pushed": {
+      "comment": "Card of a proposed pull request, push refused: the repo, its branch, how many commits origin has that are not here (plural); origin holds an earlier version of the branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Push in %@ abgelehnt: origin/%@ hat %lld Commit, der hier fehlt – der Branch wurde nach dem Push per Rebase oder Amend geändert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Push in %@ abgelehnt: origin/%@ hat %lld Commits, die hier fehlen – der Branch wurde nach dem Push per Rebase oder Amend geändert"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "push rejected in %@: origin/%@ has %lld commit that is not here – the branch was rebased or amended after it was pushed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "push rejected in %@: origin/%@ has %lld commits that are not here – the branch was rebased or amended after it was pushed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "push rejected in %@: origin/%@ has commits that are not here": {
+      "comment": "Card of a proposed pull request, result of a push origin refused: the repo, its branch; neither the count nor the cause is known",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push in %@ abgelehnt: origin/%@ hat Commits, die hier fehlen"
+          }
+        }
+      }
+    },
     "pushed %@": {
       "localizations": {
         "de": {
@@ -27140,6 +27296,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "trotz Limit an %1$@ gesendet, nach den %2$lld zurückgehaltenen davor"
+          }
+        }
+      }
+    },
+    "sent to the agent %@ – it proposes again when it is done": {
+      "comment": "Proposal card after Send to Agent: how long ago; the card stays until the agent proposes again",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ an den Agenten gesendet – er schlägt es erneut vor, sobald er fertig ist"
+          }
+        }
+      }
+    },
+    "sent to the agent in %@": {
+      "comment": "Result line: the rejected push of a proposal was sent to the agent that proposed it; the workspace's title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an den Agenten in %@ gesendet"
           }
         }
       }
@@ -28170,6 +28350,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "der Agent bearbeitet sie gerade"
+          }
+        }
+      }
+    },
+    "the agent has ended – pull in the terminal, then open it again": {
+      "comment": "Result line: Send to Agent refused, the proposing agent's run has ended",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Agent ist beendet – pull im Terminal, öffne es dann erneut"
           }
         }
       }

@@ -261,17 +261,26 @@ path = %q
 	agentWorkspacesCLI(t, sulky, layout)
 	sulky("ws", "new", "ops", "vpn", "--no-session") // the setup fails and waits in the inbox
 	sulky("inbox")
-	// The id the list shows is the one inbox ack takes.
+	// The id the list shows is the one inbox ack takes; read it from the
+	// API instead of spawning the CLI in a loop.
 	var shown string
 	testenv.Eventually(t, 10*time.Second, "the failed setup's id in the inbox", func() bool {
-		cmd := exec.Command(bins.Sulky, "inbox")
-		cmd.Env = bins.Env(home, "NO_COLOR=1", "CI=1")
-		out, _ := cmd.Output()
-		first, _, _ := strings.Cut(string(out), "\n")
-		if f := strings.Fields(first); len(f) > 0 {
-			shown = f[len(f)-1]
+		c, err := api.Dial(layout.APISocket())
+		if err != nil {
+			return false
 		}
-		return strings.HasPrefix(shown, "setup:")
+		defer c.Close()
+		var res api.InboxResult
+		if err := c.Call(context.Background(), api.MInboxList, api.InboxListParams{All: true}, &res); err != nil {
+			return false
+		}
+		for _, e := range res.Entries {
+			if strings.HasPrefix(e.ID, "setup:") {
+				shown = e.ID
+				return true
+			}
+		}
+		return false
 	})
 	sulky("inbox", "ack", shown)
 	sulky("inbox")

@@ -231,6 +231,10 @@ struct PeekPanel: View {
         } else if let r = e.review, r.kind == ReviewKind.prReady || r.kind == ReviewKind.prProposed {
             let a = Ask.of(e)
             AskLine(label: a.label, detail: a.detail)
+            if e.hasProposalFailure {
+                // Why opening failed, and where it stands.
+                Text(verbatim: e.rejectionReason).foregroundStyle(Palette.dim)
+            }
         } else if e.state == SessionState.rateLimited, e.rateLimitResetsAt > 0 {
             // The reset is in the head; the field below takes the reply.
             EmptyView()
@@ -364,13 +368,21 @@ struct PeekPanel: View {
             }
             if e.isProposal {
                 let buttons = model.proposalActions(for: e.workspace)
-                return [CardAction(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal"),
-                                   disabled: !buttons.canDecline) {
-                            Task { if await model.declineProposal(e) { model.peek.advance(model) } }
-                        },
-                        CardAction(title: ProposalCard.openTitle(buttons), role: .primary, disabled: !buttons.canOpen) {
-                            Task { await peek.remedy(model) }
-                        }]
+                var actions = [CardAction(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal"),
+                                          disabled: !buttons.canDecline) {
+                                   Task { if await model.declineProposal(e) { model.peek.advance(model) } }
+                               },
+                               CardAction(title: ProposalCard.openTitle(buttons), role: buttons.primary == .open ? .primary : .normal, disabled: !buttons.canOpen) {
+                                   Task { await peek.remedy(model) }
+                               }]
+                if buttons.offersSendBack {
+                    // The proposal stays, so the panel does too.
+                    actions.append(CardAction(title: LocalizedStringResource("Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again"),
+                                              role: .primary, disabled: !buttons.canSendBack) {
+                        Task { await model.sendBackProposal(e) }
+                    })
+                }
+                return actions
             }
             if let r = e.review, r.kind == ReviewKind.prReady {
                 let title = ForgeKind(url: r.prUrl)?.mergeRequests == true
@@ -434,6 +446,8 @@ struct PeekPanel: View {
         case "u" where e.state == SessionState.setupFailed: Task { await peek.remedy(model) }
         case "c" where e.state == SessionState.stalled: Task { await peek.remedy(model) }
         case "R" where e.state == SessionState.error: Task { await peek.remedy(model) }
+        case "b" where e.isProposal && model.proposalActions(for: e.workspace).offersSendBack:
+            Task { await model.sendBackProposal(e) }
         case "p" where peek.canReply(e): peek.takeFocus()
         default: return .ignored
         }

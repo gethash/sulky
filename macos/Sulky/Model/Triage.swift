@@ -397,6 +397,14 @@ enum SnoozeMenuBuilder {
             }
             // Declining what is being opened would race the request.
             decline.isEnabled = model.proposalActions(for: e.workspace).canDecline
+            let buttons = model.proposalActions(for: e.workspace)
+            if buttons.offersSendBack {
+                let send = ClosureMenuItem.make(title: String(localized: "Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again"), key: "b") {
+                    Task { await model.sendBackProposal(e) }
+                }
+                send.isEnabled = buttons.canSendBack
+                menu.addItem(send)
+            }
             menu.addItem(decline)
         } else {
             menu.addItem(ClosureMenuItem.make(title: String(localized: "Acknowledge", comment: "Snooze menu"), key: "e") {

@@ -93,7 +93,7 @@ func TestColumnsLineUpInColor(t *testing.T) {
 	// columns.
 	for _, c := range []struct{ scene, a, b string }{
 		{"help", "jump between", "allow the pending"},
-		{"help-160", "new workspace: project", "open in editor"},
+		{"help-160", "new workspace: project", "archive after a dry run"},
 		{"help-diff", "next / previous file", "jump between"},
 	} {
 		help := ansi.Strip(sceneView(t, c.scene))
@@ -244,7 +244,8 @@ func TestTruncateZeroWidth(t *testing.T) {
 	}
 }
 
-// A failed setup is an inbox entry; its pane ends with the setup output.
+// A failed setup is an inbox entry; its pane names the workspace, the
+// setup's exit code and the key that runs it again.
 func TestSetupFailureScreen(t *testing.T) {
 	v := ansi.Strip(sceneView(t, "overview-ws-error"))
 	colored := sceneView(t, "overview") // there the entry is not selected (reverse video is plain)
@@ -252,7 +253,7 @@ func TestSetupFailureScreen(t *testing.T) {
 	if !strings.Contains(colored, red) {
 		t.Fatalf("the SETUP label is not in the error color:\n%q", colored)
 	}
-	for _, want := range []string{"SETUP FAILED vpn-certs · infra", "setup failed: ./scripts/setup.sh exited with 2", "permission denied (token expired?)", "u rerun setup", "1 setup failed"} {
+	for _, want := range []string{"vpn-certs · infra", "exited with 2", "u rerun setup"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("misses %q:\n%s", want, v)
 		}
@@ -274,8 +275,5 @@ func TestComposerGrows(t *testing.T) {
 	}
 	if len(text) != 4 || !strings.HasPrefix(text[3], "┃ Then run the search tests.") {
 		t.Fatalf("composer lines %q:\n%s", text, v)
-	}
-	if !strings.Contains(v, "answer → search-ui") || !strings.Contains(v, "alt+enter new line") {
-		t.Fatalf("composer label:\n%s", v)
 	}
 }

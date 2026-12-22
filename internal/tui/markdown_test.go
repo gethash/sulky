@@ -71,6 +71,21 @@ func TestRenderMarkdown(t *testing.T) {
 			" │ 3 × 4.11 │  12.33 │ 12.34 │",
 			" │ a        │    8.1 │   8   │",
 			" └──────────┴────────┴───────┘"}},
+		// A table wider than the pane shrinks its widest column and cuts
+		// the cells with "…"; inline marks inside cells draw like anywhere
+		// else.
+		{"narrow table shrinks and cuts", "| Name | Note |\n|---|---|\n| a | a very long explanation indeed |", 24, []string{
+			" ┌──────┬──────────────┐",
+			" │ Name │ Note         │",
+			" ├──────┼──────────────┤",
+			" │ a    │ a very long… │",
+			" └──────┴──────────────┘"}},
+		{"marks inside cells", "| `x` | **y** |\n|---|---|\n| [l](https://example.org) | z |", 60, []string{
+			" ┌─────────────────┬───┐",
+			" │ `x`             │ y │",
+			" ├─────────────────┼───┤",
+			" │ l (example.org) │ z │",
+			" └─────────────────┴───┘"}},
 		{"table without its separator row is text", "| a | b |\n", 40, []string{"| a | b |"}},
 		{"image", "![Totals in the cart](docs/cart-totals.png)", 60, []string{
 			" image docs/cart-totals.png · Totals in the cart"}},
@@ -94,27 +109,6 @@ func TestRenderMarkdown(t *testing.T) {
 				t.Fatalf("%q at %d:\n%s\nwant\n%s", tt.md, tt.w, strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
 			}
 		})
-	}
-}
-
-// A table wider than the pane shrinks its widest column and cuts the cells
-// with “…”.
-func TestRenderMarkdownNarrowTable(t *testing.T) {
-	withOSC8(t, false)
-	md := "| Name | Note |\n|---|---|\n| a | a very long explanation indeed |"
-	got := plainMD(md, 24)
-	for _, l := range got {
-		if lipgloss.Width(l) > 24 {
-			t.Fatalf("too wide: %q", l)
-		}
-	}
-	if !strings.Contains(strings.Join(got, "\n"), "…") || !strings.Contains(got[1], "Name") {
-		t.Fatalf("table:\n%s", strings.Join(got, "\n"))
-	}
-	// Inline marks inside cells draw like anywhere else.
-	got = plainMD("| `x` | **y** |\n|---|---|\n| [l](https://example.org) | z |", 60)
-	if !strings.Contains(got[3], "l (example.org)") || !strings.Contains(got[1], "`x`") {
-		t.Fatalf("cells:\n%s", strings.Join(got, "\n"))
 	}
 }
 

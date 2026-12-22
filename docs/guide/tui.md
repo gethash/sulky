@@ -265,6 +265,11 @@ A pull request an agent proposed is a PROPOSED row in Needs you, with the agent'
 
 While it is being opened, `P` and `x` on that workspace only say `already opening…` and send nothing.
 
+When opening fails, the proposal stays and says why. The status line carries the daemon's words in red; a rejected push reads `push rejected in web: origin/sulky/a has 2 commits that are not here – the branch was rebased or amended after it was pushed` (or `… – someone else pushed`, or only `has commits that are not here` when sulky could not ask origin). The pane keeps the reason as a red `!` line under the description, the row's second line starts `push rejected · `, and the footer gains `b send to agent`:
+
+- `b` sends the agent the reason, with what to do: pull with rebase, check, propose again (`inbox.send_back`, the same as `sulky inbox send-back`). It hears it after its turn and sulky never force-pushes. The status line says `sent to the agent – it gets this after its turn`; the pane then reads `sent to the agent 2m ago – it proposes again when it is done`, the row starts `sent to the agent · `, `b` leaves the footer and answers `already sent to the agent`. When the agent proposes again the reason is gone. If its session has ended, the status line says `the agent has ended – pull in the terminal, then P`.
+- `P` tries again once you have fixed the branch yourself; `x` declines it as before.
+
 If opening pull requests for several repos fails part-way, the result line includes the links already returned.
 
 ### Workspaces an agent proposes

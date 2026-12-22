@@ -34,4 +34,29 @@ struct InFlightTests {
         let offline = ProposalActions.state(opening: false, online: false)
         #expect(offline.openTitle == .open && !offline.canOpen && offline.canDecline)
     }
+
+    @Test func proposalPhase() {
+        #expect(ProposalActions.Phase.of(rejected: false, sentBackAt: 0) == .proposed)
+        // A failure that is gone cannot have been sent.
+        #expect(ProposalActions.Phase.of(rejected: false, sentBackAt: 1_700_000_000) == .proposed)
+        #expect(ProposalActions.Phase.of(rejected: true, sentBackAt: 0) == .rejected)
+        #expect(ProposalActions.Phase.of(rejected: true, sentBackAt: 1_700_000_000) == .sentBack)
+    }
+
+    @Test func rejectedProposalLeadsWithSendToAgent() {
+        let plain = ProposalActions.state(opening: false, online: true)
+        #expect(!plain.offersSendBack && !plain.canSendBack && plain.primary == .open)
+
+        let rejected = ProposalActions.state(opening: false, online: true, phase: .rejected)
+        #expect(rejected.offersSendBack && rejected.canSendBack && rejected.primary == .sendBack)
+        #expect(rejected.canOpen && rejected.canDecline)
+
+        // Sent: Send to Agent is gone, Open Pull Request leads again.
+        let sent = ProposalActions.state(opening: false, online: true, phase: .sentBack)
+        #expect(!sent.offersSendBack && !sent.canSendBack && sent.primary == .open && sent.canOpen)
+
+        // While it opens, or without a daemon, Send waits.
+        #expect(!ProposalActions.state(opening: true, online: true, phase: .rejected).canSendBack)
+        #expect(!ProposalActions.state(opening: false, online: false, phase: .rejected).canSendBack)
+    }
 }

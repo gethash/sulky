@@ -4,18 +4,17 @@ import Testing
 
 /// When the composer's Compact is hidden, dimmed or live.
 struct CompactAvailabilityTests {
-    @Test func hiddenWithoutTheCommandOrASession() {
-        #expect(CompactAvailability.of(offered: false, active: true, turnRunning: false) == .hidden)
-        #expect(CompactAvailability.of(offered: true, active: false, turnRunning: false) == .hidden)
-        #expect(CompactAvailability.of(offered: false, active: false, turnRunning: true) == .hidden)
-    }
-
-    @Test func waitsWhileATurnRuns() {
-        #expect(CompactAvailability.of(offered: true, active: true, turnRunning: true) == .waiting)
-    }
-
-    @Test func enabledBetweenTurns() {
-        #expect(CompactAvailability.of(offered: true, active: true, turnRunning: false) == .enabled)
+    @Test(arguments: [
+        // No command, no session, or no session here: hidden.
+        (false, true, false, CompactAvailability.hidden),
+        (true, false, false, CompactAvailability.hidden),
+        (false, false, true, CompactAvailability.hidden),
+        // A turn runs: waiting; between turns: enabled.
+        (true, true, true, CompactAvailability.waiting),
+        (true, true, false, CompactAvailability.enabled),
+    ])
+    func availability(offered: Bool, active: Bool, turnRunning: Bool, state: CompactAvailability) {
+        #expect(CompactAvailability.of(offered: offered, active: active, turnRunning: turnRunning) == state)
     }
 
     @Test func contextShowsOnlyForALiveSessionWithASize() {

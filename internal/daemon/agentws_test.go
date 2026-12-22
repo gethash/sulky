@@ -455,6 +455,11 @@ path = %q
 	if len(prompts) != 3 || prompts[1] != "HANG" || !strings.Contains(prompts[2], "web/one") || !strings.Contains(prompts[2], "web/two") {
 		t.Fatalf("the planner's prompts: %q", prompts)
 	}
+	// The accepted workspaces' agents start after the call returns; wait
+	// for them, so the teardown stops their sessions instead of missing
+	// shims that come up after it looked.
+	e.waitSummary("web/one", "echo: hello one")
+	e.waitSummary("web/two", "echo: hello two")
 }
 
 // TestAgentWorkspaceLimit: under agent_workspaces = "start" a planner

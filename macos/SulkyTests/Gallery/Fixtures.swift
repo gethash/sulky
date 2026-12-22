@@ -1102,6 +1102,15 @@ enum Fixtures {
                                           review: InboxReview(kind: "pr_proposed", title: "Round tax per order, not per line item",
                                                               body: "Tax was rounded per line item, so carts with many items came out a cent high.\nThis rounds once per order in orderTotal().\n\n- lineTax() returns the exact amount\n- orderTotal() rounds once\n- two tests assert the new totals",
                                                               draft: true))
+    /// The same proposal after origin refused the push (board 312, 6a): the
+    /// daemon's stored failure on the entry.
+    static func rejectedProposalEntry(sentBack: Bool = false) -> InboxEntry {
+        var e = proposalEntry
+        e.lastErrorMessage = Message(id: "push_rejected", args: ["repo": "shop/web", "branch": "sulky/price-rules", "commits": "2", "cause": "rewritten"])
+        e.lastError = "push rejected in shop/web: origin/sulky/price-rules has 2 commits that are not here – the branch was rebased or amended after it was pushed"
+        if sentBack { e.review?.sentBackAt = ago(120) / 1000 }
+        return e
+    }
     static let proposalInbox: [InboxEntry] = {
         let coupon = InboxEntry(projectId: "shop", projectName: "shop", workspace: "shop/coupon-api", since: ago(1800), id: "pr:shop-coupon-api/api",
                                 review: InboxReview(kind: "pr_ready", repo: "api", prNumber: 41, prUrl: "https://github.com/shop/api/pull/41", checks: "success"))

@@ -176,63 +176,72 @@ func init() {
 
 // The hints say once per project, in the narrowed view first in the foot
 // and across every project in the project's head line; the row says
-// "branch moved", the counts stay plain.
+// "branch moved", the counts stay plain. Without the forge's count the
+// words stay as they were; several bases each name their own count,
+// joined with "; ".
 func TestGitMovedHints(t *testing.T) {
-	narrow := histScreen(sceneView(t, "git-shop-moved"))
-	lines := strings.Split(narrow, "\n")
-	if foot := lineWith(lines, "forge github.com"); !strings.HasPrefix(foot, "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago") {
-		t.Errorf("foot %q", foot)
-	}
-	if n := strings.Count(narrow, "origin/main moved"); n != 1 {
-		t.Errorf("origin/main moved stands %d times in the narrowed view:\n%s", n, narrow)
-	}
-	if row := lineWith(lines, "Round tax per order"); !strings.Contains(row, "branch moved · 2 new") || !strings.Contains(row, "+36 −7") {
-		t.Errorf("row %q", row)
-	}
-	if row := lineWith(lines, "New facet panel"); strings.Contains(row, "moved") {
-		t.Errorf("a row without the hint says moved: %q", row)
-	}
-	// The branch that moved ranks with behind, above what is only ahead.
-	if strings.Index(narrow, "Round tax per order") > strings.Index(narrow, "New facet panel") {
-		t.Errorf("rows:\n%s", narrow)
-	}
-	across := histScreen(sceneView(t, "git-all-moved"))
-	if head := lineWith(strings.Split(across, "\n"), "shop · "); !strings.Contains(head, "shop · 4 workspaces") || !strings.HasSuffix(strings.TrimSpace(head), "origin/main moved · 3 new commits") {
-		t.Errorf("head %q", head)
-	}
-	if n := strings.Count(across, "origin/main moved"); n != 1 {
-		t.Errorf("origin/main moved stands %d times across every project:\n%s", n, across)
+	for _, c := range []struct {
+		name   string
+		scene  string // the narrowed view
+		foot   string // the foot's start
+		state  string // the moved row's State column
+		plain  bool   // the row carries no count
+		plus   string // the moved row's other fact
+		bad    string // a row without the hint must not say "moved"
+		order  bool   // the moved row ranks above the one only ahead
+		across string // the across-every-project scene
+		head   string // that head line's end
+	}{
+		{name: "counted", scene: "git-shop-moved", foot: "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago", state: "branch moved · 2 new", plus: "+36 −7", bad: "New facet panel", order: true, across: "git-all-moved", head: "origin/main moved · 3 new commits"},
+		{name: "without a count", scene: "git-shop-moved-nocount", foot: "origin/main moved · forge github.com", state: "branch moved", plain: true},
+		{name: "several bases", scene: "git-shop-moved-bases", foot: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit · forge", across: "git-all-moved-bases", head: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			narrow := histScreen(sceneView(t, c.scene))
+			lines := strings.Split(narrow, "\n")
+			if foot := lineWith(lines, "forge github.com"); !strings.HasPrefix(foot, c.foot) {
+				t.Errorf("foot %q", foot)
+			}
+			if n := strings.Count(narrow, "origin/main moved"); n != 1 {
+				t.Errorf("origin/main moved stands %d times in the narrowed view:\n%s", n, narrow)
+			}
+			if c.state != "" {
+				row := lineWith(lines, "Round tax per order")
+				if !strings.Contains(row, c.state) {
+					t.Errorf("row %q", row)
+				}
+				if c.plain && strings.Contains(row, "new") {
+					t.Errorf("a row without a count says one: %q", row)
+				}
+				if c.plus != "" && !strings.Contains(row, c.plus) {
+					t.Errorf("row %q", row)
+				}
+			}
+			if c.bad != "" {
+				if row := lineWith(lines, c.bad); strings.Contains(row, "moved") {
+					t.Errorf("a row without the hint says moved: %q", row)
+				}
+			}
+			// The branch that moved ranks with behind, above what is only
+			// ahead.
+			if c.order && strings.Index(narrow, "Round tax per order") > strings.Index(narrow, "New facet panel") {
+				t.Errorf("rows:\n%s", narrow)
+			}
+			if c.across != "" {
+				across := histScreen(sceneView(t, c.across))
+				if head := lineWith(strings.Split(across, "\n"), "shop · "); !strings.Contains(head, "shop · 4 workspaces") || !strings.HasSuffix(strings.TrimSpace(head), c.head) {
+					t.Errorf("head %q", head)
+				}
+				if n := strings.Count(across, "origin/main moved"); n != 1 {
+					t.Errorf("origin/main moved stands %d times across every project:\n%s", n, across)
+				}
+			}
+		})
 	}
 }
 
 // histScreen is a scene as plain text.
 func histScreen(v string) string { return strings.Join(histLines(v), "\n") }
-
-// Without the forge's count the words stay as they were; the Behind
-// column stays plain either way.
-func TestGitMovedWithoutCount(t *testing.T) {
-	narrow := histScreen(sceneView(t, "git-shop-moved-nocount"))
-	lines := strings.Split(narrow, "\n")
-	if foot := lineWith(lines, "forge github.com"); !strings.HasPrefix(foot, "origin/main moved · forge github.com") {
-		t.Errorf("foot %q", foot)
-	}
-	if row := lineWith(lines, "Round tax per order"); !strings.Contains(row, "branch moved") || strings.Contains(row, "new") {
-		t.Errorf("row %q", row)
-	}
-}
-
-// Several bases each name their own count, joined with "; "; a hundred
-// or more read 99+.
-func TestGitMovedBasesInScenes(t *testing.T) {
-	narrow := histScreen(sceneView(t, "git-shop-moved-bases"))
-	if foot := lineWith(strings.Split(narrow, "\n"), "forge github.com"); !strings.HasPrefix(foot, "origin/main moved · 99+ new commits; origin/release moved · 1 new commit · forge") {
-		t.Errorf("foot %q", foot)
-	}
-	across := histScreen(sceneView(t, "git-all-moved-bases"))
-	if head := lineWith(strings.Split(across, "\n"), "shop · "); !strings.HasSuffix(strings.TrimSpace(head), "origin/main moved · 99+ new commits; origin/release moved · 1 new commit") {
-		t.Errorf("head %q", head)
-	}
-}
 
 // The counts' words, the State column and the foot's time per account.
 func TestNewCommitsWords(t *testing.T) {

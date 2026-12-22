@@ -74,7 +74,23 @@ func inboxCmd() *cobra.Command {
 		},
 	}
 	ack.Flags().StringVar(&reason, "reason", "", "why a proposed pull request or workspace is declined, for its agent")
-	c.AddCommand(ack, inboxStartCmd())
+	sendBack := &cobra.Command{
+		Use:   "send-back <entry-id>",
+		Short: "Tell the agent why its proposed pull request failed to open",
+		Long: long("When `sulky ws pr` fails for a pull request an agent proposed (a rejected push, a missing token), the proposal " +
+			"stays in the inbox with the reason. This sends the agent that reason and what to do about it, after its turn; " +
+			"for a push origin rejected it names `git pull --rebase`, since sulky never force-pushes. The agent then proposes the pull request again."),
+		Example: examples("sulky inbox send-back proposal:p5n2r7t4w6yc"),
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := call(api.MInboxSendBack, api.InboxSendBackParams{Entry: args[0]}, nil); err != nil {
+				return err
+			}
+			fmt.Println("sent back; the agent hears it after its turn")
+			return nil
+		},
+	}
+	c.AddCommand(ack, sendBack, inboxStartCmd())
 	return c
 }
 
@@ -143,6 +159,14 @@ func printInbox(entries []api.InboxEntry) {
 				draft = " (draft)"
 			}
 			fmt.Printf("   the agent proposes a pull request%s: %s\n", draft, trunc(e.Review.Title, 80))
+			if e.LastError != "" {
+				fmt.Printf("   ! opening it failed: %s\n", trunc(e.LastError, 100))
+				if e.Review.SentBackAt > 0 {
+					fmt.Printf("   sent back to the agent at %s\n", time.Unix(e.Review.SentBackAt, 0).Format("15:04"))
+				} else {
+					fmt.Printf("   send it back to the agent: sulky inbox send-back %s\n", e.ID)
+				}
+			}
 			fmt.Printf("   open it: sulky ws pr %s   decline: sulky inbox ack %s [--reason …]\n", e.Workspace, e.ID)
 			continue
 		}

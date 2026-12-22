@@ -1062,10 +1062,23 @@ struct SidebarInboxRow: View {
             // While it opens both stay, dimmed and unchanged: the result
             // line carries the words.
             let buttons = model.proposalActions(for: entry.workspace)
+            let decline = RowActions.Item(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal"), disabled: !buttons.canDecline) {
+                Task { await model.declineProposal(entry) }
+            }
+            if buttons.offersSendBack {
+                // Rejected by origin: Decline and Send; the card and Peek
+                // keep Open Pull Request.
+                return RowActions(items: [
+                    decline,
+                    .init(title: LocalizedStringResource("Send", comment: "Row quick action: send a rejected push to the agent that proposed the pull request"), primary: true, disabled: !buttons.canSendBack,
+                          help: String(localized: "Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again"),
+                          accessibility: LocalizedStringResource("Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again")) {
+                        Task { await model.sendBackProposal(entry) }
+                    },
+                ])
+            }
             return RowActions(items: [
-                .init(title: LocalizedStringResource("Decline", comment: "Row quick action: drop an agent's pull request proposal"), disabled: !buttons.canDecline) {
-                    Task { await model.declineProposal(entry) }
-                },
+                decline,
                 .init(title: LocalizedStringResource("Open", comment: "Row quick action: open the pull request an agent proposed"), primary: true, disabled: !buttons.canOpen) {
                     Task { await model.openProposal(entry) }
                 },
@@ -1159,8 +1172,13 @@ struct SidebarInboxRow: View {
                 .keyboardShortcut("p", modifiers: [.command, .control])
         }
         if entry.isProposal {
+            let buttons = model.proposalActions(for: entry.workspace)
+            if buttons.offersSendBack {
+                Button { Task { await model.sendBackProposal(entry) } } label: { Text("Send to Agent", comment: "Proposal card, row, Peek: tell the agent its push was rejected and have it propose again") }
+                    .disabled(!buttons.canSendBack)
+            }
             Button { Task { await model.openProposal(entry) } } label: { Text("Open Pull Request", comment: "Peek: a pull request ready to merge") }
-                .disabled(!model.proposalActions(for: entry.workspace).canOpen)
+                .disabled(!buttons.canOpen)
         }
         if !entry.isSnoozed {
             Button { model.highlight(entry); model.peek.open(model) } label: { Text("Peek", comment: "Row menu") }

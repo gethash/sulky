@@ -22,15 +22,28 @@ struct SourceChipsTests {
         return String(a.characters)
     }
 
-    @Test func messageSplitsOnce() throws {
-        let p = try #require(CitedText.split(Self.cited, seq: 1))
-        #expect(Self.text(p.body) == "Antonelli is the 2026 champion.")
-        #expect(p.sources.map(\.displayHost) == ["de.wikipedia.org", "de.motorsport.com"])
-        #expect(Sources.tileLetter(host: p.sources[1].host) == "M")
+    /// The memo, keyed by the entry's seq: the same seq and text return the
+    /// cached parse; a changed text or streaming flag re-parses and replaces
+    /// the seq's entry. The split itself is SourcesTests' (SulkyCoreTests).
+    @Test func theMemoKeepsTheParseUntilTheTextOrFlagChanges() throws {
+        // Same seq and text: the cached parse comes back.
+        let first = try #require(CitedText.split(Self.cited, seq: 1))
+        #expect(Self.text(first.body) == "Antonelli is the 2026 champion.")
+        #expect(first.sources.map(\.displayHost) == ["de.wikipedia.org", "de.motorsport.com"])
+        let again = try #require(CitedText.split(Self.cited, seq: 1))
+        #expect(again.body == first.body && again.sources == first.sources)
+        // A changed text re-parses: the seq's entry is replaced, not kept.
+        let grown = try #require(CitedText.split("Done.\n\nSources:\n- [A](https://a.example.com)\n- [B](https://b.example.com)", seq: 1))
+        #expect(grown.sources.map(\.displayHost) == ["a.example.com", "b.example.com"])
+        // The same text without the streaming flag parses to nil (a half item).
+        let half = "Done.\n\nSources:\n- [A](https://a.example.com)\n- [B](https://b.exa"
+        #expect(CitedText.split(half, seq: 1) == nil)
+        // The streaming flag re-parses: the half-written list is cut while it streams.
+        let streaming = try #require(CitedText.split(half, streaming: true, seq: 1))
+        #expect(streaming.sources.map(\.displayHost) == ["a.example.com"])
+        // A message that ends in no sources caches nil too.
         #expect(CitedText.split("Just words, and [a link](https://example.com) inside.", seq: 2) == nil)
-        // the body keeps its Markdown
-        let bold = try #require(CitedText.split("**Done.**\n\nSources:\n- [A](https://a.example.com)", seq: 3))
-        #expect(Self.text(bold.body) == "Done.")
+        #expect(CitedText.split("Just words, and [a link](https://example.com) inside.", seq: 2) == nil)
     }
 
     /// While tests run the store neither fetches nor reads its cache: the
@@ -62,20 +75,6 @@ struct SourceChipsTests {
         // a store that is off reads no cache
         let off = FaviconStore(enabled: false, folder: folder)
         #expect(off.icon(for: "cached.example.com") == nil)
-    }
-
-    /// While a turn runs the agent's last message streams: its sources
-    /// list is cut before it completes; a finished message keeps raw text
-    /// (which message streams: SulkyCoreTests' `TranscriptBlocksTests`).
-    @Test func streamingMessage() throws {
-        let half = "Done.\n\nSources:\n- [A](https://a.example.com)\n- [B](https://b.exa"
-        let p = try #require(CitedText.split(half, streaming: true, seq: 4))
-        #expect(Self.text(p.body) == "Done.")
-        #expect(p.sources.map(\.displayHost) == ["a.example.com"])
-        #expect(CitedText.split(half, seq: 4) == nil)
-        let heading = try #require(CitedText.split("Done.\n\nSources:", streaming: true, seq: 5))
-        #expect(heading.sources.isEmpty)
-        #expect(CitedText.split("Done.\n\nSources:", seq: 5) == nil)
     }
 
     /// A name that resolves into this machine is refused by its address

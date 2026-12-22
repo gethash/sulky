@@ -289,155 +289,115 @@ path = %[2]q
 	}
 }
 
-// A harness that exits before the daemon attached fails the start at once:
-// the daemon tells the shim it saw the exit, so the shim does not linger
-// (shim.Linger, 10 s) with the handshake waiting on it.
+// A harness that fails at once fails the start at once: it exits before
+// the daemon attached, or it cannot even be started (its interpreter is
+// missing). The daemon tells the shim it saw the exit, so the shim does
+// not linger (shim.Linger, 10 s) with the handshake waiting on it.
 func TestHarnessExitsBeforeAttach(t *testing.T) {
-	e := newEnv(t)
-	repo := filepath.Join(t.TempDir(), "app")
-	gitRepo(t, repo)
-	e.writeConfig(fmt.Sprintf(`
-[notify]
-macos = false
-
-[harness.claude]
-command = ["/bin/sh", "-c", "exit 3"]
-
-[project.app]
-harness = "claude"
-[[project.app.repo]]
-name = "app"
-path = %q
-`, repo))
-	e.startDaemon()
-
-	t0 := time.Now()
-	err := e.call(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "hello"}, nil)
-	if took := time.Since(t0); err == nil || took > 5*time.Second {
-		t.Fatalf("start of a harness that exits at once: err %v after %s (want an error well before the shim's linger)", err, took)
-	}
-	s := e.waitState("app", attention.Error)
-	if !strings.Contains(s.LastError, "code 3") {
-		t.Fatalf("last error %q, want the exit code", s.LastError)
-	}
-	e.eventually(5*time.Second, "shim socket gone", func() bool {
-		_, err := os.Stat(e.layout.ShimSocket(s.ID))
-		return os.IsNotExist(err)
-	})
-}
-
-// A harness that cannot even be started (its interpreter is missing) fails
-// the start at once too: the shim counts it as exited, so it goes on the
-// daemon's close instead of lingering.
-func TestHarnessThatCannotStart(t *testing.T) {
-	e := newEnv(t)
-	repo := filepath.Join(t.TempDir(), "app")
-	gitRepo(t, repo)
 	broken := filepath.Join(t.TempDir(), "broken")
-	os.WriteFile(broken, []byte("#!/nonexistent/interp\n"), 0o755)
-	e.writeConfig(fmt.Sprintf(`
+	if err := os.WriteFile(broken, []byte("#!/nonexistent/interp\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		command []string
+		wantErr string // the session's LastError must contain this
+	}{
+		{name: "exits before attach", command: []string{"/bin/sh", "-c", "exit 3"}, wantErr: "code 3"},
+		{name: "cannot start", command: []string{broken}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			repo := filepath.Join(t.TempDir(), "app")
+			gitRepo(t, repo)
+			quoted := make([]string, len(c.command))
+			for i, s := range c.command {
+				quoted[i] = fmt.Sprintf("%q", s)
+			}
+			e.writeConfig(fmt.Sprintf(`
 [notify]
 macos = false
 
 [harness.claude]
-command = [%q]
+command = [%s]
 
 [project.app]
 harness = "claude"
 [[project.app.repo]]
 name = "app"
 path = %q
-`, broken, repo))
-	e.startDaemon()
+`, strings.Join(quoted, ", "), repo))
+			e.startDaemon()
 
-	t0 := time.Now()
-	err := e.call(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "hello"}, nil)
-	if took := time.Since(t0); err == nil || took > 5*time.Second {
-		t.Fatalf("start of a harness that cannot start: err %v after %s (want an error well before the shim's linger)", err, took)
-	}
-	s := e.waitState("app", attention.Error)
-	e.eventually(5*time.Second, "shim socket gone", func() bool {
-		_, err := os.Stat(e.layout.ShimSocket(s.ID))
-		return os.IsNotExist(err)
-	})
-}
-
-// Antigravity is built in: a Google login (subscription), so a
-// GEMINI_API_KEY in the daemon's environment stays out; resumed with
-// `agy --conversation`, asked through its mode default.
-func TestAntigravityHarness(t *testing.T) {
-	e := newEnv(t)
-	repo := filepath.Join(t.TempDir(), "app")
-	gitRepo(t, repo)
-	e.writeConfig(fmt.Sprintf(`
-[notify]
-macos = false
-
-[harness.antigravity]
-command = [%q]
-limits_command = []
-
-[project.app]
-harness = "antigravity"
-approvals = "ask"
-[[project.app.repo]]
-name = "app"
-path = %q
-`, fakeBin, repo))
-	e.extraEnv = []string{"GEMINI_API_KEY=gemini-test-key"}
-	e.startDaemon()
-	var s store.Session
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "ENV:GEMINI_API_KEY"}, &s)
-	if s.Harness != "antigravity" || s.AuthMode != "subscription" || !slices.ContainsFunc(s.Warnings, func(w string) bool { return strings.Contains(w, "GEMINI_API_KEY is set in the daemon environment") }) {
-		t.Fatalf("antigravity session: %+v", s)
-	}
-	s = e.waitSummary("app", "GEMINI_API_KEY=") // empty: the key stays out
-	if !strings.Contains(s.ResumeHint, "agy --conversation fake-") {
-		t.Fatalf("resume hint %q", s.ResumeHint)
-	}
-	var hs []api.HarnessInfo
-	e.must(api.MHarnessList, nil, &hs)
-	i := slices.IndexFunc(hs, func(h api.HarnessInfo) bool { return h.Name == "antigravity" })
-	if i < 0 || hs[i].Ask != "mode default" || !hs[i].KeyInEnv || hs[i].Auth != "subscription" || hs[i].LoginProvider != "Google" {
-		t.Fatalf("antigravity in harness.list: %+v", hs)
+			t0 := time.Now()
+			err := e.call(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "hello"}, nil)
+			if took := time.Since(t0); err == nil || took > 5*time.Second {
+				t.Fatalf("start of a harness that %s: err %v after %s (want an error well before the shim's linger)", c.name, err, took)
+			}
+			s := e.waitState("app", attention.Error)
+			if c.wantErr != "" && !strings.Contains(s.LastError, c.wantErr) {
+				t.Fatalf("last error %q, want the exit code", s.LastError)
+			}
+			e.eventually(5*time.Second, "shim socket gone", func() bool {
+				_, err := os.Stat(e.layout.ShimSocket(s.ID))
+				return os.IsNotExist(err)
+			})
+		})
 	}
 }
 
-// Codex is built in: a ChatGPT login (subscription), so an OPENAI_API_KEY
-// in the daemon's environment stays out; resumed with `codex resume`.
+// The built-in subscription harnesses, Antigravity and Codex: a provider
+// login (Google, ChatGPT), so an API key in the daemon's environment stays
+// out of the session and the session warns about it; each is resumed with
+// its own command and asked through its own mode; harness.list names the
+// login's provider.
 func TestCodexHarness(t *testing.T) {
-	e := newEnv(t)
-	repo := filepath.Join(t.TempDir(), "app")
-	gitRepo(t, repo)
-	e.writeConfig(fmt.Sprintf(`
+	for _, c := range []struct {
+		name     string
+		envVar   string // the key that must stay out
+		envVal   string
+		resume   string // the resume hint's start
+		ask      string // harness.list's Ask
+		provider string // harness.list's LoginProvider
+		cfg      string // the [harness.<name>] extras
+		proj     string // the [project.app] extras
+	}{
+		{name: "antigravity", envVar: "GEMINI_API_KEY", envVal: "gemini-test-key", resume: "agy --conversation fake-", ask: "mode default", provider: "Google", cfg: "limits_command = []\n", proj: "approvals = \"ask\"\n"},
+		{name: "codex", envVar: "OPENAI_API_KEY", envVal: "sk-openai-test", resume: "codex resume --disable daemon_auto_start fake-", ask: "mode read-only", provider: "ChatGPT"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			repo := filepath.Join(t.TempDir(), "app")
+			gitRepo(t, repo)
+			e.writeConfig(fmt.Sprintf(`
 [notify]
 macos = false
 
-[harness.codex]
-command = [%q]
-
+[harness.%[1]s]
+command = [%[2]q]
+%[3]s
 [project.app]
-harness = "codex"
-[[project.app.repo]]
+harness = "%[1]s"
+%[4]s[[project.app.repo]]
 name = "app"
-path = %q
-`, fakeBin, repo))
-	e.extraEnv = []string{"OPENAI_API_KEY=sk-openai-test"}
-	e.startDaemon()
-	var s store.Session
-	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "ENV:OPENAI_API_KEY"}, &s)
-	if s.Harness != "codex" || s.AuthMode != "subscription" || !slices.ContainsFunc(s.Warnings, func(w string) bool { return strings.Contains(w, "OPENAI_API_KEY is set in the daemon environment") }) {
-		t.Fatalf("codex session: %+v", s)
-	}
-	s = e.waitSummary("app", "OPENAI_API_KEY=")
-	if !strings.Contains(s.ResumeHint, "codex resume --disable daemon_auto_start fake-") {
-		t.Fatalf("resume hint %q", s.ResumeHint)
-	}
-	var hs []api.HarnessInfo
-	e.must(api.MHarnessList, nil, &hs)
-	i := slices.IndexFunc(hs, func(h api.HarnessInfo) bool { return h.Name == "codex" })
-	if i < 0 || hs[i].Ask != "mode read-only" || !hs[i].KeyInEnv || hs[i].Auth != "subscription" {
-		t.Fatalf("codex in harness.list: %+v", hs)
+path = %[5]q
+`, c.name, fakeBin, c.cfg, c.proj, repo))
+			e.extraEnv = []string{c.envVar + "=" + c.envVal}
+			e.startDaemon()
+			var s store.Session
+			e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "ENV:" + c.envVar}, &s)
+			if s.Harness != c.name || s.AuthMode != "subscription" || !slices.ContainsFunc(s.Warnings, func(w string) bool { return strings.Contains(w, c.envVar+" is set in the daemon environment") }) {
+				t.Fatalf("%s session: %+v", c.name, s)
+			}
+			s = e.waitSummary("app", c.envVar+"=") // empty: the key stays out
+			if !strings.Contains(s.ResumeHint, c.resume) {
+				t.Fatalf("resume hint %q", s.ResumeHint)
+			}
+			h := e.harnessByName(c.name)
+			if h.Ask != c.ask || !h.KeyInEnv || h.Auth != "subscription" || h.LoginProvider != c.provider {
+				t.Fatalf("%s in harness.list: %+v", c.name, h)
+			}
+		})
 	}
 }
 
