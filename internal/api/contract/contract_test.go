@@ -2,10 +2,13 @@ package contract
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -96,7 +100,9 @@ func TestEverythingDescribed(t *testing.T) {
 // TestSwiftRoundTrip compiles the generated Swift with a small program: Go
 // encodes a filled sample of every type, Swift decodes and re-encodes it,
 // and Go decodes that back into an equal value. Zero values (nil slices
-// written as null) must decode too. Needs swiftc; skipped without it.
+// written as null) must decode too. Needs swiftc; skipped without it. The
+// compiled checker is cached (swiftChecker), so an unchanged contract skips
+// swiftc and only a changed one recompiles.
 func TestSwiftRoundTrip(t *testing.T) {
 	swiftc, err := exec.LookPath("swiftc")
 	if err != nil || testing.Short() {
@@ -110,7 +116,6 @@ func TestSwiftRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
 	var main strings.Builder
 	main.WriteString(`import Foundation
 func roundTrip<T: Codable & Equatable>(_ t: T.Type, _ b64: String) {
@@ -135,12 +140,7 @@ func roundTrip<T: Codable & Equatable>(_ t: T.Type, _ b64: String) {
 		zero, _ := json.Marshal(reflect.Zero(typ).Interface())
 		fmt.Fprintf(&main, "roundTrip(%s.self, %q)\nroundTrip(%s.self, %q)\n", m.name[typ], base64.StdEncoding.EncodeToString(filled), m.name[typ], base64.StdEncoding.EncodeToString(zero))
 	}
-	os.WriteFile(filepath.Join(dir, "SulkyAPI.swift"), src, 0o644)
-	os.WriteFile(filepath.Join(dir, "main.swift"), []byte(main.String()), 0o644)
-	bin := filepath.Join(dir, "check")
-	if out, err := exec.Command(swiftc, "-swift-version", "6", "-o", bin, filepath.Join(dir, "SulkyAPI.swift"), filepath.Join(dir, "main.swift")).CombinedOutput(); err != nil {
-		t.Fatalf("swiftc: %v\n%s", err, out)
-	}
+	bin := swiftChecker(t, swiftc, string(src), main.String())
 	out, err := exec.Command(bin).CombinedOutput()
 	if err != nil {
 		t.Fatalf("swift check: %v\n%s", err, out)
@@ -163,6 +163,106 @@ func roundTrip<T: Codable & Equatable>(_ t: T.Type, _ b64: String) {
 			t.Errorf("%s changed on the way through Swift:\n Go:    %s\n Swift: %s", m.name[want.Type()], orig, b)
 		}
 	}
+}
+
+// swiftChecker compiles the generated Swift (apiSrc) and the test's main
+// (mainSrc) with swiftc into a checker binary and returns its path. The
+// binary is cached under the user's cache directory and keyed by the two
+// sources and the swiftc version, the way testenv caches the sulky
+// binaries (build.go): a cache directory, a lock while compiling, and a
+// hard link into this run's own directory. An unchanged contract skips
+// swiftc; a changed one recompiles.
+func swiftChecker(t *testing.T, swiftc, apiSrc, mainSrc string) string {
+	t.Helper()
+	ver, err := exec.Command(swiftc, "--version").CombinedOutput()
+	if err != nil {
+		t.Fatalf("swiftc --version: %v", err)
+	}
+	h := sha256.New()
+	h.Write(ver)
+	h.Write([]byte{0})
+	h.Write([]byte(apiSrc))
+	h.Write([]byte{0})
+	h.Write([]byte(mainSrc))
+	base, err := os.UserCacheDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	dir := filepath.Join(base, "sulky-swiftcheck", hex.EncodeToString(h.Sum(nil))[:16])
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "check")
+	if _, err := os.Stat(bin); err != nil {
+		os.WriteFile(filepath.Join(dir, "SulkyAPI.swift"), []byte(apiSrc), 0o644)
+		os.WriteFile(filepath.Join(dir, "main.swift"), []byte(mainSrc), 0o644)
+		if out, err := exec.Command(swiftc, "-swift-version", "6", "-o", bin,
+			filepath.Join(dir, "SulkyAPI.swift"), filepath.Join(dir, "main.swift")).CombinedOutput(); err != nil {
+			unlock()
+			os.Remove(bin) // a failed compile must not leave a binary to be cached
+			t.Fatalf("swiftc: %v\n%s", err, out)
+		}
+	}
+	unlock()
+	dst := filepath.Join(t.TempDir(), "check")
+	if err := linkFile(bin, dst); err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+// lockDir locks dir (flock on the directory), as testenv's build.go does,
+// so that test processes compiling the same checker at once do not fight
+// over the binary. A lock on a directory that was removed meanwhile
+// protects nothing, so then it starts over.
+func lockDir(dir string) (unlock func(), err error) {
+	for {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		f, err := os.Open(dir)
+		if err != nil {
+			return nil, err
+		}
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+			f.Close()
+			return nil, err
+		}
+		held, err1 := f.Stat()
+		now, err2 := os.Stat(dir)
+		if err1 == nil && err2 == nil && os.SameFile(held, now) {
+			return func() { f.Close() }, nil
+		}
+		f.Close()
+	}
+}
+
+// linkFile puts the cached binary src at dst, as testenv's build.go does:
+// a hard link where possible (swiftc replaces a stale target with a new
+// file, so a link keeps the binary it was made from), a copy across file
+// systems. dst is a fresh path, so it need not exist first.
+func linkFile(src, dst string) error {
+	if os.Link(src, dst) == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // fill sets every field of v to a non-zero sample value.
