@@ -316,7 +316,8 @@ final class WindowTourUITests: XCTestCase {
     func test6Windows() async throws {
         let app = try await staged("6windows")
         await selectAlpha()
-        await surface("diff-window", open: { app.typeKey("d", modifierFlags: .command) }, settle: 2.5, close: closeFrontWindow)
+        await surface("diff-window", open: { app.typeKey("d", modifierFlags: .command) }, settle: 2.5,
+                      inside: { await self.sheetFrom("diff.viewOptions", "diff-view-menu") }, close: closeFrontWindow)
         await surface("usage-window", open: { app.typeKey("5", modifierFlags: .command) }, settle: 2.5, close: closeFrontWindow)
         let item = app.statusItems.firstMatch
         if item.waitForExistence(timeout: 3) {
