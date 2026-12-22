@@ -13,8 +13,9 @@ import Testing
 ///
 /// SwiftUI's own complaints about geometry actions are not read from the
 /// log: it prints each once per process, and other suites' views share
-/// the process (the run loop this test spins runs them too).
-@MainActor struct TranscriptLayoutTests {
+/// the process (the run loop this test spins runs them too). Serialized:
+/// ⌘↑ is a notification every hosted transcript hears.
+@Suite(.serialized) @MainActor struct TranscriptLayoutTests {
     /// A running turn of `count` entries: messages of mixed length (lists,
     /// a table, code) between tool calls, so the lazy stack's estimated
     /// heights differ from the real ones.
@@ -57,8 +58,11 @@ import Testing
     }
 
     /// The window around the view, as the gallery's window renderer makes it.
-    private func host(_ model: AppModel) -> NSWindow {
-        let controller = NSHostingController(rootView: TranscriptView().environment(model).frame(width: 820, height: 640))
+    /// `asleep` says whether the display sleeps; nil asks the real one.
+    private func host(_ model: AppModel, jump: Animation = .smooth(duration: 0.3), asleep: Bool? = nil) -> NSWindow {
+        let controller = NSHostingController(rootView: TranscriptView().environment(model)
+            .environment(\.transcriptJumpAnimation, jump).environment(\.displayAsleep, asleep)
+            .frame(width: 820, height: 640))
         controller.sizingOptions = []
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 820, height: 640), styleMask: [.titled, .resizable],
                               backing: .buffered, defer: false)
@@ -91,13 +95,25 @@ import Testing
     }
 
     @Test func streamingFollowsAndLetGoHolds() throws {
+        try streamThenTop(jump: .smooth(duration: 0.3), asleep: nil)
+    }
+
+    /// The display sleeps: no animation moves, so an animated ⌘↑ never
+    /// left the end (the runs with the display off failed so, at toEnd
+    /// 221, fromTop 86609). The animation here never arrives either, as on
+    /// a sleeping display; the jump does not wait for it.
+    @Test func letGoLandsWhileTheDisplaySleeps() throws {
+        try streamThenTop(jump: .linear(duration: 10_000), asleep: true)
+    }
+
+    private func streamThenTop(jump: Animation, asleep: Bool?) throws {
         let session = Fixtures.cartTax
         let row = Fixtures.row(Fixtures.shop, "cart-tax", session)
         let model = AppModel.staged(status: nil, inbox: [])
         var entries = Self.turn(300)
         model.session.stage(row: row, entries: entries)
         model.session.stage(earlierRuns: Self.earlierRuns(session, tables: true), more: true)
-        let window = host(model)
+        let window = host(model, jump: jump, asleep: asleep)
         defer { window.close() }
         pump(0.5)
 

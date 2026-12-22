@@ -792,7 +792,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
 - `SulkyTests/` (`make app-test`):
   - `*Tests.swift`, one suite per part
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
-  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go
+  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
