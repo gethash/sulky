@@ -120,7 +120,7 @@ func TestOncePerStateEntryAlsoAfterRestart(t *testing.T) {
 // Within min_interval a new state is held back and sent once the interval
 // is over, if the session still waits.
 func TestDebounceRechecks(t *testing.T) {
-	f := newFixture(t, "150ms", nil)
+	f := newFixture(t, "300ms", nil)
 	defer f.stop()
 	f.enter(t, attention.AwaitingInput)
 	testenv.Eventually(t, 2*time.Second, "first", func() bool { return f.rec.count() == 1 })
@@ -136,7 +136,7 @@ func TestDebounceRechecks(t *testing.T) {
 // and Notification Center); ntfy still waits for the interval and gets it
 // then, once.
 func TestApprovalSkipsDebounceLocally(t *testing.T) {
-	f := newFixture(t, "150ms", nil)
+	f := newFixture(t, "300ms", nil)
 	defer f.stop()
 	mac := &recorder{name: (MacOS{}).Name()}
 	f.senders = []Sender{mac, f.rec}
@@ -243,7 +243,7 @@ func TestNtfyWithoutDetails(t *testing.T) {
 // An agent's proposals are told once each, workspaces apart from a pull
 // request, debounced per workspace; a restart does not tell them again.
 func TestProposals(t *testing.T) {
-	f := newFixture(t, "150ms", nil)
+	f := newFixture(t, "300ms", nil)
 	defer f.stop()
 	sub := f.bus.Subscribe("notify")
 	defer f.bus.Unsubscribe(sub)
