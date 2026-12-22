@@ -170,6 +170,7 @@ func (r *hookRepo) message() string {
 // (relative), prepare-commit-msg after sulky's part, and their exit status
 // stands. Messages git would refuse, amends, rebases are left alone.
 func TestGitHookScript(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -268,6 +269,7 @@ func TestGitHookScript(t *testing.T) {
 // sulky's commits do, before the session's trailers; once, beside another
 // agent's line, and never without the file.
 func TestGitHookAssistedBy(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

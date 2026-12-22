@@ -160,7 +160,7 @@ func TestBinary(t *testing.T) {
 // TestDelay: the delay holds the request that creates a pull request in
 // every dialect, counts it while it is held, and leaves reads alone.
 func TestDelay(t *testing.T) {
-	const delay = 300 * time.Millisecond
+	const delay = 100 * time.Millisecond
 	for _, c := range []struct{ kind, path, body string }{
 		{"github", "/repos/" + forgetest.Owner + "/site/pulls", `{"head":"a","base":"main","title":"T"}`},
 		{"forgejo", "/repos/" + forgetest.Owner + "/site/pulls", `{"head":"a","base":"main","title":"T"}`},
@@ -170,7 +170,7 @@ func TestDelay(t *testing.T) {
 			fake := forgetest.NewForge(c.kind)
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
-			if code, _, _ := call(t, "POST", srv.URL+forgetest.Control+"delay", `{"ms":300}`, false); code != 200 {
+			if code, _, _ := call(t, "POST", srv.URL+forgetest.Control+"delay", `{"ms":100}`, false); code != 200 {
 				t.Fatalf("delay control: %d", code)
 			}
 			token := "Bearer " + forgetest.Token

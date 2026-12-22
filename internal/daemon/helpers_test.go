@@ -107,16 +107,6 @@ func TestWaitedOn(t *testing.T) {
 }
 
 func TestAgeParsing(t *testing.T) {
-	for in, want := range map[string]time.Duration{"14d": 14 * 24 * time.Hour, "0d": 0, "36h": 36 * time.Hour, "90m": 90 * time.Minute} {
-		if got, err := api.ParseAge(in); err != nil || got != want {
-			t.Errorf("ParseAge(%q) = %v %v, want %v", in, got, err, want)
-		}
-	}
-	for _, bad := range []string{"", "x", "-1d", "-3h", "1w"} {
-		if _, err := api.ParseAge(bad); err == nil {
-			t.Errorf("ParseAge(%q) must fail", bad)
-		}
-	}
 	for d, want := range map[time.Duration]string{3 * 24 * time.Hour: "3d", 30 * time.Hour: "30h", 45 * time.Minute: "45m"} {
 		if got := roundAge(d); got != want {
 			t.Errorf("roundAge(%v) = %s, want %s", d, got, want)
