@@ -97,8 +97,9 @@ const (
 	// any commit, which has nothing to branch from: repo. A direct
 	// workspace works there until the first commit.
 	RepoNoCommits = "repo_no_commits"
-	// workspace.restore under a name an active workspace has: name,
-	// suggestion (a free one).
+	// workspace.restore, or workspace.create (and its dry run) with a name
+	// given, under a name an active workspace has: name, suggestion (a
+	// free one).
 	WorkspaceNameTaken = "workspace_name_taken"
 	// A change, or a read of the working tree, asked of an archived
 	// workspace: workspace (its ref), id.

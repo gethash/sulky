@@ -144,6 +144,10 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 	case api.MWorkspaceCreate: // only the dry run behind N's preview
 		var q api.WorkspaceCreateParams
 		json.Unmarshal(b, &q)
+		if free := g.freeName(q); free != "" { // as the daemon refuses a name an active workspace holds
+			return &api.Error{Code: acp.CodeInvalidParams, Message: "workspace " + q.Project + "/" + q.Name + " exists: choose another name, e.g. " + free,
+				Msg: msg.New(msg.WorkspaceNameTaken, "name", q.Name, "suggestion", free)}
+		}
 		res = g.preview(q)
 	case api.MWorkspaceDiff:
 		var q api.WorkspaceDiffParams
@@ -1348,6 +1352,24 @@ var scenes = []scene{
 			pick(m, "board", "shop/round-tax")
 			key(t, m, "N")
 			typeText(m, "Round the tax per order, not per line item. Fix the callers and run the tests.")
+			formSettle(t, m)
+		}},
+	{id: "input-new-name", group: "New workspace", title: "ctrl+r: the branch's name is a field; empty follows the prompt (board 907)", cols: 100, rows: 17, data: conceptDay, concept: true,
+		setup: func(t *testing.T, m *Model) {
+			pick(m, "board", "shop/round-tax")
+			key(t, m, "N")
+			typeText(m, "Round the tax per order, not per line item. Fix the callers and run the tests.")
+			key(t, m, "ctrl+r")
+			typeText(m, "Tax per order")
+			formSettle(t, m)
+		}},
+	{id: "input-new-name-taken", group: "New workspace", title: "A name an active workspace holds: tab takes the free one, enter waits", cols: 100, rows: 17, data: conceptDay, concept: true,
+		setup: func(t *testing.T, m *Model) {
+			pick(m, "board", "shop/round-tax")
+			key(t, m, "N")
+			typeText(m, "Round the tax per order, not per line item. Fix the callers and run the tests.")
+			key(t, m, "ctrl+r")
+			typeText(m, "round-tax")
 			formSettle(t, m)
 		}},
 	{id: "input-new-place", group: "New workspace", title: "tab: an existing branch, newest first, filtered", cols: 100, rows: 18, data: conceptDay, concept: true,
