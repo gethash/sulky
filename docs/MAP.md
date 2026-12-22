@@ -358,6 +358,7 @@ Where: `internal/tui/`
 - `sulkycall.go`
 - `mcpcall.go` – an MCP approval in words with its arguments as key: value lines (the Inbox row, the pane's approval block, the trail's permission node, the Projects row), `I` and the pager's arguments mode
 - `form.go` – `N`
+- `formmany.go` – `N` in several projects: the project field's stops (projects, groups, the marked ones), the fixed place, the dry run of `workspace.create_many` as rows, one status line per project
 - `terminals.go` – `t`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
@@ -383,8 +384,9 @@ Where: `internal/tui/`
 - `options.go`
 - `keys.go` – source of `docs/reference/tui-keys.md`, `o` shown only while `config.editor` says an editor is found
 - `wsproposal.go`
+- `startall.go` – `Y`: the question over a planner's open proposals, one `workspace.accept_proposals`, one status line
 - `projectform.go`
-- `archive.go` – `w`, marks (`M`), archived workspaces, restore
+- `archive.go` – `w`, marks (`M`, also of project lines for `N`), archived workspaces, restore
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
@@ -405,6 +407,7 @@ Tests:
   - `gallery_bottom_test.go`: board 201, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
   - `gallery_prune_test.go`: board 927, the Prune screen's staged report and archives, with their scenes
   - `prune_test.go`: the screen's keys, reports and confirm
+  - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow

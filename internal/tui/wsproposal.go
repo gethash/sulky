@@ -51,6 +51,8 @@ func (m *Model) updateProposals(msg tea.Msg) (tea.Cmd, bool) {
 	case projectCfgMsg:
 		m.setProjectCfg(msg.cfg)
 		return nil, true
+	case startedManyMsg:
+		return tea.Batch(flash(msg.text, msg.err), m.fetchSnapshot()), true
 	case startFormMsg:
 		if msg.harnesses != nil {
 			m.harnesses = msg.harnesses

@@ -93,7 +93,7 @@ func TestColumnsLineUpInColor(t *testing.T) {
 	// columns.
 	for _, c := range []struct{ scene, a, b string }{
 		{"help", "jump between", "allow the pending"},
-		{"help-160", "new workspace: project", "archive after a dry run"},
+		{"help-160", "new workspace: project", "on a proposal (pull"},
 		{"help-diff", "next / previous file", "jump between"},
 	} {
 		help := ansi.Strip(sceneView(t, c.scene))

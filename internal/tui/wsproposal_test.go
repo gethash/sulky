@@ -351,7 +351,7 @@ func TestPlannerRowProposals(t *testing.T) {
 	drive(t, m, m.afterSelection(), 0)
 	v := plain(m)
 	for _, want := range []string{
-		"y start “Coupon tests” (the oldest of 2) · m change · x decline",
+		"y start “Coupon tests” (the oldest of 2) · Y all 2 · m change · x decline",
 		"y start it · m change agent, model or mode · x decline (with a reason for", "the agent) – the oldest first",
 	} {
 		if !strings.Contains(v, want) {

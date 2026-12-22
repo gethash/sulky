@@ -1122,6 +1122,27 @@ func teardownFailed(res api.WorkspaceArchiveResult) bool {
 // never meet a workspace ref.
 const archMarkPrefix = "archived:"
 
+// projMarkPrefix keys the marks of project lines in Model.marks: N opens
+// the new-workspace form on the marked projects. Project ids hold no
+// colon, so a key cannot meet a workspace ref.
+const projMarkPrefix = "project:"
+
+// projectMarkable: a project's line (not a group's) in Projects.
+func (it item) projectMarkable() bool {
+	return it.section == "board" && it.header && !it.groupHead && it.projectID != ""
+}
+
+// markedProjects are the marked project lines in the order of Projects.
+func (m *Model) markedProjects() []string {
+	var out []string
+	for _, id := range m.projectIDs() {
+		if m.marks[projMarkPrefix+id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // markable reports whether M marks the row: a workspace or an archived
 // workspace in Projects.
 func (it item) markable() bool {
@@ -1141,8 +1162,17 @@ func (it item) markID() string {
 // hold across refreshes.
 func (m *Model) markKey() tea.Cmd {
 	it, ok := m.selectedAny()
+	if m.view == viewOverview && ok && it.projectMarkable() {
+		id := projMarkPrefix + it.projectID
+		if m.marks[id] {
+			delete(m.marks, id)
+		} else {
+			m.marks[id] = true
+		}
+		return nil
+	}
 	if m.view != viewOverview || !ok || !it.markable() {
-		return flash("M marks a workspace or an archive in Projects", true)
+		return flash("M marks a workspace, an archive or a project in Projects", true)
 	}
 	id := it.markID()
 	if m.marks[id] {
@@ -1213,8 +1243,13 @@ func (m *Model) pruneMarks() {
 	for _, r := range m.status.Rows {
 		have[r.Workspace.Ref()] = true
 	}
+	projects := m.projectIDs()
 	for ref := range m.marks {
-		if !strings.HasPrefix(ref, archMarkPrefix) && !have[ref] {
+		if id, ok := strings.CutPrefix(ref, projMarkPrefix); ok {
+			if !slices.Contains(projects, id) {
+				delete(m.marks, ref)
+			}
+		} else if !strings.HasPrefix(ref, archMarkPrefix) && !have[ref] {
 			delete(m.marks, ref)
 		}
 	}
@@ -1273,6 +1308,9 @@ func (m *Model) archiveMarked() tea.Cmd {
 	if len(its) == 0 {
 		if len(m.markedArchives()) > 0 {
 			return flash("only archives are marked – D purges them, w archives workspaces", true)
+		}
+		if len(m.markedProjects()) > 0 {
+			return flash("only projects are marked – N starts a workspace in them, w archives marked workspaces", true)
 		}
 		return flash("nothing marked – M marks a workspace", true)
 	}

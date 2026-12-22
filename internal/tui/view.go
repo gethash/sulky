@@ -325,6 +325,9 @@ func (m *Model) header() string {
 
 // flashText is the last message, marked as done or failed.
 func (m *Model) flashText() string {
+	if strings.Contains(m.flash, "\n") { // one line per project, each with its own mark
+		return flashLines(m.flash)
+	}
 	if m.flashBusy {
 		return sDim.Render(m.flash)
 	}
@@ -359,7 +362,11 @@ func (m *Model) footer() string {
 	case m.view == viewHelp: // before a flash: it says how help closes
 		return m.helpFooter()
 	case m.flash != "":
-		return truncate(m.flashText(), m.width)
+		lines := strings.Split(m.flashText(), "\n")
+		for i, l := range lines {
+			lines[i] = truncate(l, m.width)
+		}
+		return strings.Join(lines, "\n")
 	case m.view == viewPrune:
 		return m.pruneFoot()
 	case m.walkOn():
@@ -774,6 +781,9 @@ func (m *Model) listView(w, h int) string {
 	if gutter {
 		w -= 2
 	}
+	// With project lines marked the Projects list has a two-cell gutter
+	// for the mark, as workspace rows have one.
+	marked := len(m.markedProjects()) > 0 && m.view == viewOverview
 	for i, it := range m.items {
 		if it.section == "inbox" && !inboxShown {
 			lines = append(lines, sSection.Render(fmt.Sprintf("Needs you (%d)", len(m.inbox))))
@@ -815,6 +825,13 @@ func (m *Model) listView(w, h int) string {
 		for j, line := range rows {
 			if rw < w {
 				line = "  " + line
+			}
+			if marked && it.section == "board" && !it.groupHead {
+				gutter := "  "
+				if j == 0 && it.header && m.marks[projMarkPrefix+it.projectID] {
+					gutter = sAccent.Render("*") + " "
+				}
+				line = gutter + line
 			}
 			line = truncate(line, w)
 			if i == m.sel && j < selRows {
@@ -1398,6 +1415,11 @@ func (m *Model) contextKeys() string {
 func (m *Model) selectionKeys() (keys, nav []string) {
 	k := func(key string, word ...string) string { return hint(scopeOverview, key, word...) }
 	it, ok := m.selectedAny()
+	if projects := len(m.markedProjects()); projects > 0 && len(m.markedItems())+len(m.markedArchives()) == 0 && m.view == viewOverview {
+		// Marked project lines: N starts a workspace in all of them.
+		return []string{fmt.Sprintf("%d marked", projects) + " · " + k("N", "new", "workspace", "in", "them")},
+			[]string{k("M"), k("esc")}
+	}
 	if live, arch := len(m.markedItems()), len(m.markedArchives()); live+arch > 0 && m.view == viewOverview {
 		// Marked rows: w and D act on them, whatever is selected.
 		nav = []string{hint(scopeAnyView, "?"), k("M"), k("esc"), k("q")}
@@ -1447,10 +1469,16 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 			keys = []string{k("x", "decline")}
 		case it.wsProposal != nil:
 			keys = []string{k("y"), k("m", "change"), k("x", "decline")}
+			if n := len(m.wsProposalsOf(it.ref)); n > 1 {
+				keys = slices.Insert(keys, 1, k("Y", "all", fmt.Sprint(n)))
+			}
 		case it.section == "board" && len(m.wsProposalsOf(it.ref)) > 0:
 			// The planner's row: y, m and x act on its oldest proposal.
 			p, _ := m.plannerProposal(it, "y")
 			keys = []string{k("y", "start", whichProposal(p)), k("m", "change")}
+			if n := len(m.wsProposalsOf(it.ref)); n > 1 {
+				keys = slices.Insert(keys, 1, k("Y", "all", fmt.Sprint(n)))
+			}
 			if m.proposalOf(it.ref) == nil {
 				keys = append(keys, k("x", "decline"))
 			}
