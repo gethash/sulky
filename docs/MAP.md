@@ -39,6 +39,7 @@ Where: `internal/daemon/`
 - `daemon.go` – `Run`, lock, reload, core handlers
 - `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
 - `places.go` – a new workspace's place, name, branch
+- `createmany.go` – one workspace in several projects or a sidebar group
 - `titles.go`
 - `fork.go`
 - `queue.go` – held prompts
@@ -97,7 +98,8 @@ Where: `internal/daemon/`
 - `turns_test.go` – reviews, digest
 - `search_internal_test.go` – index passes cut anywhere record the same turns
 - `service_test.go` – logs, binary update
-- `agentws_test.go` – agent workspaces
+- `agentws_test.go` – agent workspaces, starting all of a planner's proposals
+- `createmany_test.go` – one workspace in a sidebar group: taken names, repos without commits, the dry run
 - `archivestop_test.go` – archive and prune stopping the agent, archiving main
 - `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule

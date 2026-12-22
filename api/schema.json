@@ -6797,6 +6797,71 @@
       ],
       "type": "object"
     },
+    "WorkspaceAcceptProposalsItem": {
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "error_message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal"
+      ],
+      "type": "object"
+    },
+    "WorkspaceAcceptProposalsParams": {
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "proposals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "WorkspaceAcceptProposalsResult": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceAcceptProposalsItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
     "WorkspaceArchiveCheckResult": {
       "properties": {
         "checks": {
@@ -7021,6 +7086,110 @@
       },
       "required": [
         "workspace"
+      ],
+      "type": "object"
+    },
+    "WorkspaceCreateManyItem": {
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "error_message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Workspace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "WorkspaceCreateManyParams": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "projects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "WorkspaceCreateManyResult": {
+      "properties": {
+        "applied": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceCreateManyItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "items",
+        "applied"
       ],
       "type": "object"
     },
@@ -8980,6 +9149,14 @@
         "$ref": "#/$defs/Workspace"
       }
     },
+    "workspace.accept_proposals": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceAcceptProposalsParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceAcceptProposalsResult"
+      }
+    },
     "workspace.archive": {
       "params": {
         "$ref": "#/$defs/WorkspaceArchiveParams"
@@ -9046,6 +9223,14 @@
       },
       "result": {
         "$ref": "#/$defs/Workspace"
+      }
+    },
+    "workspace.create_many": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceCreateManyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceCreateManyResult"
       }
     },
     "workspace.diff": {

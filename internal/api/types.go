@@ -11,20 +11,25 @@ import (
 
 // Method names (the API contract shared by daemon, CLI and future UIs).
 const (
-	MVersion           = "api.version"
-	MStatus            = "status"
-	MProjectList       = "project.list"
-	MProjectAdd        = "project.add"
-	MConfigReload      = "config.reload"
-	MWorkspaceList     = "workspace.list"
-	MWorkspaceCreate   = "workspace.create"
-	MSessionStart      = "session.start"
-	MSessionPrompt     = "session.prompt"
-	MSessionCancel     = "session.cancel"
-	MSessionStop       = "session.stop"
-	MSessionEvents     = "session.events"
-	MSessionGet        = "session.get"
-	MSessionTranscript = "session.transcript"
+	MVersion         = "api.version"
+	MStatus          = "status"
+	MProjectList     = "project.list"
+	MProjectAdd      = "project.add"
+	MConfigReload    = "config.reload"
+	MWorkspaceList   = "workspace.list"
+	MWorkspaceCreate = "workspace.create"
+	// MWorkspaceCreateMany creates one workspace of the same name with the
+	// same first prompt in each of several projects (or a sidebar group),
+	// one after the other; one that fails is reported and does not stop
+	// the rest.
+	MWorkspaceCreateMany = "workspace.create_many" // params WorkspaceCreateManyParams; result WorkspaceCreateManyResult
+	MSessionStart        = "session.start"
+	MSessionPrompt       = "session.prompt"
+	MSessionCancel       = "session.cancel"
+	MSessionStop         = "session.stop"
+	MSessionEvents       = "session.events"
+	MSessionGet          = "session.get"
+	MSessionTranscript   = "session.transcript"
 	// MSessionToolOutput is one tool call's output, for a UI that opens a
 	// call without paging the whole transcript with output.
 	MSessionToolOutput = "session.tool_output"
@@ -1642,6 +1647,49 @@ type WorkspaceCreateParams struct {
 	// name it would get, start (with a prompt or attachments) what the
 	// first session would start with.
 	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// WorkspaceCreateManyParams creates the workspace Name in every project
+// of Projects, or of the sidebar group Group (exactly one of the two),
+// each on a new branch from Base ("" each repo's default branch): direct
+// and an existing branch do not carry across projects. Name defaults to
+// the one the prompt gives (as workspace.create makes it), so every
+// project gets the same name; where it is taken the item fails with
+// workspace_name_taken and the next free name there, and nothing is
+// renamed. Harness, Model, Effort and Stop apply to every project; empty
+// means each project's own. DryRun only says what each would get.
+type WorkspaceCreateManyParams struct {
+	Projects []string `json:"projects,omitempty"`
+	Group    string   `json:"group,omitempty"`
+	Name     string   `json:"name,omitempty"`
+	Prompt   string   `json:"prompt,omitempty"`
+	Base     string   `json:"base,omitempty"`
+	Harness  string   `json:"harness,omitempty"`
+	Model    string   `json:"model,omitempty"`
+	Effort   string   `json:"effort,omitempty"`
+	Stop     string   `json:"stop,omitempty"`
+	DryRun   bool     `json:"dry_run,omitempty"`
+}
+
+// WorkspaceCreateManyResult has one item per project, in the order given
+// (a group's order); Name is the name every project was asked for.
+type WorkspaceCreateManyResult struct {
+	Name    string                    `json:"name"`
+	Items   []WorkspaceCreateManyItem `json:"items"`
+	Applied bool                      `json:"applied"`
+}
+
+// WorkspaceCreateManyItem is one project of workspace.create_many. Workspace is
+// what was created, or with dry_run what would be (as workspace.create's
+// dry run returns it); Done: it was created. Error and ErrorMsg say why
+// not (a taken name carries the next free one, a repo without commits
+// says so).
+type WorkspaceCreateManyItem struct {
+	Project   string           `json:"project"`
+	Workspace *store.Workspace `json:"workspace,omitempty"`
+	Done      bool             `json:"done,omitempty"`
+	Error     string           `json:"error,omitempty"`
+	ErrorMsg  *msg.Message     `json:"error_message,omitempty"`
 }
 
 // Target addresses a session either by id or by workspace ref

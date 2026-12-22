@@ -1,5 +1,7 @@
 package api
 
+import "github.com/gethash/sulky/internal/msg"
+
 // ---- agents that start workspaces (sulky's orchestration tools) ----
 
 // A planning agent proposes or starts workspaces with any harness, model
@@ -22,6 +24,12 @@ const (
 	// harness, model or name when the person picks one; the agent that
 	// proposed it is told after its turn.
 	MWorkspaceAcceptProposal = "workspace.accept_proposal" // params WorkspaceAcceptProposalParams; result store.Workspace
+	// MWorkspaceAcceptProposals starts several proposed workspaces as the
+	// agents proposed them, one after the other: those given, or every
+	// open proposal of one planner workspace. One that fails is reported
+	// and stays; it does not stop the others. Each proposer is told once,
+	// about all it got.
+	MWorkspaceAcceptProposals = "workspace.accept_proposals" // params WorkspaceAcceptProposalsParams; result WorkspaceAcceptProposalsResult
 	// MWorkspaceChildren lists what the agents of a session's workspace
 	// proposed and started: proposals waiting for the person and the
 	// active workspaces with their newest session.
@@ -85,6 +93,34 @@ type WorkspaceAcceptProposalParams struct {
 	Effort   string `json:"effort,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Stop     string `json:"stop,omitempty"`
+}
+
+// WorkspaceAcceptProposalsParams names the proposals to start: Proposals
+// (ids as in WorkspaceProposalInfo, without "wsproposal:"), or From, a
+// planner workspace ref whose open proposals all start, oldest first.
+// Exactly one of the two.
+type WorkspaceAcceptProposalsParams struct {
+	Proposals []string `json:"proposals,omitempty"`
+	From      string   `json:"from,omitempty"`
+}
+
+// WorkspaceAcceptProposalsResult has one item per proposal, in the order
+// they were started.
+type WorkspaceAcceptProposalsResult struct {
+	Items []WorkspaceAcceptProposalsItem `json:"items"`
+}
+
+// WorkspaceAcceptProposalsItem is one proposal of workspace.accept_proposals. Done: its
+// workspace was made and its first prompt waits for it to be ready.
+// Error says why not; a proposal that made nothing stays in the inbox.
+// Workspace is set whenever a workspace was made, also when a later step
+// failed.
+type WorkspaceAcceptProposalsItem struct {
+	Proposal  string       `json:"proposal"`
+	Workspace string       `json:"workspace,omitempty"`
+	Done      bool         `json:"done,omitempty"`
+	Error     string       `json:"error,omitempty"`
+	ErrorMsg  *msg.Message `json:"error_message,omitempty"`
 }
 
 type WorkspaceChildrenParams struct {

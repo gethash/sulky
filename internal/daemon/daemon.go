@@ -596,6 +596,7 @@ func (d *Daemon) registerWorkspaces() {
 		}
 		return d.createWorkspace(q)
 	})
+	h(api.MWorkspaceCreateMany, d.createMany)
 }
 
 // registerSessions serves a session's life: start, prompts and their queue,

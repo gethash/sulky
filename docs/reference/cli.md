@@ -88,7 +88,7 @@ Commands:
 
 - [`sulky inbox ack`](#sulky-inbox-ack): Put an inbox entry aside until something new happens
 - [`sulky inbox send-back`](#sulky-inbox-send-back): Tell the agent why its proposed pull request failed to open
-- [`sulky inbox start`](#sulky-inbox-start): Start a workspace an agent proposed
+- [`sulky inbox start`](#sulky-inbox-start): Start workspaces an agent proposed
 
 Flags:
 
@@ -135,15 +135,17 @@ sulky inbox send-back proposal:p5n2r7t4w6yc
 
 ### sulky inbox start
 
-Start a workspace an agent proposed
+Start workspaces an agent proposed
 
 ```
-sulky inbox start <entry-id> [flags]
+sulky inbox start <entry-id>… [flags]
 ```
 
 The entry (wsproposal:&lt;id&gt;, as `sulky inbox` shows it; the id alone works too) is a workspace a planning agent asked for with sulky's start\_workspace tool: a harness, a model and a first prompt. Starting it creates the workspace and runs the prompt there; the planning agent is told after its turn.
 
 --harness, --model, --effort, --name and --stop replace the proposed ones. Another harness drops the proposed model and effort unless you give them too; the stop stays. A project with approvals = "ask" starts only in plan or ask. Decline with `sulky inbox ack`.
+
+Several entries, or --all-from &lt;planner workspace&gt; for every open proposal of that planner, start as proposed, one after the other: one line per proposal, and one that cannot start stays in the inbox without stopping the others (exit 1). The planning agent hears once about all of them.
 
 Examples:
 
@@ -151,10 +153,12 @@ Examples:
 sulky inbox start wsproposal:w4k8m2q7x3dn
 sulky inbox start w4k8m2q7x3dn --harness opencode --model deepseek-v4.1-flash-free
 sulky inbox start w4k8m2q7x3dn --stop plan
+sulky inbox start --all-from web/plan
 ```
 
 Flags:
 
+- `--all-from string`: start every open proposal of this planner workspace
 - `--effort string`: start with this effort instead of the proposed one
 - `--harness string`: start with this harness instead of the proposed one
 - `--model string`: start with this model instead of the proposed one
@@ -379,7 +383,7 @@ Flags:
 Create a workspace and start a session in it
 
 ```
-sulky ws new <project> [<name>] [<prompt>…] [flags]
+sulky ws new <project>[,<project>…] [<name>] [<prompt>…] [flags]
 ```
 
 The words after &lt;name&gt; are the first prompt. Without a name the workspace is named after the prompt given with -p.
@@ -387,6 +391,8 @@ The words after &lt;name&gt; are the first prompt. Without a name the workspace 
 --place decides where it works: new (a worktree on a new branch sulky/&lt;name&gt;, from --base), branch (a worktree on the existing --branch, which no other workspace has checked out) or direct (the project folder itself: no worktree, no setup). Without --place the project's branching key decides.
 
 The workspace gets its ports, copy\_files and the project's setup script; the session starts once the setup succeeded.
+
+Several projects, comma-separated, or --group &lt;sidebar group&gt; (then without the project argument) create the same workspace with the same first prompt in each, on a new branch from each repo's default branch (or --base). Every project gets the same name; where it is taken, or a repo has no commits yet, that project is reported and skipped. Exits 1 if any project was skipped.
 
 --dry-run says what would be created and starts nothing.
 
@@ -397,6 +403,8 @@ sulky ws new web fix-login "the login form loses the password on error"
 sulky ws new web -p "fix the login form"
 sulky ws new web hotfix --place branch --branch release/1.2 --no-session
 sulky ws new web --dry-run -p "try the new router"
+sulky ws new site-a,site-b builder-bump -p "update the builder to v1.4 and fix what breaks"
+sulky ws new --group sites builder-bump --dry-run -p "update the builder to v1.4"
 ```
 
 Flags:
@@ -406,6 +414,7 @@ Flags:
 - `--branch string`: the existing branch for --place branch (local, or a remote's)
 - `--dry-run`: only show what would happen; change nothing
 - `--effort string`: the reasoning effort, e.g. low or high (default: the project's)
+- `--group string`: create the workspace in every project of this sidebar group
 - `--harness string`: the harness to run (default: the project's)
 - `--mode string`: the mode, e.g. default or plan (default: the project's)
 - `--model string`: the model, as the agent names it (default: the project's)

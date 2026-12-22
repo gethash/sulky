@@ -1010,3 +1010,97 @@ command = ["/bin/echo"]
 	say("web/a", "MCPCALL:sulky.wait {}", "mcp ok: Nothing to wait for")
 	noFailedTool("web/a")
 }
+
+// TestAcceptProposals: workspace.accept_proposals starts every open
+// proposal of a planner; one that fails is reported, stays in the inbox
+// and does not stop the others, and the idle planner hears about both
+// starts in one prompt, not one turn each.
+func TestAcceptProposals(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "web")
+	gitRepo(t, repo)
+	cfg := func(second bool) string {
+		c := fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+`, fakeBin)
+		if second {
+			c += fmt.Sprintf(`
+[harness.fake2]
+command = [%q]
+auth    = "provider"
+`, fakeBin)
+		}
+		return c + fmt.Sprintf(`
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "web"
+path = %q
+`, repo)
+	}
+	e.writeConfig(cfg(true))
+	e.startDaemon()
+
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "plan"}, nil)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web/plan", Prompt: "hello"}, nil)
+	planner := e.waitSummary("web/plan", "echo: hello")
+	for _, p := range []api.WorkspaceSpawnParams{
+		{Session: planner.ID, Name: "one", Prompt: "hello one"},
+		{Session: planner.ID, Name: "two", Prompt: "hello two"},
+		{Session: planner.ID, Name: "gone", Prompt: "hello gone", Harness: "fake2"},
+	} {
+		var r api.WorkspaceSpawnResult
+		e.must(api.MWorkspaceSpawn, p, &r)
+		if r.Proposal == "" {
+			t.Fatalf("%s was not proposed: %+v", p.Name, r)
+		}
+	}
+	// The third proposal's harness leaves config.toml: its start fails.
+	e.writeConfig(cfg(false))
+	e.must(api.MConfigReload, nil, nil)
+
+	if err := e.call(api.MWorkspaceAcceptProposals, api.WorkspaceAcceptProposalsParams{Proposals: []string{"x"}, From: "web/plan"}, nil); err == nil {
+		t.Fatal("proposals and from together were accepted")
+	}
+	var res api.WorkspaceAcceptProposalsResult
+	e.must(api.MWorkspaceAcceptProposals, api.WorkspaceAcceptProposalsParams{From: "web/plan"}, &res)
+	if len(res.Items) != 3 ||
+		!res.Items[0].Done || res.Items[0].Workspace != "web/one" ||
+		!res.Items[1].Done || res.Items[1].Workspace != "web/two" ||
+		res.Items[2].Done || res.Items[2].Workspace != "" || !strings.Contains(res.Items[2].Error, "fake2") {
+		t.Fatalf("items: %+v", res.Items)
+	}
+	var kids api.WorkspaceChildrenResult
+	e.must(api.MWorkspaceChildren, api.WorkspaceChildrenParams{Session: planner.ID}, &kids)
+	if len(kids.Proposals) != 1 || kids.Proposals[0].ID != res.Items[2].Proposal {
+		t.Fatalf("the failed proposal did not stay: %+v", kids.Proposals)
+	}
+
+	var again api.WorkspaceAcceptProposalsResult
+	e.must(api.MWorkspaceAcceptProposals, api.WorkspaceAcceptProposalsParams{Proposals: []string{"wsproposal:nothere"}}, &again)
+	if len(again.Items) != 1 || again.Items[0].Proposal != "nothere" || again.Items[0].Done || !strings.Contains(again.Items[0].Error, "no workspace proposal") {
+		t.Fatalf("an unknown proposal: %+v", again.Items)
+	}
+
+	// One prompt for both starts.
+	var prompts []string
+	e.eventually(10*time.Second, "the planner did not hear about the starts", func() bool {
+		var tr api.SessionTranscriptResult
+		e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web/plan"}}, &tr)
+		prompts = prompts[:0]
+		for _, x := range tr.Entries {
+			if x.Kind == attention.KindPrompt {
+				prompts = append(prompts, x.Text)
+			}
+		}
+		return len(prompts) >= 2
+	})
+	if len(prompts) != 2 || !strings.Contains(prompts[1], "started 2 workspaces you proposed") ||
+		!strings.Contains(prompts[1], "web/one (harness fake)") || !strings.Contains(prompts[1], "web/two (harness fake)") {
+		t.Fatalf("the planner's prompts: %q", prompts)
+	}
+	e.waitSummary("web/one", "echo: hello one")
+	e.waitSummary("web/two", "echo: hello two")
+}
