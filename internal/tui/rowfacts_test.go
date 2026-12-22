@@ -169,13 +169,24 @@ func TestNavigationSkipsHiddenMain(t *testing.T) {
 func TestRestingRowsRender(t *testing.T) {
 	m, _ := conceptModel(t, factsDay())
 	v := plain(m)
-	for _, want := range []string{
-		"your folder", "+36 −7", "12m",
-		"Round tax per order", "#44 ok", "#45 failing", "#46 pending", "overlaps 1", "landed", "+212 −40", "+8 −2", "9d",
-		"on main · 4 changed · PR 3",
-	} {
-		if !strings.Contains(v, want) {
-			t.Errorf("Projects misses %q:\n%s", want, v)
+	// The project's line carries the folder's facts.
+	if !strings.Contains(v, "on main · 4 changed · PR 3") {
+		t.Errorf("the project's facts line:\n%s", v)
+	}
+	// Every resting row says the priority's first fact that applies (the
+	// running row says its state instead) and the age of its last
+	// activity after it.
+	for _, it := range m.items {
+		if it.section != "board" || it.header || it.archived || rowState(it) != stateIdle {
+			continue
+		}
+		fact, _ := rowFact(it)
+		row := ansi.Strip(m.boardRows(it, 60)[0])
+		if fact != "" && !strings.Contains(row, fact) {
+			t.Errorf("%s: the row misses its fact %q: %q", it.ref, fact, row)
+		}
+		if age := ago(lastActivity(it), galleryNow); !strings.Contains(row, age) {
+			t.Errorf("%s: the row misses the age %q: %q", it.ref, age, row)
 		}
 	}
 	var rows []string

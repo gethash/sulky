@@ -348,15 +348,29 @@ func TestFoldGroup(t *testing.T) {
 	}
 }
 
+// The footers show the keys that act on the selection: J/K, G and m on a
+// project's line, e, J/K and G on a group's header. The words after the
+// keys belong to keys.go, not to this test.
 func TestHeaderFooters(t *testing.T) {
+	// The footer's key hints, by their keys: the bold part before the
+	// nav's "   ".
+	keysOf := func(f string) []string {
+		var out []string
+		for _, h := range strings.Split(strings.SplitN(f, "   ", 2)[0], " · ") {
+			if k, _, ok := strings.Cut(h, " "); ok {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
 	m, _ := conceptModel(t, groupsDay())
 	pickHeader(m, "blog")
-	if f := ansi.Strip(m.footer()); !strings.HasPrefix(f, "J/K move · G group") {
-		t.Errorf("a project's line: %q", f)
+	if got := keysOf(ansi.Strip(m.footer())); !slices.Equal(got, []string{"J/K", "G", "m"}) {
+		t.Errorf("a project's line: %q", got)
 	}
 	pickGroup(m, "Work")
-	if f := ansi.Strip(m.footer()); !strings.HasPrefix(f, "e rename · J/K move · G ungroup   ? help · space fold") {
-		t.Errorf("a group's header: %q", f)
+	if got := keysOf(ansi.Strip(m.footer())); !slices.Equal(got, []string{"e", "J/K", "G"}) {
+		t.Errorf("a group's header: %q", got)
 	}
 }
 
