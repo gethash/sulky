@@ -6,7 +6,7 @@ The rules every test keeps, the details behind them, and the fake agent that sta
 
 What these rules rest on is in the sections below.
 
-- Process-level tests build their binaries and environment with `internal/testenv`. In `internal/daemon`, start from `newEnv(t)`, `e.writeConfig(cfg)` and `e.startDaemon()`; the teardown stops all sessions and the daemon and fails on data race reports.
+- Process-level tests build their binaries and environment with `internal/testenv`. In `internal/daemon`, start from `newEnv(t)`, `e.writeConfig(cfg)` and `e.startDaemon()`; the teardown stops all sessions and the daemon and fails on data race reports. It cannot see a first prompt the daemon has taken but not yet started, so a test that starts a workspace with one (`workspace.create` with a prompt, `workspace.spawn`, `workspace.accept_proposal`) waits for that session (`e.waitSummary`) before it ends; otherwise its shim outlives the teardown and the test fails.
 - A top-level daemon test runs in parallel with the others (`newEnv`), so it never uses `t.Setenv` or anything else process-wide (test knobs for the daemon, such as `SULKY_TEST_RESET_GRACE`, go in `e.extraEnv`), and looks only at its own processes (`shimPIDs`, `shimCount`), never at every process of the test binaries.
 - Use a short `SULKY_HOME` under `/tmp` (`testenv.Home`; macOS limits socket paths to 104 bytes) and ports from `testenv.PortRange`, never fixed numbers.
 - Tests never touch the real keychain (in process `keyring.MockInit()`, a daemon `SULKY_TEST_KEYFILE`), never depend on the person's launchd agents (`SULKY_TEST_LAUNCHD`) and never post real notifications (`testenv.Config` turns them off; `SULKY_TEST_OSASCRIPT` for a stand-in).
