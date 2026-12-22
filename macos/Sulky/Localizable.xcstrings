@@ -72,6 +72,18 @@
         }
       }
     },
+    "%@ (%lld)": {
+      "comment": "New workspace: the project chip, a whole sidebar group; its name and size",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%lld)"
+          }
+        }
+      }
+    },
     "%@ (archived)": {
       "comment": "Detail while several workspaces are selected: an archived one among live ones",
       "extractionState": "manual",
@@ -298,6 +310,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ als %@"
+          }
+        }
+      }
+    },
+    "%@ asks before edits and commands (approvals = “ask”) – start it in plan or ask on its card": {
+      "comment": "Start All sheet: the project asks first and the agent asked for Edits or Auto",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fragt vor Änderungen und Befehlen (approvals = „ask“) – starte es auf seiner Karte in Plan oder Ask"
           }
         }
       }
@@ -680,6 +704,18 @@
         }
       }
     },
+    "%@ in each": {
+      "comment": "New workspace in several projects: the shared branch name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in jedem"
+          }
+        }
+      }
+    },
     "%@ in reserve": {
       "comment": "Sidebar foot, expanded: behind even use",
       "extractionState": "manual",
@@ -794,6 +830,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ist übergeben – hol ihn zuerst zurück"
+          }
+        }
+      }
+    },
+    "%@ is not installed – install it, or start this one with another agent on its card": {
+      "comment": "Start All sheet: the proposed harness is not installed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht installiert – installiere es oder starte dieses auf seiner Karte mit einem anderen Agenten"
           }
         }
       }
@@ -1103,6 +1151,30 @@
         }
       }
     },
+    "%@ stay on their cards": {
+      "comment": "Result line: Start All N, the proposals that stayed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleiben auf ihren Karten"
+          }
+        }
+      }
+    },
+    "%@ stay out": {
+      "comment": "Start in several projects sheet: the projects left out",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleiben draußen"
+          }
+        }
+      }
+    },
     "%@ stay – see the checks above": {
       "comment": "Archive N sheet: several workspaces that are refused",
       "extractionState": "manual",
@@ -1123,6 +1195,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bleibt"
+          }
+        }
+      }
+    },
+    "%@ stays on its card": {
+      "comment": "Result line: Start All N, the proposal that stayed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleibt auf seiner Karte"
+          }
+        }
+      }
+    },
+    "%@ stays out": {
+      "comment": "Start in several projects sheet: the project left out",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleibt draußen"
           }
         }
       }
@@ -1231,6 +1327,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ wartet auf deine Antwort"
+          }
+        }
+      }
+    },
+    "%@ was archived – these can only be declined": {
+      "comment": "Start All sheet: the planner's workspace was archived, the proposals are decline only",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wurde archiviert – diese lassen sich nur noch ablehnen"
           }
         }
       }
@@ -1348,6 +1456,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · keine Änderungen"
+          }
+        }
+      }
+    },
+    "%@ · one prompt, one workspace each": {
+      "comment": "Start in several projects sheet: the projects, and what happens",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ein Prompt, je ein Workspace"
           }
         }
       }
@@ -3745,6 +3865,30 @@
         }
       }
     },
+    "%lld projects": {
+      "comment": "New workspace: the size of a sidebar group",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Projekte"
+          }
+        }
+      }
+    },
+    "%lld projects · stays open while you tick · esc closes": {
+      "comment": "New workspace: foot of the project pop-over",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Projekte · bleibt offen, solange du auswählst · esc schließt"
+          }
+        }
+      }
+    },
     "%lld proposed": {
       "comment": "Started chip: proposals not yet decided",
       "extractionState": "manual",
@@ -4189,6 +4333,18 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld stay on their cards": {
+      "comment": "Start All sheet: the rows that will not start",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld bleiben auf ihren Karten"
           }
         }
       }
@@ -4664,6 +4820,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld Min. %2$lld s"
+          }
+        }
+      }
+    },
+    "(group %@)": {
+      "comment": "New workspace in several projects: the sidebar group the projects make",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(Gruppe %@)"
           }
         }
       }
@@ -6619,6 +6787,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "In diesem Tempo ist das Wochenlimit erschöpft: %@."
+          }
+        }
+      }
+    },
+    "Attachments go to one project at a time – untick the others, or take them out": {
+      "comment": "New workspace in several projects: the prompt has an attachment",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge gehen nur an ein Projekt – wähle die anderen ab oder nimm sie heraus"
           }
         }
       }
@@ -8707,6 +8887,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeder wie einzeln archiviert: Agents und Terminals stoppen, Teardown läuft, die Worktrees verschwinden und geben ihre Ports frei. Die Unterhaltungen bleiben."
+          }
+        }
+      }
+    },
+    "Each project starts with its own agent, model and effort. Pick an agent to start them all with it.": {
+      "comment": "Agent chip menu, several projects: no agent chosen",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Projekt startet mit seinem eigenen Agenten, Modell und Aufwand. Wähle einen Agenten, um alle damit zu starten."
+          }
+        }
+      }
+    },
+    "Each starts as its own card would start it: a worktree from %@, the agent and its prompt. Change an agent, model or mode on its card before you start them all.": {
+      "comment": "Start All sheet: what starting means",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder startet so, wie seine Karte ihn starten würde: ein Worktree von %@, der Agent und sein Prompt. Ändere Agent, Modell oder Modus auf der Karte, bevor du alle startest."
           }
         }
       }
@@ -11155,6 +11359,18 @@
         }
       }
     },
+    "New branch from each default branch": {
+      "comment": "Place menu: several projects, each branches from its own default",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Branch von jedem Standard-Branch"
+          }
+        }
+      }
+    },
     "New branch per workspace": {
       "comment": "Settings › Projects, New Project: branching = new",
       "extractionState": "manual",
@@ -11199,6 +11415,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Workspace in %@"
+          }
+        }
+      }
+    },
+    "New workspace in %lld projects": {
+      "comment": "New workspace: the heading, several projects",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Workspace in %lld Projekten"
           }
         }
       }
@@ -12035,6 +12263,18 @@
         }
       }
     },
+    "One prompt, one workspace in each: the same short name on a new branch from each project’s default branch. Each project’s own agent starts it; the agent in each picks its title as it goes.": {
+      "comment": "New workspace in several projects: what the first prompt does",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Prompt, je ein Workspace: derselbe Kurzname auf einem neuen Branch vom Standard-Branch jedes Projekts. Der eigene Agent jedes Projekts startet ihn; der Agent wählt unterwegs seinen Titel."
+          }
+        }
+      }
+    },
     "One subagent": {
       "comment": "Agent lens filter: a subagent no longer listed",
       "extractionState": "manual",
@@ -12043,6 +12283,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein Subagent"
+          }
+        }
+      }
+    },
+    "One workspace in each, started with the prompt below. Each project’s own agent, model and mode apply unless you chose one in the composer; the dry run has checked every project.": {
+      "comment": "Start in several projects sheet: what starting means",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je ein Workspace, gestartet mit dem Prompt unten. Agent, Modell und Modus des jeweiligen Projekts gelten, außer du hast im Composer einen gewählt; der Probelauf hat jedes Projekt geprüft."
           }
         }
       }
@@ -13197,6 +13449,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Im Ordner anweisen…"
+          }
+        }
+      }
+    },
+    "Prompt: %@": {
+      "comment": "Start in several projects sheet, VoiceOver: the prompt",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt: %@"
           }
         }
       }
@@ -16697,6 +16961,30 @@
         }
       }
     },
+    "Start %lld Workspaces": {
+      "comment": "Start All sheet: the button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces starten"
+          }
+        }
+      }
+    },
+    "Start %lld Workspaces?": {
+      "comment": "Start All sheet: title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces starten?"
+          }
+        }
+      }
+    },
     "Start (%@ proposes)": {
       "comment": "Settings › Projects: Start acts as Propose for a harness that runs MCP tools without asking",
       "extractionState": "manual",
@@ -16705,6 +16993,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starten (%@ schlägt vor)"
+          }
+        }
+      }
+    },
+    "Start 1 Workspace": {
+      "comment": "Start All sheet: the button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace starten"
+          }
+        }
+      }
+    },
+    "Start 1 Workspace?": {
+      "comment": "Start All sheet: title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace starten?"
+          }
+        }
+      }
+    },
+    "Start All %lld Proposals…": {
+      "comment": "Row menu: start every open proposal of the planner",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld Vorschläge starten…"
+          }
+        }
+      }
+    },
+    "Start All %lld…": {
+      "comment": "Workspace proposal card: start every open proposal of the planner",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld starten…"
           }
         }
       }
@@ -16729,6 +17065,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Workspace starten"
+          }
+        }
+      }
+    },
+    "Start in %lld Projects": {
+      "comment": "New workspace in several projects: the button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld Projekten starten"
+          }
+        }
+      }
+    },
+    "Start in %lld Projects?": {
+      "comment": "Start in several projects sheet: title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld Projekten starten?"
+          }
+        }
+      }
+    },
+    "Start in 1 Project": {
+      "comment": "Start in several projects sheet: the button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Projekt starten"
+          }
+        }
+      }
+    },
+    "Start in 1 Project?": {
+      "comment": "Start in several projects sheet: title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Projekt starten?"
           }
         }
       }
@@ -16764,6 +17148,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gestartet"
+          }
+        }
+      }
+    },
+    "Started %lld of %lld Workspaces": {
+      "comment": "Start All sheet: the title after Start",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Workspaces gestartet"
           }
         }
       }
@@ -19291,6 +19687,18 @@
         }
       }
     },
+    "Whole group: %@": {
+      "comment": "New workspace: the project pop-over ticks every project of a sidebar group",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganze Gruppe: %@"
+          }
+        }
+      }
+    },
     "Why does the plan need to change?": {
       "comment": "Plan window foot: the reason field's placeholder",
       "extractionState": "manual",
@@ -21314,6 +21722,30 @@
         }
       }
     },
+    "checkbox, ticked": {
+      "comment": "Start All sheet, VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkbox, angehakt"
+          }
+        }
+      }
+    },
+    "checkbox, unticked": {
+      "comment": "Start All sheet, VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkbox, nicht angehakt"
+          }
+        }
+      }
+    },
     "checked %@": {
       "comment": "About: the last update check, with its time today or its day earlier",
       "extractionState": "manual",
@@ -22331,6 +22763,18 @@
         }
       }
     },
+    "dimmed, unchecked": {
+      "comment": "Start All sheet, VoiceOver: a row that cannot start",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abgedunkelt, nicht angehakt"
+          }
+        }
+      }
+    },
     "direct": {
       "comment": "Header chip: a workspace in the project folder, without a branch of its own",
       "extractionState": "manual",
@@ -22455,6 +22899,18 @@
         }
       }
     },
+    "each default": {
+      "comment": "New workspace in several projects: every project's own model and effort",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jeweils Standard"
+          }
+        }
+      }
+    },
     "each harness’s own windows – the range does not change them": {
       "comment": "Usage window: the plan section's note",
       "extractionState": "manual",
@@ -22475,6 +22931,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "jeder Hinweis unter dem Feld verschwindet, wenn du seine Taste dreimal benutzt hast"
+          }
+        }
+      }
+    },
+    "each project’s agent": {
+      "comment": "New workspace in several projects: no agent chosen, each project starts its own",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent je Projekt"
           }
         }
       }
@@ -23247,6 +23715,18 @@
         }
       }
     },
+    "failed: %@": {
+      "comment": "Start All sheet, VoiceOver: a proposal did not start; the daemon's words",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fehlgeschlagen: %@"
+          }
+        }
+      }
+    },
     "fetched %@": {
       "comment": "Result line: the repos (or projects) a fetch reached",
       "extractionState": "manual",
@@ -23571,6 +24051,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "git · noch keine Commits"
+          }
+        }
+      }
+    },
+    "group %@": {
+      "comment": "Start in several projects sheet: the sidebar group",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe %@"
           }
         }
       }
@@ -24489,6 +24981,30 @@
         }
       }
     },
+    "name taken": {
+      "comment": "Result line: a project stayed out because the name is taken",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name belegt"
+          }
+        }
+      }
+    },
+    "name taken by an active workspace – next free: %@ · skipped unless the name changes": {
+      "comment": "Start in several projects sheet: the name is taken; the next free one",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von einem aktiven Workspace belegt – nächster freier: %@ · übersprungen, solange der Name gleich bleibt"
+          }
+        }
+      }
+    },
     "near the limit · resets %@": {
       "comment": "Plan window without a share",
       "extractionState": "manual",
@@ -24579,6 +25095,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "neuer Branch ab %@"
+          }
+        }
+      }
+    },
+    "new branch from each default branch": {
+      "comment": "Place chip: several projects, each branches from its own default",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neuer Branch von jedem Standard-Branch"
           }
         }
       }
@@ -24753,6 +25281,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "keine Checks"
+          }
+        }
+      }
+    },
+    "no commits": {
+      "comment": "Result line: a project stayed out because its repo has no commit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine Commits"
           }
         }
       }
@@ -25271,6 +25811,18 @@
         }
       }
     },
+    "nothing can start": {
+      "comment": "Start All sheet: every proposal is refused",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nichts kann starten"
+          }
+        }
+      }
+    },
     "nothing purged": {
       "comment": "Result line: Purge N Histories, none went",
       "extractionState": "manual",
@@ -25509,6 +26061,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "ein oder mehrere Ordner, in denen die Agenten arbeiten, mit oder ohne Git · %@"
+          }
+        }
+      }
+    },
+    "one project only": {
+      "comment": "Place menu: with several projects, an existing branch or the folder itself apply to one project",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nur ein Projekt"
           }
         }
       }
@@ -26034,6 +26598,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "vorgeschlagen"
+          }
+        }
+      }
+    },
+    "proposed by %@ · %@": {
+      "comment": "Start All sheet: who proposed them, and the project",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vorgeschlagen von %@ · %@"
           }
         }
       }
@@ -26630,6 +27206,54 @@
         }
       }
     },
+    "ready in %lld of %lld": {
+      "comment": "New workspace in several projects: the dry run found some projects ready",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bereit in %lld von %lld"
+          }
+        }
+      }
+    },
+    "ready in all %lld": {
+      "comment": "New workspace in several projects: the dry run found every project ready",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bereit in allen %lld"
+          }
+        }
+      }
+    },
+    "ready · new branch": {
+      "comment": "Start in several projects sheet: the dry run found the project ready",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bereit · neuer Branch"
+          }
+        }
+      }
+    },
+    "ready · new branch from %@": {
+      "comment": "Start in several projects sheet: the dry run found the project ready; the base",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bereit · neuer Branch von %@"
+          }
+        }
+      }
+    },
     "recent": {
       "comment": "⌘P: why a file ranks high – modified within a day",
       "extractionState": "manual",
@@ -26775,6 +27399,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "antworten"
+          }
+        }
+      }
+    },
+    "repo without commits – skipped": {
+      "comment": "Start in several projects sheet: a repo without a commit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo ohne Commits – übersprungen"
           }
         }
       }
@@ -27737,6 +28373,18 @@
         }
       }
     },
+    "started": {
+      "comment": "Start All sheet: a proposal started",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gestartet"
+          }
+        }
+      }
+    },
     "started %@ again – it gets your prompt once it is ready": {
       "comment": "Result line: a prompt after a crash",
       "extractionState": "manual",
@@ -27769,6 +28417,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ mit %2$@ gestartet, der Agent erfährt es nach seinem Turn"
+          }
+        }
+      }
+    },
+    "started %lld workspaces": {
+      "comment": "Result line: Start All N",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces gestartet"
+          }
+        }
+      }
+    },
+    "started %lld workspaces in %@": {
+      "comment": "Result line: new workspace in several projects",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Workspaces gestartet in %@"
+          }
+        }
+      }
+    },
+    "started 1 workspace": {
+      "comment": "Result line: Start All N",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace gestartet"
+          }
+        }
+      }
+    },
+    "started 1 workspace in %@": {
+      "comment": "Result line: new workspace in several projects, one started",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Workspace gestartet in %@"
           }
         }
       }
@@ -27817,6 +28513,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "von install gestartet"
+          }
+        }
+      }
+    },
+    "started on %@": {
+      "comment": "Start All sheet: a proposal started, the branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gestartet auf %@"
           }
         }
       }
@@ -28397,6 +29105,18 @@
         }
       }
     },
+    "the agent in %@ hears it after its turn": {
+      "comment": "Result line: Start All N, the proposing agent is told after its turn",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Agent in %@ erfährt es nach seinem Zug"
+          }
+        }
+      }
+    },
     "the agent is editing it now": {
       "comment": "Changes lens for VoiceOver",
       "extractionState": "manual",
@@ -28500,6 +29220,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "der Branch ist weg"
+          }
+        }
+      }
+    },
+    "the daemon did not answer for it": {
+      "comment": "Start All sheet: no answer for a proposal",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Daemon hat dazu nicht geantwortet"
           }
         }
       }
@@ -28620,6 +29352,18 @@
         }
       }
     },
+    "the name %@ was taken meanwhile by an active workspace – next free: %@": {
+      "comment": "Start in several projects sheet: the name was taken between the dry run and the start; the next free one",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Name %@ wurde inzwischen von einem aktiven Workspace belegt – nächster freier: %@"
+          }
+        }
+      }
+    },
     "the name is taken": {
       "comment": "New workspace: the Branch field's name is held by an active workspace, nothing is created",
       "extractionState": "manual",
@@ -28711,6 +29455,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "dieselben Zeilen"
+          }
+        }
+      }
+    },
+    "the same name in every project · also each folder’s name · empty follows the prompt again": {
+      "comment": "Place menu, Branch field with several projects: the person typed the name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "derselbe Name in jedem Projekt · auch der Name jedes Ordners · leer folgt wieder dem Prompt"
+          }
+        }
+      }
+    },
+    "the same name in every project · also each folder’s name · from your prompt until you type your own": {
+      "comment": "Place menu, Branch field with several projects: the prompt names the branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "derselbe Name in jedem Projekt · auch der Name jedes Ordners · aus deinem Prompt, bis du einen eigenen tippst"
           }
         }
       }
@@ -30385,6 +31153,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ legt an · ⇧↩ neue Zeile"
+          }
+        }
+      }
+    },
+    "↩ lists them before anything starts": {
+      "comment": "New workspace in several projects: what ↩ does",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ listet sie auf, bevor etwas startet"
+          }
+        }
+      }
+    },
+    "↩ lists them · ⇧↩ new line": {
+      "comment": "New workspace in several projects: keys",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ listet sie auf · ⇧↩ neue Zeile"
           }
         }
       }

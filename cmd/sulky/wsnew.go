@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -21,6 +22,7 @@ import (
 // wsNewFlags are the flags of `ws new`.
 type wsNewFlags struct {
 	prompt, place, branch, base  string
+	group                        string
 	harness, model, mode, effort string
 	attach                       []string
 	noSession, dryRun            bool
@@ -29,11 +31,13 @@ type wsNewFlags struct {
 // wsNewCmd creates a workspace and, unless --no-session, starts its first
 // session. Forms: `ws new <project> <name> [first prompt…]` and
 // `ws new <project> [name] -p <prompt>` (no name: the daemon makes one from
-// the prompt).
+// the prompt). Several projects (`a,b,c`) or `--group <name>` create the
+// same workspace in each (workspace.create_many); with --group the
+// project argument is left out.
 func wsNewCmd() *cobra.Command {
 	var flags wsNewFlags
 	c := &cobra.Command{
-		Use:   "new <project> [<name>] [<prompt>…]",
+		Use:   "new <project>[,<project>…] [<name>] [<prompt>…]",
 		Short: "Create a workspace and start a session in it",
 		Long: long("The words after <name> are the first prompt. Without a name the workspace is named after "+
 			"the prompt given with -p.",
@@ -42,18 +46,36 @@ func wsNewCmd() *cobra.Command {
 				"project folder itself: no worktree, no setup). Without --place the project's branching key decides.",
 			"The workspace gets its ports, copy_files and the project's setup script; the session starts once "+
 				"the setup succeeded.",
+			"Several projects, comma-separated, or --group <sidebar group> (then without the project argument) "+
+				"create the same workspace with the same first prompt in each, on a new branch from each repo's "+
+				"default branch (or --base). Every project gets the same name; where it is taken, or a repo has no "+
+				"commits yet, that project is reported and skipped. Exits 1 if any project was skipped.",
 			"--dry-run says what would be created and starts nothing."),
 		Example: examples(
 			`sulky ws new web fix-login "the login form loses the password on error"`,
 			`sulky ws new web -p "fix the login form"`,
 			"sulky ws new web hotfix --place branch --branch release/1.2 --no-session",
 			`sulky ws new web --dry-run -p "try the new router"`,
+			`sulky ws new site-a,site-b builder-bump -p "update the builder to v1.4 and fix what breaks"`,
+			`sulky ws new --group sites builder-bump --dry-run -p "update the builder to v1.4"`,
 		),
-		Args: cobra.MinimumNArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if flags.group != "" {
+				return nil
+			}
+			return cobra.MinimumNArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if flags.group != "" {
+				return runWsNewMany(nil, args, &flags)
+			}
+			if strings.Contains(args[0], ",") {
+				return runWsNewMany(strings.Split(args[0], ","), args[1:], &flags)
+			}
 			return runWsNew(args, &flags)
 		},
 	}
+	c.Flags().StringVar(&flags.group, "group", "", "create the workspace in every project of this sidebar group")
 	c.Flags().StringVarP(&flags.prompt, "prompt", "p", "", "the first prompt; without a name the workspace is named after it")
 	c.Flags().StringVar(&flags.place, "place", "", "where it works: new, branch or direct (default: the project's branching)")
 	c.Flags().StringVar(&flags.branch, "branch", "", "the existing branch for --place branch (local, or a remote's)")
@@ -184,6 +206,77 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 		return waitStarted(w, flags.model, flags.effort)
 	}
 	return startSession(w.Ref(), flags.harness, flags.model, flags.mode, flags.effort, text, flags.attach)
+}
+
+// runWsNewMany creates the same workspace in several projects, or in a
+// sidebar group's, through workspace.create_many: one line per project.
+// rest is what follows the projects: [<name>] [<prompt>…].
+func runWsNewMany(projects, rest []string, flags *wsNewFlags) error {
+	if len(projects) > 0 && flags.group != "" {
+		return fmt.Errorf("give several projects or --group, not both")
+	}
+	var name string
+	if len(rest) > 0 {
+		name, rest = rest[0], rest[1:]
+	}
+	text := strings.Join(rest, " ")
+	if flags.prompt != "" {
+		if text != "" {
+			return fmt.Errorf("give the first prompt either with -p or after the name, not both")
+		}
+		text = flags.prompt
+	}
+	switch {
+	case name == "" && text == "":
+		return fmt.Errorf("the workspaces need a name, or a prompt (-p) to take one from")
+	case flags.place != "" && flags.place != api.PlaceNew, flags.branch != "":
+		return fmt.Errorf("in several projects a workspace works on a new branch (--place new, from --base)")
+	case flags.mode != "":
+		return fmt.Errorf("--mode is for one workspace; in several projects each starts in its project's stop")
+	case len(flags.attach) > 0:
+		return fmt.Errorf("--attach is for one workspace")
+	case flags.noSession && text != "":
+		return fmt.Errorf("--no-session takes no prompt")
+	}
+	q := api.WorkspaceCreateManyParams{Projects: projects, Group: flags.group, Name: name, Prompt: text, Base: flags.base,
+		Harness: flags.harness, Model: flags.model, Effort: flags.effort, DryRun: flags.dryRun}
+	var res api.WorkspaceCreateManyResult
+	if err := call(api.MWorkspaceCreateMany, q, &res); err != nil {
+		return err
+	}
+	verb := "created"
+	if flags.dryRun {
+		verb = "would create"
+	}
+	fmt.Printf("%s %s in %d project(s):\n", verb, res.Name, len(res.Items))
+	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	failed := 0
+	for _, it := range res.Items {
+		if it.Error != "" {
+			failed++
+			fmt.Fprintf(tw, "  !\t%s\t%s\n", it.Project, it.Error)
+			continue
+		}
+		what := it.Project + "/" + res.Name
+		if it.Workspace != nil {
+			what = it.Workspace.Ref()
+			var bases []string
+			for _, r := range it.Workspace.Repos {
+				if r.IsWorktree && r.Base != "" && !slices.Contains(bases, r.Base) {
+					bases = append(bases, r.Base)
+				}
+			}
+			if len(bases) > 0 {
+				what += " from " + strings.Join(bases, ", ")
+			}
+		}
+		fmt.Fprintf(tw, "  ✓\t%s\t%s\n", it.Project, what)
+	}
+	tw.Flush()
+	if failed > 0 {
+		return fmt.Errorf("%d of %d project(s) skipped", failed, len(res.Items))
+	}
+	return nil
 }
 
 // printPreview is workspace.create's dry run in words.

@@ -1117,6 +1117,11 @@ struct SidebarInboxRow: View {
             Group {
                 Button { Task { await model.startProposal(entry) } } label: { Text("Start Workspace", comment: "Workspace proposal card: start the proposed workspace") }
                 Button { model.startWithAnotherAgent(entry) } label: { Text("Start With Another Agent…", comment: "Row menu: start a proposed workspace with another harness or model") }
+                let open = model.workspaceProposals(for: entry.workspace).count
+                if ProposalBatch.offered(open: open) {
+                    Button { model.askStartAll(planner: entry.workspace) } label: { Text("Start All \(open) Proposals…", comment: "Row menu: start every open proposal of the planner") }
+                        .accessibilityIdentifier("wsproposal.menu.startAll")
+                }
             }
             .disabled(entry.declineOnly)
             .help(entry.declineOnly ? DeclineOnly.help : "")

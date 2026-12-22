@@ -982,6 +982,39 @@ sulky: no inbox entry wsproposal:nothere
 
 $ sulky s prompt web/planner MCPCALL:sulky.send_prompt {"workspace":"cart","text":"and the footer"}
 
+$ sulky s prompt web/planner MCPCALL:sulky.start_workspace {"name":"hdr","prompt":"fix the hdr"}
+
+$ sulky s prompt web/planner MCPCALL:sulky.start_workspace {"name":"nav","prompt":"fix the nav"}
+
+$ sulky inbox start --all-from web/planner --model a
+sulky: --harness, --model, --effort, --name and --stop are for one proposal; several start as proposed
+[exit 1]
+
+$ sulky inbox start --all-from web/planner
+✓ wsproposal:<id> → web/hdr
+✓ wsproposal:<id> → web/nav
+their agents get the first prompt once each workspace is ready
+
+$ sulky inbox start --all-from web/planner
+sulky: web/planner has no open workspace proposals
+[exit 1]
+
+$ sulky ws new web,ops follow-up --dry-run -p bump the builder
+would create follow-up in 2 project(s):
+  ✓  web  web/follow-up from main
+  ✓  ops  ops/follow-up from main
+
+$ sulky ws new web,ops planner --dry-run -p bump the builder
+would create planner in 2 project(s):
+  !  web  workspace web/planner already exists: name taken: choose another name, e.g. planner-2
+  ✓  ops  ops/planner from main
+sulky: 1 of 2 project(s) skipped
+[exit 1]
+
+$ sulky ws new --group nope follow-up -p bump the builder
+sulky: no sidebar group nope
+[exit 1]
+
 $ sulky s attach web/cart --history 20
 ── session <id> · fake · stopped · since <age> ──
 · harness <started or exited>

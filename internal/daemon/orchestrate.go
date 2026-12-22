@@ -44,6 +44,7 @@ func (d *Daemon) registerOrchestrate() {
 	h := d.api.Handle
 	h(api.MWorkspaceSpawn, d.spawnWorkspace)
 	h(api.MWorkspaceAcceptProposal, d.acceptProposal)
+	h(api.MWorkspaceAcceptProposals, d.acceptProposals)
 	h(api.MWorkspaceChildren, d.workspaceChildren)
 }
 
@@ -275,13 +276,41 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
+	a, err := d.acceptOne(ctx, q)
+	if a.w.ID == "" {
+		return nil, err
+	}
+	d.bus.Publish(bus.Event{Type: bus.InboxChanged, ProjectID: a.planner.ProjectID, WorkspaceID: a.planner.ID, SessionID: a.s.ID})
+	text := fmt.Sprintf("The person started the workspace %s you proposed (harness %s). Follow it with sulky's tools workspaces, wait and read_answer.",
+		a.w.Ref(), a.with)
+	if terr := d.tellProposer(a.s, text); terr != nil {
+		d.log.Info("tell the proposing agent", "session", a.s.ID, "err", terr)
+	}
+	return a.w, err
+}
+
+// accepted is a proposal acceptOne made a workspace for: the workspace,
+// the session that proposed it and its workspace, and the harness words
+// the proposer is told ("claude, model haiku, stop plan").
+type accepted struct {
+	w       store.Workspace
+	s       store.Session
+	planner store.Workspace
+	with    string
+}
+
+// acceptOne starts one proposal. A zero accepted.w means nothing was made
+// and the proposal is back in the inbox; a workspace made by a start that
+// failed later comes back with the error. Telling the proposer and the
+// inbox event are the caller's, so several accepts tell it once.
+func (d *Daemon) acceptOne(ctx context.Context, q api.WorkspaceAcceptProposalParams) (accepted, error) {
 	// Taken first, so of two who accept at once only one starts it.
 	pr, err := d.store.TakeWorkspaceProposal(q.Proposal)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, &api.Error{Code: api.CodeNotFound, Message: "no workspace proposal " + q.Proposal}
+		return accepted{}, &api.Error{Code: api.CodeNotFound, Message: "no workspace proposal " + q.Proposal}
 	}
 	if err != nil {
-		return nil, err
+		return accepted{}, err
 	}
 	putBack := func() {
 		if _, err := d.store.AddWorkspaceProposal(pr); err != nil {
@@ -291,7 +320,7 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	var req spawnRequest
 	if err := json.Unmarshal(pr.Params, &req); err != nil {
 		putBack()
-		return nil, err
+		return accepted{}, err
 	}
 	if h := strings.TrimSpace(q.Harness); h != "" && h != req.Harness {
 		// The proposal's model and effort name the proposed harness's.
@@ -304,18 +333,18 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	s, err := d.store.Session(pr.SourceSession)
 	if err != nil {
 		putBack()
-		return nil, err
+		return accepted{}, err
 	}
 	planner, err := d.store.Workspace(s.WorkspaceID)
 	if err != nil {
 		putBack()
-		return nil, err
+		return accepted{}, err
 	}
 	if planner.ArchivedAt != 0 {
 		// The person decided: what an archived workspace proposed is
 		// declined only, so nothing starts that nobody plans for.
 		putBack()
-		return nil, &api.Error{Code: acp.CodeInvalidParams,
+		return accepted{}, &api.Error{Code: acp.CodeInvalidParams,
 			Message: fmt.Sprintf("%s, which proposed this workspace, was archived: the proposal can only be declined", planner.Ref()),
 			Msg:     msg.New(msg.PlannerArchived, "workspace", planner.Ref())}
 	}
@@ -325,16 +354,15 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	}
 	if err != nil {
 		putBack()
-		return nil, err
+		return accepted{}, err
 	}
 	w, err := d.startSpawned(s, planner, req)
 	if err != nil {
 		if _, e := d.store.Workspace(w.ID); w.ID == "" || e != nil { // nothing was made: the proposal stays
 			putBack()
-			return nil, err
+			return accepted{}, err
 		}
 	}
-	d.bus.Publish(bus.Event{Type: bus.InboxChanged, ProjectID: planner.ProjectID, WorkspaceID: planner.ID, SessionID: s.ID})
 	with := cmp.Or(req.Harness, proj.Harness)
 	if req.Model != "" {
 		with += ", model " + req.Model
@@ -342,12 +370,84 @@ func (d *Daemon) acceptProposal(ctx context.Context, c *api.Conn, p json.RawMess
 	if req.Stop != "" {
 		with += ", stop " + req.Stop
 	}
-	text := fmt.Sprintf("The person started the workspace %s you proposed (harness %s). Follow it with sulky's tools workspaces, wait and read_answer.",
-		w.Ref(), with)
-	if terr := d.tellProposer(s, text); terr != nil {
-		d.log.Info("tell the proposing agent", "session", s.ID, "err", terr)
+	return accepted{w: w, s: s, planner: planner, with: with}, err
+}
+
+// acceptProposals starts the proposals one after the other, as
+// acceptProposal does each; one that fails stays and does not stop the
+// rest. Each proposing session hears once about everything it got, so an
+// idle planner is not prompted for the first start and again for the
+// rest.
+func (d *Daemon) acceptProposals(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+	var q api.WorkspaceAcceptProposalsParams
+	if err := api.Decode(p, &q); err != nil {
+		return nil, err
 	}
-	return w, err
+	ids := q.Proposals
+	switch {
+	case len(ids) > 0 && q.From != "":
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "give proposals or from, not both"}
+	case q.From != "":
+		planner, err := d.resolveWS(q.From)
+		if err != nil {
+			return nil, err
+		}
+		props, err := d.store.WorkspaceProposals(planner.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, pr := range props {
+			ids = append(ids, pr.ID)
+		}
+		if len(ids) == 0 {
+			return nil, &api.Error{Code: api.CodeNotFound, Message: planner.Ref() + " has no open workspace proposals"}
+		}
+	case len(ids) == 0:
+		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "give the proposals to start, or from: a planner workspace"}
+	}
+	res := api.WorkspaceAcceptProposalsResult{Items: []api.WorkspaceAcceptProposalsItem{}}
+	var order []string // proposing sessions, in the order they first got a workspace
+	got := map[string][]accepted{}
+	for _, id := range ids {
+		id = strings.TrimPrefix(id, "wsproposal:")
+		a, err := d.acceptOne(ctx, api.WorkspaceAcceptProposalParams{Proposal: id})
+		item := api.WorkspaceAcceptProposalsItem{Proposal: id, Done: err == nil}
+		if err != nil {
+			item.Error = err.Error()
+			var ae *api.Error
+			if errors.As(err, &ae) {
+				item.ErrorMsg = ae.Msg
+			}
+		}
+		if a.w.ID != "" {
+			item.Workspace = a.w.Ref()
+			if _, ok := got[a.s.ID]; !ok {
+				order = append(order, a.s.ID)
+			}
+			got[a.s.ID] = append(got[a.s.ID], a)
+		}
+		res.Items = append(res.Items, item)
+	}
+	for _, sid := range order {
+		as := got[sid]
+		d.bus.Publish(bus.Event{Type: bus.InboxChanged, ProjectID: as[0].planner.ProjectID, WorkspaceID: as[0].planner.ID, SessionID: sid})
+		var text string
+		if len(as) == 1 {
+			text = fmt.Sprintf("The person started the workspace %s you proposed (harness %s). Follow it with sulky's tools workspaces, wait and read_answer.",
+				as[0].w.Ref(), as[0].with)
+		} else {
+			var each []string
+			for _, a := range as {
+				each = append(each, fmt.Sprintf("%s (harness %s)", a.w.Ref(), a.with))
+			}
+			text = fmt.Sprintf("The person started %d workspaces you proposed: %s. Follow them with sulky's tools workspaces, wait and read_answer.",
+				len(as), strings.Join(each, ", "))
+		}
+		if terr := d.tellProposer(as[0].s, text); terr != nil {
+			d.log.Info("tell the proposing agent", "session", sid, "err", terr)
+		}
+	}
+	return res, nil
 }
 
 // tellProposer sends the agent that proposed something a prompt after its

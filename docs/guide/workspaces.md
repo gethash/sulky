@@ -16,6 +16,17 @@ Where a task happens, how its work becomes commits and pull requests, and how a 
 4. **Setup.** It runs the `setup` script in the workspace terminal `setup` and prints its output. If setup fails, the workspace is in the inbox and no session starts. A first prompt you gave with `ws new` is not lost: when a setup runs, the daemon holds it and starts the session once a run of the setup succeeds (`sulky ws setup <workspace>` after a failure; `ws new` says so). When no setup runs, the CLI starts the session itself, so an error or warning of the start shows right there.
 5. **Session.** It starts a session with the project's harness, unless you pass `--no-session`.
 
+#### The same workspace in several projects
+
+When one change has to be followed up in many projects (a new version of a shared builder or theme in every site, a CI rule in every repo), give the projects comma-separated, or a sidebar group:
+
+```bash
+sulky ws new site-a,site-b,site-c builder-bump -p "update the builder to v1.4 and fix what breaks"
+sulky ws new --group sites builder-bump --dry-run -p "update the builder to v1.4"
+```
+
+Each project gets an ordinary workspace with the same name and the same first prompt (`workspace.create_many`), on a new branch from each repo's default branch (or `--base`), with that project's harness, model, stop and setup; `--harness`, `--model` and `--effort` apply to all. A project where the name is taken, or a repo without a commit, is reported with the reason (a taken name with the next free one) and skipped: nothing is renamed, so the workspaces stay findable together. `--dry-run` shows all of it before anything is made. `ws new` exits 1 if a project was skipped.
+
 ### Where a workspace works
 
 The project's `branching` key says where a new workspace works; `sulky ws new --place new|branch|direct` (with `--branch`, `--base`), the API's `workspace.create` and the app's New Workspace pick per workspace (`place`):
@@ -194,6 +205,7 @@ What `agent_workspaces` does with `start_workspace`:
 
 - **`propose`** (default): the proposal waits in the inbox as PROPOSED (`workspace <name> · <harness>/<model>` and the prompt) and sends a notification (“Workspace proposed: `<name>`”, see [notifications](harnesses.md#notifications)). `sulky inbox start <entry> [--harness … --model … --stop …]` creates the workspace and runs the prompt there; `sulky inbox ack <entry> [--reason …]` declines it. In the TUI, `y`, `m` (another agent, model or mode) and `x` do the same on the PROPOSED row, or on the planner's row in Projects for its oldest proposal. Starting tells the planner after its turn, a reason reaches it the same way.
   - When the planner's workspace is archived, its proposals stay in the inbox but can only be declined (without a reason: no agent of it runs). The inbox entry and `workspace.children` mark them `planner_archived`, read from the store each time; `workspace.accept_proposal` refuses them and says why.
+  - Several proposals start together as proposed: `sulky inbox start <entry> <entry>…`, or `sulky inbox start --all-from <planner workspace>` for every open proposal of that planner (`workspace.accept_proposals`). One line per proposal; one that cannot start stays in the inbox and does not stop the others. The planner hears once about all of them.
 - **`start`**: the workspace is created and started at once. In a project with `approvals = "ask"` whose planner's harness runs MCP tools without asking (a harness of your own with `ask_skips_mcp`; the built-in ones ask), a start still waits for you. Which harnesses do that is `ask_skips_mcp` in `harness.list`, the effective value.
   - `edits` or `auto` beyond the project's `stop` waits for you as a proposal ([the stop a started agent works in](#the-stop-a-started-agent-works-in)).
   - A planner starts at most `max_agent_workspaces` workspaces at once (default 3, `0` for no limit): when its workspace already has that many started workspaces that are not archived, the next `start_workspace` waits in the inbox as a proposal, and the tool tells the agent why. Archiving one frees its place. The setting limits concurrent child workspaces. There is no spending cap. You can start the proposal all the same; that is your decision, not the agent's.

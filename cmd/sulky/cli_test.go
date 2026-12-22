@@ -596,7 +596,24 @@ func agentWorkspacesCLI(t *testing.T, sulky func(args ...string), layout paths.L
 	testenv.Eventually(t, 10*time.Second, "the planner idle", func() bool { return strings.HasPrefix(summary("web/planner"), "echo: I declined") })
 	sulky("s", "prompt", "web/planner", `MCPCALL:sulky.send_prompt {"workspace":"cart","text":"and the footer"}`)
 	testenv.Eventually(t, 10*time.Second, "the planner's prompt answered", func() bool { return summary("web/cart") == "echo: and the footer" })
-	for _, w := range []string{"web/cart", "web/planner"} {
+	// Several proposals of one planner start together.
+	for _, name := range []string{"hdr", "nav"} {
+		sulky("s", "prompt", "web/planner", `MCPCALL:sulky.start_workspace {"name":"`+name+`","prompt":"fix the `+name+`"}`)
+		testenv.Eventually(t, 10*time.Second, "the proposal "+name, func() bool { return strings.HasPrefix(summary("web/planner"), "mcp ok: Proposed") })
+	}
+	testenv.Eventually(t, 10*time.Second, "two proposals", func() bool { return len(proposals()) == 2 })
+	sulky("inbox", "start", "--all-from", "web/planner", "--model", "a")
+	sulky("inbox", "start", "--all-from", "web/planner")
+	testenv.Eventually(t, 10*time.Second, "both started", func() bool {
+		return summary("web/hdr") == "echo: fix the hdr" && summary("web/nav") == "echo: fix the nav"
+	})
+	sulky("inbox", "start", "--all-from", "web/planner")
+	// One workspace in several projects: what a dry run says, a name
+	// taken in one of them, an unknown group.
+	sulky("ws", "new", "web,ops", "follow-up", "--dry-run", "-p", "bump the builder")
+	sulky("ws", "new", "web,ops", "planner", "--dry-run", "-p", "bump the builder")
+	sulky("ws", "new", "--group", "nope", "follow-up", "-p", "bump the builder")
+	for _, w := range []string{"web/cart", "web/hdr", "web/nav", "web/planner"} {
 		rpc(api.MSessionStop, api.Target{Workspace: w}, nil)
 		testenv.Eventually(t, 10*time.Second, "stopped "+w, func() bool {
 			var s store.Session

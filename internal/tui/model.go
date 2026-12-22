@@ -1049,6 +1049,7 @@ func (m *Model) updateWorkspace(msg tea.Msg) (tea.Cmd, bool) {
 	case formPreviewMsg:
 		if m.form != nil && msg.gen == m.formGen {
 			m.form.preview, m.form.holder, m.form.taken = msg.lines, msg.holder, msg.taken
+			m.form.manyRes = msg.many
 		}
 		return nil, true
 
@@ -1067,6 +1068,13 @@ func (m *Model) updateWorkspace(msg tea.Msg) (tea.Cmd, bool) {
 			return m.formPreview(), true
 		}
 		return nil, true
+
+	case startedFormMsg:
+		if m.form != nil && m.mode == inputNewForm {
+			m.closeForm()
+		}
+		m.view = viewOverview
+		return tea.Batch(flash(msg.text, msg.err), m.fetchSnapshot()), true
 
 	case createdMsg:
 		if m.form != nil && m.mode == inputNewForm {
@@ -1912,6 +1920,9 @@ func (m *Model) frameViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 	case "n":
 		return m, m.nextWaiting(), true
 	case "N":
+		if ids := m.markedProjects(); m.view == viewOverview && len(ids) > 0 {
+			return m, m.openFormMany(ids), true
+		}
 		project := ""
 		if it, ok := m.selectedAny(); ok {
 			project = it.projectID
@@ -1997,10 +2008,13 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if it.archived || it.archHead {
 		switch key {
-		case "y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
+		case "y", "Y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
 			return m, flash("archived – read only: "+hints(scopeArchived, "d", "R", "D"), true)
 		}
 		return m, nil
+	}
+	if key == "Y" {
+		return m, m.startAllKey(it)
 	}
 	if key == "y" || key == "m" || key == "x" {
 		if p, ok := m.plannerProposal(it, key); ok {

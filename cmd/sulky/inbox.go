@@ -95,25 +95,67 @@ func inboxCmd() *cobra.Command {
 }
 
 // inboxStartCmd starts a workspace an agent proposed (a wsproposal:… entry),
-// with the agent, model or name the person picks instead of the proposed ones.
+// with the agent, model or name the person picks instead of the proposed ones;
+// several entries, or --all-from a planner, start as proposed
+// (workspace.accept_proposals).
 func inboxStartCmd() *cobra.Command {
-	var harnessName, model, effort, name, stop string
+	var harnessName, model, effort, name, stop, allFrom string
 	c := &cobra.Command{
-		Use:   "start <entry-id>",
-		Short: "Start a workspace an agent proposed",
+		Use:   "start <entry-id>…",
+		Short: "Start workspaces an agent proposed",
 		Long: long("The entry (wsproposal:<id>, as `sulky inbox` shows it; the id alone works too) is a workspace a planning "+
 			"agent asked for with sulky's start_workspace tool: a harness, a model and a first prompt. Starting it creates "+
 			"the workspace and runs the prompt there; the planning agent is told after its turn.",
 			"--harness, --model, --effort, --name and --stop replace the proposed ones. Another harness drops the proposed "+
 				"model and effort unless you give them too; the stop stays. A project with approvals = \"ask\" starts only in "+
-				"plan or ask. Decline with `sulky inbox ack`."),
+				"plan or ask. Decline with `sulky inbox ack`.",
+			"Several entries, or --all-from <planner workspace> for every open proposal of that planner, start as proposed, "+
+				"one after the other: one line per proposal, and one that cannot start stays in the inbox without stopping "+
+				"the others (exit 1). The planning agent hears once about all of them."),
 		Example: examples(
 			"sulky inbox start wsproposal:w4k8m2q7x3dn",
 			"sulky inbox start w4k8m2q7x3dn --harness opencode --model deepseek-v4.1-flash-free",
 			"sulky inbox start w4k8m2q7x3dn --stop plan",
+			"sulky inbox start --all-from web/plan",
 		),
-		Args: cobra.ExactArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			switch {
+			case allFrom != "" && len(args) > 0:
+				return fmt.Errorf("give entries or --all-from, not both")
+			case allFrom == "" && len(args) == 0:
+				return fmt.Errorf("give the entry to start, or --all-from <planner workspace>")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if allFrom != "" || len(args) > 1 {
+				if harnessName != "" || model != "" || effort != "" || name != "" || stop != "" {
+					return fmt.Errorf("--harness, --model, --effort, --name and --stop are for one proposal; several start as proposed")
+				}
+				p := api.WorkspaceAcceptProposalsParams{From: allFrom}
+				for _, a := range args {
+					p.Proposals = append(p.Proposals, strings.TrimPrefix(a, "wsproposal:"))
+				}
+				var res api.WorkspaceAcceptProposalsResult
+				if err := call(api.MWorkspaceAcceptProposals, p, &res); err != nil {
+					return err
+				}
+				failed := 0
+				for _, it := range res.Items {
+					switch {
+					case it.Done:
+						fmt.Printf("✓ wsproposal:%s → %s\n", it.Proposal, it.Workspace)
+					default:
+						failed++
+						fmt.Printf("! wsproposal:%s: %s\n", it.Proposal, it.Error)
+					}
+				}
+				if failed > 0 {
+					return fmt.Errorf("%d of %d proposal(s) not started", failed, len(res.Items))
+				}
+				fmt.Println("their agents get the first prompt once each workspace is ready")
+				return nil
+			}
 			var ws store.Workspace
 			p := api.WorkspaceAcceptProposalParams{Proposal: strings.TrimPrefix(args[0], "wsproposal:"),
 				Harness: harnessName, Model: model, Effort: effort, Name: name, Stop: stop}
@@ -129,6 +171,7 @@ func inboxStartCmd() *cobra.Command {
 	c.Flags().StringVar(&effort, "effort", "", "start with this effort instead of the proposed one")
 	c.Flags().StringVar(&name, "name", "", "name the workspace this instead")
 	c.Flags().StringVar(&stop, "stop", "", "start its agent in this stop instead of the proposed one: plan, ask, edits or auto")
+	c.Flags().StringVar(&allFrom, "all-from", "", "start every open proposal of this planner workspace")
 	return c
 }
 

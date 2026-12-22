@@ -49,7 +49,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 
 | Keys | What | Where |
 |---|---|---|
-| `N` | new workspace: project, place (new branch, existing branch, direct), first prompt | Inbox, Board |
+| `N` | new workspace: project, place (new branch, existing branch, direct), first prompt; ← → also pick a sidebar group, with project lines marked (M) the marked ones: a new branch in each | Inbox, Board |
 | `e` | rename the workspace (empty: the agent's title); on a group header, the group | Inbox, Board |
 | `t` | the workspace's terminals | Inbox, Board |
 | `r` | start or attach the run script (dev server) | Inbox, Board |
@@ -59,9 +59,10 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `P` | push and open pull requests; on a proposal, the agent's title, text and draft flag | Inbox, Board |
 | `b` | on a proposal whose pull request failed to open (a rejected push): send the agent the reason, to pull, check and propose again after its turn; nothing is forced | Inbox, Board |
 | `y` | on a workspace proposal, or its planner's row in Projects (the oldest first): start it as proposed (m changes its agent, model or mode first) | Inbox, Board |
+| `Y` | on a workspace proposal or its planner's row, with two or more open: start all of them as proposed, after one question (one that cannot start is skipped and stays) | Inbox, Board |
 | `x` | on a proposal (pull request or workspace; on a planner's row, its oldest workspace proposal): decline it, with an optional reason for the agent | Inbox, Board |
 | `w` | archive after a dry run (a landed one with its branch; your folder: clear it); a waiting agent stops, one mid-turn after a warning; marked (M) together | Inbox, Board |
-| `M` | mark a workspace or archive (again unmarks) | Inbox |
+| `M` | mark a workspace, an archive or a project line (again unmarks); N then starts one workspace in the marked projects | Inbox |
 | `D` | purge the marked archives after a confirm | Inbox |
 | `esc` | clear every mark | Inbox |
 | `o` | open in editor | Inbox, Board |

@@ -66,6 +66,7 @@ var Methods = []Method{
 
 	{api.MWorkspaceList, api.WorkspaceListParams{}, []store.Workspace{}},
 	{api.MWorkspaceCreate, api.WorkspaceCreateParams{}, store.Workspace{}},
+	{api.MWorkspaceCreateMany, api.WorkspaceCreateManyParams{}, api.WorkspaceCreateManyResult{}},
 	{api.MWorkspaceSetup, api.WorkspaceRef{}, store.Workspace{}},
 	{api.MWorkspaceRun, api.WorkspaceRunParams{}, terminal.Info{}},
 	{api.MWorkspaceOpen, api.WorkspaceOpenParams{}, api.WorkspaceOpenResult{}},
@@ -120,6 +121,7 @@ var Methods = []Method{
 	{api.MWorkspaceProposePR, api.WorkspaceProposePRParams{}, api.WorkspaceProposePRResult{}},
 	{api.MWorkspaceSpawn, api.WorkspaceSpawnParams{}, api.WorkspaceSpawnResult{}},
 	{api.MWorkspaceAcceptProposal, api.WorkspaceAcceptProposalParams{}, store.Workspace{}},
+	{api.MWorkspaceAcceptProposals, api.WorkspaceAcceptProposalsParams{}, api.WorkspaceAcceptProposalsResult{}},
 	{api.MWorkspaceChildren, api.WorkspaceChildrenParams{}, api.WorkspaceChildrenResult{}},
 	{api.MForgeStatus, api.ForgeStatusParams{}, api.ForgeStatusResult{}},
 	{api.MHarnessSetKey, api.HarnessKeyParams{}, api.HarnessInfo{}},

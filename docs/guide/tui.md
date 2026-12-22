@@ -214,6 +214,14 @@ The terminal picker and the subagent views name their own keys.
 
 A dim line says what the daemon will do (the branch, setup, ports; a shared folder).
 
+#### One prompt in several projects
+
+After the last project, `←`/`→` walk the sidebar groups, in the order of Projects (`‹ group sites (3) ›`, with the group's projects named after it); the dim hint under the field names them. The other way in is the mark: `M` on a project line marks it (the accent `*`, `esc` clears), and with marks `N` opens the form on the marked projects (`‹ blog, website ›`).
+
+With several projects the place is fixed: a new branch from each project's default branch (`tab` says so, nothing else). The branch line is the one name every project gets, from the prompt until `ctrl+r` names it. Under it a dry run lists one row per project with its agent, model, the stop when it is not Ask and `API key $` where the harness bills per key: `✓ blog … ready · from main`; `! blog … name taken · skipped` when an active workspace of that project holds the name (the line under it says the next free one here; nothing is renamed for you, `ctrl+r` changes the name and the dry run runs again for all); `✕ docs … no commits · skipped` for a repo without a commit. The hint reads `enter start in 2` and counts what is ready; with none ready `enter` waits. A file cannot be attached in several projects.
+
+`enter` starts the ready projects, one after the other, and the status line has one line per project: `✓ started “round-shipping” in website – OpenCode · Sonnet 5.5 · Plan` first, then `! blog: name taken – next free: round-shipping-2 – not started`; when every project started it is one line, `started “round-shipping” in blog, website, docs`. The single-project form is the one above, unchanged.
+
 On a new branch, `ctrl+r` turns that line into a field for the branch's short name (`sulky/<name>`, also the workspace's folder). Space and `/` become `-`, letters are lower-cased, and characters outside `a-z 0-9 . _ -` are left out. `enter` goes back to the prompt and keeps the name, which the prompt no longer changes; `esc` gives naming back to the prompt; an emptied field does the same. If an active workspace already has the name, the field says so and `tab` takes the next free one; `enter` from the prompt creates nothing until the name is free. A name whose `sulky/<name>` branch is left from an archived workspace is fine: the line says it continues that branch.
 
 On an existing branch a list opens, newest first, `↑`/`↓` and `enter` pick one; the folder's own branch makes the place direct, and a branch open in another workspace goes there instead (`enter` selects it and sends the prompt to it).
@@ -292,6 +300,8 @@ The keys act on the selected Needs you row, and on the planner's row in Projects
 - `y` starts it as proposed (an agent that is not installed is refused before anything is sent);
 - `m` opens a form with the agent, the model and the mode (Plan, Ask, Edits, Auto) for this start only (`←`/`→` on Agent lists that agent's models; Mode offers `default`, the project's, only when the proposal names no stop, and another agent keeps the stop; `enter` starts, `esc` sends nothing). In a project with `approvals = "ask"` the Mode row offers `plan` and `ask` only (and `default`), and says so; `y` on an Edits or Auto proposal there is refused with `m picks plan or ask`;
 - `x` declines it with an optional reason the planner gets after its turn.
+
+- `Y` starts every open proposal of that planner, on a PROPOSED row or on the planner's row, while it has two or more open (the footer then reads `y start · Y all 3 · …`). One question lists them, a row each with the agent, the model, the stop when it is not Ask and `API key $`, then `✓`: `start all 3? [y/N]`. A row that cannot start says why in red (`✕ Codex is not installed`, `✕ shop asks before edits and commands`, a planner that was archived) and stays out: `start 2, skip 1?`. `y` (or `enter`) sends one `workspace.accept_proposals` for the rest and the status line says `started 3 workspaces`, or `started 2, ! 1 failed: Fix cart rounding – shop asks before edits and commands`; a proposal that did not start stays in Needs you. Nothing is selected afterwards: the started workspaces stand under their planner in Projects.
 
 After `y` the new workspace is selected in Projects.
 
@@ -441,6 +451,8 @@ In a folder another workspace works in, and in a folder without git, only the co
 #### Several at once
 
 `M` marks the selected workspace in Projects (an accent `*` before its title; `M` again unmarks, `esc` clears every mark); the footer then reads `3 marked · w archive them`. `w` runs one dry run per marked workspace and shows them together: `archive 2, keep Tax on discounted items? [y/N] · F all 3 (--force)`. `y` archives the ones that pass, `F` all of them with force; one that fails does not stop the rest, and what stays is still marked (`archived 2 workspaces – Tax on discounted items stays marked`).
+
+`M` marks a project line the same way, for `N` (see [One prompt in several projects](#one-prompt-in-several-projects)): the footer reads `2 marked · N new workspace in them`, and `w` says that only workspaces are archived.
 
 `M` marks archived rows the same way (see [Archived workspaces](#archived-workspaces)). With both kinds marked the footer counts both, `2 marked · 1 archive marked · w archive 2 · D purge 1`: `w` takes only the marked workspaces and `D` only the marked archives, and neither touches the other's marks.
 

@@ -7422,6 +7422,77 @@ public struct WorkspaceAcceptProposalParams: Codable, Sendable, Equatable {
     }
 }
 
+public struct WorkspaceAcceptProposalsItem: Codable, Sendable, Equatable {
+    public var proposal: String
+    public var workspace: String
+    public var done: Bool
+    public var error: String
+    public var errorMessage: Message?
+
+    public init(proposal: String = "", workspace: String = "", done: Bool = false, error: String = "", errorMessage: Message? = nil) {
+        self.proposal = proposal
+        self.workspace = workspace
+        self.done = done
+        self.error = error
+        self.errorMessage = errorMessage
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case proposal
+        case workspace
+        case done
+        case error
+        case errorMessage = "error_message"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        proposal = try c.decodeIfPresent(String.self, forKey: .proposal) ?? ""
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        errorMessage = try c.decodeIfPresent(Message.self, forKey: .errorMessage)
+    }
+}
+
+public struct WorkspaceAcceptProposalsParams: Codable, Sendable, Equatable {
+    public var proposals: [String]
+    public var from: String
+
+    public init(proposals: [String] = [], from: String = "") {
+        self.proposals = proposals
+        self.from = from
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case proposals
+        case from
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        proposals = try c.decodeIfPresent([String].self, forKey: .proposals) ?? []
+        from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""
+    }
+}
+
+public struct WorkspaceAcceptProposalsResult: Codable, Sendable, Equatable {
+    public var items: [WorkspaceAcceptProposalsItem]
+
+    public init(items: [WorkspaceAcceptProposalsItem] = []) {
+        self.items = items
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case items
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = try c.decodeIfPresent([WorkspaceAcceptProposalsItem].self, forKey: .items) ?? []
+    }
+}
+
 public struct WorkspaceArchiveCheckResult: Codable, Sendable, Equatable {
     public var checks: [ArchiveCheck]
 
@@ -7692,6 +7763,117 @@ public struct WorkspaceCommitsParams: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
         repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+    }
+}
+
+public struct WorkspaceCreateManyItem: Codable, Sendable, Equatable {
+    public var project: String
+    public var workspace: Workspace?
+    public var done: Bool
+    public var error: String
+    public var errorMessage: Message?
+
+    public init(project: String = "", workspace: Workspace? = nil, done: Bool = false, error: String = "", errorMessage: Message? = nil) {
+        self.project = project
+        self.workspace = workspace
+        self.done = done
+        self.error = error
+        self.errorMessage = errorMessage
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case project
+        case workspace
+        case done
+        case error
+        case errorMessage = "error_message"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        workspace = try c.decodeIfPresent(Workspace.self, forKey: .workspace)
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        errorMessage = try c.decodeIfPresent(Message.self, forKey: .errorMessage)
+    }
+}
+
+public struct WorkspaceCreateManyParams: Codable, Sendable, Equatable {
+    public var projects: [String]
+    public var group: String
+    public var name: String
+    public var prompt: String
+    public var base: String
+    public var harness: String
+    public var model: String
+    public var effort: String
+    public var stop: String
+    public var dryRun: Bool
+
+    public init(projects: [String] = [], group: String = "", name: String = "", prompt: String = "", base: String = "", harness: String = "", model: String = "", effort: String = "", stop: String = "", dryRun: Bool = false) {
+        self.projects = projects
+        self.group = group
+        self.name = name
+        self.prompt = prompt
+        self.base = base
+        self.harness = harness
+        self.model = model
+        self.effort = effort
+        self.stop = stop
+        self.dryRun = dryRun
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case projects
+        case group
+        case name
+        case prompt
+        case base
+        case harness
+        case model
+        case effort
+        case stop
+        case dryRun = "dry_run"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try c.decodeIfPresent([String].self, forKey: .projects) ?? []
+        group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? ""
+        base = try c.decodeIfPresent(String.self, forKey: .base) ?? ""
+        harness = try c.decodeIfPresent(String.self, forKey: .harness) ?? ""
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
+        effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
+        dryRun = try c.decodeIfPresent(Bool.self, forKey: .dryRun) ?? false
+    }
+}
+
+public struct WorkspaceCreateManyResult: Codable, Sendable, Equatable {
+    public var name: String
+    public var items: [WorkspaceCreateManyItem]
+    public var applied: Bool
+
+    public init(name: String = "", items: [WorkspaceCreateManyItem] = [], applied: Bool = false) {
+        self.name = name
+        self.items = items
+        self.applied = applied
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case items
+        case applied
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        items = try c.decodeIfPresent([WorkspaceCreateManyItem].self, forKey: .items) ?? []
+        applied = try c.decodeIfPresent(Bool.self, forKey: .applied) ?? false
     }
 }
 
@@ -8948,6 +9130,7 @@ public enum SulkyMethods {
     public static let projectActivity = SulkyMethod<ProjectActivityParams, ProjectActivityResult>("project.activity")
     public static let workspaceList = SulkyMethod<WorkspaceListParams, [Workspace]>("workspace.list")
     public static let workspaceCreate = SulkyMethod<WorkspaceCreateParams, Workspace>("workspace.create")
+    public static let workspaceCreateMany = SulkyMethod<WorkspaceCreateManyParams, WorkspaceCreateManyResult>("workspace.create_many")
     public static let workspaceSetup = SulkyMethod<WorkspaceRef, Workspace>("workspace.setup")
     public static let workspaceRun = SulkyMethod<WorkspaceRunParams, TerminalInfo>("workspace.run")
     public static let workspaceOpen = SulkyMethod<WorkspaceOpenParams, WorkspaceOpenResult>("workspace.open")
@@ -8998,6 +9181,7 @@ public enum SulkyMethods {
     public static let workspaceProposePr = SulkyMethod<WorkspaceProposePRParams, WorkspaceProposePRResult>("workspace.propose_pr")
     public static let workspaceSpawn = SulkyMethod<WorkspaceSpawnParams, WorkspaceSpawnResult>("workspace.spawn")
     public static let workspaceAcceptProposal = SulkyMethod<WorkspaceAcceptProposalParams, Workspace>("workspace.accept_proposal")
+    public static let workspaceAcceptProposals = SulkyMethod<WorkspaceAcceptProposalsParams, WorkspaceAcceptProposalsResult>("workspace.accept_proposals")
     public static let workspaceChildren = SulkyMethod<WorkspaceChildrenParams, WorkspaceChildrenResult>("workspace.children")
     public static let forgeStatus = SulkyMethod<ForgeStatusParams, ForgeStatusResult>("forge.status")
     public static let harnessSetKey = SulkyMethod<HarnessKeyParams, HarnessInfo>("harness.set_key")

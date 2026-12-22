@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +58,15 @@ type newForm struct {
 	loaded     bool   // the project's config and branches are in
 	branchErr  string // why the branches could not be listed
 	submitting bool   // create was sent: enter waits for its answer
+
+	// The project field's stops (projects, sidebar groups, the marked
+	// projects) and the one it is on; many: the projects of a group or the
+	// marked ones when it is on one of those (formmany.go), manyRes their
+	// dry run.
+	opts    []formOpt
+	oi      int
+	many    []string
+	manyRes *api.WorkspaceCreateManyResult
 }
 
 // placeOrder is what tab cycles through.
@@ -76,6 +86,7 @@ type formPreviewMsg struct {
 	lines  []string
 	holder *store.BranchHolder
 	taken  string // the dry run refused the name; this is the free one
+	many   *api.WorkspaceCreateManyResult
 }
 
 // formFailedMsg: create failed; the form stays open with the prompt.
@@ -98,6 +109,8 @@ func (m *Model) openForm(projectID string) tea.Cmd {
 	if len(f.projects) == 0 {
 		return flash("no project yet – sulky project add", true)
 	}
+	f.opts = m.formOpts(nil)
+	f.oi = slices.Index(f.projects, f.projects[f.pi])
 	f.filter = newInput()
 	f.filter.Prompt = ""
 	f.filter.CharLimit = 200
@@ -167,7 +180,7 @@ func mergeBranches(repos []api.RepoBranches) ([]workspace.Branch, string) {
 
 func (m *Model) applyFormConfig(msg formConfigMsg) tea.Cmd {
 	f := m.form
-	if f == nil || f.project() != msg.project {
+	if f == nil || f.many != nil || f.project() != msg.project {
 		return nil
 	}
 	f.noGit, f.branches, f.portSize, f.base = msg.cfg.NoGit, msg.branches, msg.portSize, ""
@@ -249,6 +262,9 @@ func (m *Model) formPreview() tea.Cmd {
 	f := m.form
 	if f == nil {
 		return nil
+	}
+	if f.many != nil {
+		return m.manyPreview()
 	}
 	m.formGen++
 	gen, q, prompt := m.formGen, m.formParams(), strings.TrimSpace(m.ta.Value())
@@ -430,6 +446,9 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeForm()
 		return m, nil
 	case "tab":
+		if f.many != nil {
+			return m, m.formNote("the place is fixed with several projects: a new branch from each default branch")
+		}
 		if f.noGit || f.noCommits {
 			text := "project " + f.project() + " has no git repo: its workspaces work in the folder directly"
 			if !f.noGit {
@@ -450,14 +469,13 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.focusForm()
 		return m, m.formPreview()
 	case "left", "right":
-		if (f.picking || strings.TrimSpace(m.ta.Value()) == "") && len(f.projects) > 1 {
-			d := map[string]int{"left": -1, "right": 1}[key]
-			f.pi = (f.pi + d + len(f.projects)) % len(f.projects)
-			f.branches, f.chosen, f.taken = nil, nil, ""
-			m.inputTarget = item{projectID: f.project()}
-			return m, m.loadFormConfig()
+		if (f.picking || strings.TrimSpace(m.ta.Value()) == "") && len(f.opts) > 1 {
+			return m, m.stepTarget(map[string]int{"left": -1, "right": 1}[key])
 		}
 	case "ctrl+o":
+		if f.many != nil {
+			return m, m.formNote("a file can be attached in one project only")
+		}
 		m.attaching = true
 		m.ta.Blur()
 		m.input.Prompt = "attach file: "
@@ -608,6 +626,9 @@ func (m *Model) submitForm() tea.Cmd {
 	if f.submitting {
 		return nil
 	}
+	if f.many != nil {
+		return m.submitMany()
+	}
 	text := strings.TrimSpace(m.ta.Value())
 	paths := m.attachments
 	atts := apiAttachments(paths)
@@ -655,11 +676,14 @@ func (m *Model) formView() string {
 	f := m.form
 	w := m.width
 	var lines []string
-	proj := sDim.Render("project") + "  " + sBold.Render("‹ "+f.project()+" ›")
-	if len(f.projects) > 1 && (f.picking || strings.TrimSpace(m.ta.Value()) == "") {
-		proj += sDim.Render("   ← → projects")
+	proj := sDim.Render("project") + "  " + sBold.Render("‹ "+f.targetField()+" ›")
+	if note := f.targetNote(!f.picking && strings.TrimSpace(m.ta.Value()) != ""); note != "" {
+		proj += sDim.Render("   " + note)
 	}
 	lines = append(lines, proj)
+	if f.many != nil {
+		return m.formViewMany(lines)
+	}
 	var place string
 	switch f.place {
 	case api.PlaceNew:

@@ -24,8 +24,16 @@ enum Place: String, CaseIterable {
 /// first prompt. The daemon can derive the short name from the prompt.
 @MainActor @Observable final class NewWorkspaceDraft {
     private(set) var project: String
+    /// The projects the workspace goes to: just `project`, or several ticked
+    /// in the project chip (a whole group too). `project` is always one of
+    /// them: the composer reads its main workspace.
+    private(set) var target: ManyTarget
     /// From a Board column's “+”: the project cannot change.
     let fixed: Bool
+    /// The dry run of `workspace.create_many` for the projects ticked.
+    private(set) var manyPreview: WorkspaceCreateManyResult?
+    /// The list ↩ opens before several projects start.
+    var confirming: StartManyModel?
     /// nil: the project's default (`Place.of`).
     var chosenPlace: Place?
     /// The base of a new branch; "" each repo's default branch.
@@ -52,6 +60,8 @@ enum Place: String, CaseIterable {
     var busy = false
     /// The place menu (⌥⌘P).
     var placeOpen = false
+    /// The project chip's pop-over of checkmarks.
+    var projectsOpen = false
     /// The Agent chip's menu: harness, model, effort.
     var agentOpen = false
     /// The field: the composer's own model, its references read in the
@@ -61,6 +71,7 @@ enum Place: String, CaseIterable {
 
     init(project: String, fixed: Bool, app: AppModel?) {
         self.project = project
+        target = ManyTarget([project])
         self.fixed = fixed
         self.app = app
         composer = ComposerModel(ref: Self.mainRef(project, app), app: app)
@@ -92,8 +103,10 @@ enum Place: String, CaseIterable {
 
     /// The gallery's draft: given data, no daemon.
     init(staged project: String, config: ProjectConfig?, preview: Workspace?, branches: [RepoBranches] = [], ports: DaemonConfig? = nil, place: Place? = nil,
-         branch: String = "", app: AppModel? = nil) {
+         branch: String = "", app: AppModel? = nil, also: [String] = [], manyPreview: WorkspaceCreateManyResult? = nil) {
+        self.manyPreview = manyPreview
         self.project = project
+        target = ManyTarget([project] + also)
         fixed = false
         // The app only for what it shows (rows sharing the folder); the
         // gallery never loads.
@@ -112,7 +125,7 @@ enum Place: String, CaseIterable {
     var config: ProjectConfig? { app?.projectConfigs[project] ?? stagedConfig }
 
     /// Where it goes: chosen, else the project's branching.
-    var place: Place { chosenPlace ?? Place.of(config, noCommits: noCommits) }
+    var place: Place { isMany ? .new : chosenPlace ?? Place.of(config, noCommits: noCommits) }
 
     /// Without git only direct is possible.
     var noGit: Bool { config?.noGit == true }
@@ -124,8 +137,78 @@ enum Place: String, CaseIterable {
     /// follows it again once a commit exists.
     var noCommits: Bool { !noGit && branches.contains { $0.noCommits } }
 
+    /// Chooses one project (the others fall away).
     func setProject(_ id: String) {
-        guard !fixed, id != project else { return }
+        guard !fixed else { return }
+        target = ManyTarget([id])
+        manyPreview = nil
+        switchPrimary(id)
+    }
+
+    // MARK: Several projects
+
+    var isMany: Bool { target.isMany }
+
+    /// The sidebar's sections, as the project chip lists them.
+    var layout: SidebarLayout { app.map { SidebarLayout(projects: $0.projects) } ?? SidebarLayout() }
+
+    /// The projects in the sidebar's order.
+    var targetIDs: [String] { target.ordered(in: layout) }
+
+    /// Ticks or unticks a project in the chip's pop-over.
+    func toggleProject(_ id: String) {
+        guard !fixed else { return }
+        target.toggle(id)
+        keepPrimary()
+    }
+
+    /// “Whole group: sites”.
+    func toggleGroup(_ members: [String]) {
+        guard !fixed else { return }
+        target.toggleGroup(members)
+        keepPrimary()
+    }
+
+    /// The project the composer reads stays one of the ticked ones. A
+    /// choice already made (agent, name, base) is for all of them and
+    /// stays; going back to one project starts that project clean.
+    private func keepPrimary() {
+        manyPreview = nil
+        if !target.isMany {
+            if let only = targetIDs.first, only != project { switchPrimary(only) }
+            return
+        }
+        if !target.contains(project), let first = targetIDs.first {
+            let (kept, name, base) = (start, branchField, self.base)
+            switchPrimary(first)
+            (start, branchField, self.base) = (kept, name, base)
+        }
+        chosenPlace = nil
+        branch = ""
+        preview = nil
+        refusal = nil
+        nameTaken = nil
+    }
+
+    /// The chip's words: the project, “shop, blog”, “3 projects”, “sites (3)”.
+    var chipTitle: String {
+        switch target.chip(in: layout) {
+        case .project(let id): projectTitle(id)
+        case .some(let ids): ids.map(projectTitle).joined(separator: ", ")
+        case .count(let n): String(localized: "\(n) projects", comment: "New workspace: the project chip, three or more projects ticked")
+        case .group(let name, let n): String(localized: "\(name) (\(n))", comment: "New workspace: the project chip, a whole sidebar group; its name and size")
+        }
+    }
+
+    func projectTitle(_ id: String) -> String {
+        app?.projects.first { $0.id == id }.map { $0.name.isEmpty ? $0.id : $0.name } ?? id
+    }
+
+    /// The agent chip's words with several projects and none chosen.
+    var eachAgent: Bool { isMany && start.harness.isEmpty }
+
+    private func switchPrimary(_ id: String) {
+        guard id != project else { return }
         project = id
         // The words go along; references named files of the other project.
         let words = composer.plainText
@@ -168,7 +251,8 @@ enum Place: String, CaseIterable {
     /// Another harness: its agent's own model and effort until chosen;
     /// the stop stays.
     func choose(harness h: String) {
-        start = StartChoice(harness: h == config?.harness ? "" : h, stop: start.stop)
+        // Several projects: the harness is named, as each project has its own.
+        start = StartChoice(harness: h == config?.harness && !isMany ? "" : h, stop: start.stop)
     }
 
     /// “Opus 5.5 · high”: the model and effort the status line shows, by
@@ -208,6 +292,7 @@ enum Place: String, CaseIterable {
     /// “sulky/…”).
     var newBranchName: String? {
         guard !composer.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if isMany { return manyPreview.flatMap { $0.name.isEmpty ? nil : BranchName.prefix + $0.name } }
         return preview?.repos.first { $0.isWorktree && !$0.branch.isEmpty }?.branch
     }
 
@@ -242,6 +327,7 @@ enum Place: String, CaseIterable {
     /// “existing branch”, “direct”.
     var placeTitle: String {
         switch place {
+        case .new where isMany: String(localized: "new branch from each default branch", comment: "Place chip: several projects, each branches from its own default")
         case .new: String(localized: "new branch from \(base.isEmpty ? defaultBase : base)", comment: "Place chip: a new branch from a base")
         case .branch: branch.isEmpty ? String(localized: "existing branch", comment: "Place chip: no branch picked yet") : branch
         case .direct: String(localized: "direct", comment: "Place chip: the project folder itself")
@@ -292,6 +378,7 @@ enum Place: String, CaseIterable {
     /// web and api on sulky/round-shipping from main · ports 10070–10079
     /// · .env copied · then setup (npm ci)”.
     var plan: String {
+        if isMany { return manyPlan }
         guard let w = preview else { return "" }
         var parts: [String] = []
         let worktrees = w.repos.filter(\.isWorktree)
@@ -322,6 +409,30 @@ enum Place: String, CaseIterable {
             }
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// What the dry run says for several projects: “blog, website, docs
+    /// (group sites) · sulky/round-shipping in each · ready in all 3 · ↩ lists
+    /// them before anything starts”.
+    var manyPlan: String {
+        let ids = targetIDs
+        var who = ids.map(projectTitle).joined(separator: ", ")
+        if let g = target.group(in: layout) { who += " " + String(localized: "(group \(g))", comment: "New workspace in several projects: the sidebar group the projects make") }
+        var parts = [who]
+        guard let r = manyPreview, !r.items.isEmpty else { return who }
+        let name = prompted ? BranchName.prefix + r.name : BranchName.prefix + "…"
+        parts.append(String(localized: "\(name) in each", comment: "New workspace in several projects: the shared branch name"))
+        let ready = r.items.filter { StartMany.state(of: $0).ready }.count
+        parts.append(ready == r.items.count ? String(localized: "ready in all \(ready)", comment: "New workspace in several projects: the dry run found every project ready")
+                                            : String(localized: "ready in \(ready) of \(r.items.count)", comment: "New workspace in several projects: the dry run found some projects ready"))
+        parts.append(String(localized: "↩ lists them before anything starts", comment: "New workspace in several projects: what ↩ does"))
+        return parts.joined(separator: " · ")
+    }
+
+    /// The prompt has words, so the dry run's name is its own and not the
+    /// placeholder.
+    private var prompted: Bool {
+        BranchName.chosen(branchField) != nil || !composer.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func firstLine(_ s: String) -> String {
@@ -379,6 +490,7 @@ enum Place: String, CaseIterable {
     /// Branching without a reload.
     func refreshPreview(prompt: String) async {
         guard let app else { return }
+        if isMany { return await refreshManyPreview(prompt: prompt) }
         let p = project
         if noCommits { await reloadBranches() }
         do {
@@ -402,11 +514,56 @@ enum Place: String, CaseIterable {
         }
     }
 
+    /// The create call for several projects as chosen now. Nothing is sent
+    /// for what is not chosen: each project's own agent, model and mode
+    /// apply. The place is always a new branch from each default branch
+    /// (or the base typed in the place menu).
+    func manyParams(prompt: String, projects: [String], name: String? = nil, dryRun: Bool) -> WorkspaceCreateManyParams {
+        var p = WorkspaceCreateManyParams(projects: projects, prompt: prompt, base: base, harness: start.harness, model: start.model,
+                                          effort: start.effort, stop: start.stop, dryRun: dryRun)
+        // A dry run needs a name or a prompt: a placeholder while there is neither.
+        if let own = name ?? BranchName.chosen(branchField) {
+            p.name = own
+        } else if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            p.name = NewWorkspacePreview.placeholder
+        }
+        return p
+    }
+
+    /// The dry run for the ticked projects: ready, name taken, no commits.
+    func refreshManyPreview(prompt: String) async {
+        guard let app else { return }
+        let ids = targetIDs
+        do {
+            let r = try await app.client.call(SulkyMethods.workspaceCreateMany, manyParams(prompt: prompt, projects: ids, dryRun: true))
+            guard ids == targetIDs else { return }
+            manyPreview = r
+            refusal = nil
+        } catch {
+            guard ids == targetIDs else { return }
+            manyPreview = nil
+            let e = SulkyError(error)
+            refusal = e.isDaemonOlder ? String(localized: "The daemon is older than the app – restart it") : e.rpcText ?? e.description
+        }
+    }
+
+    /// ↩ with several projects: the list first, never a start.
+    private func listProjects(prompt: String, attachments: [Attachment]) -> Bool {
+        guard let app, !busy else { return false }
+        guard attachments.isEmpty else {
+            app.showHint(String(localized: "Attachments go to one project at a time – untick the others, or take them out", comment: "New workspace in several projects: the prompt has an attachment"))
+            return false
+        }
+        confirming = StartManyModel(app: app, draft: self, prompt: prompt)
+        return false
+    }
+
     /// ↩: creates the workspace with the prompt (the daemon names it and
     /// starts the agent once it is ready); on a branch open elsewhere it
     /// goes there instead.
     func create(prompt: String, attachments: [Attachment]) async -> Bool {
         guard let app, !busy, !nameIsTaken else { return false }
+        if isMany { return listProjects(prompt: prompt, attachments: attachments) }
         if goesThere {
             goThere()
             return false

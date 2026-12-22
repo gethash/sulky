@@ -291,6 +291,14 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 			return err
 		}
 		res = w
+	case api.MWorkspaceAcceptProposals:
+		res = g.acceptMany(b)
+	case api.MWorkspaceCreateMany:
+		r, err := g.createMany(b)
+		if err != nil {
+			return err
+		}
+		res = r
 	case api.MSessionOptions:
 		v, ok := g.options[p.Session]
 		if !ok {

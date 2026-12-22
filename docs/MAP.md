@@ -39,6 +39,7 @@ Where: `internal/daemon/`
 - `daemon.go` – `Run`, lock, reload, core handlers
 - `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
 - `places.go` – a new workspace's place, name, branch
+- `createmany.go` – one workspace in several projects or a sidebar group
 - `titles.go`
 - `fork.go`
 - `queue.go` – held prompts
@@ -97,7 +98,8 @@ Where: `internal/daemon/`
 - `turns_test.go` – reviews, digest
 - `search_internal_test.go` – index passes cut anywhere record the same turns
 - `service_test.go` – logs, binary update
-- `agentws_test.go` – agent workspaces
+- `agentws_test.go` – agent workspaces, starting all of a planner's proposals
+- `createmany_test.go` – one workspace in a sidebar group: taken names, repos without commits, the dry run
 - `archivestop_test.go` – archive and prune stopping the agent, archiving main
 - `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
@@ -356,6 +358,7 @@ Where: `internal/tui/`
 - `sulkycall.go`
 - `mcpcall.go` – an MCP approval in words with its arguments as key: value lines (the Inbox row, the pane's approval block, the trail's permission node, the Projects row), `I` and the pager's arguments mode
 - `form.go` – `N`
+- `formmany.go` – `N` in several projects: the project field's stops (projects, groups, the marked ones), the fixed place, the dry run of `workspace.create_many` as rows, one status line per project
 - `terminals.go` – `t`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
@@ -381,8 +384,9 @@ Where: `internal/tui/`
 - `options.go`
 - `keys.go` – source of `docs/reference/tui-keys.md`, `o` shown only while `config.editor` says an editor is found
 - `wsproposal.go`
+- `startall.go` – `Y`: the question over a planner's open proposals, one `workspace.accept_proposals`, one status line
 - `projectform.go`
-- `archive.go` – `w`, marks (`M`), archived workspaces, restore
+- `archive.go` – `w`, marks (`M`, also of project lines for `N`), archived workspaces, restore
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
@@ -403,6 +407,7 @@ Tests:
   - `gallery_bottom_test.go`: board 201, a start warning in the trail and MCP approvals, with their tests in `mcpcall_test.go`
   - `gallery_prune_test.go`: board 927, the Prune screen's staged report and archives, with their scenes
   - `prune_test.go`: the screen's keys, reports and confirm
+  - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
@@ -569,6 +574,8 @@ Where: `macos/SulkyKit/` (Swift package)
   - `GraphLayout.swift` – the commit graph's cells and strokes
   - `FileTimeline.swift` – a file's Timeline: pages, rows, rename, actions
   - `ArchiveBatch.swift` – archiving several
+  - `ProposalBatch.swift` – Start All N…: when it is offered (two or more open proposals), which proposals can start and why not (planner archived, harness not installed, an `approvals = "ask"` project and Edits or Auto), the ticks, the button count, the call and the outcome
+  - `StartMany.swift` – a new workspace in several projects: `ManyTarget` (the ticked projects, a whole group, the chip's words), the dry run's `ManyState` per project (ready, name taken with the next free name, no commits), the ticks, the count and the outcome
   - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
@@ -681,11 +688,13 @@ Where: `macos/Sulky/Model/`
 - `PeekModel.swift`
 - `RuleSuggestion.swift`
 - `Proposals.swift`
-- `WorkspaceProposals.swift`
+- `WorkspaceProposals.swift` – the proposal card, its Start All N… button, `askStartAll`
+- `StartAllModel.swift` – the Start All N… sheet's state: rows from the inbox, ticks, the one `accept_proposals` call, the result and its line
 - `TranscriptSearch.swift` – ⌘F
 - `ComposerModel.swift`
 - `PromptHistory.swift`
-- `NewWorkspaceDraft.swift`
+- `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
+- `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
 - `ProjectEditor.swift`
 - `ArchiveModel.swift`
 - `ArchiveManyModel.swift`
@@ -726,7 +735,7 @@ Where: `macos/Sulky/Views/`
 - scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance
 - `SubagentFocus.swift`
 - `SubagentLane.swift`
-- `NewWorkspaceView.swift`
+- `NewWorkspaceView.swift` – the composer's head with the project pop-over (`ProjectPicker`)
 - `StartOptions.swift`
 - `FilesSidebar.swift`
 - `FileSearchLens.swift`
@@ -756,6 +765,8 @@ Where: `macos/Sulky/Views/`
 - `HistoryView.swift`
 - `RestoreSheet.swift` – Restore and Purge History confirmation sheets
 - `ArchiveManySheet.swift` – Archive N and the multi-selection placeholder
+- `StartAllSheet.swift` – Start All N… (board 315)
+- `StartManySheet.swift` – Start in N Projects (board 521)
 - `PurgeManySheet.swift` – Purge N Histories…
 - `MenuBarContent.swift`
 - `UsageWindow.swift` – ⌘5: the account list, the range in the toolbar, the 30 local days
@@ -836,6 +847,7 @@ Tests:
     - `PlanReaderScenes.swift` – the Plan window
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
+    - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
 
 ## App live tests
 
@@ -844,7 +856,7 @@ Where: `macos/SulkyTests/Live/`
 - against a throwaway daemon: `AppHarness.swift` – `withApp`, `waitUntil`
 - `DaemonFixture.swift` – symlink
 - `RecordingCenter.swift`
-- `R*Tests.swift` – by milestone round
+- `R*Tests.swift` – by milestone round (`R10StartManyTests.swift`: Start All N… and a new workspace in several projects)
 - `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
 - `PerfSelectTests.swift`
 
