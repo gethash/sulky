@@ -40,6 +40,7 @@ var Methods = []Method{
 	{api.MInboxList, api.InboxListParams{}, api.InboxResult{}},
 	{api.MInboxSnooze, api.InboxSnoozeParams{}, api.InboxResult{}},
 	{api.MInboxAcknowledge, api.InboxEntryParams{}, api.InboxResult{}},
+	{api.MInboxSendBack, api.InboxSendBackParams{}, api.InboxResult{}},
 	{api.MDigest, api.DigestParams{}, api.DigestResult{}},
 	{api.MAccountUsage, nil, api.AccountUsageResult{}},
 	{api.MSystemCheck, nil, api.SystemCheckResult{}},

@@ -146,8 +146,11 @@ After these, Go › Project lists All Projects and every project, a checkmark on
 | splitReview | ⌃4 | – | main | Review | – |
 | snooze | – | z | main | Snooze… | snooze |
 | acknowledge | ⌃⌘E | e | main | Acknowledge | acknowledge |
+| sendToAgent | – | b | main | Send to Agent | – |
 
 On a proposed workspace, Acknowledge (and `z` then `e`) opens Decline… with an optional reason for the agent instead of acknowledging the row.
+
+Send to Agent (`b`, also in the peek and in `z`'s menu) is for an agent's pull request proposal whose push origin refused: it tells the proposing agent to pull and propose again. It has no ⌘ shortcut and is on only while the proposal is rejected and not yet sent.
 
 ### Workspace menu: the workspace
 

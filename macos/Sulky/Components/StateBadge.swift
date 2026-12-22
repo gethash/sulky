@@ -172,7 +172,14 @@ enum Ask {
             if r.kind == ReviewKind.prProposed {
                 // No board draws it: Ready to merge's pattern, the title as
                 // the detail.
-                return (LocalizedStringResource("Pull request proposed", comment: "Ask label: an agent proposed a pull request"),
+                // Rejected by origin, then sent to the agent: the row says
+                // where the proposal stands.
+                let label: LocalizedStringResource = switch entry.proposalPhase {
+                case .proposed: LocalizedStringResource("Pull request proposed", comment: "Ask label: an agent proposed a pull request")
+                case .rejected: LocalizedStringResource("Push rejected", comment: "Ask label: origin refused the push of a proposed pull request")
+                case .sentBack: LocalizedStringResource("Sent to the agent", comment: "Ask label: the rejection of a proposal's push was sent to the agent")
+                }
+                return (label,
                         AskDetail(r.draft ? String(localized: "draft: \(r.title)", comment: "Proposed pull request: a draft and its title") : r.title))
             }
             if r.kind == ReviewKind.workspaceProposed {

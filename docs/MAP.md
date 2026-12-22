@@ -16,7 +16,7 @@ Where: `cmd/sulky/`
 - `titles.go`
 - `subagents.go`
 - `options.go`
-- `inbox.go`
+- `inbox.go` – also `inbox send-back`
 - `harness.go` – also doctor
 - `policy.go`
 - `projectorder.go` – `project move`, `project group`
@@ -42,8 +42,8 @@ Where: `internal/daemon/`
 - `titles.go`
 - `fork.go`
 - `queue.go` – held prompts
-- `inbox.go` – inbox, reviews, proposals, PR poll with the forge's base tips and pull request heads, digest
-- `forge.go` – forge accounts, commit, push, `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
+- `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, PR poll with the forge's base tips and pull request heads, digest
+- `forge.go` – forge accounts, commit, push (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
 - `ghtoken.go` – the token from `gh`
 - `editor.go` – the installed editors (cached 30 s), `config.editor`, `config.set_editor`, what `workspace.open` runs
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
@@ -79,6 +79,8 @@ Where: `internal/daemon/`
 - `daemon_test.go` – `newEnv`, the leak check
 - `api_test.go` – every method, the spec's acceptance tests
 - `attention_test.go` – policies, stalled, inbox, notifications
+- `forge_test.go` – forge flows, including `TestProposalPushRejected` (a rejected push on a proposal, send-back)
+- `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
 - `recovery_test.go` – crash, reclaim
@@ -208,7 +210,7 @@ Where: `internal/store/`
 - `snapshots.go`
 - `plan.go` – plan windows
 - `fork.go`
-- `proposals.go`
+- `proposals.go` – pull request and workspace proposals; a pull request proposal keeps a rejected push (`push_rejected`) and when it was sent back to the agent
 - `filesread.go` – files read and edited, a workspace's edit rows
 - `places.go` – shared folders
 - `titles.go`
@@ -273,7 +275,7 @@ Where: `internal/workspace/`
 - `gitcache.go` – filter and ref caches, the Log preamble cache, `IsAncestor`
 - `files.go`
 - `filesearch.go` – index, grep
-- `vcs.go` – commit, push, fetch, conflicts, landed
+- `vcs.go` – commit, push (`PushRejected`), `RemoteOnly` (what origin has after a rejected push), fetch, conflicts, landed
 - `snapshot.go` – turn snapshots and archived file reads
 - `treestate.go` – a folder's picture around a shell call
 - `provenance.go` – the turns behind each hunk
@@ -377,6 +379,7 @@ Where: `internal/tui/`
 - `projectform.go`
 - `archive.go` – `w`, marks (`M`), archived workspaces, restore
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
+- `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
 
 Tests:
@@ -400,6 +403,7 @@ Tests:
 - `history_test.go` – History's graph cells, keys and data flow
 - `timeline_test.go` – the Timeline's keys, lease and reloads
 - `plan_test.go` – the pager's keys, decisions and read-only states
+- `sendback_test.go` – `b` on a rejected proposal: the pane, the row, the call, the sent state and its refusals
 - `markdown_test.go` – the renderer (board 107's message, every construct, widths)
 - `perf_test.go` – the render path's benchmarks: a long transcript's frame, streaming chunks, the Markdown renderer, the trail's blocks
 

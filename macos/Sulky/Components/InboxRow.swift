@@ -80,6 +80,7 @@ struct InboxRow: View {
                     }
                     .disabled(a.disabled)
                     .help(a.help)
+                    .accessibilityLabel(Text(a.accessibility ?? a.title))
                 }
             }
             .fixedSize()
@@ -135,6 +136,8 @@ struct RowActions {
         /// Shown but not usable; `help` says why.
         var disabled = false
         var help = ""
+        /// What VoiceOver says when the visible word is shorter (“Send”).
+        var accessibility: LocalizedStringResource? = nil
         let perform: () -> Void
     }
 

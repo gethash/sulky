@@ -15,6 +15,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/forge"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/workspace"
@@ -145,7 +146,8 @@ func inbox(rows []store.BoardRow, setupEnded func(wsID string) int64) []api.Inbo
 		if p := r.Proposal; p != nil {
 			e := api.InboxEntry{
 				ID: proposalEntry(r.Workspace.ID), ProjectID: r.Project.ID, ProjectName: r.Project.Name, Workspace: r.Workspace.Ref(),
-				Since: p.CreatedAt, Review: &api.InboxReview{Kind: api.ReviewPRProposed, Title: p.Title, Body: p.Body, Draft: p.Draft},
+				Since: p.CreatedAt, Review: &api.InboxReview{Kind: api.ReviewPRProposed, Title: p.Title, Body: p.Body, Draft: p.Draft, SentBackAt: p.SentBackAt},
+				LastError: p.FailureText, LastErrorMessage: p.Failure,
 			}
 			if s != nil {
 				e.SessionID, e.State, e.Harness, e.Ended = s.ID, s.State, s.Harness, s.EndedAt != 0
@@ -359,6 +361,23 @@ func (d *Daemon) registerInbox() {
 		}
 		return d.inboxChanged()
 	})
+	d.api.Handle(api.MInboxSendBack, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		var q api.InboxSendBackParams
+		if err := api.Decode(p, &q); err != nil {
+			return nil, err
+		}
+		wsID, ok := strings.CutPrefix(q.Entry, "proposal:")
+		if !ok {
+			return nil, invalid("only a proposed pull request can be sent back")
+		}
+		if _, _, err := d.inboxEntry(q.Entry); err != nil {
+			return nil, err
+		}
+		if err := d.sendBack(wsID); err != nil {
+			return nil, err
+		}
+		return d.inboxChanged()
+	})
 	d.api.Handle(api.MDigest, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.DigestParams
 		if err := api.Decode(p, &q); err != nil {
@@ -412,6 +431,51 @@ func (d *Daemon) tellDeclined(wsID, reason string) error {
 		return err
 	}
 	return d.tellProposer(s, fmt.Sprintf("I declined your pull request proposal %q. Reason: %s", p.Title, reason))
+}
+
+// sendBack tells the agent that proposed the workspace's pull request that
+// its push was rejected and what to do about it, after its running turn. The
+// proposal stays (the agent proposes again, which replaces it); it is
+// marked as sent back once the agent has been told.
+func (d *Daemon) sendBack(wsID string) error {
+	p, err := d.store.PRProposal(wsID)
+	if err != nil {
+		return err
+	}
+	if p.Failure == nil || p.Failure.ID != msg.PushRejected {
+		return invalid("the push of this pull request was not rejected: there is nothing to send back")
+	}
+	s, err := d.store.Session(p.SessionID)
+	if err != nil {
+		return err
+	}
+	if err := d.tellProposer(s, sendBackPrompt(p)); err != nil {
+		return err
+	}
+	return d.store.MarkPRProposalSentBack(wsID, time.Now().Unix())
+}
+
+// sendBackPrompt is what the agent hears about a proposal whose push was
+// rejected: why, and the remedy, since sulky never forces.
+func sendBackPrompt(p store.PRProposal) string {
+	m := p.Failure
+	branch := m.Args["branch"]
+	have := "commits your branch does not have"
+	if n := m.Args["commits"]; n == "1" {
+		have = "1 commit your branch does not have"
+	} else if n != "" {
+		have = n + " commits your branch does not have"
+	}
+	var why string
+	switch m.Args["cause"] {
+	case "rewritten":
+		why = " (they look like an earlier version of your own commits: the branch was rebased or amended after an earlier push)"
+	case "moved":
+		why = " (someone else pushed them)"
+	}
+	return fmt.Sprintf("Opening your proposed pull request failed: the push of %s to origin was rejected, origin/%s has %s%s. "+
+		"sulky never force-pushes. Run `git pull --rebase origin %s`, resolve any conflicts, check the result, commit, "+
+		"and propose the pull request again with sulky's pull_request tool.", branch, branch, have, why, branch)
 }
 
 func (d *Daemon) inboxChanged() (api.InboxResult, error) {

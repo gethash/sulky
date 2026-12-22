@@ -334,6 +334,7 @@ type wsSpec struct {
 	transcript                []attention.Entry
 	toolOuts                  map[string]api.SessionToolOutputResult // by tool call id
 	proposal                  *api.InboxReview                       // the agent's pull request proposal
+	proposalErr               *msg.Message                           // why opening it failed (LastError says it in English)
 	message                   *msg.Message                           // the workspace's state message (start_failed)
 	wsProposals               []api.InboxReview                      // the agent's proposals of new workspaces
 	startedBy                 string                                 // the planner's ref: an agent started this workspace
@@ -858,6 +859,9 @@ func (g *galleryConn) load(ps []projSpec) {
 				if row.Session != nil {
 					e.SessionID, e.State, e.Harness = row.Session.ID, row.Session.State, row.Session.Harness
 				}
+				if w.proposalErr != nil {
+					e.LastError, e.LastErrorMessage = "push rejected in "+w.proposalErr.Args["repo"]+": origin/"+w.proposalErr.Args["branch"]+" has 2 commits that are not here – the branch was rebased or amended after it was pushed", w.proposalErr
+				}
 				g.inbox = append(g.inbox, e)
 			}
 			for i, r := range w.wsProposals {
@@ -1180,6 +1184,29 @@ var checkoutProposes = changed("shop/checkout-v2", func(w *wsSpec) {
 	w.transcript = append(w.transcript, es...)
 })
 
+// checkoutRejected: its pull request failed to open because origin refused
+// the push; sent: the person has already sent the reason to the agent.
+func checkoutRejected(sent bool) func() []projSpec {
+	return func() []projSpec {
+		ps := checkoutProposes()
+		for pi := range ps {
+			for wi := range ps[pi].ws {
+				w := &ps[pi].ws[wi]
+				if w.proposal == nil {
+					continue
+				}
+				w.proposalErr = msg.New(msg.PushRejected, "repo", "shop/web", "branch", "sulky/checkout-v2", "commits", "2", "cause", "rewritten")
+				if sent {
+					r := *w.proposal
+					r.SentBackAt = galleryNow.Add(-2 * time.Minute).Unix()
+					w.proposal = &r
+				}
+			}
+		}
+		return ps
+	}
+}
+
 // stopsDay: sessions outside the Ask stop name theirs in the rows.
 var stopsDay = func() []projSpec {
 	ps := busyDay()
@@ -1413,6 +1440,12 @@ var scenes = []scene{
 			key(t, m, "x")
 			typeText(m, "split the endpoint into its own pull request")
 		}},
+	{id: "proposal-rejected", group: "Agent proposals", title: "A rejected push: the reason in the pane, b sends it to the agent", cols: 140, rows: 40, data: checkoutRejected(false),
+		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
+	{id: "proposal-rejected-80", group: "Agent proposals", title: "A rejected push at 80 × 24: the row says so", cols: 80, rows: 24, data: checkoutRejected(false),
+		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
+	{id: "proposal-sent-back", group: "Agent proposals", title: "After b: the block says it was sent, the footer loses b", cols: 140, rows: 40, data: checkoutRejected(true),
+		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
 	{id: "proposal-80", group: "Agent proposals", title: "A proposal at 80 × 24", cols: 80, rows: 24, data: checkoutProposes,
 		setup: func(t *testing.T, m *Model) { pickEntry(m, "proposal:shop-checkout-v2") }},
 	{id: "stops-rows", group: "Stops", title: "Rows name a stop other than Ask; Edits and Auto stand out", cols: 140, rows: 40, data: stopsDay,

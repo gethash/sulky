@@ -2146,6 +2146,9 @@
         "repo": {
           "type": "string"
         },
+        "sent_back_at": {
+          "type": "integer"
+        },
         "stop": {
           "type": "string"
         },
@@ -2155,6 +2158,17 @@
       },
       "required": [
         "kind"
+      ],
+      "type": "object"
+    },
+    "InboxSendBackParams": {
+      "properties": {
+        "entry": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry"
       ],
       "type": "object"
     },
@@ -2604,6 +2618,25 @@
         },
         "draft": {
           "type": "boolean"
+        },
+        "failed_at": {
+          "type": "integer"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failure_text": {
+          "type": "string"
+        },
+        "sent_back_at": {
+          "type": "integer"
         },
         "session_id": {
           "type": "string"
@@ -8445,6 +8478,14 @@
     "inbox.list": {
       "params": {
         "$ref": "#/$defs/InboxListParams"
+      },
+      "result": {
+        "$ref": "#/$defs/InboxResult"
+      }
+    },
+    "inbox.send_back": {
+      "params": {
+        "$ref": "#/$defs/InboxSendBackParams"
       },
       "result": {
         "$ref": "#/$defs/InboxResult"

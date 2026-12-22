@@ -62,6 +62,7 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] The bottom of the session in a real Codex session with a plan and a pull request proposal: the header's Plan chip opens the plan, the plan's line sits at the end of its turn in the transcript, no plan line above the composer after the turn, the proposal card is title + first line with Description, start warnings at the run start (open-points: bottom of the session)
 - [ ] An MCP approval (Codex in Ask calling sulky's `pull_request`): the inbox row, the peek and the card read “propose pull request “…”” with the arguments as lines, no JSON, and Allow answers it (open-points: bottom of the session)
 - [ ] Open Pull Request on a proposal with a real forge: “Opening…” and the result line's ring at once, a double click opens one pull request, a rejected push brings the card back with the reason; the same with `P` in the TUI (open-points: opening a pull request)
+- [ ] A rejected push on a proposal with a real forge (issue #49): push the branch, amend it, Open Pull Request → the card says “– the branch was rebased or amended after it was pushed” with Send to Agent; Send → the agent pulls with rebase and proposes again, the reason is gone; the same with `P` and `b` in the TUI; nothing is force-pushed
 
 ## App: files sidebar and Diff window
 

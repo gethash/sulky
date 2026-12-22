@@ -52,6 +52,12 @@ const (
 	NoCommits     = "no_commits"
 	PushFailed    = "push_failed" // repo, detail (git's own words)
 	NoToken       = "no_token"    // forge ("GitHub")
+	// A push origin refused because its branch has commits the local one
+	// does not (sulky never forces): repo, branch; commits (how many,
+	// absent when unknown) and cause ("rewritten": the branch was rebased
+	// or amended after an earlier push; "moved": someone else pushed; both
+	// absent when sulky could not ask origin).
+	PushRejected = "push_rejected"
 	// workspace.pr while that workspace's pull requests are already being
 	// opened: workspace (its ref).
 	PRInProgress = "pr_in_progress"

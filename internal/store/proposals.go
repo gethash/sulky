@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
+	"github.com/gethash/sulky/internal/msg"
 )
 
 // PRProposal is a pull request an agent proposed (sulky's MCP tool
@@ -15,33 +17,86 @@ type PRProposal struct {
 	Body        string `json:"body,omitempty"`
 	Draft       bool   `json:"draft,omitempty"`
 	CreatedAt   int64  `json:"created_at"`
+	// FailureText is why the person's attempt to open it failed, in
+	// English, with Failure saying it in a form clients translate (may be
+	// absent); FailedAt is when. SentBackAt is when the person sent the
+	// failure back to the agent. A new proposal clears all four.
+	FailureText string       `json:"failure_text,omitempty"`
+	Failure     *msg.Message `json:"failure,omitempty"`
+	FailedAt    int64        `json:"failed_at,omitempty"`
+	SentBackAt  int64        `json:"sent_back_at,omitempty"`
 }
 
-// SetPRProposal records the workspace's proposal, replacing an older one.
+// SetPRProposal records the workspace's proposal, replacing an older one
+// and the failure and send-back that belonged to it.
 func (s *Store) SetPRProposal(p PRProposal) error {
 	_, err := s.db.Exec(`INSERT INTO pr_proposal(workspace_id, session_id, title, body, draft, created_at) VALUES(?,?,?,?,?,?)
 		ON CONFLICT(workspace_id) DO UPDATE SET session_id=excluded.session_id, title=excluded.title, body=excluded.body,
-		draft=excluded.draft, created_at=excluded.created_at`,
+		draft=excluded.draft, created_at=excluded.created_at,
+		failure=NULL, failure_text='', failed_at=0, sent_back_at=0`,
 		p.WorkspaceID, p.SessionID, p.Title, p.Body, boolInt(p.Draft), now())
 	return err
+}
+
+// SetPRProposalFailure records why opening the workspace's proposal
+// failed (a new failure ends an earlier send-back); false when the
+// workspace has no proposal.
+func (s *Store) SetPRProposalFailure(wsID, text string, m *msg.Message) (bool, error) {
+	var raw sql.NullString
+	if m != nil {
+		b, err := json.Marshal(m)
+		if err != nil {
+			return false, err
+		}
+		raw = sql.NullString{String: string(b), Valid: true}
+	}
+	res, err := s.db.Exec(`UPDATE pr_proposal SET failure=?, failure_text=?, failed_at=?, sent_back_at=0 WHERE workspace_id=?`,
+		raw, text, now(), wsID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// MarkPRProposalSentBack records that the person sent the proposal's
+// failure back to the agent at at (unix seconds).
+func (s *Store) MarkPRProposalSentBack(wsID string, at int64) error {
+	_, err := s.db.Exec(`UPDATE pr_proposal SET sent_back_at=? WHERE workspace_id=?`, at, wsID)
+	return err
+}
+
+const prProposalCols = `session_id, title, body, draft, created_at, failure, failure_text, failed_at, sent_back_at`
+
+func scanPRProposal(sc interface{ Scan(...any) error }, p *PRProposal) error {
+	var draft int
+	var failure sql.NullString
+	if err := sc.Scan(&p.SessionID, &p.Title, &p.Body, &draft, &p.CreatedAt, &failure, &p.FailureText, &p.FailedAt, &p.SentBackAt); err != nil {
+		return err
+	}
+	p.Draft = draft != 0
+	if failure.Valid && failure.String != "" {
+		var m msg.Message
+		if json.Unmarshal([]byte(failure.String), &m) == nil {
+			p.Failure = &m
+		}
+	}
+	return nil
 }
 
 // PRProposal returns the workspace's proposal, or ErrNotFound.
 func (s *Store) PRProposal(wsID string) (PRProposal, error) {
 	p := PRProposal{WorkspaceID: wsID}
-	var draft int
-	err := s.db.QueryRow(`SELECT session_id, title, body, draft, created_at FROM pr_proposal WHERE workspace_id=?`, wsID).
-		Scan(&p.SessionID, &p.Title, &p.Body, &draft, &p.CreatedAt)
+	err := scanPRProposal(s.db.QueryRow(`SELECT `+prProposalCols+` FROM pr_proposal WHERE workspace_id=?`, wsID), &p)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
-	p.Draft = draft != 0
 	return p, err
 }
 
 // PRProposals returns every proposal by workspace id.
 func (s *Store) PRProposals() (map[string]PRProposal, error) {
-	rows, err := s.db.Query(`SELECT workspace_id, session_id, title, body, draft, created_at FROM pr_proposal`)
+	rows, err := s.db.Query(`SELECT workspace_id, ` + prProposalCols + ` FROM pr_proposal`)
 	if err != nil {
 		return nil, err
 	}
@@ -49,15 +104,24 @@ func (s *Store) PRProposals() (map[string]PRProposal, error) {
 	out := map[string]PRProposal{}
 	for rows.Next() {
 		var p PRProposal
-		var draft int
-		if err := rows.Scan(&p.WorkspaceID, &p.SessionID, &p.Title, &p.Body, &draft, &p.CreatedAt); err != nil {
+		var id string
+		// workspace_id leads, so scan it through a wrapper.
+		if err := scanPRProposal(withFirst{rows, &id}, &p); err != nil {
 			return nil, err
 		}
-		p.Draft = draft != 0
-		out[p.WorkspaceID] = p
+		p.WorkspaceID = id
+		out[id] = p
 	}
 	return out, rows.Err()
 }
+
+// withFirst scans a leading column into id before the rest.
+type withFirst struct {
+	rows interface{ Scan(...any) error }
+	id   *string
+}
+
+func (w withFirst) Scan(dest ...any) error { return w.rows.Scan(append([]any{w.id}, dest...)...) }
 
 // DeletePRProposal removes the workspace's proposal (opened or declined);
 // it reports whether there was one.

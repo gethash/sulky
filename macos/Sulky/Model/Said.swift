@@ -28,6 +28,8 @@ extension Message {
             return String(localized: "\(repo) has nothing to push", comment: "Push sheet: outcome")
         case "push_failed":
             return String(localized: "\(repo) failed: \(Self.pushDetail(arg("detail")))", comment: "Push sheet: a repo's push failed, then git's words")
+        case "push_rejected":
+            return Self.pushRejected(repo: repo, branch: arg("branch"), commits: Int(arg("commits")), cause: arg("cause"))
         case "fetch_failed":
             return String(localized: "\(repo) fetch failed: \(arg("detail"))", comment: "Fetch: a repo's fetch failed, then git's words")
         case "fetch_no_origin":
@@ -144,6 +146,28 @@ extension Message {
             host = String(forge[forge.index(after: open)..<close])
         }
         return String(localized: "no token for \(host) – Settings › Harnesses › Accounts", comment: "Project › Git: footer, a GitLab or Forgejo host")
+    }
+
+    /// A push origin refused because its branch holds commits the local one
+    /// lacks: how many, and whether the branch was rebased or amended after
+    /// it was pushed (“rewritten”) or someone else pushed (“moved”). Neither
+    /// is known when sulky could not ask origin.
+    static func pushRejected(repo: String, branch: String, commits: Int?, cause: String) -> String {
+        guard let n = commits, n > 0 else {
+            return String(localized: "push rejected in \(repo): origin/\(branch) has commits that are not here",
+                          comment: "Card of a proposed pull request, result of a push origin refused: the repo, its branch; neither the count nor the cause is known")
+        }
+        switch cause {
+        case "rewritten":
+            return String(localized: "push rejected in \(repo): origin/\(branch) has \(n) commits that are not here – the branch was rebased or amended after it was pushed",
+                          comment: "Card of a proposed pull request, push refused: the repo, its branch, how many commits origin has that are not here (plural); origin holds an earlier version of the branch")
+        case "moved":
+            return String(localized: "push rejected in \(repo): origin/\(branch) has \(n) commits that are not here – someone else pushed",
+                          comment: "Card of a proposed pull request, push refused: the repo, its branch, how many commits origin has that are not here (plural); someone else pushed")
+        default:
+            return String(localized: "push rejected in \(repo): origin/\(branch) has commits that are not here",
+                          comment: "Card of a proposed pull request, result of a push origin refused: the repo, its branch; neither the count nor the cause is known")
+        }
     }
 
     /// Git's words for a rejected push, in the app's: what to do about it.
