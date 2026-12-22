@@ -1022,7 +1022,7 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
   main  -  
 
 $ sulky project rm ops
-sulky: project ops has 1 workspace(s) not archived (vpn) – they stay on disk but leave every list; confirm to remove it anyway (run again with --yes)
+sulky: project ops has 1 workspace(s) not archived (vpn), which stay on disk but leave every list; confirm to remove it anyway (run again with --yes)
 [exit 1]
 
 $ sulky project rm ops --yes

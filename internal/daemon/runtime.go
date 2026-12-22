@@ -1048,9 +1048,9 @@ func midTurn(state string) bool {
 // StopWait is how long archive waits for a session it stopped to end.
 var StopWait = 15 * time.Second
 
-// stopForArchive stops session id and waits until it has ended. The
-// caller holds the workspace lock; Stop takes none, and nothing that ends
-// a session after a stop waits for it.
+// stopForArchive stops session id and waits until it has ended; archive
+// and project.remove use it. The caller holds the workspace lock; Stop
+// takes none, and nothing that ends a session after a stop waits for it.
 func (d *Daemon) stopForArchive(ctx context.Context, id string) error {
 	if err := d.sup.Stop(id); err != nil {
 		return fmt.Errorf("stop session %s: %w", id, err)
@@ -1063,7 +1063,7 @@ func (d *Daemon) stopForArchive(ctx context.Context, id string) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("session %s did not stop within %s – archive refused", id, StopWait)
+			return fmt.Errorf("session %s did not stop within %s", id, StopWait)
 		}
 		select {
 		case <-ctx.Done():
@@ -1114,7 +1114,7 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 			return res, err
 		}
 		if err := d.stopForArchive(ctx, s.ID); err != nil {
-			return res, err
+			return res, fmt.Errorf("%w – archive refused", err)
 		}
 		res.Stopped = s.ID
 		if checks, err = d.archiveChecks(w, &opt); err != nil {

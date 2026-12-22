@@ -321,9 +321,12 @@ func stopRefusal(id string, np config.Project, nh config.Harness) error {
 
 // projectRemove takes [project.<id>] and its tables out of config.toml
 // and reloads, which archives the project in the store (as a removed repo
-// is). Worktrees, branches and running shims are left alone: an active
-// session or a worktree not archived yet needs confirm, since the project
-// then vanishes from every list while its work is still there.
+// is). Worktrees and branches stay on disk. An active session or a
+// worktree not archived yet needs confirm, since the project then vanishes
+// from every list while its work is still there; with confirm its active
+// sessions are stopped first, because nothing would show or end them
+// afterwards. A handed-off session or an open approval refuses it, as it
+// refuses an archive.
 func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 	var q api.ProjectRemoveParams
 	if err := api.Decode(p, &q); err != nil {
@@ -336,24 +339,52 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	var sessions, worktrees []string
+	var active []store.Session
+	var sessions, midTurn, worktrees, refused []string
 	for _, w := range wss {
 		if s, err := d.store.LatestSession(w.ID); err == nil && s.EndedAt == 0 {
+			active = append(active, s)
 			sessions = append(sessions, s.ID)
+			switch c := sessionCheck(s, true); {
+			case c.Kind == "session":
+				refused = append(refused, c.Reason)
+			case c.MidTurn:
+				midTurn = append(midTurn, s.ID)
+			}
 		}
 		if w.Kind == "worktree" {
 			worktrees = append(worktrees, w.Name)
 		}
 	}
+	if len(refused) > 0 {
+		return nil, fmt.Errorf("project %s not removed: %s", q.Project, strings.Join(refused, "; "))
+	}
 	if !q.Confirm && len(sessions)+len(worktrees) > 0 {
 		var what []string
 		if len(sessions) > 0 {
-			what = append(what, fmt.Sprintf("%d active session(s) (%s)", len(sessions), strings.Join(sessions, ", ")))
+			s := fmt.Sprintf("%d active session(s) (%s), which removing stops", len(sessions), strings.Join(sessions, ", "))
+			if len(midTurn) > 0 {
+				s += fmt.Sprintf(" – %s mid-turn", strings.Join(midTurn, ", "))
+			}
+			what = append(what, s)
 		}
 		if len(worktrees) > 0 {
-			what = append(what, fmt.Sprintf("%d workspace(s) not archived (%s)", len(worktrees), strings.Join(worktrees, ", ")))
+			what = append(what, fmt.Sprintf("%d workspace(s) not archived (%s), which stay on disk but leave every list", len(worktrees), strings.Join(worktrees, ", ")))
 		}
-		return nil, &api.Error{Code: api.CodeConfirm, Message: fmt.Sprintf("project %s has %s – they stay on disk but leave every list; confirm to remove it anyway", q.Project, strings.Join(what, " and "))}
+		return nil, &api.Error{Code: api.CodeConfirm, Message: fmt.Sprintf("project %s has %s; confirm to remove it anyway", q.Project, strings.Join(what, " and "))}
+	}
+	// Every session stops before config.toml changes: a stop that fails
+	// leaves the project in place, in every list, rather than hidden with
+	// an agent still running.
+	var stopped []string
+	for _, s := range active {
+		if err := d.stopForRemove(ctx, s); err != nil {
+			if len(stopped) > 0 {
+				return nil, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(stopped, ", "))
+			}
+			return nil, fmt.Errorf("project %s not removed: %w", q.Project, err)
+		}
+		stopped = append(stopped, s.ID)
 	}
 	table := "project." + q.Project
 	err = config.Edit(d.opts.Layout.Config(), func(cfg []byte) ([]byte, error) {
@@ -376,10 +407,33 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 	}
 	reloadErr := d.reload()
 	note := "its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back"
-	if len(sessions) > 0 {
-		note = "running sessions keep running until they are stopped; " + note
+	return api.ProjectRemoveResult{Project: q.Project, Stopped: stopped, Note: note}, reloadErr
+}
+
+// stopForRemove stops s under its workspace's lock, checked again there:
+// it may have ended, or come to wait for an approval, since the caller
+// looked.
+func (d *Daemon) stopForRemove(ctx context.Context, s store.Session) error {
+	unlock, err := d.sup.LockWorkspace(ctx, s.WorkspaceID)
+	if err != nil {
+		return err
 	}
-	return api.ProjectRemoveResult{Project: q.Project, Note: note}, reloadErr
+	defer unlock()
+	if s, err = d.store.Session(s.ID); err != nil {
+		return err
+	}
+	if s.EndedAt != 0 {
+		return nil
+	}
+	if c := sessionCheck(s, true); c.Kind == "session" {
+		return errors.New(c.Reason)
+	}
+	if err := d.stopForArchive(ctx, s.ID); err != nil {
+		return err
+	}
+	// held prompts would otherwise go out if the project comes back
+	d.dropQueued(s, "")
+	return nil
 }
 
 // editRepos edits the [[project.<id>.repo]] blocks; fn gets the repo

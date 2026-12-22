@@ -517,7 +517,7 @@ Each once: a limit reached, also a model group's (“Weekly limit for Opus reach
 
 ### Settings › Projects
 
-Settings › Projects lists the projects with + and − under the list (− removes a project from `config.toml` after asking; its workspaces stay on disk); its form and New Project set Branching (`branching`), Note agents in commits (`commit_trailer`), Give agents sulky's tools (`sulky_tools`), Agent pull requests: Propose / Open (`agent_prs`), Agent workspaces: Propose / Start / Off (`agent_workspaces`; off without sulky's tools, and Start reads “Start (`<harness>` proposes)” in a project that asks for a harness that runs sulky's tools without asking, `ask_skips_mcp` in `harness.list`) and the stop new workspaces start in (`project.add` takes `stop`, refusing Edits and Auto together with `approvals = "ask"` like `project.update`).
+Settings › Projects lists the projects with + and − under the list (− removes a project from `config.toml` after asking and stops its running agents; its workspaces stay on disk); its form and New Project set Branching (`branching`), Note agents in commits (`commit_trailer`), Give agents sulky's tools (`sulky_tools`), Agent pull requests: Propose / Open (`agent_prs`), Agent workspaces: Propose / Start / Off (`agent_workspaces`; off without sulky's tools, and Start reads “Start (`<harness>` proposes)” in a project that asks for a harness that runs sulky's tools without asking, `ask_skips_mcp` in `harness.list`) and the stop new workspaces start in (`project.add` takes `stop`, refusing Edits and Auto together with `approvals = "ask"` like `project.update`).
 
 ### Max active
 
