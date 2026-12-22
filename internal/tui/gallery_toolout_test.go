@@ -64,6 +64,9 @@ func toolOutDay() []projSpec {
 		{Kind: kT, Text: "npm test -- cart", ToolCallID: "c6", ToolKind: "execute", ToolStatus: "completed", TS: at(7 * time.Minute),
 			Command: "npm test -- cart", Cwd: "web", StartedTS: at(7 * time.Minute), EndedTS: at(7*time.Minute) + 4200},
 		{Kind: kM, Text: "Rounding happens once in orderTotal() now. Two tests still expect the old per-line totals with a discount.", TS: at(6 * time.Minute)},
+		// The turn is over: its calls stay lines (a running turn would fold
+		// them into a step).
+		{Kind: attention.KindTurnEnd, Text: "end_turn", TS: at(6 * time.Minute)},
 	}
 	for i := range es {
 		es[i].Seq = int64(i + 1)

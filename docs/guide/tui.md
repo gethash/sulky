@@ -89,7 +89,9 @@ An agent's message is drawn as Markdown, in the terminal's own colours: text sta
 
 A bare `http://` or `https://` address in a message, a thought or a tool's output is a link too: underlined, and clickable where the terminal draws OSC 8; the full stop or bracket that ends the sentence is not part of it. A link is clickable (OSC 8) in iTerm2, Ghostty, WezTerm, kitty, Windows Terminal, VS Code and other VTE-based terminals; anywhere else (also inside tmux and screen) its host follows the text in dim ink (`VAT rounding rules (example.org)`).
 
-With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay. Your own prompts stay plain; a thought is dim italic, and its own Markdown is drawn too (`**Starting check**` is bold without the asterisks), on at most three rows.
+With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay. Your own prompts stay plain; a thought is dim italic, and its own Markdown is drawn too (`**Starting check**` is bold without the asterisks), on at most three rows while it streams. Once it ended it is one line, `thought · <first words>…`, cut at the pane's edge; `O` opens it whole.
+
+An agent message that more calls follow in its turn is dim: the agent is only saying what it does next. Its last answer stays ink.
 
 #### The transcript
 
@@ -97,6 +99,10 @@ The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └
 
 - An edit of the current run shows the lines it added and removed, `+` green and `−` red (`Edit src/cart/tax.ts +12 −3`), once its turn has ended: the lines of its file that its turn wrote or removed as the file stands now, counted by the daemon over the turn snapshots. Only for an edit that names one file and is its turn's one edit of that file; two edits of one file in a turn, or a turn whose start is no longer in the transcript, show no numbers.
 - A shell call reads as its command (`npm test -- cart`), also Claude Code's, whose adapter names the command only after the call has started.
+- Paths read short: relative to the workspace, `~/` under your home, without `/private` before `/tmp` and `/var`; one too long for the line is cut in the middle and keeps its last two parts (`~/.claude/projects/…/memory/notes.md`). A command that starts with `cd <dir> &&` shows the rest and a dim `in <dir>` after it. `y`, the opened command and the pager keep the full text.
+- A subagent is one row (`subagent · task · running 2m · 9 tools`); its calls hang under it while it works. Its report is read with `v`; only a failed one keeps the report's first line under its head, in red.
+- In the running turn, a step is a message or thought and the calls after it. When the next message or thought arrives, the finished step's calls fold into one dim line under it in the words of the turn (`└ 1 edit +4 −1 · 1 command · 1 subagent · 1m 04s`, `· 1 failed` when a call failed). A step of one call stays as it is, the newest step stays open, and a failed call, a call that asks, a subagent still at work and a decision stay lines under the fold. A blank row stands before each step. Once the turn ends, its calls stand as lines again.
+- While the agent only waits on its subagents, the pane's first line says so after its state (`running 4m · waiting on 2 subagents`).
 - A call of sulky's own tools says what it did, with a dim line of its answer under it (`Started workspace shop/tax-tests · Codex · gpt-6.2-sol`, `Waited for 3 workspaces`; see [Agents that start workspaces](workspaces.md#agents-that-start-workspaces)).
 - A prompt, a message or a turn end ends the run; a turn ends in words (`turn ended after 1m 12s · 2 files`).
 - Up to two earlier runs of the workspace stand above the current one, a divider with the agent and the start before each (`restarted · OpenCode · today 14:02`); an agent process started again within a run (a reclaim) draws none.
@@ -110,7 +116,8 @@ The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └
 - `↑`/`↓` (or `j`/`k`) move between calls only.
 - `enter`, `l` or `→` opens the call's last 10 lines under it, behind a dim `│` guide and never wrapped; `… n more` stands first when the call put out more (the lines above them and what the daemon cut). `←` or `h` closes it. A call that put out nothing says so instead of opening.
 - `enter` on an open call with more opens its whole kept output in the pager (`j`/`k`, `space`/`b`, `g`/`G`, `q`); a call that is still running shows what it has put out so far there and in the pane.
-- `O` again opens every call that has output, the app's `⌥⌘O`; once all are open it closes them.
+- A folded step, a run of three or more calls that are not edits (`Ran 4 commands · read 3 files · 12 s`) and an ended thought are one stop each: `enter`, `l` or `→` opens it (its calls hang under it, a thought shows whole), `←` or `h` closes it, and `y` copies the commands it holds, one per line.
+- `O` again opens every step, run, thought and call that has output, the app's `⌥⌘O`; once all are open it closes them.
 - `y` copies the call's whole command and `Y` its output through the terminal (OSC 52; some terminals ask first), `y` also in the pager.
 - `esc` or `q` leaves the walk; the outputs opened stay open while the workspace's pane shows. With `NO_COLOR` the cursor is a `>` where the line starts.
 

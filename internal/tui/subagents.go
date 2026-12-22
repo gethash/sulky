@@ -147,11 +147,74 @@ func orderSubagents(in []attention.Subagent) []attention.Subagent {
 }
 
 func (m *Model) agentsOf(sessionID string) trailCtx {
-	ac := trailCtx{agents: map[string]attention.Subagent{}, now: m.now(), model: m.modelLabel}
+	ac := trailCtx{agents: map[string]attention.Subagent{}, now: m.now(), model: m.modelLabel, paths: m.pathsOf(sessionID)}
 	for _, a := range m.subagents[sessionID] {
 		ac.agents[a.ID] = a
 	}
 	return ac
+}
+
+// waitingOn is how many subagents the agent of a workspace waits on while
+// it does nothing else (0: it works itself, or none runs): the newest
+// entry of its own in the running turn starts a subagent, and subagents
+// run or wait.
+func (m *Model) waitingOn(it item) int {
+	s := it.session
+	if s == nil {
+		return 0
+	}
+	t := m.transcripts[s.ID]
+	if t == nil {
+		return 0
+	}
+	spawns := map[string]bool{}
+	var last *attention.Entry
+	for i := range t.entries {
+		e := &t.entries[i]
+		if e.Kind == attention.KindSubagent && e.ToolCallID != "" {
+			spawns[e.ToolCallID] = true
+		}
+		if e.Parent != "" && spawns[e.Parent] {
+			continue // a subagent's own entry
+		}
+		switch e.Kind {
+		case attention.KindDecision, attention.KindSystem:
+			continue
+		}
+		last = e
+	}
+	if last == nil || last.Kind != attention.KindSubagent {
+		return 0
+	}
+	n := 0
+	if agents := m.subagents[s.ID]; len(agents) > 0 {
+		for _, a := range agents {
+			if a.Parent == "" && (a.Status == attention.SubagentRunning || a.Status == attention.SubagentWaits) {
+				n++
+			}
+		}
+		return n
+	}
+	for _, e := range t.entries {
+		if e.Kind == attention.KindSubagent && (e.Parent == "" || !spawns[e.Parent]) &&
+			(e.AgentStatus == "" || e.AgentStatus == attention.SubagentRunning || e.AgentStatus == attention.SubagentWaits) {
+			n++
+		}
+	}
+	return n
+}
+
+// pathsOf is what a session's paths are worded against: its workspace's
+// folder, the agent's working directory.
+func (m *Model) pathsOf(sessionID string) pathCtx {
+	p := pathCtx{home: userHome()}
+	for _, it := range m.items {
+		if it.session != nil && it.session.ID == sessionID {
+			p.root = it.ws.Path
+			break
+		}
+	}
+	return p
 }
 
 // subagentCount is how many subagents a run has: the loaded list, else
@@ -368,6 +431,7 @@ func (m *Model) subsView(w, h int) string {
 	out := []string{truncate(sSection.Render("Subagents")+sDim.Render(" · "+wsTitle(l.it.ws))+"  "+sBold.Render("list")+sDim.Render(" · timeline"), w), ""}
 	tokens := false
 	sel := l.index(list)
+	paths := m.pathsOf(l.sessionID)
 	for i, a := range list {
 		ind := strings.Repeat("  ", max(0, a.Depth-1))
 		meta := subMeta(a, m.now())
@@ -375,14 +439,14 @@ func (m *Model) subsView(w, h int) string {
 		if i == sel {
 			mark = "▶"
 		}
-		l1 := mark + " " + ind + firstLine(cmp.Or(a.Task, a.Type, a.ID))
+		l1 := mark + " " + ind + paths.shortPaths(firstLine(cmp.Or(a.Task, a.Type, a.ID)))
 		st := subStatusWord(a.Status) // its time follows in meta
 		if a.Tokens != nil {
 			tokens = true
 		}
 		switch {
 		case i == sel && gutter:
-			out = append(out, truncate("> "+ind+firstLine(cmp.Or(a.Task, a.ID)), w), truncate("  "+ind+ansi.Strip(st)+" · "+meta, w))
+			out = append(out, truncate("> "+ind+paths.shortPaths(firstLine(cmp.Or(a.Task, a.ID))), w), truncate("  "+ind+ansi.Strip(st)+" · "+meta, w))
 		case i == sel:
 			out = append(out, sSel.Render(padRight(ansi.Strip(truncate(l1, w)), w)), sSel.Render(padRight(ansi.Strip(truncate("  "+ind+ansi.Strip(st)+" · "+meta, w)), w)))
 		default:

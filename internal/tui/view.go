@@ -1559,6 +1559,11 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 		line += sDim.Render(" " + a)
 	}
 	s := it.session
+	if n := m.waitingOn(it); n > 0 && st == attention.Running {
+		// The subagents' names stand on their nodes; line 1 says only why
+		// the agent itself is quiet.
+		line += sDim.Render(" · waiting on " + plural(n, "subagent"))
+	}
 	if s != nil {
 		if l := stopLabel(*s); l != "" {
 			line += sDim.Render(" · stop ") + l
@@ -1667,7 +1672,7 @@ func (m *Model) paneBody(it item, s *store.Session, restored []run, w, bodyH int
 			body = renderRuns(runs, "", ac, w, bodyH)
 		}
 	} else if len(restored) > 0 && bodyH > 0 {
-		body = renderRuns(restored, "", trailCtx{now: m.now(), model: m.modelLabel}, w, bodyH)
+		body = renderRuns(restored, "", trailCtx{now: m.now(), model: m.modelLabel, paths: pathCtx{root: it.ws.Path, home: userHome()}}, w, bodyH)
 	}
 	return body
 }

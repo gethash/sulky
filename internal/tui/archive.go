@@ -749,7 +749,7 @@ func (m *Model) archPaneParts(it item, w int) (head, body []string) {
 		body = append(body, sDim.Render(truncate("… earlier runs – "+hint(scopeArchived, "pgup", "loads", "them"), w)))
 	}
 	if runs := m.archRuns(p); len(runs) > 0 {
-		body = append(body, strings.Split(renderRuns(runs, "", trailCtx{now: m.now(), model: m.modelLabel}, w, 1<<20), "\n")...)
+		body = append(body, strings.Split(renderRuns(runs, "", trailCtx{now: m.now(), model: m.modelLabel, paths: pathCtx{root: it.ws.Path, home: userHome()}}, w, 1<<20), "\n")...)
 	} else {
 		body = append(body, sDim.Render("no runs – no agent ever started here"))
 	}

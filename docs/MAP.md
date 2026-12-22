@@ -364,6 +364,10 @@ Where: `internal/tui/`
 - `foldrun.go` – command runs: 3 or more calls that are not edits as one trail node (“Ran 4 commands · read 3 files · 12 s”), an open command's `$` lines and facts, a failed command's card open by itself:
   - `foldrun_test.go`
   - `gallery_commandruns_test.go`: board 117
+- `steps.go` – steps in the running turn: a finished step's calls as one dim node in the turn fold's words, the blank row before a step, interim messages dim, an ended thought as one line the walk opens:
+  - `steps_test.go`: the grouping, the words, the walk, line 1's “waiting on n subagents” (`waitingOn` in `subagents.go`)
+  - `gallery_steps_test.go`: board 118
+- `paths.go` – a path in the trail worded short (workspace-relative, `~/`, no `/private`, cut in the middle), a leading `cd dir &&` as a dim “in dir”: `paths_test.go`
 - `markdown.go` – the one Markdown renderer (goldmark's parse, board 107), used by the pager and the transcript's agent messages
 - `diffrail.go` – `d`'s turn rail
 - `history.go` – `h` in the diff: History (commit graph, cards, patches)

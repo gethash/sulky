@@ -18,7 +18,8 @@ import (
 
 // The step trail: calls on ┌ ├ └, a decision under its call, a failed call
 // in words, a permission with ⏸, subagents as nodes with their own calls,
-// a finished one folded to its report, earlier runs behind a divider.
+// a finished one as its head alone, earlier runs behind a divider; in the
+// running turn the finished step folds, the decided call staying a line.
 func TestStepTrail(t *testing.T) {
 	m, _ := conceptModel(t, nil)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 45})
@@ -33,11 +34,10 @@ func TestStepTrail(t *testing.T) {
 		"· turn ended after 1m 12s · 2 files",
 		"restarted · Claude Code",
 		"attached shot.png, totals.csv",
-		" ┌ Run go test ./cart/...",
-		" │   ✓ allowed once",
-		" └ Read src/cart/total.ts",
+		" ┌ 1 read · 1 other tool",
+		" └ Run go test ./cart/...",
+		"     ✓ allowed once",
 		" ├ subagent · Check the tax tests for per-line rounding · done · 4 tools · 1 file",
-		" │   Two tests assert per-line rounding",
 		" └ subagent · Find every caller of lineTax() · waits for you · 9 tools · 0 files",
 		"   └ ⏸ Run grep -rn lineTax src",
 	}
@@ -52,8 +52,8 @@ func TestStepTrail(t *testing.T) {
 	if strings.Count(v, "restarted ·") != 2 {
 		t.Fatalf("the workspace's first run is no restart:\n%s", v)
 	}
-	if strings.Contains(v, "Grep \"round(\" test/cart") {
-		t.Fatalf("a finished subagent folds to its report:\n%s", v)
+	if strings.Contains(v, "Grep \"round(\" test/cart") || strings.Contains(v, "Two tests assert per-line rounding") {
+		t.Fatalf("a finished subagent is its head alone:\n%s", v)
 	}
 	for _, chip := range []string{"Claude Code · Opus 5.5 · sulky/checkout-v2 ↑3 +36 −7 · PR #12 passing · run :10040 · 2 subagents", "asked by a subagent: Find every caller"} {
 		if !strings.Contains(v, chip) {
