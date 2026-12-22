@@ -39,6 +39,13 @@ enum Place: String, CaseIterable {
     private(set) var preview: Workspace?
     /// The dry run's refusal (a branch checked out elsewhere, a bad base).
     private(set) var refusal: String?
+    /// The Branch field's text, as typed: the short name of a new branch
+    /// (after “sulky/”); "" lets the prompt name it. The view normalizes
+    /// what is typed (`BranchName.normalize`).
+    var branchField = ""
+    /// A name the person chose that an active workspace holds, from the
+    /// last dry run; counts only for that very name (`branchState`).
+    private(set) var nameTaken: BranchName.Taken?
     /// `project.branches`, for the place menu.
     private(set) var branches: [RepoBranches] = []
     private(set) var ports: DaemonConfig?
@@ -131,6 +138,8 @@ enum Place: String, CaseIterable {
         start = StartChoice()
         preview = nil
         refusal = nil
+        branchField = ""
+        nameTaken = nil
         branches = []
     }
 
@@ -200,6 +209,33 @@ enum Place: String, CaseIterable {
     var newBranchName: String? {
         guard !composer.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return preview?.repos.first { $0.isWorktree && !$0.branch.isEmpty }?.branch
+    }
+
+    /// The short name the person chose for a new branch, nil while the
+    /// prompt names it (and for any other place: no branch is made).
+    var customName: String? { place == .new ? BranchName.chosen(branchField) : nil }
+
+    /// The Branch field's state: the prompt's name (dim), the person's own,
+    /// taken by an active workspace, or an existing branch continued.
+    var branchState: BranchName.State {
+        let name = customName
+        let continuing = name.map { n in
+            (preview?.repos ?? []).contains { $0.isWorktree && $0.reused && $0.branch == BranchName.prefix + n }
+        } ?? false
+        return BranchName.state(field: name ?? "", derived: newBranchName.map(BranchName.short), taken: nameTaken, continuing: continuing)
+    }
+
+    /// The name chosen is held by an active workspace: nothing is created
+    /// until it changes.
+    var nameIsTaken: Bool {
+        if case .taken = branchState { return true }
+        return false
+    }
+
+    /// Use the next free name the daemon offered.
+    func useSuggestedName() {
+        guard let s = nameTaken?.suggestion, !s.isEmpty else { return }
+        branchField = s
     }
 
     /// The chip's words: “new branch from main”, “fix/login-redirect”,
@@ -306,9 +342,14 @@ enum Place: String, CaseIterable {
             p.place = Place.branch.rawValue
             p.branch = branch
         }
+        // The person's own name goes along; else the prompt names the branch.
         // A dry run needs a name or a prompt: the prompt's words, else a
         // placeholder (the branch then reads sulky/…).
-        if dryRun, prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { p.name = NewWorkspacePreview.placeholder }
+        if place == .new, let own = BranchName.chosen(branchField) {
+            p.name = own
+        } else if dryRun, prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            p.name = NewWorkspacePreview.placeholder
+        }
         return p
     }
 
@@ -345,8 +386,16 @@ enum Place: String, CaseIterable {
             guard p == project else { return }
             preview = w
             refusal = nil
+            nameTaken = nil
         } catch {
             guard p == project else { return }
+            if case .rpc(let rpc) = SulkyError(error), let m = rpc.errorMessage, m.id == "workspace_name_taken" {
+                // Not a refusal in red: the Branch field says it.
+                nameTaken = BranchName.Taken(name: m.args["name"] ?? "", suggestion: m.args["suggestion"] ?? "")
+                refusal = nil
+                return
+            }
+            nameTaken = nil
             // The daemon's text in the app's language, else its English one.
             let e = SulkyError(error)
             refusal = e.rpcText ?? e.description
@@ -357,7 +406,7 @@ enum Place: String, CaseIterable {
     /// starts the agent once it is ready); on a branch open elsewhere it
     /// goes there instead.
     func create(prompt: String, attachments: [Attachment]) async -> Bool {
-        guard let app, !busy else { return false }
+        guard let app, !busy, !nameIsTaken else { return false }
         if goesThere {
             goThere()
             return false
