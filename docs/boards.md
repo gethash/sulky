@@ -73,6 +73,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 312 | Pull request proposals: open or decline | 19 |
 | 313 | Workspace proposals: start or decline | 19b |
 | 314 | What an agent started: the Started list, Started by | 19c |
+| 315 | Start all of a planner’s proposals at once | — |
 
 ## 4 · Composer, harnesses & money
 
@@ -116,6 +117,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 518 | Restore: the branch back, a fresh agent | 24c |
 | 519 | Purge several archives at once | 24f |
 | 520 | Prune: report first, then apply – and purge old archives | 25 |
+| 521 | New workspace in several projects: one prompt, one list, one result | — |
 
 ## 6 · Files & git sidebar
 
@@ -198,5 +200,6 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 925 | w: archive any workspace, after a dry run | 105 |
 | 926 | Archived workspaces: the archived line, the history, R restore | 106 |
 | 927 | W: prune, and purge old archives, from the TUI | 116 |
+| 928 | N: one prompt in several projects, a group or the marked ones | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

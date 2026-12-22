@@ -16,11 +16,24 @@ struct NewWorkspaceView: View {
             // The words sit above the composer, where the eye already is.
             Spacer(minLength: Space.s6)
             VStack(alignment: .leading, spacing: Space.s2) {
-                Text("New workspace in \(projectName(draft.project))", comment: "New workspace: the heading")
-                    .font(.style(.title)).foregroundStyle(Palette.ink)
-                Text("Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.",
-                     comment: "New workspace: what the first prompt does")
-                    .font(.style(.body)).foregroundStyle(Palette.dim)
+                Group {
+                    if draft.isMany {
+                        Text("New workspace in \(draft.target.count) projects", comment: "New workspace: the heading, several projects")
+                    } else {
+                        Text("New workspace in \(projectName(draft.project))", comment: "New workspace: the heading")
+                    }
+                }
+                .font(.style(.title)).foregroundStyle(Palette.ink)
+                Group {
+                    if draft.isMany {
+                        Text("One prompt, one workspace in each: the same short name on a new branch from each project’s default branch. Each project’s own agent starts it; the agent in each picks its title as it goes.",
+                             comment: "New workspace in several projects: what the first prompt does")
+                    } else {
+                        Text("Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.",
+                             comment: "New workspace: what the first prompt does")
+                    }
+                }
+                .font(.style(.body)).foregroundStyle(Palette.dim)
                 if let refusal = draft.refusal {
                     Text(verbatim: refusal).font(.style(.meta)).foregroundStyle(Palette.red)
                 } else if !draft.plan.isEmpty {
@@ -56,7 +69,8 @@ struct NewWorkspaceView: View {
     /// What the dry run depends on: the place and the prompt's first words.
     private var previewKey: String {
         let words = draft.composer.plainText.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ")
-        return [draft.project, draft.place.rawValue, draft.base, draft.branch, draft.customName ?? "", words].joined(separator: "\u{0}")
+        return [draft.targetIDs.joined(separator: ","), draft.place.rawValue, draft.base, draft.branch, draft.customName ?? "", draft.start.harness, draft.start.model,
+                draft.start.effort, draft.start.stop, words].joined(separator: "\u{0}")
     }
 
     private func projectName(_ id: String) -> String {
@@ -86,22 +100,28 @@ struct CreatingComposer: View {
             .accessibilityLabel(Text("First prompt of the new workspace", comment: "New workspace: the field for VoiceOver"))
             HStack(spacing: Space.s2) {
                 StopMenu(draft: draft)
-                if let words = draft.agentWords(model.harnessOptions[draft.harness]) {
+                if draft.eachAgent {
+                    // Several projects, no agent chosen: each project's own.
+                    Text("each default", comment: "New workspace in several projects: every project's own model and effort").lineLimit(1).foregroundStyle(Palette.ink)
+                        .accessibilityIdentifier("newWorkspace.agentWords")
+                } else if let words = draft.agentWords(model.harnessOptions[draft.harness]) {
                     // The model and effort the agent starts with:
                     // the project's until the Agent chip picks others.
                     Text(verbatim: words).lineLimit(1).foregroundStyle(Palette.ink)
                         .help(Text("The model and effort the agent starts with – the Agent chip changes them", comment: "New workspace: tooltip of the model and effort"))
                         .accessibilityIdentifier("newWorkspace.agentWords")
                 }
-                if let billing = StartAuth.billing(harness) {
+                if !draft.eachAgent, let billing = StartAuth.billing(harness) {
                     Text(verbatim: billing).lineLimit(1).truncationMode(.tail)
                 }
                 Spacer(minLength: Space.s2)
-                Text(draft.nameIsTaken ? LocalizedStringResource("the name is taken", comment: "New workspace: the Branch field's name is held by an active workspace, nothing is created")
+                Text(draft.isMany ? LocalizedStringResource("↩ lists them · ⇧↩ new line", comment: "New workspace in several projects: keys")
+                     : draft.nameIsTaken ? LocalizedStringResource("the name is taken", comment: "New workspace: the Branch field's name is held by an active workspace, nothing is created")
                      : draft.goesThere ? LocalizedStringResource("this branch is already checked out", comment: "New workspace: the chosen branch is open elsewhere")
                                        : LocalizedStringResource("↩ creates · ⇧↩ new line", comment: "New workspace: keys"))
                     .lineLimit(1)
-                SendButton(title: draft.goesThere ? LocalizedStringResource("Go There", comment: "New workspace: open the workspace that has the branch")
+                SendButton(title: draft.isMany ? LocalizedStringResource("Start in \(draft.target.count) Projects", comment: "New workspace in several projects: the button")
+                                               : draft.goesThere ? LocalizedStringResource("Go There", comment: "New workspace: open the workspace that has the branch")
                                                   : LocalizedStringResource("Create", comment: "New workspace: the button"),
                            enabled: !draft.busy && !draft.nameIsTaken && (draft.goesThere || c.canSend)) {
                     // Go There needs no words: it takes what is typed along.
@@ -122,6 +142,10 @@ struct CreatingComposer: View {
         .disabled(!model.isOnline)
         .onDisappear { model.composerFocused = false }
         .onAppear { c.focus() }
+        // ↩ with several projects lists them first (board 521).
+        .sheet(isPresented: Binding(get: { draft.confirming != nil }, set: { if !$0 { draft.confirming = nil } })) {
+            if let many = draft.confirming { StartManySheet(a: many) }
+        }
         .task(id: draft.start.harness) {
             let h = draft.start.harness.isEmpty ? draft.config?.harness ?? "" : draft.start.harness
             guard !h.isEmpty, model.harnessOptions[h] == nil, !AppRuntime.isTesting else { return }
@@ -150,20 +174,11 @@ private struct CreatingHead: View {
             if draft.fixed {
                 HeadChip(title: projectName(draft.project), menu: false)
             } else {
-                Menu {
-                    ForEach(model.projects, id: \.id) { p in
-                        Button { draft.setProject(p.id) } label: {
-                            if p.id == draft.project { Label(name(p), systemImage: "checkmark") } else { Text(verbatim: name(p)) }
-                        }
-                    }
-                } label: {
-                    HeadChip(title: projectName(draft.project))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel(Text("Project, \(projectName(draft.project))", comment: "New workspace: the project chip for VoiceOver"))
-                .accessibilityIdentifier("newWorkspace.project")
+                Button { draft.projectsOpen.toggle() } label: { HeadChip(title: draft.chipTitle) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Project, \(draft.chipTitle)", comment: "New workspace: the project chip for VoiceOver"))
+                    .accessibilityIdentifier("newWorkspace.project")
+                    .popover(isPresented: $draft.projectsOpen, arrowEdge: .bottom) { ProjectPicker(draft: draft) }
             }
             Button { draft.placeOpen.toggle() } label: { HeadChip(title: draft.placeTitle) }
                 .buttonStyle(.plain)
@@ -185,6 +200,70 @@ private struct CreatingHead: View {
 
     private func projectName(_ id: String) -> String {
         model.projects.first { $0.id == id }.map(name) ?? id
+    }
+}
+
+/// The project chip's pop-over (board 521): checkmarks that stay while you
+/// tick – the ungrouped projects first, then a section per sidebar group
+/// (the order of `ScopePicker`) with “Whole group: sites” – so one prompt can
+/// start a workspace in several projects. The last ticked project stays.
+struct ProjectPicker: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var draft: NewWorkspaceDraft
+
+    var body: some View {
+        let layout = draft.layout
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(layout.ungrouped, id: \.id) { p in project(p) }
+            ForEach(layout.groups, id: \.name) { g in
+                Rectangle().fill(Palette.line).frame(height: 0.5).padding(.vertical, Space.s1).padding(.horizontal, Space.s2)
+                Text(verbatim: g.name).font(.style(.meta)).foregroundStyle(Palette.dim)
+                    .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 2)
+                    .accessibilityAddTraits(.isHeader)
+                if g.projects.count > 1 {
+                    let members = g.projects.map(\.id)
+                    row(on: draft.target.isWhole(members), id: "newWorkspace.group.\(g.name)", action: { draft.toggleGroup(members) }) {
+                        Text("Whole group: \(g.name)", comment: "New workspace: the project pop-over ticks every project of a sidebar group")
+                    } trailing: {
+                        Text("\(members.count) projects", comment: "New workspace: the size of a sidebar group").font(.style(.meta)).foregroundStyle(Palette.dim)
+                    }
+                }
+                ForEach(g.projects, id: \.id) { p in project(p) }
+            }
+            Text("\(draft.target.count) projects · stays open while you tick · esc closes", comment: "New workspace: foot of the project pop-over")
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, Space.s1)
+        }
+        .padding(6)
+        .frame(width: 320)
+        .background(Palette.raised)
+        .font(.style(.body))
+    }
+
+    private func project(_ p: ProjectSummary) -> some View {
+        let words = ProjectRollup(rows: model.rows(of: p.id, matching: false)).words
+        return row(on: draft.target.contains(p.id), id: "newWorkspace.project.\(p.id)", action: { draft.toggleProject(p.id) }) {
+            Text(verbatim: p.name.isEmpty ? p.id : p.name)
+        } trailing: {
+            Text(verbatim: words).font(.style(.meta)).foregroundStyle(Palette.dim)
+        }
+    }
+
+    private func row<L: View, T: View>(on: Bool, id: String, action: @escaping () -> Void, @ViewBuilder label: () -> L, @ViewBuilder trailing: () -> T) -> some View {
+        Button(action: action) {
+            HStack(spacing: Space.s2) {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).opacity(on ? 1 : 0).frame(width: 14)
+                label().foregroundStyle(Palette.ink).lineLimit(1)
+                Spacer(minLength: Space.s2)
+                trailing()
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 26)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -215,9 +294,10 @@ private struct CreatingAgentChip: View {
 
     var body: some View {
         let current = draft.harness
-        Button { draft.agentOpen.toggle() } label: { HeadChip(title: harnessName(current)) }
+        let title = draft.eachAgent ? String(localized: "each project’s agent", comment: "New workspace in several projects: no agent chosen, each project starts its own") : harnessName(current)
+        Button { draft.agentOpen.toggle() } label: { HeadChip(title: title) }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text("Agent, \(harnessName(current))", comment: "New workspace: the agent chip for VoiceOver"))
+            .accessibilityLabel(Text("Agent, \(title)", comment: "New workspace: the agent chip for VoiceOver"))
             .accessibilityValue(Text(verbatim: draft.agentWords(model.harnessOptions[current]) ?? ""))
             .accessibilityIdentifier("newWorkspace.agent")
             .popover(isPresented: $draft.agentOpen, arrowEdge: .bottom) { AgentMenu(draft: draft) }
@@ -235,12 +315,21 @@ struct AgentMenu: View {
         VStack(alignment: .leading, spacing: 2) {
             head(String(localized: "Agent", comment: "Agent chip menu: the harness section"))
             ForEach(names, id: \.self) { h in
-                row(on: h == draft.harness, trailing: auth(h)) {
+                row(on: h == draft.harness && !draft.eachAgent, trailing: auth(h)) {
                     draft.choose(harness: h)
                 } label: {
                     Text(verbatim: harnessName(h))
                 }
             }
+            if draft.eachAgent {
+                // The models belong to one harness: each project keeps its own
+                // until an agent is picked for all of them.
+                Divider().padding(.vertical, 4)
+                Text("Each project starts with its own agent, model and effort. Pick an agent to start them all with it.", comment: "Agent chip menu, several projects: no agent chosen")
+                    .font(.style(.meta)).foregroundStyle(Palette.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6).padding(.bottom, 2)
+            } else {
             Divider().padding(.vertical, 4)
             head(String(localized: "Model · \(harnessName(draft.harness))", comment: "Agent chip menu: the model section, with the harness"))
             // Default: the project's model for its own harness, else the
@@ -272,6 +361,7 @@ struct AgentMenu: View {
                 .padding(.horizontal, Space.s2)
                 .padding(.vertical, 4)
                 .accessibilityIdentifier("newWorkspace.effort")
+            }
             }
         }
         .padding(Space.s2)
@@ -420,32 +510,41 @@ struct PlaceMenu: View {
                 draft.chosenPlace = .new
                 draft.placeOpen = false
             }, label: {
-                newBranchTitle(draft.base.isEmpty ? draft.defaultBase : draft.base)
+                if draft.isMany {
+                    Text("New branch from each default branch", comment: "Place menu: several projects, each branches from its own default")
+                } else {
+                    newBranchTitle(draft.base.isEmpty ? draft.defaultBase : draft.base)
+                }
             }, trailing: {
                 if draft.noCommits {
                     needsFirstCommit
-                } else {
+                } else if !draft.isMany {
                     baseChoice
                 }
             })
-            PlaceRow(on: draft.place == .branch, off: draft.noCommits, action: { branches = true }, label: {
+            // Across projects an existing branch or the folder itself make no sense.
+            PlaceRow(on: draft.place == .branch, off: draft.noCommits || draft.isMany, action: { branches = true }, label: {
                 Text("Existing branch…", comment: "Place menu")
             }, trailing: {
-                if draft.noCommits { needsFirstCommit }
+                if draft.isMany { oneProjectOnly } else if draft.noCommits { needsFirstCommit }
             })
         }
-        PlaceRow(on: draft.place == .direct, off: false, action: {
+        PlaceRow(on: draft.place == .direct, off: draft.isMany, action: {
             draft.chosenPlace = .direct
             draft.placeOpen = false
         }, label: {
             Text("Direct in the project folder", comment: "Place menu")
         }, trailing: {
-            Text("no setup", comment: "Place menu: direct skips setup").font(.style(.meta)).foregroundStyle(Palette.dim)
+            if draft.isMany {
+                oneProjectOnly
+            } else {
+                Text("no setup", comment: "Place menu: direct skips setup").font(.style(.meta)).foregroundStyle(Palette.dim)
+            }
         })
         .accessibilityIdentifier("place.direct")
-        if !draft.noGit {
+        if !draft.noGit || draft.isMany {
             Rectangle().fill(Palette.line).frame(height: 0.5).padding(.vertical, Space.s1).padding(.horizontal, Space.s2)
-            if draft.noCommits {
+            if draft.noCommits, !draft.isMany {
                 // What changes after the first commit; it wraps, never truncates.
                 Text("\(repoShortName(draft.branches.first { $0.noCommits }?.repo ?? draft.project)) has no commits yet, so no branch can start from it. Direct works in the folder now; after the first commit the project’s Branching applies again.",
                      comment: "Place menu foot: a repo without a commit; the repo's name")
@@ -460,6 +559,12 @@ struct PlaceMenu: View {
                 BranchField(draft: draft, focus: $branchFocused)
             }
         }
+    }
+
+    /// The reason beside a row that does not apply to several projects.
+    private var oneProjectOnly: some View {
+        Text("one project only", comment: "Place menu: with several projects, an existing branch or the folder itself apply to one project")
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
     }
 
     /// “base main ▾”: where a new branch starts.
@@ -679,6 +784,10 @@ private struct BranchField: View {
     /// The line under the field, as one sentence (VoiceOver's hint too).
     private func words(_ state: BranchName.State) -> String {
         switch state {
+        case .follows where draft.isMany:
+            String(localized: "the same name in every project · also each folder’s name · from your prompt until you type your own", comment: "Place menu, Branch field with several projects: the prompt names the branch")
+        case .own where draft.isMany:
+            String(localized: "the same name in every project · also each folder’s name · empty follows the prompt again", comment: "Place menu, Branch field with several projects: the person typed the name")
         case .follows:
             String(localized: "from your prompt · also the folder’s name · type to choose your own", comment: "Place menu, Branch field: the prompt names the branch")
         case .own:

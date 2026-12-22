@@ -329,6 +329,9 @@ struct ResultAction {
     var archiveRef: String?
     /// The workspaces the Archive N sheet asks about (⌘⌫ on several).
     var archiveMany: [String]?
+    /// The planner workspace whose open proposals the Start All N… sheet
+    /// lists (the card's button, a proposal row's menu).
+    var startAll: String?
     /// The tree's rows selected with ⌘-click and ⇧-click; the
     /// detail shows a placeholder while there are several.
     var multi = RowSelection()

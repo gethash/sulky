@@ -193,6 +193,12 @@ extension AppModel {
         proposalFocus = e.id
     }
 
+    /// Start All N… for a planner's open proposals (the card, a row's menu).
+    func askStartAll(planner: String) {
+        guard isOnline, ProposalBatch.offered(open: workspaceProposals(for: planner).count) else { return }
+        startAll = planner
+    }
+
     /// The proposal's id from the entry's (`wsproposal:<id>`) when the
     /// review does not carry it.
     static func proposalID(_ e: InboxEntry) -> String {
@@ -279,6 +285,7 @@ struct WorkspaceProposalCard: View {
                 CardAction(title: LocalizedStringResource("Show Whole Prompt", comment: "Workspace proposal card"), role: .plain,
                            identifier: "wsproposal.wholePrompt") { wholePrompt = true },
                 declineAction,
+            ] + (startAllAction.map { [$0] } ?? []) + [
                 CardAction(title: LocalizedStringResource("Start Workspace", comment: "Workspace proposal card: start the proposed workspace"), role: .primary,
                            identifier: "wsproposal.start", disabled: declineOnly, help: declineOnly ? DeclineOnly.help : "") {
                     let picked = c
@@ -311,6 +318,15 @@ struct WorkspaceProposalCard: View {
                 : String(localized: "A reason goes to the agent once its turn ends.", comment: "Alert: decline a proposal"))
         }
         .sheet(isPresented: $wholePrompt) { WholePromptSheet(title: r.title, prompt: r.body) }
+    }
+
+    /// Start All N… (board 313): beside Start Workspace while the planner
+    /// has two or more open proposals; it opens the list of all of them.
+    private var startAllAction: CardAction? {
+        let n = model.workspaceProposals(for: entry.workspace).count
+        guard ProposalBatch.offered(open: n) else { return nil }
+        return CardAction(title: LocalizedStringResource("Start All \(n)…", comment: "Workspace proposal card: start every open proposal of the planner"),
+                          identifier: "wsproposal.startAll") { model.askStartAll(planner: entry.workspace) }
     }
 
     /// Decline… asks for a reason for the agent; with its planner's

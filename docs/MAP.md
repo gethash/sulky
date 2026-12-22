@@ -571,6 +571,8 @@ Where: `macos/SulkyKit/` (Swift package)
   - `GraphLayout.swift` – the commit graph's cells and strokes
   - `FileTimeline.swift` – a file's Timeline: pages, rows, rename, actions
   - `ArchiveBatch.swift` – archiving several
+  - `ProposalBatch.swift` – Start All N…: when it is offered (two or more open proposals), which proposals can start and why not (planner archived, harness not installed, an `approvals = "ask"` project and Edits or Auto), the ticks, the button count, the call and the outcome
+  - `StartMany.swift` – a new workspace in several projects: `ManyTarget` (the ticked projects, a whole group, the chip's words), the dry run's `ManyState` per project (ready, name taken with the next free name, no commits), the ticks, the count and the outcome
   - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
@@ -683,11 +685,13 @@ Where: `macos/Sulky/Model/`
 - `PeekModel.swift`
 - `RuleSuggestion.swift`
 - `Proposals.swift`
-- `WorkspaceProposals.swift`
+- `WorkspaceProposals.swift` – the proposal card, its Start All N… button, `askStartAll`
+- `StartAllModel.swift` – the Start All N… sheet's state: rows from the inbox, ticks, the one `accept_proposals` call, the result and its line
 - `TranscriptSearch.swift` – ⌘F
 - `ComposerModel.swift`
 - `PromptHistory.swift`
-- `NewWorkspaceDraft.swift`
+- `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
+- `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
 - `ProjectEditor.swift`
 - `ArchiveModel.swift`
 - `ArchiveManyModel.swift`
@@ -728,7 +732,7 @@ Where: `macos/Sulky/Views/`
 - scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance
 - `SubagentFocus.swift`
 - `SubagentLane.swift`
-- `NewWorkspaceView.swift`
+- `NewWorkspaceView.swift` – the composer's head with the project pop-over (`ProjectPicker`)
 - `StartOptions.swift`
 - `FilesSidebar.swift`
 - `FileSearchLens.swift`
@@ -758,6 +762,8 @@ Where: `macos/Sulky/Views/`
 - `HistoryView.swift`
 - `RestoreSheet.swift` – Restore and Purge History confirmation sheets
 - `ArchiveManySheet.swift` – Archive N and the multi-selection placeholder
+- `StartAllSheet.swift` – Start All N… (board 315)
+- `StartManySheet.swift` – Start in N Projects (board 521)
 - `PurgeManySheet.swift` – Purge N Histories…
 - `MenuBarContent.swift`
 - `UsageWindow.swift` – ⌘5: the account list, the range in the toolbar, the 30 local days
@@ -838,6 +844,7 @@ Tests:
     - `PlanReaderScenes.swift` – the Plan window
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
+    - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
 
 ## App live tests
 
@@ -846,7 +853,7 @@ Where: `macos/SulkyTests/Live/`
 - against a throwaway daemon: `AppHarness.swift` – `withApp`, `waitUntil`
 - `DaemonFixture.swift` – symlink
 - `RecordingCenter.swift`
-- `R*Tests.swift` – by milestone round
+- `R*Tests.swift` – by milestone round (`R10StartManyTests.swift`: Start All N… and a new workspace in several projects)
 - `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
 - `PerfSelectTests.swift`
 

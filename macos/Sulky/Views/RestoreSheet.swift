@@ -254,6 +254,9 @@ struct ArchiveSheetHost: ViewModifier {
             .sheet(isPresented: Binding(get: { model.archiveMany != nil }, set: { if !$0 { model.archiveMany = nil } })) {
                 ArchiveManySheet(refs: model.archiveMany ?? [])
             }
+            .sheet(isPresented: Binding(get: { model.startAll != nil }, set: { if !$0 { model.startAll = nil } })) {
+                if let planner = model.startAll { StartAllSheet(planner: planner) }
+            }
             .sheet(isPresented: Binding(get: { model.purgeCandidate != nil }, set: { if !$0 { model.purgeCandidate = nil } })) {
                 if let w = model.purgeCandidate { PurgeHistorySheet(workspace: w) }
             }
