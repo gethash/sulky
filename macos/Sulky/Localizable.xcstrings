@@ -15352,14 +15352,14 @@
         }
       }
     },
-    "Say what to do. Your first prompt names the workspace and starts the agent; it picks a title as it goes, and you can rename it.": {
+    "Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.": {
       "comment": "New workspace: what the first prompt does",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sag, was zu tun ist. Dein erster Prompt benennt den Workspace und startet den Agenten; der gibt ihm unterwegs einen Titel, und du kannst ihn umbenennen."
+            "value": "Sag, was zu tun ist. Dein erster Prompt benennt den Workspace und startet den Agenten. Der gibt ihm unterwegs einen Titel; den Titel kannst du später umbenennen, den Branch nicht."
           }
         }
       }

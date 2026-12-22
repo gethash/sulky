@@ -18,7 +18,7 @@ struct NewWorkspaceView: View {
             VStack(alignment: .leading, spacing: Space.s2) {
                 Text("New workspace in \(projectName(draft.project))", comment: "New workspace: the heading")
                     .font(.style(.title)).foregroundStyle(Palette.ink)
-                Text("Say what to do. Your first prompt names the workspace and starts the agent; it picks a title as it goes, and you can rename it.",
+                Text("Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.",
                      comment: "New workspace: what the first prompt does")
                     .font(.style(.body)).foregroundStyle(Palette.dim)
                 if let refusal = draft.refusal {
