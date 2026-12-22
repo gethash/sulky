@@ -197,9 +197,9 @@ The planner's transcript words these calls by what they did, not by the harness'
 
 #### While the planner waits
 
-A started workspace whose agent waits for an answer stays out of the inbox (and its counts in `sulky status`) while its planner's session runs a `wait` that covers it: one that names it, or one that names none (it then waits for every workspace the planner started). The planner reads the answer and goes on, so you are not asked for what an agent will answer.
+A started workspace whose agent waits for an answer stays out of the inbox (and its counts in `sulky status`) while its planner's session runs a `wait` that covers it: one that names it, or one that names none (it then waits for every workspace the planner started). It stays out for the rest of that turn of the planner's, too: the `wait` returns because the workspace needs an answer, and the planner reads it and answers in the same turn. So you are not asked, and not notified, for what an agent will answer.
 
-The entry comes back as soon as the `wait` returns or the planner's session ends, and the workspace keeps its state everywhere else (`waiting` in Projects, `sulky ws ls`, the app's sidebar). Only “waits for input” is held back: an approval, an error or a rate limit of a started workspace stays in the inbox, since the planner cannot answer them. sulky reads the pending `wait` from the planner's event log, so this holds across a daemon restart; a `wait` whose workspaces it cannot read (OpenCode passing them in a variable) holds nothing back.
+The entry comes back when the planner's turn ends (without a notification of its own: the planner's turn end tells you) or its session ends, and the workspace keeps its state everywhere else (`waiting` in Projects, `sulky ws ls`, the app's sidebar). Only “waits for input” is held back: an approval, an error or a rate limit of a started workspace stays in the inbox, since the planner cannot answer them. sulky reads the pending `wait` from the planner's event log, so this holds across a daemon restart; a `wait` whose workspaces it cannot read (OpenCode passing them in a variable) holds nothing back.
 
 What `agent_workspaces` does with `start_workspace`:
 

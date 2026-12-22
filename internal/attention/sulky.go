@@ -477,6 +477,9 @@ func (s *State) noteSulky(u *acp.SessionUpdate, r *Result) {
 		if t, ok := sulkyResult(u); ok {
 			c.Result = t
 		}
+		if u.Status == "completed" {
+			s.noteWaited(c)
+		}
 		delete(s.sulky, u.ToolCallID)
 	} else if !open {
 		if len(s.sulky) >= maxSulkyCalls {
@@ -505,16 +508,42 @@ func laterInput(raw json.RawMessage) *SulkyInput {
 	return inputOf(raw)
 }
 
-// dropSulky forgets the open calls of sulky's tools: their run or
-// process ended.
-func (s *State) dropSulky() { clear(s.sulky) }
+// noteWaited keeps what a completed call of sulky's wait waited for, for
+// the rest of the turn.
+func (s *State) noteWaited(c *SulkyCall) {
+	add := func(in *SulkyInput) {
+		w := WaitCover{All: len(in.Workspaces) == 0, Workspaces: slices.Clone(in.Workspaces)}
+		if len(s.waited) >= maxSulkyCalls || slices.ContainsFunc(s.waited, func(x WaitCover) bool {
+			return x.All == w.All && slices.Equal(x.Workspaces, w.Workspaces)
+		}) {
+			return
+		}
+		s.waited = append(s.waited, w)
+	}
+	if c.Tool == ToolWait && c.Input != nil {
+		add(c.Input)
+	}
+	for _, m := range c.More {
+		if m.Tool == ToolWait && m.Input != nil {
+			add(m.Input)
+		}
+	}
+}
 
-// Waits returns what the agent's pending calls of sulky's wait wait for,
-// in the order of their tool call ids; none outside a run or once its
-// process ended. A call whose input sulky cannot read waits for nothing
-// it knows.
+// dropSulky forgets the open calls of sulky's tools and what the turn's
+// waits waited for: their run or process ended.
+func (s *State) dropSulky() {
+	clear(s.sulky)
+	s.waited = nil
+}
+
+// Waits returns what the agent's calls of sulky's wait in the running turn
+// wait for: the pending ones in the order of their tool call ids, then
+// those that completed in this turn (the agent answers what they returned
+// for after the call); none outside a run or once its process ended. A
+// call whose input sulky cannot read waits for nothing it knows.
 func (s *State) Waits() []WaitCover {
-	if s.Ended || !s.Busy() || len(s.sulky) == 0 {
+	if s.Ended || !s.Busy() || len(s.sulky)+len(s.waited) == 0 {
 		return nil
 	}
 	ids := make([]string, 0, len(s.sulky))
@@ -542,6 +571,9 @@ func (s *State) Waits() []WaitCover {
 				out = append(out, WaitCover{All: len(m.Input.Workspaces) == 0, Workspaces: slices.Clone(m.Input.Workspaces)})
 			}
 		}
+	}
+	for _, w := range s.waited {
+		out = append(out, WaitCover{All: w.All, Workspaces: slices.Clone(w.Workspaces)})
 	}
 	return out
 }
