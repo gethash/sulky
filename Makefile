@@ -198,9 +198,13 @@ app-test: app-testbins
 # to let the test runner control the computer (System Settings › Privacy
 # & Security › Automation), which a hosted runner cannot grant.
 # SUITE=<A,B> runs only those classes (or Class/testMethod) of SulkyUITests.
+# Without SUITE the two cameras stay out (WindowTourUITests, HandLookUITests):
+# they photograph rather than check and take many minutes; make vm-tour and
+# SUITE=HandLookUITests run them.
+UITEST_CAMERAS = WindowTourUITests HandLookUITests
 .PHONY: app-uitest app-check
 app-uitest: app-testbins
-	$(APP_TEST) $(if $(SUITE),$(foreach s,$(subst $(comma), ,$(SUITE)),-only-testing:SulkyUITests/$(s)),-only-testing:SulkyUITests)
+	$(APP_TEST) $(if $(SUITE),$(foreach s,$(subst $(comma), ,$(SUITE)),-only-testing:SulkyUITests/$(s)),-only-testing:SulkyUITests $(foreach s,$(UITEST_CAMERAS),-skip-testing:SulkyUITests/$(s)))
 
 # Everything of the app that runs without a window: the design tokens,
 # SulkyKit against a daemon, the app's unit and live tests.
