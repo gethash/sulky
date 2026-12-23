@@ -30,6 +30,10 @@ type rewindTurn struct {
 	// before_first), the files to the snapshot from before it.
 	first bool
 	files int // files this turn changed
+	// partial: prompt is only the first line the outline kept, for a turn
+	// older than the loaded transcript; promptSeq names the whole prompt.
+	partial   bool
+	promptSeq int64
 	// restores are the files this turn and the later ones changed: what
 	// goes back with the files.
 	restores int
@@ -121,6 +125,9 @@ type rewindPick struct {
 	selSet   bool // selKey names a turn, once the list has been seen
 	choosing bool
 	choice   int // index into choices()
+	// outline is session.outline by turn number: the prompts of turns older
+	// than the loaded transcript (the answer may come after the list).
+	outline map[int]api.OutlineTurn
 }
 
 type rewindTurnsMsg struct {
@@ -147,7 +154,7 @@ func (m *Model) openRewind(it item) tea.Cmd {
 	m.rew = &rewindPick{it: it, sessionID: s.ID}
 	m.overlayFrom, m.view = m.view, viewRewind
 	sid := s.ID
-	return tea.Batch(m.loadTranscript(sid), func() tea.Msg {
+	return tea.Batch(m.loadTranscript(sid), m.loadOutline(sid, true), func() tea.Msg {
 		var res api.SessionContextHistoryResult
 		if err := m.call(api.MSessionContextHistory, api.Target{Session: sid}, &res); err != nil {
 			return rewindTurnsMsg{sessionID: sid, err: err}
@@ -174,7 +181,13 @@ func (m *Model) rewindList() []rewindTurn {
 	if t := m.transcripts[r.sessionID]; t != nil {
 		entries = t.entries
 	}
-	return rewindTurns(r.turns, entries, s.EndedAt == 0 && busy(&s), s.TurnFiles, r.beforeFirst)
+	list := rewindTurns(r.turns, entries, s.EndedAt == 0 && busy(&s), s.TurnFiles, r.beforeFirst)
+	for i := range list {
+		if o, ok := r.outline[list[i].number]; ok && list[i].prompt == "" && o.Prompt != "" {
+			list[i].prompt, list[i].partial, list[i].promptSeq = o.Prompt, true, o.PromptSeq
+		}
+	}
+	return list
 }
 
 // keyIndex is the index of the turn r.selKey names in list, or -1 when the
@@ -333,6 +346,15 @@ func (m *Model) rewind(t rewindTurn, c rewindChoice) tea.Cmd {
 			out := rewoundMsg{ref: ref, text: rewoundText(res, t, c, name)}
 			if c != rewindFiles {
 				out.prompt = t.prompt
+				if t.partial && t.promptSeq > 0 {
+					// Only the outline's first line is known here: the
+					// composer gets the whole prompt.
+					var tr api.SessionTranscriptResult
+					if m.call(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Session: s.ID}, Limit: 1, BeforeSeq: t.promptSeq + 1}, &tr) == nil &&
+						len(tr.Entries) == 1 && tr.Entries[0].Seq == t.promptSeq && tr.Entries[0].Kind == attention.KindPrompt {
+						out.prompt = tr.Entries[0].Text
+					}
+				}
 			}
 			return out
 		}

@@ -94,6 +94,7 @@ var Methods = []Method{
 	{api.MSessionEvents, api.SessionEventsParams{}, api.SessionEventsResult{}},
 	{api.MSessionTranscript, api.SessionTranscriptParams{}, api.SessionTranscriptResult{}},
 	{api.MSessionToolOutput, api.SessionToolOutputParams{}, api.SessionToolOutputResult{}},
+	{api.MSessionOutline, api.SessionOutlineParams{}, api.SessionOutlineResult{}},
 	{api.MSessionHandoff, api.Target{}, supervisor.HandoffResult{}},
 	{api.MSessionReclaim, api.Target{}, supervisor.ReclaimResult{}},
 	{api.MSessionOptions, api.Target{}, api.SessionOptionsResult{}},

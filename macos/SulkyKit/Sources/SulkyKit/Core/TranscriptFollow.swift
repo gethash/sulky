@@ -231,6 +231,14 @@ public enum PromptBand {
         }
     }
 
+    /// The prompt of the turn being read: the last whose block is at or
+    /// above the topmost one in view. `pin` pins it once its bubble is gone;
+    /// the outline's rail marks it either way.
+    public static func current(prompts: [Place], firstVisible: Int?) -> Int? {
+        guard let first = firstVisible, let i = prompts.lastIndex(where: { $0.index <= first }) else { return nil }
+        return prompts[i].id
+    }
+
     /// `prompts` in the transcript's order; `firstVisible` the index of
     /// the topmost block in view; `frames` the vertical extent, measured
     /// from the view's top, of the prompts laid out now (a lazy list lays

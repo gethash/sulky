@@ -43,6 +43,9 @@ type planPager struct {
 	// out is set when the pager shows one tool call's whole output (the
 	// walk's enter on an open call, O); md is unused then.
 	out *outPager
+	// turn is set when the pager shows one turn of the outline (T, enter);
+	// md is unused then.
+	turn *turnPager
 }
 
 // planOption is an option of an Approve Plan request as the pager offers
@@ -312,6 +315,9 @@ func (m *Model) planBodyHeight(foot int) int {
 
 // planScreen is the pager, w wide, without the Inbox's header and footer.
 func (m *Model) planScreen(w int) string {
+	if m.plan != nil && m.plan.turn != nil {
+		return m.turnScreen(w)
+	}
 	if m.plan != nil && m.plan.args != nil {
 		return m.argsScreen(w)
 	}
@@ -366,6 +372,9 @@ func (m *Model) planKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if p != nil && p.out != nil {
 		return m.outKey(key)
+	}
+	if p != nil && p.turn != nil {
+		return m.turnKey(key)
 	}
 	info, ok := m.planLive()
 	if !ok || p == nil {

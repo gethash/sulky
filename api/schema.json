@@ -2618,6 +2618,89 @@
       ],
       "type": "object"
     },
+    "OutlineHeading": {
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "level",
+        "text",
+        "index"
+      ],
+      "type": "object"
+    },
+    "OutlineTurn": {
+      "properties": {
+        "end_seq": {
+          "type": "integer"
+        },
+        "ended_at": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "headings": {
+          "items": {
+            "$ref": "#/$defs/OutlineHeading"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "more_headings": {
+          "type": "integer"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "prompt_seq": {
+          "type": "integer"
+        },
+        "self_started": {
+          "type": "boolean"
+        },
+        "started_at": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "number"
+      ],
+      "type": "object"
+    },
     "PRProposal": {
       "properties": {
         "body": {
@@ -5254,6 +5337,39 @@
       "required": [
         "session_id",
         "options"
+      ],
+      "type": "object"
+    },
+    "SessionOutlineParams": {
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SessionOutlineResult": {
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/OutlineTurn"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "turns"
       ],
       "type": "object"
     },
@@ -8962,6 +9078,14 @@
       },
       "result": {
         "$ref": "#/$defs/SessionOptions"
+      }
+    },
+    "session.outline": {
+      "params": {
+        "$ref": "#/$defs/SessionOutlineParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionOutlineResult"
       }
     },
     "session.prompt": {

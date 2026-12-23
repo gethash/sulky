@@ -55,7 +55,8 @@ Where: `internal/daemon/`
 - `policy.go`
 - `preferences.go`
 - `search.go` – the index pass
-- `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`)
+- `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`, `session.outline`)
+- `outline_test.go` – `session.outline` against `session.context_history`: numbers, headings, a running and a cancelled turn
 - `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log`
 - `snapshots.go`
 - `files.go`
@@ -175,6 +176,7 @@ Where: `internal/attention/`
 - `rollup.go` – rollup, inbox order
 - `subagents.go`
 - `transcript.go` – the transcript entries, one plan entry per turn, a tool call's output (fences and trailers off, `CallOutput`), an MCP call's `mcp` on its permission and decision entries
+- `outline.go` – `session.outline`'s turns: `Outline` cuts the log at the builder's turns (the store's numbering) and lists each prompt's first line and the agent's own headings (goldmark blocks)
 - `sulky.go` – sulky's own tool calls, a planner's waits
 - `commands.go` – an execute call's command facts on its entry (command, cwd, exit status, start and end) per harness (`CommandFacts`, shared by the transcript builder and the supervisor's live events)
 
@@ -363,7 +365,10 @@ Where: `internal/tui/`
 - `terminals.go` – `t`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
-- `rewind.go` – `z`
+- `rewind.go` – `z`; the prompts of turns older than the loaded transcript come from `session.outline`
+- `outline.go` – `T`, the outline of the run over the pane (`session.outline`: turns oldest first with their facts, the reply's headings under each, a selection kept by turn number) and the pager that reads one turn (`session.transcript` paged back to the turn's start, scrolled to a heading's message):
+  - `outline_test.go`
+  - `gallery_outline_test.go`: board 930
 - `plan.go` – `i`, the plan pager
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
@@ -555,6 +560,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ToolMotion.swift`
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
+  - `TranscriptOutline.swift` – the transcript's outline (board 316): which turn is current (the pinned prompt's rule), the jump target, the rail's ticks and their pitch, the panel's facts and dots, stepping; `PlanOutline` for the plan window's headings, `OutlineCursor` for the keyboard
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
   - `DotMark.swift` – `DotGrid`, `MeterDots`
@@ -648,6 +654,8 @@ Where: `macos/Sulky/Components/`
 - `ToolOutputBlock.swift` – a tool call's output block, the tool row's copying (menu, ⌘C, focus)
 - `TurnChangesCard.swift` – a turn's changes under its end
 - `MarkdownBlocksView.swift` – headings, lists, quotes, rules, images, tables, code
+- `TranscriptOutline.swift` – the outline's rail of ticks at the transcript's trailing edge, its hover panel and the ⇧⌘O list (`OutlineHost`, shared with the plan window), the rows' words
+- `HeadingAnchors.swift` – where a message's headings stand in its text view, so a jump to a heading lands it near the top
 - `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
 - `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks
 - `SulkyCallLine.swift`
@@ -824,6 +832,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `*Tests.swift`, one suite per part
     - `PlannerGroupTests.swift` – the planner's group: rows, folds, keys, `n`, inert actions on the group row
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
+  - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
   - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy

@@ -9911,6 +9911,18 @@
         }
       }
     },
+    "Heading level %lld, %@": {
+      "comment": "Outline for VoiceOver: a heading of an agent's reply",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überschrift Ebene %lld, %@"
+          }
+        }
+      }
+    },
     "Hide": {
       "comment": "Menu: a Done today entry leaves the list for the day",
       "extractionState": "manual",
@@ -11541,6 +11553,18 @@
         }
       }
     },
+    "Next Heading": {
+      "comment": "Plan window outline rail: VoiceOver action",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Überschrift"
+          }
+        }
+      }
+    },
     "Next Mode": {
       "comment": "Keyboard: the mode ring's next stop (Plan · Ask · Edits · Auto)",
       "extractionState": "manual",
@@ -11549,6 +11573,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächster Modus"
+          }
+        }
+      }
+    },
+    "Next Prompt": {
+      "comment": "Menu: View › Next Prompt, the transcript's next turn",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Prompt"
           }
         }
       }
@@ -12911,6 +12947,66 @@
         }
       }
     },
+    "Outline": {
+      "comment": "Outline: the panel's accessibility name; Go › Show Outline…",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung"
+          }
+        }
+      }
+    },
+    "Outline, %lld headings": {
+      "comment": "Plan window's outline rail for VoiceOver, no heading in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, %lld Überschriften"
+          }
+        }
+      }
+    },
+    "Outline, %lld turns": {
+      "comment": "Outline rail for VoiceOver, no turn in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, %lld Turns"
+          }
+        }
+      }
+    },
+    "Outline, heading %lld of %lld": {
+      "comment": "Plan window's outline rail for VoiceOver: the heading in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, Überschrift %lld von %lld"
+          }
+        }
+      }
+    },
+    "Outline, turn %lld of %lld": {
+      "comment": "Outline rail for VoiceOver: the turn in view of the turns",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, Turn %lld von %lld"
+          }
+        }
+      }
+    },
     "Output speed": {
       "comment": "Usage window, measured row: heading",
       "extractionState": "manual",
@@ -13356,6 +13452,18 @@
         }
       }
     },
+    "Previous Heading": {
+      "comment": "Plan window outline rail: VoiceOver action",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorherige Überschrift"
+          }
+        }
+      }
+    },
     "Previous Mode": {
       "comment": "Keyboard: the mode ring's previous stop",
       "extractionState": "manual",
@@ -13364,6 +13472,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriger Modus"
+          }
+        }
+      }
+    },
+    "Previous Prompt": {
+      "comment": "Menu: View › Previous Prompt, the transcript's previous turn",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voriger Prompt"
           }
         }
       }
@@ -16403,6 +16523,18 @@
         }
       }
     },
+    "Show Outline": {
+      "comment": "Menu: Go › Show Outline; also the rail's VoiceOver action",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung zeigen"
+          }
+        }
+      }
+    },
     "Show Output": {
       "comment": "Transcript: the tooltip and VoiceOver action of a tool row with output",
       "extractionState": "manual",
@@ -17262,6 +17394,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gestartet von %@"
+          }
+        }
+      }
+    },
+    "Started by the agent": {
+      "comment": "Outline: a turn the agent began itself, no prompt of yours",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Agenten gestartet"
           }
         }
       }
@@ -22450,6 +22594,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ angelegt – deine erste Nachricht startet den Agenten"
+          }
+        }
+      }
+    },
+    "current": {
+      "comment": "Outline for VoiceOver: the turn in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aktuell"
           }
         }
       }
@@ -31219,6 +31375,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "↑↓ wählen · ↩ einfügen · ⇥ vervollständigt den Pfad · ⌥↩ fügt den Ordner ein"
+          }
+        }
+      }
+    },
+    "↑↓ move · ↩ jump · esc closes": {
+      "comment": "Outline: the keyboard list's foot",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ bewegen · ↩ springen · Esc schließt"
           }
         }
       }

@@ -59,6 +59,12 @@ nonisolated struct ProseLeaf: Equatable, Sendable {
     var isProse: Bool {
         if case .block = content { false } else { true }
     }
+
+    /// A heading of the message's own top level (none inside a list or a
+    /// quote): what the outline lists and jumps to.
+    var isTopLevelHeading: Bool {
+        if case .heading = content { indent == 0 && quotes.isEmpty && markers.isEmpty } else { false }
+    }
 }
 
 /// A run of prose leaves (one text view) or one block view.
@@ -320,6 +326,7 @@ extension NSAttributedString.Key {
     /// paragraph's gap is that much smaller (a list item's 2 pt becomes 0).
     static func attributed(_ leaves: [ProseLeaf], marks: [String]) -> NSAttributedString {
         let out = NSMutableAttributedString()
+        var headings = 0
         for (k, leaf) in leaves.enumerated() {
             let (font, lineHeight) = metrics(leaf)
             let words: AttributedString = switch leaf.content {
@@ -344,6 +351,11 @@ extension NSAttributedString.Key {
                 para.append(NSAttributedString(string: "\t", attributes: base))
             }
             para.append(inline(words, font: font, color: color(leaf.dim ? "dim" : "ink"), base: base, marks: marks))
+            // The outline finds a top-level heading by its place (`HeadingAnchors`).
+            if leaf.isTopLevelHeading {
+                para.addAttribute(.proseHeading, value: headings, range: NSRange(location: 0, length: para.length))
+                headings += 1
+            }
             if k < leaves.count - 1 {
                 para.append(NSAttributedString(string: "\n", attributes: base))
             }
@@ -459,6 +471,14 @@ struct ProseText: NSViewRepresentable {
     /// Its place in the transcript's selection across messages; nil: it
     /// selects on its own.
     var key: ProseKey?
+    /// The message it belongs to and how many of the message's top-level
+    /// headings the runs before it hold: where the outline finds its headings.
+    var anchor: Anchor?
+
+    struct Anchor: Equatable {
+        var scope: Int
+        var base: Int
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -477,10 +497,16 @@ struct ProseText: NSViewRepresentable {
             v.show(ProseStyle.attributed(leaves, marks: marks))
         }
         v.join(key.flatMap { k in context.environment.proseSelection.map { ($0, k) } })
+        if let anchor, let registry = context.environment.headingAnchors {
+            registry.register(v, scope: anchor.scope, base: anchor.base)
+        } else {
+            v.headingAnchors?.unregister(v)
+        }
     }
 
     static func dismantleNSView(_ v: ProseTextView, coordinator: Coordinator) {
         v.join(nil)
+        v.headingAnchors?.unregister(v)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView v: ProseTextView, context: Context) -> CGSize? {
@@ -504,6 +530,8 @@ struct ProseText: NSViewRepresentable {
 /// sized by SwiftUI at the width it offers.
 final class ProseTextView: NSTextView {
     var message: String?
+    /// The registry that knows where this view's headings stand.
+    weak var headingAnchors: HeadingAnchors?
     private var measured: (width: CGFloat, size: CGSize)?
     /// The transcript's selection this view takes part in, and its place.
     private(set) weak var group: ProseSelection?

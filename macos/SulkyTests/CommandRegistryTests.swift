@@ -541,6 +541,30 @@ struct CommandRegistryTests {
         #expect(AppCommand.routed(for: cmdDown, model) == nil, "the Board shows no transcript")
     }
 
+    /// The outline (board 316): ⌥⌘↑ / ⌥⌘↓ step through the transcript's
+    /// prompts while it shows – the Diff window's turn keys, so each scope
+    /// keeps one meaning – and ⇧⌘O lists the turns; the Plan window takes the
+    /// same keys for its headings.
+    @Test func testOutlineKeys() throws {
+        let prev = AppCommand.command(.previousPrompt), next = AppCommand.command(.nextPrompt), show = AppCommand.command(.showOutline)
+        #expect(prev.shortcut == Shortcut(.up, [.command, .option]) && next.shortcut == Shortcut(.down, [.command, .option]))
+        #expect(prev.shortcut == AppCommand.command(.previousTurn).shortcut && next.shortcut == AppCommand.command(.nextTurn).shortcut)
+        #expect(prev.scope == .transcript && next.scope == .transcript && prev.owner == .previousTurn && next.owner == .nextTurn)
+        #expect(prev.menu == .view && next.menu == .view)
+        #expect(show.shortcut == Shortcut("o", [.command, .shift]) && show.menu == .go && show.owner == nil)
+
+        let model = AppModel.staged(status: Fixtures.status, inbox: [], selected: "shop/checkout-v2")
+        let cmdOptUp = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0, windowNumber: 0, context: nil,
+                                                     characters: "\u{F700}", charactersIgnoringModifiers: "\u{F700}", isARepeat: false, keyCode: 126))
+        #expect(!prev.isEnabled(model) && !show.isEnabled(model), "no transcript on screen")
+        #expect(AppCommand.routed(for: cmdOptUp, model) == nil)
+        model.transcriptShown = true
+        #expect(prev.isEnabled(model) && next.isEnabled(model) && show.isEnabled(model))
+        #expect(AppCommand.routed(for: cmdOptUp, model)?.id == .previousPrompt)
+        model.view = .board
+        #expect(AppCommand.routed(for: cmdOptUp, model) == nil, "the Board shows no transcript")
+    }
+
     /// A subagent opens in a lane beside the transcript. ⌘↩
     /// widens it only where the lane or a head has focus (Allow Once and
     /// Send Now keep it elsewhere), ⌥↑ ⌥↓ step through the tree, a nested

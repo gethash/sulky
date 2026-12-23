@@ -15,6 +15,17 @@ struct RewindTurnsTests {
         #expect(idle[0] == RewindTurn(number: 3, prompt: "three", afterTurn: 20, before: 2, files: 3, restores: 3, running: false))
     }
 
+    @Test func promptsOlderThanTheLoadedEntriesComeFromTheOutline() {
+        // Only the last turn's prompt is loaded; the outline knows them all.
+        let tail = [Entry(seq: 21, kind: "prompt", text: "three"), Entry(seq: 31, kind: "prompt", text: "four")]
+        let outline = [OutlineTurn(number: 1, promptSeq: 1, endSeq: 10, prompt: "one"), OutlineTurn(number: 2, promptSeq: 11, endSeq: 20, prompt: "two (first line)"),
+                       OutlineTurn(number: 3, promptSeq: 21, endSeq: 30, prompt: "three")]
+        let without = RewindTurn.list(history: history, entries: tail, numbers: [:], running: false, beforeFirst: true)
+        #expect(without.map(\.prompt) == ["three", "", ""], "the gap Rewind had")
+        let with = RewindTurn.list(history: history, entries: tail, numbers: [:], running: false, beforeFirst: true, outline: outline)
+        #expect(with.map(\.prompt) == ["three", "two (first line)", "one"])
+    }
+
     @Test func beforeTheFirstTurnIsANewRun() {
         let idle = RewindTurn.list(history: history, entries: entries, numbers: [:], running: false, beforeFirst: true)
         #expect(idle.map(\.number) == [3, 2, 1])

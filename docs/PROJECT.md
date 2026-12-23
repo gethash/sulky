@@ -138,6 +138,8 @@ Commands use a project ID, a workspace reference such as `shop/checkout`, or a s
 
 The [terminal UI](guide/tui.md) and [macOS app](guide/app.md) present the same projects, workspaces, agents and inbox through the daemon API. The workspace transcript shows runs in sequence, groups work by turn, and can open a subagent's own activity. Workspace views provide access to terminals, files, changes and history. The [TUI keys](reference/tui-keys.md) and [app keys](reference/app-keys.md) document commands in their focus contexts.
 
+The transcript has an outline of the shown run (`session.outline`, built from the daemon's folded log, so it covers turns older than a client has loaded and the running one): one entry per turn with its prompt's first line, its facts and the headings of the agent's own answers (levels 1–3, at most eight per turn). The app draws it as a tick rail with a panel (board 316) and gives the plan window the same rail over its headings; the TUI lists it with `T` (board 930). Earlier runs are not in it.
+
 ### 16.1 History and Timeline
 
 History shows one repository's commits as a lane graph with ref chips, ahead and behind against upstream and base, and the session behind each commit. Its scopes are the branch's own commits, the branch with its base (commits the base gained are marked incoming), and every local branch. Pages hold 50 commits and stay stable while refs move; paging stops at 2,000 commits. An empty repository, a detached HEAD, a shallow clone or a branch without upstream is shown as a state, never as an error. While a client shows History or a Timeline it holds a lease, and the daemon tells it when the workspace's refs move.

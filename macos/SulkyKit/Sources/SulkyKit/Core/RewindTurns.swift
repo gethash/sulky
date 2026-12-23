@@ -38,13 +38,18 @@ public struct RewindTurn: Identifiable, Equatable, Sendable {
     /// the first with `beforeFirst` (`session.context_history`'s
     /// `before_first`: a snapshot from before it; without one, going back
     /// before it would keep the files).
+    ///
+    /// A turn older than the loaded entries has no prompt there: the outline
+    /// (`session.outline`, complete past the tail) names it by the first line
+    /// of its prompt, by the seq that ended the turn.
     public static func list(history: [Turn], entries: [Entry], numbers: [Int: Int], running: Bool, runningFiles: Int = 0,
-                            beforeFirst: Bool = false) -> [RewindTurn] {
+                            beforeFirst: Bool = false, outline: [OutlineTurn] = []) -> [RewindTurn] {
         let turns = history.sorted { $0.seq < $1.seq }
         let prompts = entries.filter { $0.kind == "prompt" }
+        let named = Dictionary(outline.filter { $0.endSeq != 0 && !$0.prompt.isEmpty }.map { (Int($0.endSeq), $0.prompt) }, uniquingKeysWith: { a, _ in a })
         func number(_ i: Int) -> Int { numbers[turns[i].seq] ?? i + 1 }
         func prompt(after: Int, before: Int) -> String {
-            prompts.first { $0.seq > after && $0.seq < before }?.text ?? ""
+            prompts.first { $0.seq > after && $0.seq < before }?.text ?? named[before] ?? ""
         }
         var out: [RewindTurn] = []
         // `Session.turn_files` keeps the last turn's count after it ended:

@@ -290,16 +290,30 @@ private struct PlanStaleBar: View {
 // MARK: - Body
 
 /// The plan: the transcript's Markdown renderer, selectable, in the
-/// reading column. It scrolls under the foot.
+/// reading column. It scrolls under the foot. With 3 or more headings in a
+/// window 720 pt wide the outline's rail stands at its trailing edge
+/// (board 316, panel 5).
 private struct PlanBody: View {
     @Bindable var reader: PlanReaderModel
     let plan: LastPlan
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var position = ScrollPosition()
+    @State private var anchors = HeadingAnchors()
+    @State private var outline = OutlineState()
+    /// The scroll view's own `contentOffset.y`, for `scrollTo(y:)`.
+    @State private var offset: CGFloat = 0
+    @State private var width: CGFloat = 0
+    /// The heading in view (its place in `reader.headings`).
+    @State private var current: Int?
 
     var body: some View {
+        let headings = reader.headings
+        let shows = PlanOutline.shows(headings: headings.count, width: width)
         ScrollView {
             MessageBody(blocks: reader.blocks)
                 .font(.style(.body))
                 .textSelection(.enabled)
+                .environment(\.headingAnchors, anchors)
                 .frame(maxWidth: PlanReaderContent.column, alignment: .leading)
                 .padding(.horizontal, Space.s5)
                 .padding(.top, Space.s6)
@@ -308,6 +322,68 @@ private struct PlanBody: View {
                 .accessibilityIdentifier("plan.body")
         }
         .id(plan.at)
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y.rounded() } action: { _, y in
+            offset = y
+            measure()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .task(id: plan.at) {
+            // The text views lay out after the first pass.
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(120))
+                measure()
+            }
+        }
+        .overlay(alignment: .trailing) {
+            let spec = spec(headings)
+            OutlineHost(spec: spec, state: outline, showsRail: shows, jump: { go($0) }, step: { step($0) })
+                .onReceive(NotificationCenter.default.publisher(for: .showPlanOutline)) { _ in
+                    guard !headings.isEmpty else { return }
+                    outline.openKeyboard(at: spec.currentRow?.id ?? spec.rows.first?.id)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .stepPlanHeading)) { n in
+                    if let d = n.object as? Int { step(d) }
+                }
+                .task(id: reader.stagedOutline) {
+                    if let staged = reader.stagedOutline {
+                        current = staged.current
+                        outline.stage(staged.open)
+                    }
+                }
+        }
+    }
+
+    private func spec(_ headings: [PlanOutline.Heading]) -> OutlineSpec {
+        let rows = OutlineWords.rows(headings, current: current)
+        return OutlineSpec(
+            dots: headings.map { _ in nil }, current: current, rows: rows, plan: true,
+            label: current.map { String(localized: "Outline, heading \($0 + 1) of \(headings.count)", comment: "Plan window's outline rail for VoiceOver: the heading in view") }
+                ?? String(localized: "Outline, \(headings.count) headings", comment: "Plan window's outline rail for VoiceOver, no heading in view"),
+            value: current.map { headings[$0].text } ?? "")
+    }
+
+    /// Which heading is at the top now.
+    private func measure() {
+        guard reader.stagedOutline == nil else { return }
+        let tops = reader.headings.map { anchors.top(scope: 0, index: $0.index).map(Double.init) }
+        let c = PlanOutline.current(tops: tops, slack: 16)
+        if c != current { current = c }
+    }
+
+    private func go(_ target: OutlineTarget) {
+        guard case .item(let i) = target, reader.headings.indices.contains(i),
+              let top = anchors.top(scope: 0, index: reader.headings[i].index) else { return }
+        let y = max(0, offset + top - Space.s3)
+        if reduceMotion { position.scrollTo(y: y) } else { withAnimation(.smooth(duration: 0.3)) { position.scrollTo(y: y) } }
+    }
+
+    /// ⌥⌘↑ / ⌥⌘↓: the previous or next heading.
+    private func step(_ direction: Int) {
+        let n = reader.headings.count
+        guard n > 0 else { return }
+        let i = (current ?? (direction > 0 ? -1 : n)) + direction
+        if reader.headings.indices.contains(i) { go(.item(i)) }
     }
 }
 

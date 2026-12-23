@@ -505,15 +505,22 @@ func (m *Model) loadActivity(a *activityState) tea.Cmd {
 // turnEntries is a session's transcript back to the turn's start, a few
 // pages at most.
 func (m *Model) turnEntries(tr actTurn) ([]attention.Entry, error) {
+	return m.entriesBack(tr.session, 0, 5, func(first attention.Entry) bool { return first.TS < tr.from-1000 })
+}
+
+// entriesBack pages a session's transcript back from before (0: the end;
+// else the entries that start before that seq), 300 entries a page, until
+// done says the oldest entry fetched is far enough back, nothing older is
+// left, or pages pages have come.
+func (m *Model) entriesBack(session string, before int64, pages int, done func(first attention.Entry) bool) ([]attention.Entry, error) {
 	var all []attention.Entry
-	before := int64(0)
-	for range 5 {
+	for range pages {
 		var res api.SessionTranscriptResult
-		if err := m.call(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Session: tr.session}, Limit: 300, BeforeSeq: before}, &res); err != nil {
+		if err := m.call(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Session: session}, Limit: 300, BeforeSeq: before}, &res); err != nil {
 			return all, err
 		}
 		all = append(slices.Clone(res.Entries), all...)
-		if !res.More || len(res.Entries) == 0 || res.Entries[0].TS < tr.from-1000 {
+		if !res.More || len(res.Entries) == 0 || done(res.Entries[0]) {
 			break
 		}
 		before = res.Entries[0].Seq

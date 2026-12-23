@@ -185,3 +185,105 @@ extension Fixtures {
         return out
     }()
 }
+
+/// Board 316: the outline of a long run of round-tax-per-order.
+extension Fixtures {
+    static func outlineTurn(_ n: Int, _ prompt: String, _ seconds: Int, files: Int = 0, failed: Bool = false, waiting: Bool = false, running: Bool = false,
+                            from: String? = nil, headings: [(Int, String)] = [], more: Int = 0) -> OutlineTurn {
+        let start = ago(4000 - n * 300)
+        let seq = n * 10
+        return OutlineTurn(number: n, promptSeq: seq, endSeq: running || waiting ? 0 : seq + 3, startedAt: start, endedAt: running || waiting ? 0 : start + seconds * 1000,
+                           prompt: prompt, from: from.map { EntryFrom(session: "p1", workspace: "shop/checkout-plan", title: $0) },
+                           failed: failed, waiting: waiting, files: files,
+                           headings: headings.enumerated().map { OutlineHeading(seq: seq + 1, level: $1.0, text: $1.1, index: $0) }, moreHeadings: more)
+    }
+
+    /// Twelve turns: turn 4 is in view, 5 came from a planner, 7 failed, 11 waits, 12 runs.
+    static let outlineTurns: [OutlineTurn] = [
+        outlineTurn(1, "Where is the cart total computed?", 31, headings: []),
+        outlineTurn(2, "Read the cart code and explain how totals are built", 65, headings: [(1, "How totals are built"), (1, "Where tax comes in")]),
+        outlineTurn(3, "Round the shipping the same way", 52),
+        outlineTurn(4, "Tax should be rounded per order, not per line item", 100, files: 2, headings: [(1, "The rounding"), (2, "Where it happens"), (2, "Tests")]),
+        outlineTurn(5, "Write tests for orderTotal() that pin per-order rounding", 130, files: 3, from: "Plan the checkout rework"),
+        outlineTurn(6, "Fix the test fixture for the new totals", 38, files: 1),
+        outlineTurn(7, "Run the tests again, only cart", 72, failed: true, headings: [(1, "Failing tests")]),
+        outlineTurn(8, "Why does the cart total differ from the invoice?", 110, headings: [(1, "Cause"), (2, "What the invoice does"), (2, "What the cart does"), (1, "Options"),
+                                                                                           (2, "A: round in the cart"), (2, "B: round in the invoice"), (1, "Recommendation"), (2, "Why A")], more: 2),
+        outlineTurn(9, "Apply option A", 44, files: 2),
+        outlineTurn(10, "Ship it: commit and open the pull request", 40, files: 1),
+        outlineTurn(11, "Check the failing CI job", 125, waiting: true),
+        outlineTurn(12, "Update the changelog", 40, running: true),
+    ]
+
+    static let outlineEntries: [Entry] = [
+        Entry(seq: 40, ts: ago(2400), kind: "prompt", text: "Tax should be rounded per order, not per line item"),
+        Entry(seq: 41, ts: ago(2380), kind: "message", text: """
+        # The rounding
+
+        `lineTax()` rounds every item, so a cart of three items can differ from its invoice by a cent.
+
+        - `orderTotal()` in `src/cart/tax.ts` now rounds once
+        - line items stay exact
+
+        ## Where it happens
+
+        One place: the sum of the exact line taxes.
+
+        ## Tests
+
+        I added the three-item case from the invoice bug and ran the cart tests: all pass.
+        """),
+        Entry(seq: 43, ts: ago(2300), kind: "turn_end", text: "end_turn"),
+        Entry(seq: 50, ts: ago(2100), kind: "prompt", text: "Write tests for orderTotal() that pin per-order rounding: carts with 1, 3 and 40 items.",
+              from: EntryFrom(session: "p1", workspace: "shop/checkout-plan", title: "Plan the checkout rework")),
+        Entry(seq: 51, ts: ago(2090), kind: "message", text: "Writing the tests next to the existing ones."),
+    ]
+}
+
+extension Scenes {
+    /// A transcript at the board's window crop, with the outline staged.
+    @MainActor private static func outlineApp(turns: [OutlineTurn], stage: OutlineStage?, entries: [Entry] = Fixtures.outlineEntries) -> AppModel {
+        let m = AppModel.staged(status: Fixtures.status, inbox: [], selected: "shop/checkout-v2")
+        let s = Fixtures.session("s1", state: SessionState.awaitingInput, since: Fixtures.ago(60), harness: "claude", model: "Opus 5.5")
+        let row = Fixtures.row(Fixtures.shop, "checkout-v2", s, repos: [Fixtures.webRepo])
+        m.session.stage(row: row, entries: entries, outline: turns)
+        m.session.stagedOutline = stage
+        return m
+    }
+
+    @MainActor private static func outlineWindow(_ m: AppModel, width: CGFloat = 560, height: CGFloat = 330) -> some View {
+        TranscriptView()
+            .environment(m)
+            .frame(width: width, height: height)
+            .background(Palette.window)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 0.5))
+    }
+
+    static let outlineScenes: [GalleryScene] = [
+        GalleryScene(id: "316-outline-rail", source: .board, title: "The outline at rest: a rail of ticks, turn 4 long and ink, a failed dot, a waiting one, the running turn a ring", width: 620) {
+            AnyView(VStack(alignment: .leading) {
+                Caption("At rest: the turn in view is the long tick")
+                outlineWindow(outlineApp(turns: Fixtures.outlineTurns, stage: OutlineStage(open: .none, current: 3)))
+            }.padding(20))
+        },
+        GalleryScene(id: "316-outline-hover", source: .board, title: "The pointer rests on the rail: the panel opens beside it, a bar on turn 4, the fill under the pointer", width: 620, height: 440) {
+            AnyView(VStack(alignment: .leading) {
+                Caption("Hover: turns and their headings, a planner's prompt, “+2 more”")
+                outlineWindow(outlineApp(turns: Fixtures.outlineTurns, stage: OutlineStage(open: .hover(row: "t5"), current: 3)), height: 380)
+            }.padding(20))
+        },
+        GalleryScene(id: "316-outline-keyboard", source: .board, title: "⇧⌘O: the same list for the keyboard; the bar is where you are, the fill where ↩ goes", width: 620, height: 440) {
+            AnyView(VStack(alignment: .leading) {
+                Caption("Keyboard: cursor on turn 6, the foot names the keys")
+                outlineWindow(outlineApp(turns: Fixtures.outlineTurns, stage: OutlineStage(open: .keyboard(row: "t5"), current: 3)), height: 380)
+            }.padding(20))
+        },
+        GalleryScene(id: "316-outline-few", source: .board, title: "Fewer than 3 turns: no rail", width: 620) {
+            AnyView(VStack(alignment: .leading) {
+                Caption("Two turns: nothing to find, the transcript keeps its 24 pt margin")
+                outlineWindow(outlineApp(turns: Array(Fixtures.outlineTurns[0..<2]), stage: nil))
+            }.padding(20))
+        },
+    ]
+}

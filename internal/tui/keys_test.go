@@ -120,9 +120,15 @@ var keyScenes = map[keyScope]keyScene{
 	scopePlan: {concept: true, data: planWindowDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/cart-tax"); key(t, m, "i") }},
 	scopeWalk: {concept: true, data: toolOutDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O") }},
 	// The pager over the npm run's 42 lines.
-	scopeOutput: {concept: true, data: toolOutDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter", "enter") }},
-	scopeRewind: {concept: true, data: rewindDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "z") }},
-	scopeHelp:   {cols: 80, rows: 24, setup: func(t *testing.T, m *Model) { key(t, m, "?") }},
+	scopeOutput:  {concept: true, data: toolOutDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter", "enter") }},
+	scopeRewind:  {concept: true, data: rewindDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "z") }},
+	scopeOutline: {concept: true, data: outlineDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "T") }},
+	// The pager over turn 4, whose reply is longer than the window.
+	scopeTurn: {concept: true, data: outlineDay, rows: 20, setup: func(t *testing.T, m *Model) {
+		pick(m, "inbox", "shop/round-tax")
+		key(t, m, "T", "k", "k", "k", "k", "k", "k", "k", "k", "enter")
+	}},
+	scopeHelp: {cols: 80, rows: 24, setup: func(t *testing.T, m *Model) { key(t, m, "?") }},
 	// 140 × 24: the archived pane's runs are taller than the pane.
 	scopeArchived: {concept: true, archive: true, rows: 24, setup: func(t *testing.T, m *Model) { openArchivedRow(t, m, "shop", archTaxID) }},
 	scopeRestore: {concept: true, archive: true, setup: func(t *testing.T, m *Model) {
@@ -195,6 +201,20 @@ var keyPre = map[string]func(t *testing.T, m *Model){
 	"tool output|g":    func(t *testing.T, m *Model) { key(t, m, "j") },
 	// b cycles the purge section's age: it is on first.
 	"prune|b": func(t *testing.T, m *Model) { key(t, m, "u") },
+	// The outline opens on its newest turn, which has no headings: up first
+	// (k and up are then moves, h and left step out of a heading).
+	"outline|j":     func(t *testing.T, m *Model) { key(t, m, "k") },
+	"outline|down":  func(t *testing.T, m *Model) { key(t, m, "k") },
+	"outline|h":     func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k", "l") },
+	"outline|left":  func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k", "l") },
+	"outline|l":     func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k") },
+	"outline|right": func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k") },
+	// The pager starts at the top.
+	"a turn of the outline|k":    func(t *testing.T, m *Model) { key(t, m, "j") },
+	"a turn of the outline|up":   func(t *testing.T, m *Model) { key(t, m, "j") },
+	"a turn of the outline|b":    func(t *testing.T, m *Model) { key(t, m, "j") },
+	"a turn of the outline|pgup": func(t *testing.T, m *Model) { key(t, m, "j") },
+	"a turn of the outline|g":    func(t *testing.T, m *Model) { key(t, m, "j") },
 	// Enter does nothing in the pager but in the reason line.
 	"plan|enter": func(t *testing.T, m *Model) { key(t, m, "x") },
 }
@@ -274,6 +294,9 @@ func fingerprint(m *Model, c *countConn) string {
 	}
 	if p := m.plan; p != nil {
 		fmt.Fprintf(&b, " plan=%s/%d", p.ref, p.scroll)
+	}
+	if o := m.outl; o != nil {
+		fmt.Fprintf(&b, " outline=%d/%d", o.selNum, o.selHead)
 	}
 	if w := m.walk; w != nil {
 		fmt.Fprintf(&b, " walk=%s/%s", w.ref, w.sel)
@@ -379,6 +402,8 @@ var handlerScopes = map[string][]keyScope{
 	"focusKey":        {scopeSubagent},
 	"besideKey":       {scopeBeside},
 	"rewindKey":       {scopeRewind},
+	"outlineKey":      {scopeOutline},
+	"turnKey":         {scopeTurn},
 	"planKey":         {scopePlan},
 	"walkKey":         {scopeWalk},
 	"outKey":          {scopeOutput},

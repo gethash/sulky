@@ -577,8 +577,16 @@ var keywords = []struct {
 	{has("MCPCALL:"), onMCPCall},
 	{has("MCPTOOL:"), onMCPTool},
 	{has("MCP"), onMCP},
+	{has("HEADINGS"), onHeadings},
 	{has("THINK"), onThink},
 	{has("HANG"), onHang},
+}
+
+// onHeadings answers in markdown with headings of three levels and a
+// fenced block whose "# not a heading" line is none (the outline).
+func onHeadings(t *turn) bool {
+	chunk(t.sid, "# Alpha\n\nFirst part.\n\n## Beta\n\n```sh\n# not a heading\necho hi\n```\n\n### Gamma\n\nLast part.")
+	return false
 }
 
 // onThink thinks before it answers: two thought chunks 200 ms apart (the
