@@ -40,7 +40,8 @@ func wsNewCmd() *cobra.Command {
 		Use:   "new <project>[,<project>…] [<name>] [<prompt>…]",
 		Short: "Create a workspace and start a session in it",
 		Long: long("The words after <name> are the first prompt. Without a name the workspace is named after "+
-			"the prompt given with -p.",
+			"the prompt given with -p. With neither, it takes a word (linden, rowan, …) and no agent starts: the "+
+			"first prompt `sulky s start` sends renames its branch sulky/<word> from its words, while nothing is pushed.",
 			"--place decides where it works: new (a worktree on a new branch sulky/<name>, from --base), branch "+
 				"(a worktree on the existing --branch, which no other workspace has checked out) or direct (the "+
 				"project folder itself: no worktree, no setup). Without --place the project's branching key decides.",
@@ -102,12 +103,9 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 		}
 		text = flags.prompt
 	}
-	if name == "" && text == "" {
-		return fmt.Errorf("a workspace needs a name, or a prompt (-p) to take one from")
-	}
-	if flags.noSession && name == "" && text == "" {
-		return fmt.Errorf("--no-session needs a name or a prompt to name the workspace after")
-	}
+	// Nothing typed: the daemon names it with a word and starts nothing;
+	// the first prompt (sulky start) names its branch.
+	bare := name == "" && text == "" && len(flags.attach) == 0
 	switch flags.place {
 	case "", api.PlaceNew, api.PlaceBranch, api.PlaceDirect:
 	default:
@@ -161,7 +159,7 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 	for attempt := 0; ; attempt++ {
 		q.Name = name
 		handOver = false
-		if name == "" || candidate {
+		if !bare && (name == "" || candidate) {
 			// Only the daemon knows the name a prompt gives. The dry run
 			// carries the prompt for that and starts nothing.
 			pq := q
@@ -178,7 +176,7 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 			q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = text, flags.harness, flags.model, flags.effort, atts
 		}
 		err := call(api.MWorkspaceCreate, q, &w)
-		if err != nil && name == "" && attempt < 2 && strings.Contains(err.Error(), "already exists") {
+		if err != nil && name == "" && !bare && attempt < 2 && strings.Contains(err.Error(), "already exists") {
 			continue
 		}
 		if err != nil {
@@ -200,6 +198,9 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 		}
 	}
 	switch {
+	case bare:
+		fmt.Printf("no agent yet: `sulky s start %s <prompt>` starts it, and that first prompt names the branch\n", w.Ref())
+		return nil
 	case flags.noSession:
 		return nil
 	case handOver:

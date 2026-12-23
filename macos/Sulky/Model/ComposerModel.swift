@@ -117,6 +117,10 @@ enum ComposerHints {
     /// New workspace: ↩ creates the workspace with the prompt
     /// instead of sending it to a session.
     @ObservationIgnored var create: ((String, [Attachment]) async -> Bool)?
+    /// New workspace: ↩ with nothing typed (and nothing attached) creates
+    /// the workspace and starts no agent. Asked while the field is empty;
+    /// false for several projects, which need a prompt.
+    @ObservationIgnored var createsEmpty: (() -> Bool)?
     /// New workspace: Esc with nothing else to close leaves creating.
     @ObservationIgnored var leave: (() -> Void)?
     /// New workspace: ⇧⇥ (true) and ⌥⇧⇥ (false) turn its stop, not the
@@ -166,7 +170,14 @@ enum ComposerHints {
         return out
     }
 
-    var canSend: Bool { !promptText.isEmpty && editorApp == nil }
+    var canSend: Bool {
+        guard editorApp == nil else { return false }
+        if !promptText.isEmpty { return true }
+        // Only the new-workspace composer may send an empty field; a
+        // session's stays a no-op. Attachments need words: the daemon
+        // starts no agent only for a call with nothing at all.
+        return create != nil && createsEmpty?() == true && promptAttachments.isEmpty
+    }
 
     /// A `!` run still in front: ⌃B moves it to the drawer.
     var hasRunningRun: Bool { runs.contains(where: \.running) }
