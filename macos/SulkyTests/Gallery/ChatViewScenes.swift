@@ -267,13 +267,13 @@ extension Scenes {
                 outlineWindow(outlineApp(turns: Fixtures.outlineTurns, stage: OutlineStage(open: .none, current: 3)))
             }.padding(20))
         },
-        GalleryScene(id: "316-outline-hover", source: .board, title: "The pointer rests on the rail: the panel opens beside it, a bar on turn 4, the fill under the pointer", width: 620, height: 440) {
+        GalleryScene(id: "316-outline-hover", source: .board, title: "The pointer rests on the rail: the panel grows out of it, the ticks stay put, a band and a long ink tick on turn 4, the fill under the pointer", width: 620, height: 440) {
             AnyView(VStack(alignment: .leading) {
-                Caption("Hover: turns and their headings, a planner's prompt, “+2 more”")
+                Caption("Hover: turns with number, time and facts, their headings, a planner's prompt, “+2 more”")
                 outlineWindow(outlineApp(turns: Fixtures.outlineTurns, stage: OutlineStage(open: .hover(row: "t5"), current: 3)), height: 380)
             }.padding(20))
         },
-        GalleryScene(id: "316-outline-keyboard", source: .board, title: "⇧⌘O: the same list for the keyboard; the bar is where you are, the fill where ↩ goes", width: 620, height: 440) {
+        GalleryScene(id: "316-outline-keyboard", source: .board, title: "⇧⌘O: the same panel for the keyboard; the band is where you are, the fill and the dim tick where ↩ goes, the keys in the foot", width: 620, height: 440) {
             AnyView(VStack(alignment: .leading) {
                 Caption("Keyboard: cursor on turn 6, the foot names the keys")
                 outlineWindow(outlineApp(turns: Fixtures.outlineTurns, stage: OutlineStage(open: .keyboard(row: "t5"), current: 3)), height: 380)

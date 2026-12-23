@@ -22174,6 +22174,18 @@
         }
       }
     },
+    "close": {
+      "comment": "Outline: the keyboard list's foot, after the escape key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "schließen"
+          }
+        }
+      }
+    },
     "closed": {
       "comment": "A pull request's state",
       "localizations": {
@@ -24830,6 +24842,18 @@
         }
       }
     },
+    "jump": {
+      "comment": "Outline: the keyboard list's foot, after the return key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "springen"
+          }
+        }
+      }
+    },
     "keep": {
       "comment": "Prune sheet: a workspace that stays",
       "localizations": {
@@ -25289,6 +25313,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "mehr als 99 neue Commits"
+          }
+        }
+      }
+    },
+    "move": {
+      "comment": "Outline: the keyboard list's foot, after the arrow keys",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bewegen"
           }
         }
       }
@@ -31429,18 +31465,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "↑↓ wählen · ↩ einfügen · ⇥ vervollständigt den Pfad · ⌥↩ fügt den Ordner ein"
-          }
-        }
-      }
-    },
-    "↑↓ move · ↩ jump · esc closes": {
-      "comment": "Outline: the keyboard list's foot",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "↑↓ bewegen · ↩ springen · Esc schließt"
           }
         }
       }

@@ -72,7 +72,7 @@ extension Scenes {
     }
 
     static let planReaderScenes: [GalleryScene] = [
-        GalleryScene(id: "316-outline-plan", source: .board, title: "The plan window: the same rail over the plan's headings, the panel without turns or facts", width: 820) {
+        GalleryScene(id: "316-outline-plan", source: .board, title: "The plan window: the same rail over the plan's headings, the panel grows out of it with whole ticks and no facts", width: 820) {
             let open = Fixtures.lastPlan()
             let m = Fixtures.planApp(plan: open, approval: Fixtures.planApproval)
             @MainActor func window(_ stage: OutlineStage) -> some View {
