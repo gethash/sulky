@@ -418,11 +418,19 @@ A commit names its session only when it carries sulky's trailers (the agent comm
 
 The keys are under [History and Timeline](../reference/tui-keys.md#history-h).
 
+### Outline with T
+
+`T` lists the selected workspace's turns of the current run, over the pane as `z` does: each with its number, the first line of its prompt and its facts (`1m 40s  2 files`, `failed ✗`, `waits for you  2m ●`, `running  40s`), `started by the agent` for a run the agent began itself and a dim `from <workspace>` line for a planning agent's prompt. The headings of the agent's answers stand indented under their turn (up to eight, then `+n more`). The list follows the session while it is open and keeps the selected turn.
+
+- `↑`/`↓` (or `j`/`k`) move between turns; `→`/`l` steps into the selected turn's headings, `←`/`h` back out.
+- `enter` opens the turn in the pager, read only (`j`/`k`, `space`/`b`, `g`/`G`); on a heading it opens at that answer. A turn older than the pane's transcript is fetched for it. `esc` goes back to the list.
+- `esc` or `q` closes the list.
+
 ### Rewind
 
 `z` goes back to before an earlier prompt, over the pane as `v` opens the subagents (as the app's Rewind and `sulky s fork` do; see [rewinding a session](workspaces.md#rewinding-a-session)).
 
-It lists the run's turns newest first, each with its number, the start of its prompt and the files it changed.
+It lists the run's turns newest first, each with its number, the start of its prompt and the files it changed (a prompt older than the pane's transcript comes from the outline).
 
 `enter` on one asks what goes back, each choice with a line on what it does: conversation and files (the default), conversation only, files only (not while a turn runs).
 

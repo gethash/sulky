@@ -42,7 +42,7 @@ struct SidebarList<Content: View>: View {
 }
 
 enum Scenes {
-    static let all: [GalleryScene] = components + views + agentWorkspaceScenes + filesSidebarScenes + searchLensScenes + subagentStripScenes + subagentTimelineScenes + archivedScenes + chatViewScenes + usageFootScenes + bottomScenes + commandRunScenes + startManyScenes + plannerGroupScenes
+    static let all: [GalleryScene] = components + views + agentWorkspaceScenes + filesSidebarScenes + searchLensScenes + subagentStripScenes + subagentTimelineScenes + archivedScenes + chatViewScenes + outlineScenes + usageFootScenes + bottomScenes + commandRunScenes + startManyScenes + plannerGroupScenes
         + menuBarUsageScenes
         + usageWindowScenes
         + planReaderScenes

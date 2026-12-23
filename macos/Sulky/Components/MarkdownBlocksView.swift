@@ -136,10 +136,15 @@ struct MessageBlocks: View {
         let (_, laid) = ProseLayoutMemo.layout(blocks, message: message, entry: entry)
         let segments = quiet ? laid.map(\.dimmed) : laid
         let joined = entry != nil && selection != nil
+        // How many top-level headings the runs before each one hold.
+        let headings = segments.reduce(into: [0]) { counts, s in
+            if case .prose(let leaves) = s { counts.append(counts[counts.count - 1] + leaves.filter(\.isTopLevelHeading).count) } else { counts.append(counts[counts.count - 1]) }
+        }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.offset) { i, s in
                 let gap = i == 0 ? 0 : s.first.gap
-                segment(s, key: joined ? entry.map { ProseKey(entry: $0, segment: i) } : nil)
+                segment(s, key: joined ? entry.map { ProseKey(entry: $0, segment: i) } : nil,
+                        anchor: ProseText.Anchor(scope: entry ?? 0, base: headings[i]))
                     .padding(.top, gap - lead(s))
                     .overlay(alignment: .topLeading) {
                         // A quote's bar through the gap between two segments.
@@ -159,11 +164,11 @@ struct MessageBlocks: View {
         if case .prose(let leaves) = s { ProseStyle.lead(leaves) } else { 0 }
     }
 
-    @ViewBuilder private func segment(_ s: ProseSegment, key: ProseKey?) -> some View {
+    @ViewBuilder private func segment(_ s: ProseSegment, key: ProseKey?, anchor: ProseText.Anchor) -> some View {
         switch s {
         case .prose(let leaves):
             let baseline = ProseStyle.firstBaseline(leaves)
-            ProseText(leaves: leaves, marks: marks, message: message, key: key)
+            ProseText(leaves: leaves, marks: marks, message: message, key: key, anchor: anchor)
                 .alignmentGuide(.firstTextBaseline) { _ in baseline }
         case .block(let leaf):
             if case .block(let b) = leaf.content {

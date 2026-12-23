@@ -188,6 +188,8 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 		json.Unmarshal(b, &q)
 		g.watches = append(g.watches, q)
 		res = struct{}{}
+	case api.MSessionOutline:
+		res = api.SessionOutlineResult{Turns: g.outline(p.Session)}
 	case api.MSessionContextHistory:
 		res = api.SessionContextHistoryResult{Turns: g.turns[p.Session], BeforeFirst: g.beforeFirst[p.Session]}
 	case api.MWorkspaceList: // Git: the board's rows of the project

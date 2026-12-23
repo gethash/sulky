@@ -33,16 +33,20 @@ const (
 	// MSessionToolOutput is one tool call's output, for a UI that opens a
 	// call without paging the whole transcript with output.
 	MSessionToolOutput = "session.tool_output"
-	MSessionHandoff    = "session.handoff"
-	MSessionReclaim    = "session.reclaim"
-	MInboxList         = "inbox.list"
-	MWorkspaceSetup    = "workspace.setup"
-	MWorkspaceRun      = "workspace.run"
-	MWorkspaceOpen     = "workspace.open"
-	MWorkspaceDiff     = "workspace.diff"
-	MWorkspaceFiles    = "workspace.files"
-	MWorkspaceArchive  = "workspace.archive"
-	MWorkspacePurge    = "workspace.purge"
+	// MSessionOutline is the outline of one session's shown run: its
+	// turns, each with its prompt and the agent's headings, from the whole
+	// log and not only the tail session.transcript pages.
+	MSessionOutline   = "session.outline" // params SessionOutlineParams; result SessionOutlineResult
+	MSessionHandoff   = "session.handoff"
+	MSessionReclaim   = "session.reclaim"
+	MInboxList        = "inbox.list"
+	MWorkspaceSetup   = "workspace.setup"
+	MWorkspaceRun     = "workspace.run"
+	MWorkspaceOpen    = "workspace.open"
+	MWorkspaceDiff    = "workspace.diff"
+	MWorkspaceFiles   = "workspace.files"
+	MWorkspaceArchive = "workspace.archive"
+	MWorkspacePurge   = "workspace.purge"
 	// MWorkspaceArchiveCheck is the archive's dry run. A method of its own,
 	// not a flag: a daemon that does not know it answers "method not
 	// found" instead of archiving for real.
@@ -1913,6 +1917,32 @@ type SessionTranscriptResult struct {
 	More    bool              `json:"more,omitempty"` // older entries remain before the first one
 	// Subagent is the subagent asked for (SessionTranscriptParams.subagent).
 	Subagent *attention.Subagent `json:"subagent,omitempty"`
+}
+
+// SessionOutlineParams names the session whose outline is wanted.
+type SessionOutlineParams struct {
+	Target
+}
+
+// OutlineTurn is one turn of the outline (attention.OutlineTurn).
+type OutlineTurn = attention.OutlineTurn
+
+// OutlineHeading is one heading of an agent message in the outline
+// (attention.OutlineHeading).
+type OutlineHeading = attention.OutlineHeading
+
+// SessionOutlineResult lists every turn of the session's log, oldest
+// first: the finished ones numbered 1..n as session.context_history
+// numbers them and the running one, if any, as n+1 (end_seq 0). A turn has
+// its prompt's first line (or self_started: the agent started the run itself), the
+// planner that sent it (from), what its end said (failed), whether a
+// permission request waits (waiting, the running turn only), the files its
+// edits named and the agent's own headings of levels 1 to 3, at most 8,
+// with more_headings counting the rest. A heading names the message entry
+// (seq) and its position among the message's headings (index).
+type SessionOutlineResult struct {
+	Session store.Session `json:"session"`
+	Turns   []OutlineTurn `json:"turns"`
 }
 
 // SessionToolOutputParams names one tool call of a session: the agent's

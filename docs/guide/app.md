@@ -137,6 +137,10 @@ While you are at the transcript's end (within a few lines of it), it follows wha
 
 ⌘↑ goes to the top. A search hit lets go too, since it takes you elsewhere on purpose. Once your prompt's bubble has scrolled out of view, the prompt of the turn you are reading stays pinned in one line at the top (“Turn 4 · … · 14:02”; the running turn has no number yet) until the next turn's prompt pushes it out; a click on it scrolls back to the whole prompt. Earlier runs pin none.
 
+#### The outline
+
+From three turns on, a rail of short ticks stands at the transcript's trailing edge, one per turn; the turn you are reading has the longer, darker tick (the same turn the pinned prompt names), a turn that waits for you has an orange dot beside its tick, a failed one a red dot, and the running turn a ring. Rest the pointer on the rail and a panel opens with every turn of the run: “Turn 4” and the first line of its prompt, its facts (“1m 40s · 2 files”), and under it the headings of the agent's answers (up to eight, then “+3 more”); a prompt a planning agent sent says “from <its workspace>”, a run the agent started itself “Started by the agent”. A click on a turn goes to its prompt, a click on a heading to that heading, even when it lies further back than the transcript has loaded; it lets go of the output as a search hit does, and marks nothing. ⇧⌘O opens the same list for the keyboard (↑↓, ↩, Esc), and ⌥⌘↑ / ⌥⌘↓ go to the previous and next prompt. The outline covers the current run; earlier runs keep their dividers. When the subagent lane covers the transcript (in a window narrower than 1100 pt) the rail is under it.
+
 ### Sources
 
 When the agent ends its answer with a list of links only (after a web search, under “Sources:” or alone), they show as chips under “Sources · 4”, every one of them: the site's icon and the domain; hovering shows the title and the whole address, a click opens the link in your browser, the context menu copies it.
@@ -288,6 +292,8 @@ At its foot are the card's options with what each leads to (`1`–`4`, ↩ for t
 Codex offers Implement plan and Keep planning. Once decided the foot is one line – “approved · Exit Plan, Keep Asking · 14:02”, “sent back · Keep Planning · 14:02” with your words – and the plan stays readable until a newer plan replaces it; a newer plan while the window is open shows a bar (“A newer plan replaced this one at 14:20 · Show Newer Plan”) and never swaps by itself.
 
 Antigravity asks nothing: the foot says it waits for your reply and Reply… (`p`, ⌘R) puts the cursor in the workspace's composer in the main window. Esc and ⌘W close the window and decide nothing. OpenCode sends no plan, so it has nothing to read.
+
+A plan with three or more headings gets the same rail at the window's trailing edge, in a window at least 720 pt wide: one tick per heading, the panel lists them, a click goes there.
 
 ### On the cards
 

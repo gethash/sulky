@@ -72,6 +72,17 @@ import SwiftUI
     /// `session.context_history`'s `before_first`: Rewind can go back to
     /// before the first turn too.
     private(set) var historyBeforeFirst = false
+    /// Every turn of the shown run with its prompt, facts and the agent's
+    /// headings, complete past the loaded tail (`session.outline`): the
+    /// transcript's rail and its list. Dropped with the session.
+    private(set) var outline: [OutlineTurn] = []
+    @ObservationIgnored private var outlineLoading = false
+    @ObservationIgnored private var outlineDirty = false
+    /// `session.outline` calls made, for tests of the coalescing.
+    @ObservationIgnored private(set) var outlineLoads = 0
+    /// The last prompt and turn end of the shown entries: the outline is
+    /// read again when either moves.
+    @ObservationIgnored private var outlineKey = [0, 0]
     /// The turn dividers' facts from `history`, kept with it so the
     /// transcript's environment stays the same between body passes.
     private(set) var turnFacts: [Int: TurnFact] = [:]
@@ -136,6 +147,12 @@ import SwiftUI
     /// The hit's matched words, underlined in the entry.
     private(set) var revealWords: [String] = []
     private(set) var revealToken = 0
+    /// The jump marks its entry (a search hit); the outline's does not: it
+    /// lands the entry at the top and leaves nothing behind.
+    private(set) var revealMark = true
+    /// An outline jump to a heading: its place among the message's
+    /// top-level headings, found in the text once the message is laid out.
+    private(set) var revealHeading: Int?
     /// The stop the person asked for that the daemon has not confirmed
     /// yet: ⇧⇥ moves on from it and the ring shows it.
     private(set) var pendingStop: String?
@@ -235,7 +252,7 @@ import SwiftUI
 
     /// The gallery's sessions: shown without a daemon.
     func stage(row: BoardRow, entries: [Entry], approvals: [Approval] = [], options: SessionOptions? = nil, history: [Turn] = [],
-               reveal: Int? = nil, words: [String] = [], editHunks: [String: Int] = [:], editPatches: [String: EditHunks.Patch] = [:],
+               outline: [OutlineTurn] = [], reveal: Int? = nil, words: [String] = [], editHunks: [String: Int] = [:], editPatches: [String: EditHunks.Patch] = [:],
                ring: Bool = false, subagents: [Subagent] = [], commands: [AgentCommand] = []) {
         self.editHunks = editHunks
         self.editPatches = editPatches
@@ -251,6 +268,7 @@ import SwiftUI
         self.approvals = approvals
         self.options = options
         self.history = history
+        self.outline = outline
         ringShown = ring
     }
 
@@ -264,6 +282,9 @@ import SwiftUI
     var ref: String? { row?.ref }
     /// What the gallery types into the composer.
     @ObservationIgnored var stagedDraft: String?
+    /// The outline's panel the gallery shows without a pointer, and the
+    /// turn it marks as in view.
+    var stagedOutline: OutlineStage?
 
     func attach(client: SulkyClient, socketPath: String, app: AppModel) {
         self.client = client
@@ -308,6 +329,8 @@ import SwiftUI
         olderInRun = false
         setEntries([], of: nil)
         history = []
+        outline = []
+        outlineKey = [0, 0]
         editHunks = [:]
         editPatches = [:]
         editLines = [:]
@@ -374,6 +397,8 @@ import SwiftUI
             noEarlierRuns = false
             pager = nil
             olderInRun = false
+            outline = []
+            outlineKey = [0, 0]
             if id == nil {
                 setEntries([], of: nil)
                 history = []
@@ -408,6 +433,12 @@ import SwiftUI
         let key = EditHunks.key(session: id ?? "", list)
         if key != editHunksKey { editHunksKey = key }
         markdown.fill(list, for: id, now: parseNow)
+        // A prompt went out or a turn ended: the outline again.
+        let outlineNow = [list.last { $0.kind == "prompt" }?.seq ?? 0, list.last { $0.kind == "turn_end" }?.seq ?? 0]
+        if outlineNow != outlineKey {
+            outlineKey = outlineNow
+            if !switched { Task { await loadOutline() } }
+        }
     }
 
     private func startFeed() {
@@ -452,7 +483,8 @@ import SwiftUI
                     async let o: Void = loadOptions()
                     async let h: Void = loadHistory()
                     async let g: Void = loadSubagents()
-                    _ = await (a, o, h, g)
+                    async let l: Void = loadOutline()
+                    _ = await (a, o, h, g, l)
                     Perf.selectSettled()
                 case .event(let e):
                     handle(e)
@@ -476,6 +508,7 @@ import SwiftUI
             if let c = try? e.decodeData(as: SessionCommands.self) { commands = c.commands }
         case EventType.sessionHistory:
             Task { await loadHistory() }
+            Task { await loadOutline() }
         case EventType.sessionSubagent:
             Task { await loadSubagents() }
             scheduleRefresh()
@@ -601,6 +634,8 @@ import SwiftUI
         guard let client, let id = sessionID else { return }
         if let list = try? await client.call(SulkyMethods.approvalList, ApprovalListParams(session: id)), sessionID == id, list != approvals {
             approvals = list
+            // A turn waits on an approval (or no longer does): its dot.
+            Task { await loadOutline() }
         }
     }
 
@@ -660,6 +695,27 @@ import SwiftUI
         }
     }
 
+    /// Reads `session.outline`, coalesced like `loadSubagents`: one call at a
+    /// time, a request meanwhile reads once more after. A reply for a session
+    /// no longer shown is dropped.
+    func loadOutline() async {
+        if outlineLoading {
+            outlineDirty = true
+            return
+        }
+        outlineLoading = true
+        defer { outlineLoading = false }
+        repeat {
+            outlineDirty = false
+            guard let client, let id = sessionID else { return }
+            outlineLoads += 1
+            if let r = try? await client.call(SulkyMethods.sessionOutline, SessionOutlineParams(session: id)), sessionID == id,
+               r.turns != outline {
+                outline = r.turns
+            }
+        } while outlineDirty
+    }
+
     /// The hunks of the transcript's edits: one session diff with
     /// provenance, when the edits or the finished turns change
     /// (`EditHunks.key`). Each nameable edit keeps its hunks with their
@@ -711,12 +767,23 @@ import SwiftUI
 
     /// Scrolls the transcript to a search hit's entry; one older than the
     /// loaded tail is fetched, page by page.
-    func reveal(seq: Int, words: [String] = []) {
+    func reveal(seq: Int, words: [String] = [], mark: Bool = true, heading: Int? = nil) {
         revealSeq = seq
         revealWords = words
+        revealMark = mark
+        revealHeading = heading
         revealToken += 1
         // Before the first snapshot the feed's answer decides.
         if !entries.isEmpty, !isStale { reachBack() }
+    }
+
+    /// The outline's jump has scrolled: nothing stays marked as a hit, so a
+    /// fold that re-blocks the entry later never scrolls back to it.
+    func finishReveal() {
+        guard !revealMark else { return }
+        revealSeq = nil
+        revealHeading = nil
+        revealMark = true
     }
 
     /// Fetches further back when the hit is older than the loaded entries:
@@ -1015,7 +1082,7 @@ import SwiftUI
     /// The turns Rewind goes back to before, newest first.
     var rewindTurns: [RewindTurn] {
         RewindTurn.list(history: history, entries: entries, numbers: turnFacts.mapValues(\.number), running: turnRunning, runningFiles: session?.turnFiles ?? 0,
-                        beforeFirst: historyBeforeFirst)
+                        beforeFirst: historyBeforeFirst, outline: outline)
     }
 
     /// Forks the session at the end of the turn before `turn`

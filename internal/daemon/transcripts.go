@@ -116,6 +116,17 @@ func (c *transcriptCache) subagents(id, path string) ([]attention.Subagent, erro
 	return out, err
 }
 
+// outline returns what attention.Outline reads of the session's log at
+// path: copies made under the entry's lock, so the markdown of the
+// messages is parsed after it is released.
+func (c *transcriptCache) outline(id, path string) (entries []attention.Entry, turns []attention.Turn, open *attention.Turn, err error) {
+	err = c.use(id, path, func(b *attention.TranscriptBuilder) error {
+		entries, turns, open = b.OutlineInput()
+		return nil
+	})
+	return entries, turns, open, err
+}
+
 // use calls f with the session's builder, caught up with its log at path;
 // a missing log calls nothing.
 func (c *transcriptCache) use(id, path string, f func(*attention.TranscriptBuilder) error) error {

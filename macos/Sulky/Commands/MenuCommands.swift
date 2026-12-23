@@ -243,6 +243,17 @@ enum RoutedKeys {
            model.spaceFoldsSelectedProject() {
             return nil
         }
+        // The Plan window steps through its headings with the transcript's
+        // prompt keys (⌥⌘↑ / ⌥⌘↓); its scope is its own, so they are taken here.
+        if model.keyPlan != nil, event.window?.identifier?.rawValue.hasPrefix("main") != true {
+            for id in [CommandID.previousPrompt, .nextPrompt] {
+                let c = AppCommand.command(id)
+                if c.shortcut?.matches(event) == true {
+                    c.run(model)
+                    return nil
+                }
+            }
+        }
         guard let c = AppCommand.routed(for: event, model) else { return event }
         // A workspace key typed in a text field is the text's (⌘⌫
         // deletes to the line's start there). Removing the queued prompt

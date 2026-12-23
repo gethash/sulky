@@ -62,6 +62,7 @@ const (
 	viewSubagents // v: the run's subagents
 	viewSubagent  // one subagent's transcript
 	viewRewind    // z: rewind to before an earlier prompt
+	viewOutline   // T: the run's turns, each read in a pager
 	viewPlan      // i: the agent's plan, full screen
 	viewPrune     // W: prune workspaces and purge old archives
 )
@@ -291,6 +292,7 @@ type Model struct {
 	subs        *subList
 	focus       *subFocus
 	rew         *rewindPick
+	outl        *outlinePick
 	// subTimeline: the subagent list shows the turn over time (t); the
 	// choice stays while sulky ui runs.
 	subTimeline bool
@@ -865,6 +867,9 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 	}
 	if msg.e.Type == bus.SessionEvent {
 		kind := m.applySessionEvent(msg.e)
+		if cmd := m.outlineOnEvent(msg.e, kind); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		if cmd := m.toolEvent(msg.e); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -887,6 +892,12 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 			// fetch it again, once per burst of events.
 			f.reloading = true
 			cmds = append(cmds, m.after(150*time.Millisecond, func(time.Time) tea.Msg { return subReloadMsg{} }))
+		}
+	} else if cmd := m.outlineOnEvent(msg.e, ""); cmd != nil {
+		cmds = append(cmds, cmd)
+		if !m.refreshQueue {
+			m.refreshQueue = true
+			cmds = append(cmds, m.after(150*time.Millisecond, func(time.Time) tea.Msg { return refreshMsg{} }))
 		}
 	} else if !m.refreshQueue {
 		m.refreshQueue = true
@@ -1009,6 +1020,19 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 
 	case rewoundMsg:
 		return m.applyRewound(msg), true
+
+	case outlineMsg:
+		return m.applyOutline(msg), true
+
+	case outlineReloadMsg:
+		if o := m.outl; o != nil && o.sessionID == msg.sessionID {
+			return m.loadOutline(msg.sessionID, false), true
+		}
+		return nil, true
+
+	case turnPagerMsg:
+		m.applyTurnPager(msg)
+		return nil, true
 
 	case commandsMsg:
 		m.commands[msg.sessionID] = msg.commands
@@ -1806,6 +1830,8 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.focusKey(key)
 	case viewRewind:
 		return m.rewindKey(key)
+	case viewOutline:
+		return m.outlineKey(key)
 	case viewPlan:
 		return m.planKey(k)
 	case viewPrune:
@@ -2063,7 +2089,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if it.archived || it.archHead {
 		switch key {
-		case "y", "Y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
+		case "y", "Y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "T", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
 			return m, flash("archived – read only: "+hints(scopeArchived, "d", "R", "D"), true)
 		}
 		return m, nil
@@ -2090,7 +2116,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.argsOpen(it)
 	case "O":
 		return m, m.walkStart(it)
-	case "m", "p", "Z", "e", "v", "z", "c", "shift+tab", "s", "H", "R":
+	case "m", "p", "Z", "e", "v", "z", "T", "c", "shift+tab", "s", "H", "R":
 		return m, m.agentKey(key, it)
 	case "C", "P", "b", "u", "t", "r", "o", "d", "w":
 		return m, m.workspaceKey(key, it)
@@ -2177,6 +2203,8 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 		return m.openSubagents(it)
 	case "z":
 		return m.openRewind(it)
+	case "T":
+		return m.openOutline(it)
 	case "c":
 		if !active {
 			return nil

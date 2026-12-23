@@ -88,6 +88,8 @@ In the menu bar, in the register's order. The Workspace menu has two parts: the 
 | showSession | – | – | main | Show Chat | – |
 | commandPalette | ⌘K | / | main | Command Palette… | – |
 | search | ⌘F | – | main | Search Transcripts | – |
+| previousPrompt | ⌥⌘↑ | – | transcript | Previous Prompt | – |
+| nextPrompt | ⌥⌘↓ | – | transcript | Next Prompt | – |
 | expandToolOutput | ⌥⌘O | – | main | Expand All Tool Output | – |
 | terminalDrawer | ⌃` | – | main | Show Terminal | – |
 | renameTerminal | – | e | terminalStrip | Rename Terminal… | – |
@@ -103,8 +105,9 @@ In the menu bar, in the register's order. The Workspace menu has two parts: the 
 | nextWaiting | ⌘J | n | main | Next Waiting Item | next waiting |
 | projectDetail | ⌘↓ | – | main | Narrow to Project | – |
 | back | ⌘[ | – | main | Back | – |
+| showOutline | ⇧⌘O | – | transcript | Show Outline | – |
 
-After these, Go › Project lists All Projects and every project, a checkmark on the one Board, Git and Activity are narrowed to, as the toolbar's project pop-up does; its items are the projects of the moment, so they are not in the register. Back goes through what the main window showed: each change of view or project, the last 20.
+After these, Go › Project lists All Projects and every project, a checkmark on the one Board, Git and Activity are narrowed to, as the toolbar's project pop-up does; its items are the projects of the moment, so they are not in the register. Show Outline lists the transcript's turns (the plan window's headings) for the keyboard: ↑↓ move, ↩ jumps, esc closes; Previous and Next Prompt step between the turns' prompts, as the outline rail's ticks do. Back goes through what the main window showed: each change of view or project, the last 20.
 
 ### Workspace menu: the agent
 

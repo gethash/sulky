@@ -17,9 +17,15 @@ final class PlanReaderModel {
         didSet {
             blocks = shown.map { messageBlocks($0.markdown) } ?? []
             outline = shown.map { PlanReader.outline($0.markdown) } ?? PlanReader.Outline(title: "", rest: [])
+            headings = shown.map { PlanOutline.headings($0.markdown) } ?? []
         }
     }
     private(set) var blocks: [MessageBlock] = []
+    /// The plan's headings of level 1–3: the window's outline.
+    private(set) var headings: [PlanOutline.Heading] = []
+    /// The outline's panel the gallery shows without a pointer, and the
+    /// heading it marks.
+    var stagedOutline: OutlineStage?
     private(set) var outline = PlanReader.Outline(title: "", rest: [])
     /// Send Back with Reason…: the foot is a field.
     var sendBackOpen = false
@@ -36,6 +42,7 @@ final class PlanReaderModel {
         shown = Self.current(ref: ref, app: app)
         blocks = shown.map { messageBlocks($0.markdown) } ?? []
         outline = shown.map { PlanReader.outline($0.markdown) } ?? PlanReader.Outline(title: "", rest: [])
+        headings = shown.map { PlanOutline.headings($0.markdown) } ?? []
     }
 
     private static func current(ref: String, app: AppModel?) -> LastPlan? {
