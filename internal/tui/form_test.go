@@ -457,3 +457,54 @@ func TestNewWorkspaceNameReusesABranch(t *testing.T) {
 		t.Fatalf("reused branch:\n%s", v)
 	}
 }
+
+// Nothing typed: the dry run goes without a name or a prompt and reads the
+// daemon's word; enter creates at once (no name, no prompt) and selects
+// the new workspace; typing a prompt brings the old line and keys back.
+func TestNewWorkspaceNothingTyped(t *testing.T) {
+	m, r := conceptModel(t, nil)
+	pick(m, "board", "shop/cart-tax")
+	key(t, m, "N")
+	drive(t, m, m.formPreview(), 0)
+	v := plain(m)
+	for _, want := range []string{
+		"branch sulky/linden · renamed from your first prompt · setup runs · ports 10100–10109",
+		"say what to do, or enter to start now",
+		"enter start now · alt+enter new line · tab place · esc cancel",
+	} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("missing %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "ctrl+r name") {
+		t.Fatalf("ctrl+r is not shown while the prompt is empty:\n%s", v)
+	}
+	p := r.find(api.MWorkspaceCreate)
+	if last := p[len(p)-1]; !strings.Contains(last, `"dry_run":true`) || strings.Contains(last, `"name"`) || strings.Contains(last, `"prompt"`) {
+		t.Fatalf("the dry run of an empty form sends no name and no prompt: %s", last)
+	}
+
+	// Typed text: the prompt names the branch again.
+	typeText(m, "Show the tax per item")
+	drive(t, m, m.formPreview(), 0)
+	if v := plain(m); !strings.Contains(v, "from the prompt") || strings.Contains(v, "renamed from your first prompt") || !strings.Contains(v, "enter create ·") || !strings.Contains(v, "ctrl+r name") {
+		t.Fatalf("with a prompt:\n%s", v)
+	}
+	m.ta.Reset()
+
+	key(t, m, "enter")
+	got := r.find(api.MWorkspaceCreate)
+	last := got[len(got)-1]
+	if strings.Contains(last, "dry_run") || strings.Contains(last, `"name"`) || strings.Contains(last, `"prompt"`) || strings.Contains(last, "attachments") || !strings.Contains(last, `"place":"new"`) {
+		t.Fatalf("create: %s", last)
+	}
+	if m.form != nil || m.mode != inputNone {
+		t.Fatal("the answer closes the form")
+	}
+	if m.selectRef != "shop/linden" {
+		t.Fatalf("the new workspace is selected: %q", m.selectRef)
+	}
+	if !strings.Contains(m.flash, "created shop/linden") || !strings.Contains(m.flash, "your first message starts the agent") {
+		t.Fatalf("flash %q", m.flash)
+	}
+}

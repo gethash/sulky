@@ -1364,6 +1364,12 @@ var scenes = []scene{
 			typeText(m, "Round the tax per order, not per line item. Fix the callers and run the tests.")
 			formSettle(t, m)
 		}},
+	{id: "input-new-empty", group: "New workspace", title: "N with nothing typed: enter creates it at once, the folder is a word, the first prompt renames the branch (board 907)", cols: 100, rows: 17, data: conceptDay, concept: true,
+		setup: func(t *testing.T, m *Model) {
+			pick(m, "board", "shop/round-tax")
+			key(t, m, "N")
+			formSettle(t, m)
+		}},
 	{id: "input-new-name", group: "New workspace", title: "ctrl+r: the branch's name is a field; empty follows the prompt (board 907)", cols: 100, rows: 17, data: conceptDay, concept: true,
 		setup: func(t *testing.T, m *Model) {
 			pick(m, "board", "shop/round-tax")

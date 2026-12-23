@@ -1617,7 +1617,12 @@ type WorkspaceCreateParams struct {
 	Project string `json:"project"`
 	// Name is the workspace's short name (its folder, its branch
 	// sulky/<name>). Empty: made from the first words of prompt, unique in
-	// the project (-2, -3, … when taken).
+	// the project (-2, -3, … when taken). With no prompt and no
+	// attachments either, a free word from sulky's list (linden, rowan, …)
+	// and no agent starts: the workspace reads branch_auto, and the first
+	// session.start with a prompt renames its new branch from the prompt's
+	// words once, before the agent runs, while nothing is pushed and no
+	// pull request exists; the folder keeps the word.
 	Name string `json:"name,omitempty"`
 	// Place is where the workspace works: new (a worktree per git repo on
 	// a new branch sulky/<name> from base), branch (a worktree on the

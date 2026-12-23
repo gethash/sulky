@@ -197,7 +197,7 @@ var keyTable = []keyRow{
 	{show: "←/→", keys: []string{"left", "right"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "the project (while the prompt is empty, or in the branch list)"},
 	{show: "tab", keys: []string{"tab"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "the place: new branch, existing branch, direct", foot: "tab place"},
 	{show: "↑/↓ ctrl+p/n", keys: []string{"up", "down", "ctrl+p", "ctrl+n"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "pick an existing branch", foot: "↑/↓ branch"},
-	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "create the workspace; in the branch list, use the branch", foot: "enter create"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "create the workspace (nothing typed: at once, and the first prompt names its branch); in the branch list, use the branch", foot: "enter create"},
 	{show: "ctrl+r", keys: []string{"ctrl+r"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "name the new branch yourself (sulky/<name>, also the folder): type it, tab takes the free name when it is taken, enter goes back to the prompt, esc gives naming back to the prompt", foot: "ctrl+r name"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeOptions}, section: "Options (m)", what: "the option", foot: "↑/↓ option"},

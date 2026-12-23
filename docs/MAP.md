@@ -38,7 +38,7 @@ Where: `internal/daemon/`
 
 - `daemon.go` – `Run`, lock, reload, core handlers
 - `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
-- `places.go` – a new workspace's place, name, branch
+- `places.go` – a new workspace's place, name, branch; the word and the first prompt's branch name of a workspace created with nothing typed (`nameFromFirstPrompt`, tested in `autoname_test.go`)
 - `createmany.go` – one workspace in several projects or a sidebar group
 - `titles.go`
 - `fork.go`
@@ -275,6 +275,7 @@ Where: `internal/workspace/`
 
 - `workspace.go` – projects, worktrees, places
 - `branches.go`
+- `autoname.go` – the word list for a workspace created with nothing typed (`FreeWord`), and the branch renamed from its first prompt (`RenameAutoBranch`)
 - `runtime.go` – ports, `copy_files`, archive checks
 - `diff.go`
 - `gitcache.go` – filter and ref caches, the Log preamble cache, `IsAncestor`
@@ -744,7 +745,7 @@ Where: `macos/Sulky/Views/`
 - `MainWindow.swift` – toolbar, columns, restoration
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
-- `SessionView.swift` – the transcript and its selection across the messages in the current run
+- `SessionView.swift` – the transcript and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
 - scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance
 - `SubagentFocus.swift`
 - `SubagentLane.swift`
@@ -838,6 +839,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
   - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
   - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label
+  - `NewWorkspaceEmptyTests.swift` – ↩ with nothing typed in New Workspace: no name in the call, an empty send only while creating one project, the branch shown as a word
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
   - `*UITests.swift`

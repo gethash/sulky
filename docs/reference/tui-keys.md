@@ -188,7 +188,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `←/→` | the project (while the prompt is empty, or in the branch list) | new workspace |
 | `tab` | the place: new branch, existing branch, direct | new workspace |
 | `↑/↓ ctrl+p/n` | pick an existing branch | new workspace |
-| `enter` | create the workspace; in the branch list, use the branch | new workspace |
+| `enter` | create the workspace (nothing typed: at once, and the first prompt names its branch); in the branch list, use the branch | new workspace |
 | `ctrl+r` | name the new branch yourself (sulky/<name>, also the folder): type it, tab takes the free name when it is taken, enter goes back to the prompt, esc gives naming back to the prompt | new workspace |
 
 ## Options (m)

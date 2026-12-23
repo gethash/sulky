@@ -298,7 +298,11 @@ func (g *galleryConn) loadConcept() {
 // a setup where the project has one, the next port block.
 func (g *galleryConn) preview(q api.WorkspaceCreateParams) store.Workspace {
 	name := cmp.Or(q.Name, workspaceName(q.Prompt))
-	w := store.Workspace{ProjectID: q.Project, Name: name, Kind: store.KindWorktree, PortBase: 10100, State: store.WSSettingUp}
+	nothing := q.Name == "" && strings.TrimSpace(q.Prompt) == "" && len(q.Attachments) == 0
+	if nothing { // as the daemon: a free word, no agent until the first prompt
+		name = "linden"
+	}
+	w := store.Workspace{ProjectID: q.Project, Name: name, Kind: store.KindWorktree, PortBase: 10100, State: store.WSSettingUp, BranchAuto: nothing}
 	switch q.Place {
 	case api.PlaceDirect:
 		w.Kind, w.Path, w.State, w.PortBase = store.KindDirect, "~/dev/"+q.Project, store.WSReady, 10090

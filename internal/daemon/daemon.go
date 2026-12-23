@@ -617,6 +617,7 @@ func (d *Daemon) registerSessions() {
 		if err != nil {
 			return nil, err
 		}
+		w = d.nameFromFirstPrompt(w, q.Prompt)
 		if q.AfterSetup {
 			if held, err := d.holdStart(w, q, nil); err != nil || held {
 				return store.Session{WorkspaceID: w.ID}, err

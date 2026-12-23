@@ -99,7 +99,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 
 | Board | Title | Was |
 |---|---|---|
-| 501 | New workspace: the composer creates it | 20 |
+| 501 | New workspace: start it now, the prompt can wait | 20 |
 | 502 | Where a new workspace works: the place chip | 20b |
 | 503 | Naming the branch: the place menu’s Branch field | 20e |
 | 504 | Direct workspaces sharing the project folder | 20c |

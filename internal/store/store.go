@@ -285,6 +285,11 @@ type Workspace struct {
 	// ArchivedBy says who archived the workspace: "" the person,
 	// ArchivedByAuto the daemon's sweep (project archive_landed).
 	ArchivedBy string `json:"archived_by,omitempty"`
+	// BranchAuto: the workspace was created with nothing typed, so its
+	// name is a word from sulky's list (workspace.Words) and so is its new
+	// branch sulky/<name>, which the first prompt renames once, before the
+	// agent runs (session.start). False once an agent has started.
+	BranchAuto bool `json:"branch_auto,omitempty"`
 }
 
 // ArchivedByAuto is Workspace.ArchivedBy of a workspace the daemon archived
@@ -495,8 +500,8 @@ func (s *Store) CreateWorkspace(w Workspace) error {
 	if w.PortBase > 0 {
 		port = w.PortBase
 	}
-	if _, err := tx.Exec(`INSERT INTO workspace(id,project_id,name,kind,path,port_base,state,state_detail,created_at,title,title_by_person,spawned_by,restored_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		w.ID, w.ProjectID, w.Name, w.Kind, w.Path, port, w.State, nullStr(w.StateDetail), w.CreatedAt, nullStr(w.Title), boolInt(w.TitleByPerson), nullStr(w.SpawnedBy), nullStr(w.RestoredFrom)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO workspace(id,project_id,name,kind,path,port_base,state,state_detail,created_at,title,title_by_person,spawned_by,restored_from,branch_auto) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		w.ID, w.ProjectID, w.Name, w.Kind, w.Path, port, w.State, nullStr(w.StateDetail), w.CreatedAt, nullStr(w.Title), boolInt(w.TitleByPerson), nullStr(w.SpawnedBy), nullStr(w.RestoredFrom), boolInt(w.BranchAuto)); err != nil {
 		return err
 	}
 	for _, r := range w.Repos {
@@ -510,13 +515,13 @@ func (s *Store) CreateWorkspace(w Workspace) error {
 
 const wsCols = `id,project_id,name,kind,path,COALESCE(port_base,0),state,COALESCE(state_detail,''),COALESCE(state_since,0),COALESCE(notified_since,0),created_at,COALESCE(archived_at,0),COALESCE(state_message,''),
 	EXISTS(SELECT 1 FROM pending_start p WHERE p.workspace_id=workspace.id),COALESCE(title,''),title_by_person,COALESCE(spawned_by,''),
-	COALESCE((SELECT pw.project_id||'/'||pw.name FROM session ps JOIN workspace pw ON pw.id=ps.workspace_id WHERE ps.id=workspace.spawned_by),''),COALESCE(restored_from,''),COALESCE(archived_by,'')`
+	COALESCE((SELECT pw.project_id||'/'||pw.name FROM session ps JOIN workspace pw ON pw.id=ps.workspace_id WHERE ps.id=workspace.spawned_by),''),COALESCE(restored_from,''),COALESCE(archived_by,''),branch_auto`
 
 func scanWS(sc interface{ Scan(...any) error }) (Workspace, error) {
 	var w Workspace
 	var stateMsg string
 	err := sc.Scan(&w.ID, &w.ProjectID, &w.Name, &w.Kind, &w.Path, &w.PortBase, &w.State, &w.StateDetail, &w.StateSince, &w.NotifiedSince, &w.CreatedAt, &w.ArchivedAt, &stateMsg, &w.StartPending,
-		&w.Title, &w.TitleByPerson, &w.SpawnedBy, &w.SpawnedByWorkspace, &w.RestoredFrom, &w.ArchivedBy)
+		&w.Title, &w.TitleByPerson, &w.SpawnedBy, &w.SpawnedByWorkspace, &w.RestoredFrom, &w.ArchivedBy, &w.BranchAuto)
 	w.StateMessage = decodeMessage(stateMsg)
 	return w, err
 }

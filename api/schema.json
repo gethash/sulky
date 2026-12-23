@@ -6808,6 +6808,9 @@
         "archived_by": {
           "type": "string"
         },
+        "branch_auto": {
+          "type": "boolean"
+        },
         "created_at": {
           "type": "integer"
         },

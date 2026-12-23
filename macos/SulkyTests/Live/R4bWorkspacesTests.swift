@@ -52,6 +52,27 @@ struct R4bWorkspacesTests {
         }
     }
 
+    /// ↩ with nothing typed (board 501): the daemon names the workspace
+    /// with a word, makes sulky/<word> and starts no agent; the dry run
+    /// already says the word, and the first prompt renames the branch.
+    @Test func createWithNothingTypedOpensTheWorkspaceWithoutAnAgent() async throws {
+        try await withApp { d, model, api in
+            let draft = NewWorkspaceDraft(project: "web", fixed: true, app: model)
+            await draft.refreshPreview(prompt: "")
+            #expect(draft.newBranchName == "sulky/linden", "the dry run names the word")
+            #expect(await draft.create(prompt: "", attachments: []))
+            try await waitUntil("the workspace") { model.row("web/linden")?.workspace.state == WorkspaceState.ready }
+            let row = try #require(model.row("web/linden"))
+            #expect(row.workspace.branchAuto && row.workspace.repos.first?.branch == "sulky/linden")
+            #expect(row.session == nil, "no agent starts")
+            #expect(model.selection == .entry("web/linden"))
+            // The first prompt starts the agent and names the branch once.
+            _ = try await startSession(api, workspace: "web/linden", prompt: "round shipping", create: false)
+            try await waitUntil("the branch is renamed") { model.row("web/linden")?.workspace.repos.first?.branch == "sulky/round-shipping" }
+            #expect(model.row("web/linden")?.workspace.branchAuto == false)
+        }
+    }
+
     /// New Workspace with a setup script and a first prompt: the daemon
     /// holds the start (`after_setup`) and starts the session once setup is
     /// ready; after a failed setup the start waits for a rerun that works.

@@ -91,26 +91,38 @@ struct SessionView: View {
         // Drop files anywhere on the session: they join the composer's
         // attachments, with a visible target while you drag.
         .dropDestination(for: URL.self) { urls, _ in
+            // While creating, the files join the new workspace's composer.
+            if let draft = model.creating {
+                for url in urls where url.isFileURL { draft.composer.prefill(text: "", attach: url.path) }
+                return true
+            }
             guard model.session.row != nil else { return false }
             for url in urls where url.isFileURL {
                 NotificationCenter.default.post(name: .prefillComposer, object: nil, userInfo: ["attach": url.path])
             }
             return true
-        } isTargeted: { dropping = $0 && model.session.row != nil }
+        } isTargeted: { dropping = $0 && (model.creating != nil || model.session.row != nil) }
         .overlay {
-            if dropping, let row = model.session.row {
-                RoundedRectangle(cornerRadius: Radius.panel)
-                    .strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                    .overlay {
-                        Text("Drop to attach to \(row.workspace.displayTitle)", comment: "Session: files dragged over it")
-                            .font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
-                            .padding(.horizontal, Space.s4).padding(.vertical, Space.s2)
-                            .background(Palette.raised, in: Capsule())
-                    }
-                    .padding(Space.s3)
-                    .allowsHitTesting(false)
+            if dropping, model.creating != nil {
+                dropTarget(Text("Drop to attach to the new workspace", comment: "New workspace: files dragged over it"))
+            } else if dropping, let row = model.session.row {
+                dropTarget(Text("Drop to attach to \(row.workspace.displayTitle)", comment: "Session: files dragged over it"))
             }
         }
+    }
+
+    /// The dashed frame and its words while files are dragged over.
+    private func dropTarget(_ words: Text) -> some View {
+        RoundedRectangle(cornerRadius: Radius.panel)
+            .strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            .overlay {
+                words
+                    .font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
+                    .padding(.horizontal, Space.s4).padding(.vertical, Space.s2)
+                    .background(Palette.raised, in: Capsule())
+            }
+            .padding(Space.s3)
+            .allowsHitTesting(false)
     }
 }
 
