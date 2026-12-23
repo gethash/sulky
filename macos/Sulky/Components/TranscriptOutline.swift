@@ -19,12 +19,12 @@ enum OutlineTarget: Equatable, Sendable {
 /// One row of the panel, worded.
 struct OutlineRowModel: Identifiable, Equatable {
     struct Turn: Equatable {
-        var label: String
         var title: String
         /// The agent started this turn itself: no prompt of yours, the title in `dim`.
         var quiet: Bool
-        /// “from Plan the checkout rework”, in `ink` at the start of the facts line.
+        /// “from Plan the checkout rework”, in `ink` at the end of the facts line.
         var from: String?
+        /// “Turn 4 · 14:02 · 1m 40s · 2 files”: number and start time lead.
         var facts: String
         var dot: TranscriptOutline.Dot?
         /// The whole prompt and when it went out.
@@ -40,12 +40,16 @@ struct OutlineRowModel: Identifiable, Equatable {
     var id: String
     var kind: Kind
     var target: OutlineTarget?
-    /// The turn (or heading) in view: the bar.
+    /// The turn (or heading) in view: the band and the long tick.
     var current = false
     /// What VoiceOver says.
     var spoken = ""
 
     var selectable: Bool { target != nil }
+
+    /// The rail's tick this row stands for: a turn's (or, in the plan window,
+    /// a heading's); a transcript heading has none.
+    var railItem: Int? { if case .item(let i)? = target { i } else { nil } }
 }
 
 /// What the rail and its panel are made of.
@@ -117,13 +121,13 @@ enum OutlineWords {
             let name = started ? String(localized: "Started by the agent", comment: "Outline: a turn the agent began itself, no prompt of yours")
                 : t.prompt.replacingOccurrences(of: "\n", with: " ")
             let from = t.from.map { String(localized: "from \(title($0))", comment: "Outline: a prompt another workspace's agent sent; the planner's title") }
-            let words = facts(f)
             let at = t.startedAt > 0 ? clockTime(unixSeconds: t.startedAt / 1000) : ""
+            let words = [label, at, facts(f)].filter { !$0.isEmpty }.joined(separator: " · ")
             let spoken = [label, name, from, facts(f, wide: true), i == current ? String(localized: "current", comment: "Outline for VoiceOver: the turn in view") : nil]
                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
             out.append(OutlineRowModel(
                 id: "t\(i)",
-                kind: .turn(.init(label: label, title: name, quiet: started, from: from, facts: words, dot: TranscriptOutline.dot(t),
+                kind: .turn(.init(title: name, quiet: started, from: from, facts: words, dot: TranscriptOutline.dot(t),
                                   tooltip: [at, t.prompt].filter { !$0.isEmpty }.joined(separator: " · "))),
                 target: .item(i), current: i == current, spoken: spoken))
             for (j, h) in t.headings.enumerated() {
@@ -138,7 +142,7 @@ enum OutlineWords {
         return out
     }
 
-    /// The plan window's rows: its headings, the one in view with the bar.
+    /// The plan window's rows: its headings, the one in view with the band.
     static func rows(_ headings: [PlanOutline.Heading], current: Int?) -> [OutlineRowModel] {
         headings.enumerated().map { i, h in
             OutlineRowModel(id: "p\(i)", kind: .heading(level: h.level, text: h.text), target: .item(i), current: i == current,
@@ -158,6 +162,8 @@ enum OutlineWords {
     /// The panel shows, for the pointer or the keyboard.
     private(set) var open = false
     private(set) var keyboard = false
+    /// Staged open (tests, the gallery): the panel stands as it is, no motion.
+    private(set) var instant = false
     /// The row ↩ goes to (keyboard) or the pointer is over.
     var cursor: String?
     @ObservationIgnored private var overRail = false
@@ -213,6 +219,7 @@ enum OutlineWords {
         let was = open
         open = false
         keyboard = false
+        instant = false
         overPanel = false
         cursor = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
@@ -270,6 +277,7 @@ enum OutlineWords {
 
     /// For tests and the gallery: opens without a pointer.
     func stage(_ open: OutlineStage.Open) {
+        if open != .none { instant = true }
         switch open {
         case .none: break
         case .hover(let row):
@@ -285,6 +293,21 @@ enum OutlineWords {
 
 // MARK: - Host
 
+/// Where the rail's ticks stand, for the panel that grows out of them.
+struct OutlineRailPlace: Equatable {
+    var shown: Range<Int>
+    var pitch: Double
+
+    /// The tick's centre relative to the scroller's vertical centre (the rail
+    /// and the panel are both centred there); nil for a tick the rail does not show.
+    func centre(of item: Int) -> CGFloat? {
+        guard shown.contains(item) else { return nil }
+        return (CGFloat(item - shown.lowerBound) + 0.5 - CGFloat(shown.count) / 2) * pitch
+    }
+
+    var height: CGFloat { CGFloat(shown.count) * pitch }
+}
+
 /// The rail and its panel over the trailing edge of a scroller: an overlay
 /// that takes hits only on the rail and the panel.
 struct OutlineHost: View {
@@ -298,33 +321,40 @@ struct OutlineHost: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var focused: Bool
 
-    /// The hit area: 24 pt wide, 16 pt from the trailing edge.
+    /// The rail's hit area: 24 pt wide, its ticks' right edge 16 pt from the
+    /// trailing edge.
     static let hitWidth: CGFloat = 24
     static let edge: CGFloat = 16
-    /// The panel stands 8 pt from the hit area.
-    static let panelEdge: CGFloat = edge + hitWidth + 8
-    static let panelWidth: CGFloat = 340
+    /// The panel takes the rail's place: 4 pt from the trailing edge, with a
+    /// 30 pt column of ticks whose right edge is 12 pt inside it, which puts
+    /// them where the rail's ticks stand.
+    static let panelEdge: CGFloat = 4
+    static let panelWidth: CGFloat = 344
+    static let tickColumn: CGFloat = 30
+    static let tickInset: CGFloat = edge - panelEdge
 
     var body: some View {
         GeometryReader { geo in
             let rail = TranscriptOutline.rail(count: spec.ticks, current: spec.current, height: geo.size.height)
+            let place = showsRail && spec.ticks > 0 ? OutlineRailPlace(shown: rail.shown, pitch: rail.pitch) : nil
             ZStack(alignment: .trailing) {
-                if showsRail, spec.ticks > 0 {
-                    railView(rail)
+                if let place {
+                    railView(rail, place)
                         .padding(.trailing, Self.edge)
                 }
                 if state.open {
-                    OutlinePanel(spec: spec, state: state, maxHeight: max(120, geo.size.height - 32), select: select)
+                    OutlinePanel(spec: spec, state: state, place: place, maxHeight: max(120, geo.size.height - 32), select: select)
                         .padding(.trailing, Self.panelEdge)
                         .focusable(state.keyboard)
                         .focusEffectDisabled()
                         .focused($focused)
                         .onKeyPress(phases: [.down, .repeat]) { key($0) }
-                        .transition(reduceMotion ? .identity : .opacity)
+                        // The panel moves itself when it opens; closing is a quick fade.
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
-            .animation(reduceMotion ? nil : .easeOut(duration: Motion.duration), value: state.open)
+            .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.12), value: state.open)
         }
         .onChange(of: state.open) { _, open in
             if open, state.keyboard { DispatchQueue.main.async { focused = true } }
@@ -334,11 +364,16 @@ struct OutlineHost: View {
         }
     }
 
-    private func railView(_ rail: TranscriptOutline.Rail) -> some View {
+    /// The rail stays in the tree (its hit area is under the panel, which
+    /// keeps the hover) but is not drawn while the panel stands in its place:
+    /// at once when the ticks travel, with a cross-fade under Reduce Motion.
+    private func railView(_ rail: TranscriptOutline.Rail, _ place: OutlineRailPlace) -> some View {
         let shown = Array(rail.shown)
         return OutlineRail(dots: shown.map { spec.dots[$0] }, current: spec.current.flatMap { shown.firstIndex(of: $0) },
                            pitch: rail.pitch, contrast: contrast)
-            .frame(width: Self.hitWidth, height: CGFloat(shown.count) * rail.pitch)
+            .frame(width: Self.hitWidth, height: place.height)
+            .opacity(state.open ? 0 : 1)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : state.open ? nil : .easeOut(duration: 0.12), value: state.open)
             .contentShape(Rectangle())
             .onHover { state.railHover($0) }
             .accessibilityElement(children: .ignore)
@@ -412,18 +447,49 @@ struct OutlineRail: View {
 
 // MARK: - The panel
 
-/// The list: `raised`, radius 12, a 0.5 pt edge, 340 pt wide, rows inset 6 pt.
-/// As tall as its rows up to `maxHeight`, then it scrolls inside with a fade
-/// at the cut edges and opens with the turn in view in sight.
+/// The list that grows out of the rail: glass (`raised` at 80 % over the
+/// system material; opaque `raised` under Reduce Transparency and Increase
+/// Contrast), radius 16, 344 pt wide, rows in a grid of a text block and a
+/// 30 pt column of ticks on the trailing side. As tall as its rows up to
+/// `maxHeight`, then it scrolls inside with a fade at the cut edges and opens
+/// with the turn in view in sight.
+///
+/// Opening is one spring: the ticks travel from where the rail draws them to
+/// their rows, the glass grows to the leading side from the tick column, the
+/// words fade in a moment later. Without a rail to grow from (⇧⌘O on a short
+/// run) or under Reduce Motion the panel fades in whole and nothing travels.
 struct OutlinePanel: View {
     let spec: OutlineSpec
     let state: OutlineState
+    /// The rail the panel grows out of; nil when none shows.
+    let place: OutlineRailPlace?
     let maxHeight: CGFloat
     let select: (OutlineRowModel) -> Void
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var content: CGFloat = 0
+    @State private var size: CGSize = .zero
     @State private var atTop = true
     @State private var atBottom = false
+    /// The spring's target: false while the panel still looks like the rail.
+    @State private var opened: Bool
+
+    init(spec: OutlineSpec, state: OutlineState, place: OutlineRailPlace?, maxHeight: CGFloat, select: @escaping (OutlineRowModel) -> Void) {
+        self.spec = spec
+        self.state = state
+        self.place = place
+        self.maxHeight = maxHeight
+        self.select = select
+        _opened = State(initialValue: state.instant)
+    }
+
+    private static let space = "outline.panel"
+    private static let spring = Animation.smooth(duration: 0.22)
+
+    private var travels: Bool { place != nil && !reduceMotion && !state.instant }
+    private var opaque: Bool { reduceTransparency || contrast == .increased }
 
     var body: some View {
         let foot = state.keyboard
@@ -433,6 +499,8 @@ struct OutlinePanel: View {
                     VStack(spacing: 0) {
                         ForEach(spec.rows) { row in
                             OutlineRowView(row: row, plan: spec.plan, active: state.cursor == row.id,
+                                           travel: travels ? Travel(opened: opened, panelHeight: size.height, centre: row.railItem.flatMap { place?.centre(of: $0) }, space: Self.space) : nil,
+                                           opened: opened,
                                            hover: { inside in
                                                if inside, row.selectable { state.cursor = row.id }
                                                else if !inside, state.cursor == row.id, !state.keyboard { state.cursor = nil }
@@ -441,11 +509,11 @@ struct OutlinePanel: View {
                                 .id(row.id)
                         }
                     }
-                    .padding(.vertical, 6)
+                    .padding(.top, 8).padding(.bottom, 6).padding(.leading, 6)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { content = $0 }
                 }
                 .scrollIndicators(.never)
-                .frame(height: min(max(content, 1), maxHeight - (foot ? 30 : 0)))
+                .frame(height: min(max(content, 1), maxHeight - (foot ? 33 : 0)))
                 .onScrollGeometryChange(for: [Bool].self) { g in
                     [g.contentOffset.y <= 0.5, g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 0.5]
                 } action: { _, v in
@@ -461,55 +529,127 @@ struct OutlinePanel: View {
                     if state.keyboard, let id { proxy.scrollTo(id) }
                 }
             }
-            if foot {
-                Text("↑↓ move · ↩ jump · esc closes", comment: "Outline: the keyboard list's foot")
-                    .font(.style(.meta)).foregroundStyle(Palette.dim)
-                    .padding(.horizontal, Space.s4).padding(.top, 7).padding(.bottom, 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 0.5) }
-                    .padding(.top, 4)
-            }
+            if foot { keys }
         }
         .frame(width: OutlineHost.panelWidth)
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(contrast == .increased ? Palette.lineStrong : Palette.line, lineWidth: 0.5))
-        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
-        .contentShape(RoundedRectangle(cornerRadius: Radius.card))
+        .clipShape(shape)
+        .background { glass }
+        .coordinateSpace(name: Self.space)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        // Without a rail to grow from the panel fades in whole.
+        .opacity(travels || opened ? 1 : 0)
+        .contentShape(shape)
         .onHover { state.panelHover($0) }
+        .task {
+            guard !opened else { return }
+            // One pass for the rows to lay out and the list to scroll to the
+            // turn in view, so the ticks know where they travel from.
+            try? await Task.sleep(for: .milliseconds(30))
+            withAnimation(travels ? Self.spring : .easeOut(duration: 0.15)) { opened = true }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Outline", comment: "Outline: the panel's accessibility name; Go › Show Outline…"))
         .accessibilityIdentifier(spec.plan ? "plan.outline.panel" : "transcript.outline.panel")
     }
 
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16) }
+
+    /// The glass: it grows to the leading side from the tick column while the
+    /// ticks travel, and is there at once when nothing does.
+    private var glass: some View {
+        let grown = opened || !travels
+        let from = CGSize(width: OutlineHost.tickColumn / OutlineHost.panelWidth,
+                          height: size.height > 0 ? min(1, max(place?.height ?? 0, 24) / size.height) : 1)
+        return ZStack {
+            if opaque {
+                shape.fill(Palette.raised)
+            } else {
+                shape.fill(.regularMaterial)
+                shape.fill(Palette.raised.opacity(0.8))
+            }
+        }
+        .overlay(shape.strokeBorder(Palette.lineStrong, lineWidth: 0.5))
+        .overlay {
+            if !opaque {
+                // A hairline of light inside the top edge.
+                shape.strokeBorder(Color.white.opacity(scheme == .dark ? 0.12 : 0.35), lineWidth: 0.5)
+                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.1)))
+            }
+        }
+        .shadow(color: .black.opacity(scheme == .dark ? 0.4 : 0.18), radius: 14, y: 5)
+        .scaleEffect(x: grown ? 1 : from.width, y: grown ? 1 : from.height, anchor: .trailing)
+        .opacity(grown ? 1 : 0)
+    }
+
+    /// The keyboard list's foot: a hairline, then keys and their words.
+    private var keys: some View {
+        HStack(spacing: 16) {
+            hint(["↑", "↓"]) { Text("move", comment: "Outline: the keyboard list's foot, after the arrow keys") }
+            hint(["↩"]) { Text("jump", comment: "Outline: the keyboard list's foot, after the return key") }
+            hint(["esc"]) { Text("close", comment: "Outline: the keyboard list's foot, after the escape key") }
+        }
+        .font(.style(.meta)).foregroundStyle(Palette.dim)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.lineStrong).frame(height: 0.5) }
+    }
+
+    private func hint(_ caps: [String], @ViewBuilder word: () -> Text) -> some View {
+        HStack(spacing: 3) {
+            ForEach(caps, id: \.self) { KeyCap($0) }
+            word().padding(.leading, 2)
+        }
+    }
+
     private func fade(top: Bool) -> some View {
-        LinearGradient(colors: [Palette.raised, Palette.raised.opacity(0)], startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top)
-            .frame(height: top ? 18 : 28)
+        LinearGradient(colors: [Palette.raised.opacity(0.92), Palette.raised.opacity(0)], startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top)
+            .frame(height: top ? 18 : 36)
             .allowsHitTesting(false)
     }
 }
 
-/// A row of the panel: a turn (label, prompt, facts line, dot) or a heading.
+/// What a row needs to send its tick travelling from the rail.
+private struct Travel: Equatable {
+    var opened: Bool
+    var panelHeight: CGFloat
+    /// The rail's tick for this row, from the scroller's centre; nil when the
+    /// rail does not show one (the tick fades in at its row instead).
+    var centre: CGFloat?
+    var space: String
+}
+
+/// A row of the panel: a turn or a heading as a text block and a tick in the
+/// trailing column.
 private struct OutlineRowView: View {
     let row: OutlineRowModel
     let plan: Bool
     let active: Bool
+    let travel: Travel?
+    let opened: Bool
     let hover: (Bool) -> Void
     let select: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// The tick column's centre in the panel while it stands on the rail.
+    @State private var tickMid: CGFloat?
 
     var body: some View {
-        Group {
-            switch row.kind {
-            case .turn(let t): turn(t)
-            case .heading(let level, let text): heading(level, text)
-            case .more(let n):
-                Text("+\(n) more", comment: "Outline: headings left out after the first 8")
-                    .font(.style(.meta)).foregroundStyle(Palette.faint)
-                    .padding(.leading, 68).padding(.vertical, 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .top, spacing: 0) {
+            Group {
+                switch row.kind {
+                case .turn(let t): turnText(t)
+                case .heading(let level, let text): headingText(level, text)
+                case .more(let n):
+                    Text("+\(n) more", comment: "Outline: headings left out after the first 8")
+                        .font(.style(.meta)).foregroundStyle(Palette.faint)
+                        .padding(.leading, 22).padding(.vertical, 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
+            .padding(.trailing, 4)
+            .opacity(travel == nil || opened ? 1 : 0)
+            .animation(.easeOut(duration: 0.12).delay(0.06), value: opened)
+            tickColumn
         }
-        .padding(.horizontal, 6)
         .contentShape(Rectangle())
         .onHover(perform: hover)
         .onTapGesture { if row.selectable { select() } }
@@ -519,68 +659,130 @@ private struct OutlineRowView: View {
         .accessibilityIdentifier("outline.row.\(row.id)")
     }
 
-    private func turn(_ t: OutlineRowModel.Turn) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            Text(verbatim: t.label).font(.style(.meta)).foregroundStyle(Palette.dim)
-                .frame(width: 46, height: 18, alignment: .leading)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) {
-                    Text(verbatim: t.title).font(.style(.body)).foregroundStyle(t.quiet ? Palette.dim : Palette.ink)
-                        .lineLimit(1).truncationMode(.tail)
-                        .padding(.trailing, 8)
-                    Spacer(minLength: 0)
-                    dot(t.dot)
-                }
-                .frame(height: 18)
-                factsLine(t)
-                    .font(.style(.meta)).lineLimit(1).truncationMode(.tail)
-                    .frame(height: 14, alignment: .leading)
-            }
+    // MARK: Text blocks
+
+    private func turnText(_ t: OutlineRowModel.Turn) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: t.title)
+                .font(.system(size: 13, weight: row.current ? .semibold : .regular))
+                .foregroundStyle(t.quiet ? Palette.dim : Palette.ink)
+                .lineLimit(1).truncationMode(.tail)
+                .frame(height: 18, alignment: .leading)
+            factsLine(t)
+                .font(.system(size: 11)).monospacedDigit().lineLimit(1).truncationMode(.tail)
+                .frame(height: 15, alignment: .leading)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(active ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
-        .overlay(alignment: .leading) {
-            if row.current {
-                RoundedRectangle(cornerRadius: 1).fill(Palette.ink).frame(width: 2).padding(.vertical, 8).padding(.leading, 3)
-            }
-        }
+        .background(fill, in: RoundedRectangle(cornerRadius: 9))
         .help(t.tooltip)
     }
 
-    @ViewBuilder private func dot(_ d: TranscriptOutline.Dot?) -> some View {
-        switch d {
-        case .waiting?: Circle().fill(Palette.signal).frame(width: 6, height: 6)
-        case .failed?: Circle().fill(Palette.red).frame(width: 6, height: 6)
-        case .running?: Circle().strokeBorder(Palette.dim, lineWidth: 1.5).frame(width: 6, height: 6)
-        case nil: Color.clear.frame(width: 6, height: 6)
-        }
-    }
-
+    /// Number and time lead; a planner's title ends the line in `ink`.
     private func factsLine(_ t: OutlineRowModel.Turn) -> Text {
         var runs = TextRuns()
-        if let from = t.from {
-            runs.add(from, Palette.ink)
-            if !t.facts.isEmpty { runs.add(" · ", Palette.dim) }
-        }
         runs.add(t.facts, Palette.dim)
+        if let from = t.from {
+            runs.add(" · ", Palette.dim)
+            runs.add(from, Palette.ink, font: .system(size: 11, weight: .medium))
+        }
         return runs.text
     }
 
-    private func heading(_ level: Int, _ text: String) -> some View {
-        let indent: CGFloat = plan ? 16 + CGFloat(level - 1) * 12 : 68 + CGFloat(level - 1) * 10
+    private func headingText(_ level: Int, _ text: String) -> some View {
+        let step = CGFloat(level - 1) * 12
         return Text(verbatim: text)
-            .font(.system(size: 12)).foregroundStyle(Palette.dim)
+            .font(.system(size: 12, weight: plan && row.current ? .semibold : .regular))
+            .foregroundStyle(plan && row.current ? Palette.ink : Palette.dim)
             .lineLimit(1).truncationMode(.tail)
-            .padding(.leading, indent).padding(.trailing, 10).padding(.vertical, 1)
+            .padding(.leading, plan ? 10 + step : 22 + step).padding(.trailing, 10)
+            .padding(.vertical, plan ? 3 : 1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(active ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(alignment: .leading) {
-                // The plan's heading in view carries the bar too: its rows are all headings.
-                if row.current {
-                    RoundedRectangle(cornerRadius: 1).fill(Palette.ink).frame(width: 2).padding(.vertical, 3).padding(.leading, 3)
-                }
+            .background(fill, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// The pointer's or the cursor's `fill-2` over the turn in view's `fill-1`.
+    private var fill: Color {
+        active ? Palette.fill2 : row.current ? Palette.fill1 : .clear
+    }
+
+    // MARK: The tick column
+
+    /// Height of the first line, where the tick stands level.
+    private var lineHeight: CGFloat {
+        switch row.kind {
+        case .turn: 18
+        case .heading: plan ? 24 : 20
+        case .more: 0
+        }
+    }
+
+    private var lineTop: CGFloat {
+        switch row.kind {
+        case .turn: 6
+        default: 0
+        }
+    }
+
+    private var tickColumn: some View {
+        let faint = contrast == .increased ? Palette.dim : Palette.faint
+        let tick: (width: CGFloat, height: CGFloat, color: Color, opacity: Double)? = {
+            switch row.kind {
+            case .turn:
+                return (active ? 12 : row.current ? 12 : 6, 2, active ? Palette.dim : row.current ? Palette.ink : faint, 1)
+            case .heading:
+                if plan { return (active || row.current ? 12 : 6, 2, row.current && !active ? Palette.ink : active ? Palette.dim : faint, 1) }
+                return active ? (6, 1.5, Palette.dim, 1) : (3, 1.5, faint, 0.7)
+            case .more:
+                return nil
             }
+        }()
+        let dot: TranscriptOutline.Dot? = { if case .turn(let t) = row.kind { t.dot } else { nil } }()
+        return ZStack(alignment: .trailing) {
+            if let tick {
+                RoundedRectangle(cornerRadius: tick.height / 2).fill(tick.color).opacity(tick.opacity)
+                    .frame(width: tick.width, height: tick.height)
+                    .padding(.trailing, OutlineHost.tickInset)
+            }
+            if let dot {
+                dotView(dot).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -1)
+            }
+        }
+        .frame(width: OutlineHost.tickColumn, height: lineHeight)
+        .padding(.top, lineTop)
+        .modifier(TickTravel(travel: travel, tickMid: $tickMid))
+    }
+
+    @ViewBuilder private func dotView(_ d: TranscriptOutline.Dot) -> some View {
+        switch d {
+        case .waiting: Circle().fill(Palette.signal).frame(width: 5, height: 5)
+        case .failed: Circle().fill(Palette.red).frame(width: 5, height: 5)
+        case .running: Circle().strokeBorder(Palette.dim, lineWidth: 1).frame(width: 5, height: 5)
+        }
+    }
+}
+
+/// A tick column that starts where the rail draws its tick and travels to its
+/// row; one with no tick on the rail fades in at its row. It measures only
+/// while it still stands on the rail, so scrolling the list costs nothing.
+private struct TickTravel: ViewModifier {
+    let travel: Travel?
+    @Binding var tickMid: CGFloat?
+
+    func body(content: Content) -> some View {
+        if let travel {
+            // Until the panel and the row are measured the tick stays unseen.
+            let delta = travel.centre.flatMap { c in tickMid.map { c - ($0 - travel.panelHeight / 2) } }
+            let measured = travel.panelHeight > 0 && (travel.centre == nil || tickMid != nil)
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(travel.space)).midY } action: { y in
+                    if !travel.opened { tickMid = y }
+                }
+                .offset(y: travel.opened ? 0 : delta ?? 0)
+                .opacity(travel.opened ? 1 : travel.centre != nil && measured ? 1 : 0)
+        } else {
+            content
+        }
     }
 }
 
