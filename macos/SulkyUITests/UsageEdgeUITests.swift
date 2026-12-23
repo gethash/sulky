@@ -77,8 +77,8 @@ final class UsageEdgeUITests: XCTestCase {
         // The range at the trailing edge, as the Diff window's Commit….
         XCTAssertLessThan(w.maxX - range.frame.maxX, 40, "\(state): the range trailing")
 
-        // The split view's sidebar button (⌃⌘S reaches only the main
-        // window's sidebar): the title moves into the title bar.
+        // The split view's sidebar button: the title moves into the
+        // title bar. ⌃⌘S follows below.
         let toggle = usage.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "sidebar", "sidebar")).firstMatch
         XCTAssertTrue(toggle.exists, "the sidebar button")
         toggle.click()
@@ -93,5 +93,14 @@ final class UsageEdgeUITests: XCTestCase {
         XCTAssertLessThan(hidden.minX - w.minX, 200, "sidebar hidden, title \(Int(hidden.minX))–\(Int(hidden.maxX)): beside the lights and the sidebar button")
         XCTAssertLessThan(hidden.midY - w.minY, 52, "sidebar hidden, title y \(Int(hidden.midY)): in the title bar")
         XCTAssertLessThan(w.maxX - range.frame.maxX, 40, "sidebar hidden, range \(Int(range.frame.minX))–\(Int(range.frame.maxX)) in a window to \(Int(w.maxX)): trailing")
+
+        // ⌃⌘S shows and hides this window's sidebar, as in the main window.
+        t.app.typeKey("s", modifierFlags: [.control, .command])
+        let back = await t.holds(within: 3) { all.exists && all.isHittable }
+        XCTAssertTrue(back, "⌃⌘S shows the sidebar again: All accounts at \(Int(all.frame.minX))–\(Int(all.frame.maxX))")
+        t.app.typeKey("s", modifierFlags: [.control, .command])
+        let hiddenAgain = await t.holds(within: 3) { !all.exists || !all.isHittable }
+        XCTAssertTrue(hiddenAgain, "⌃⌘S hides it again: All accounts at \(Int(all.frame.minX))–\(Int(all.frame.maxX))")
+        XCTAssertTrue(t.app.windows["Usage"].exists, "⌃⌘S acts on the Usage window, which stays in front")
     }
 }
