@@ -67,4 +67,17 @@ import Testing
         d.branchField = "mine"
         #expect(!d.branchFromWord)
     }
+
+    /// Each new word cancels the dry run still waiting; the cancelled call
+    /// is no refusal, so the plan line never flashes red while typing.
+    @Test func cancelledDryRunIsNoRefusal() async {
+        let app = AppModel(settings: AppSettings(store: MemoryStore()))
+        for also in [[], ["blog"]] {
+            let d = NewWorkspaceDraft(staged: "shop", config: Fixtures.shopConfig, preview: nil, branches: [], app: app, also: also)
+            let t = Task { @MainActor in await d.refreshPreview(prompt: "manc") }
+            t.cancel()
+            await t.value
+            #expect(d.refusal == nil, "projects: \(["shop"] + also)")
+        }
+    }
 }
