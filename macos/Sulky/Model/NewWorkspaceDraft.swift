@@ -517,6 +517,10 @@ enum Place: String, CaseIterable {
             preview = w
             refusal = nil
             nameTaken = nil
+        } catch is CancellationError {
+            // A newer word replaced this dry run: its answer is the one to
+            // show, not a refusal in red.
+            return
         } catch {
             guard p == project else { return }
             if case .rpc(let rpc) = SulkyError(error), let m = rpc.errorMessage, m.id == "workspace_name_taken" {
@@ -557,6 +561,8 @@ enum Place: String, CaseIterable {
             guard ids == targetIDs else { return }
             manyPreview = r
             refusal = nil
+        } catch is CancellationError {
+            return
         } catch {
             guard ids == targetIDs else { return }
             manyPreview = nil
