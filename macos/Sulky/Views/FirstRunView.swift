@@ -617,23 +617,23 @@ private struct AlertsStep: View {
     }
 }
 
-/// A drawn sample of an approval notification (Notification component):
-/// the app icon, “sulky · Round tax per order · shop” (the workspace's
-/// title, then its project, as `Notifier` writes it), the ask and its
-/// buttons.
+/// A drawn sample of an approval notification (Notification component,
+/// board 103): the app icon, the workspace's title, the state word and
+/// project, the ask and its buttons – the three lines `Notifier` writes.
 private struct NotificationSample: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage ?? NSImage()).resizable().frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(verbatim: String(localized: "sulky · \(String(localized: "Round tax per order", comment: "Notification sample: a workspace's title")) · \("shop")",
-                                          comment: "Notification title: a workspace by its title, then its project"))
+                    Text("Round tax per order", comment: "Notification sample: a workspace's title")
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     Text("now", comment: "Notification sample: its age").font(.style(.meta)).foregroundStyle(Palette.dim)
                 }
-                Text("Approval needed: Run npm test -- --watch=false", comment: "Notification sample: the ask")
+                Text(verbatim: String(localized: StateStyle(SessionState.needsApproval).word) + " · shop")
+                    .font(.system(size: 13, weight: .medium))
+                Text(verbatim: "Run npm test -- --watch=false")
                 HStack(spacing: 6) {
                     ForEach([String(localized: "Allow Once", comment: "Notification action"), String(localized: "Deny", comment: "Notification action"),
                              String(localized: "Options", comment: "Notification sample: more actions")], id: \.self) { title in

@@ -134,6 +134,37 @@ extension Message {
         }
     }
 
+    /// One line of a notification's body as the banner shows it (board
+    /// 110): only what it is about, since the subtitle already says the
+    /// state – the tool call, the agent's last line, the error. nil for an
+    /// id this build does not know.
+    func notificationWhat(state: String) -> String? {
+        func arg(_ name: String) -> String { args[name] ?? "" }
+        switch id {
+        case "approval_needed":
+            return [arg("title"), arg("detail")].filter { !$0.isEmpty }.joined(separator: "\n")
+        case "waiting_for_input":
+            return arg("summary")
+        case "rate_limited":
+            guard let resets = Int(arg("resets_at")) else { return arg("error") }
+            let at = Date(timeIntervalSince1970: TimeInterval(resets)).formatted(date: .omitted, time: .shortened)
+            return String(localized: "\(arg("error")) – resets at \(at)", comment: "Notification body under the subtitle “rate limit”: the error, then when the limit lifts")
+        case "stalled":
+            return String(localized: "No activity for a while", comment: "Notification body under the subtitle “stalled”")
+        case "workspace_proposed":
+            // “tax-tests”, “tax-tests and 2 more”.
+            guard let more = Int(arg("more")), more > 0 else { return arg("title") }
+            return String(localized: "\(arg("title")) and \(more) more", comment: "Notification body under the subtitle “workspace proposed”: the first proposal's name, how many others")
+        case "pr_proposed":
+            return arg("title")
+        case "context_full", "test":
+            return notificationLine(state: state)
+        default:
+            // An error or a failed setup: sulky's own words by id, else the text.
+            return id == "error" ? args["error"] : text
+        }
+    }
+
     /// A missing forge token points to Settings, not to the CLI: the
     /// daemon names the forge as “GitHub” or “GitLab
     /// (gitlab.example.com)”.
@@ -193,6 +224,19 @@ extension SulkyKit.Notification {
         for l in lines {
             guard let t = l.notificationLine(state: state) else { return nil }
             out.append(t)
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// The banner's body in the app's language (board 110): what it is
+    /// about, line by line, without the state the subtitle says; nil when a
+    /// line has an id this build does not know.
+    var localizedWhat: String? {
+        guard !lines.isEmpty else { return nil }
+        var out: [String] = []
+        for l in lines {
+            guard let t = l.notificationWhat(state: state) else { return nil }
+            if !t.isEmpty { out.append(t) }
         }
         return out.joined(separator: "\n")
     }

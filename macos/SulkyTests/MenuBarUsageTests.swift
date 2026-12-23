@@ -113,7 +113,7 @@ import Testing
         let alert = try #require(due.alerts.first)
         let at = PlanPace(windows[1], now: now).time(Date(timeIntervalSince1970: TimeInterval(opusAt)))
         #expect(due.alerts.count == 1)
-        #expect(alert.title == "sulky · Claude Code")
+        #expect(alert.title == "Claude Code")
         #expect(alert.body == "Weekly limit for Opus reached – resets \(at). 2 agents on Opus wait for it.")
         #expect(alert.waiting == ["a", "b"] && alert.limit == "opus")
         #expect(due.keys == ["reached|claude|opus/seven_day_opus|\(opusAt)"])
@@ -144,7 +144,7 @@ import Testing
         let other = window("antigravity", "seven_day", limit: "claude-models", name: "Claude Models", secs: 604_800, used: 0.1, left: 7 * 43200)
         let pace = PlanAlert.due([ahead, other], inbox: [], sent: [], now: now)
         #expect(pace.alerts.map(\.kind) == [.pace])
-        #expect(pace.alerts.first?.title == "sulky · Antigravity CLI")
+        #expect(pace.alerts.first?.title == "Antigravity CLI")
         #expect(pace.alerts.first?.body.hasPrefix("At this pace the weekly limit for Gemini Models runs out ") == true)
 
         let main = window("codex", "five_hour", used: 0.2)
