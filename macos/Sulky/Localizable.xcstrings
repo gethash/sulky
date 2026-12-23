@@ -268,6 +268,48 @@
         }
       }
     },
+    "%@ and %lld more": {
+      "comment": "Notification body under the subtitle “workspace proposed”: the first proposal's name, how many others",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ und %lld weiterer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ und %lld weitere"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@ answers only the approval you see – ↩ runs it here": {
       "comment": "Palette: ⌘↩ on an approval action",
       "localizations": {
@@ -1711,6 +1753,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ – fragt nie"
+          }
+        }
+      }
+    },
+    "%@ – resets at %@": {
+      "comment": "Notification body under the subtitle “rate limit”: the error, then when the limit lifts",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ – wieder frei um %2$@"
           }
         }
       }
@@ -6401,18 +6455,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Freigabe nötig: %@"
-          }
-        }
-      }
-    },
-    "Approval needed: Run npm test -- --watch=false": {
-      "comment": "Notification sample: the ask",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Freigabe nötig: npm test -- --watch=false ausführen"
           }
         }
       }
@@ -11642,6 +11684,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Gruppe"
+          }
+        }
+      }
+    },
+    "No activity for a while": {
+      "comment": "Notification body under the subtitle “stalled”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit einer Weile keine Aktivität"
           }
         }
       }
@@ -26952,6 +27006,18 @@
         }
       }
     },
+    "pull request proposed": {
+      "comment": "Notification subtitle: an agent proposed a pull request; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request vorgeschlagen"
+          }
+        }
+      }
+    },
     "purged": {
       "comment": "Prune sheet: an archive's history went",
       "extractionState": "manual",
@@ -29182,30 +29248,6 @@
         }
       }
     },
-    "sulky · %@": {
-      "comment": "Notification title: a plan alert of an account",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sulky · %@"
-          }
-        }
-      }
-    },
-    "sulky · %@ · %@": {
-      "comment": "Notification title: a workspace by its title, then its project",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sulky · %1$@ · %2$@"
-          }
-        }
-      }
-    },
     "sulky · summary": {
       "comment": "Summary notification title",
       "localizations": {
@@ -30867,6 +30909,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "arbeitet im Projektordner; die Arbeit bleibt auf"
+          }
+        }
+      }
+    },
+    "workspace proposed": {
+      "comment": "Notification subtitle: an agent proposed a workspace; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace vorgeschlagen"
           }
         }
       }
