@@ -306,6 +306,52 @@ func plannerGone() []projSpec {
 	return ps
 }
 
+// planGrouped is planStarted with what its planner started waiting for the
+// person: the coupon tests and the facets ask, the rounding fix wants an
+// approval (board 929); and a second planner whose workspaces failed to set
+// up and hit a rate limit.
+func planGrouped() []projSpec {
+	ps := planStarted()
+	for i, w := range ps[0].ws {
+		switch w.name {
+		case "cart-rounding":
+			s := named(sess("c2", "codex", "subscription", attention.NeedsApproval, 3*time.Minute, "⏸ Run npm test -- cart"), "GPT-5.5 Codex", 9*time.Minute)
+			ps[0].ws[i].sess = s
+			ps[0].ws[i].approvals = []store.Approval{{ID: "c2:7", SessionID: "c2", Title: "Run npm test -- cart", Detail: "npm test -- cart", ToolKind: "execute"}}
+		case "search-facets":
+			ps[0].ws[i].sess = named(sess("c3", "claude", "subscription", attention.AwaitingInput, 7*time.Minute, "Add the price facet too?"), "Sonnet 5.5", 8*time.Minute)
+		}
+	}
+	for i := range ps {
+		if ps[i].id != "blog" {
+			continue
+		}
+		theme := named(sess("b1", "claude", "subscription", attention.Running, 4*time.Minute, "⚙ wait for 2 workspaces"), "Opus 5.5", 20*time.Minute)
+		planner := wsSpec{name: "theme", title: "Redo the blog theme", kind: "worktree", port: 10130, sess: theme,
+			repos:      []store.WorkspaceRepo{conceptRepo("blog", "theme", "sulky/theme", 0, 2, 0)},
+			transcript: tr(kP, "Redo the blog theme: new fonts, a dark mode, then fix what breaks.", kT, "sulky: start_workspace")}
+		for j := range ps[i].ws {
+			if n := ps[i].ws[j].name; n == "redesign" || n == "rss-dates" {
+				ps[i].ws[j].startedBy = "blog/theme"
+			}
+		}
+		ps[i].ws = append([]wsSpec{planner}, ps[i].ws...)
+	}
+	return ps
+}
+
+// planLongTitle is planGrouped with a planner title that does not fit the
+// list column: it is cut inside the title, never the counts.
+func planLongTitle() []projSpec {
+	ps := planGrouped()
+	for i, w := range ps[0].ws {
+		if w.name == "cart-rework" {
+			ps[0].ws[i].title = "Plan the cart rework for the new invoicing and the tax rounding"
+		}
+	}
+	return ps
+}
+
 func notInstalled(m *Model, name string) {
 	for i := range m.harnesses {
 		if m.harnesses[i].Name == name {
@@ -381,5 +427,23 @@ func init() {
 			setup: func(t *testing.T, m *Model) { pickHeader(m, "shop"); key(t, m, "m", "l", "l", "enter") }},
 		scene{id: "started-planner-trail", group: "Agent workspaces", title: "The planner's calls of sulky's tools in words, the answer under each: waited, read, prompted, waits again", cols: 160, rows: 40, data: plannerWaited, concept: true,
 			setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/cart-rework") }},
+		scene{id: "planner-group", group: "Agent workspaces", title: "Needs you: a planner's started workspaces in one line, folded; the counts by state in the colour of the most urgent (board 929)", cols: 99, rows: 16, data: planGrouped, concept: true,
+			setup: func(t *testing.T, m *Model) { pickPlanner(m, "shop/cart-rework") }},
+		scene{id: "planner-group-open", group: "Agent workspaces", title: "The first group open: its entries two cells in, the counts stay on the line; ← on an entry folds the group", cols: 99, rows: 24, data: planGrouped, concept: true,
+			setup: func(t *testing.T, m *Model) { pickPlanner(m, "shop/cart-rework"); key(t, m, "l", "j", "j") }},
+		scene{id: "planner-group-narrow", group: "Agent workspaces", title: "The list column beside the pane: a long title is cut with “…” inside the title, never the counts", cols: 160, rows: 22, data: planLongTitle, concept: true,
+			setup: func(t *testing.T, m *Model) { pickPlanner(m, "shop/cart-rework") }},
+		scene{id: "planner-group-no-color", group: "Agent workspaces", title: "NO_COLOR: the marks and the words still say it", cols: 72, rows: 9, noColor: true, data: planGrouped, concept: true,
+			setup: func(t *testing.T, m *Model) { pickPlanner(m, "shop/cart-rework") }},
 	)
+}
+
+// pickPlanner selects a planner's group line in Needs you.
+func pickPlanner(m *Model, planner string) {
+	for i, it := range m.items {
+		if it.plannerHead && it.planner == planner {
+			m.sel = i
+			return
+		}
+	}
 }

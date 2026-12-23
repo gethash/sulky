@@ -65,11 +65,11 @@ var (
 // that is not here (or in its notInHelp list).
 var keyTable = []keyRow{
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: inList, section: "Navigation", what: "move the selection; in the Board, switch the pane"},
-	{show: "h/l ←/→", keys: []string{"h", "l", "left", "right"}, scopes: inList, section: "Navigation", what: "the same as k/j; in the Board, the previous/next pane", foot: "←/→ pane"},
+	{show: "h/l ←/→", keys: []string{"h", "l", "left", "right"}, scopes: inList, section: "Navigation", what: "the same as k/j; in the Board, the previous/next pane; on a planner’s group line in Needs you, → opens it and ← folds it, on an entry of an open group ← folds the group", foot: "←/→ pane"},
 	{show: "1–4", keys: []string{"1", "2", "3", "4"}, scopes: inViews, section: "Navigation", what: "the view: Inbox, Board, Git, Activity; a narrowed project stays narrowed", foot: "1–4 view"},
 	{show: "tab", keys: []string{"tab"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "jump between Needs you and Projects"},
-	{show: "space", keys: []string{"space"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "fold or unfold the project or group; on its archived line, unfold or fold its archived workspaces", foot: "space fold"},
-	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it", foot: "enter narrow"},
+	{show: "space", keys: []string{"space"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "fold or unfold the project, group or planner’s group of started workspaces; on its archived line, unfold or fold its archived workspaces", foot: "space fold"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it; on a planner’s group line, open or fold the group", foot: "enter narrow"},
 	{show: "J/K", keys: []string{"J", "K"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "move the project one place; across a group's edge it changes group; on a group header, move the group", foot: "J/K move"},
 	{show: "G", keys: []string{"G"}, scopes: []keyScope{scopeOverview}, section: "Navigation", what: "new group from the project, asking for its name; on a group header, ungroup it", foot: "G group"},
 	{show: "[ ]", keys: []string{"[", "]"}, scopes: inScoped, section: "Navigation", what: "the previous / next project, in the order of Projects; before the first and after the last, every project", foot: "[ ] project"},

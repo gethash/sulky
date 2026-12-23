@@ -27,6 +27,10 @@ struct InboxRow: View {
     var context: ContextFill? = nil
     var selected = false
     var density: Density = .regular
+    /// A child of an open planner group stands one level in (board 216):
+    /// the dot in the group row's text column, the highlight as wide as
+    /// any row's.
+    var nested = false
     /// Shows the quick actions (the gallery sets it; in the list it follows
     /// the pointer).
     var hovered = false
@@ -57,7 +61,8 @@ struct InboxRow: View {
                 .padding(.leading, Layout.dot + 9)
         }
         .padding(.vertical, 6)
-        .padding(.horizontal, Space.s2)
+        .padding(.leading, Space.s2 + (nested ? PlannerGroupRow.childIndent : 0))
+        .padding(.trailing, Space.s2)
         .frame(minHeight: density.twoLine)
         .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
         .contentShape(Rectangle())

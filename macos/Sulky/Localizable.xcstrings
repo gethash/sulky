@@ -4337,6 +4337,48 @@
         }
       }
     },
+    "%lld started workspaces need you": {
+      "comment": "Needs you: a planner's group row, its tooltip and VoiceOver: how many of the workspaces it started wait",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gestarteter Workspace braucht dich"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gestartete Workspaces brauchen dich"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld started workspace needs you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld started workspaces need you"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld stay on their cards": {
       "comment": "Start All sheet: the rows that will not start",
       "extractionState": "manual",
@@ -12491,6 +12533,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merge Request öffnen"
+          }
+        }
+      }
+    },
+    "Open Planner": {
+      "comment": "Needs you: a planner's group row menu and VoiceOver action, opens the workspace whose agent started these",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planer öffnen"
           }
         }
       }

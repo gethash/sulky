@@ -56,7 +56,7 @@ struct Sidebar: View {
                     let snoozed = model.listedSnoozed
                     if !snoozed.isEmpty {
                         SectionHead(title: LocalizedStringResource("Snoozed", comment: "Sidebar section"), count: snoozed.count)
-                        rows(snoozed)
+                        rows(snoozed, section: nil)
                     }
                     projectsSection(searching: searching)
                 }
@@ -193,7 +193,10 @@ struct Sidebar: View {
         // ↩ is the person's choice: New workspace makes way (its
         // draft waits for the next ⌘N).
         model.endCreating()
-        if case .project(let id) = model.selection {
+        if let id = model.plannerRowID, let g = model.plannerGroup(id) {
+            // ↩ on a planner's group row folds or unfolds it.
+            model.togglePlanner(g.planner)
+        } else if case .project(let id) = model.selection {
             // The project row is the folder: ↩ opens what main opened.
             model.openFolder(of: id)
         } else if case .group(let name) = model.selection {
@@ -744,6 +747,15 @@ struct Sidebar: View {
 
     private func fold(_ close: Bool, _ proxy: ScrollViewProxy) -> KeyPress.Result {
         switch currentKey {
+        case .planner(let id)?:
+            // → unfolds the planner's group, ← folds it.
+            if let g = model.plannerGroup(id), close == g.isOpen { model.setPlanner(g.planner, open: !close) }
+            return .handled
+        case .entry(let key)? where close:
+            // ← on a child folds its group and selects the group's row.
+            guard let e = model.inbox.first(where: { PeekModel.key($0) == key }), model.foldGroup(of: e), let id = model.plannerRowID else { return .ignored }
+            proxy.scrollTo(RowKey.planner(id))
+            return .handled
         case .project(let id)?:
             guard close != model.foldedProjects.contains(id) else { return .handled }
             toggle(id)
@@ -787,7 +799,7 @@ struct Sidebar: View {
                 let group = listed.filter { InboxKind.of($0) == k }
                 if !group.isEmpty {
                     SectionHead(title: k.title, count: group.count, signal: k == .approve, top: k == first ? 0 : 12)
-                    rows(group)
+                    rows(group, section: InboxSection.tag(k))
                 }
             }
         } else if model.showsSplits, let k = split.kind {
@@ -797,7 +809,7 @@ struct Sidebar: View {
                     .font(.style(.body)).foregroundStyle(Palette.dim)
                     .padding(.horizontal, Space.s2).padding(.vertical, 6)
             }
-            rows(listed)
+            rows(listed, section: InboxSection.tag(k))
         } else {
             // Every head counts the rows under it: Needs you what waits,
             // Review the pull requests ready to merge (not counted anywhere
@@ -814,31 +826,65 @@ struct Sidebar: View {
                     .padding(.horizontal, Space.s2)
                     .padding(.vertical, 6)
             } else {
-                rows(waiting)
+                rows(waiting, section: "waiting")
             }
             if !ready.isEmpty {
                 SectionHead(title: InboxKind.review.title, count: ready.count)
-                rows(ready)
+                rows(ready, section: "ready")
             }
         }
     }
 
-    private func rows(_ entries: [InboxEntry]) -> some View {
-        ForEach(entries, id: \.rowID) { entry in
-            // While the peek is open, its row is the marked one:
-            // ↑↓ in the peek shows where you are; the session behind stays.
-            let selected = model.peek.isOpen ? model.peek.current == PeekModel.key(entry) : model.isCurrent(entry) && model.treeRef != entry.workspace
-            SidebarInboxRow(model: model, entry: entry, selected: selected)
-                .modifier(RowFocus(on: focused && selected))
-                .accessibilityIdentifier("inbox.row." + entry.workspace)
-                .id(RowKey.entry(PeekModel.key(entry)))
-                .onTapGesture { focusList(); model.multi.clear(); model.open(entry) }
-                // Only the selected row reports, also when it became selected
-                // without moving (↑↓, a click).
-                .onGeometryChange(for: CGRect.self, of: { selected ? $0.frame(in: .global) : .null }) { f in
-                    if !f.isNull { model.selectedRowFrame = f }
-                }
+    /// A list of Needs you: its entries, a planner's two or more as one
+    /// group row (board 216). `section` names the list the groups form in;
+    /// nil lists the entries as they are (Snoozed).
+    @ViewBuilder private func rows(_ entries: [InboxEntry], section: String?) -> some View {
+        let items: [InboxListRow] = section.map { model.listRows(entries, section: $0) } ?? entries.map { .entry($0, nested: false) }
+        ForEach(items) { item in
+            switch item {
+            case .entry(let entry, let nested): entryRow(entry, nested: nested)
+            case .group(let g): groupRow(g)
+            }
         }
+    }
+
+    private func entryRow(_ entry: InboxEntry, nested: Bool) -> some View {
+        // While the peek is open, its row is the marked one:
+        // ↑↓ in the peek shows where you are; the session behind stays.
+        let selected = model.peek.isOpen ? model.peek.current == PeekModel.key(entry) : model.isCurrent(entry) && model.treeRef != entry.workspace
+        return SidebarInboxRow(model: model, entry: entry, selected: selected, nested: nested)
+            .modifier(RowFocus(on: focused && selected))
+            .accessibilityIdentifier("inbox.row." + entry.workspace)
+            .id(RowKey.entry(PeekModel.key(entry)))
+            .onTapGesture { focusList(); model.multi.clear(); model.open(entry) }
+            // Only the selected row reports, also when it became selected
+            // without moving (↑↓, a click).
+            .onGeometryChange(for: CGRect.self, of: { selected ? $0.frame(in: .global) : .null }) { f in
+                if !f.isNull { model.selectedRowFrame = f }
+            }
+    }
+
+    /// A planner's group: a click selects it and folds or unfolds it; its
+    /// menu is Open Planner only.
+    private func groupRow(_ g: InboxGroupRow) -> some View {
+        let selected = model.plannerRowID == g.id
+        return PlannerGroupRow(group: g, selected: selected, density: Density(rowSize)) { model.togglePlanner(g.planner) }
+            .equatable()
+            .modifier(RowFocus(on: focused && selected))
+            .accessibilityIdentifier("inbox.group." + g.planner)
+            .id(RowKey.planner(g.id))
+            .onTapGesture {
+                focusList()
+                model.multi.clear()
+                model.selectPlannerRow(g.id)
+                model.togglePlanner(g.planner)
+            }
+            .contextMenu { plannerMenu(g) }
+            .accessibilityActions { plannerMenu(g) }
+    }
+
+    @ViewBuilder private func plannerMenu(_ g: InboxGroupRow) -> some View {
+        Button { model.openPlanner(g.planner) } label: { Text("Open Planner", comment: "Needs you: a planner's group row menu and VoiceOver action, opens the workspace whose agent started these") }
     }
 
     /// “No approvals wait · ⌃1 shows all”.
@@ -856,13 +902,21 @@ struct Sidebar: View {
         case entry(String), project(String), workspace(String)
         case archivedGroup(String), archived(String, project: String)
         case group(String)
+        /// A planner's group row in Needs you (`InboxGroupRow.id`).
+        case planner(String)
     }
 
     /// Every row in order, for ↑↓: Needs you, Snoozed, then each project
     /// and, unless folded, its workspaces and its archived group (its rows
     /// when unfolded); while searching only the projects with matches.
     private var keys: [RowKey] {
-        let entries = (model.listed + model.listedSnoozed).map { RowKey.entry(PeekModel.key($0)) }
+        // A folded planner group stands for its children: they are not rows.
+        let entries = model.listedRows.map { row -> RowKey in
+            switch row {
+            case .entry(let e, _): .entry(PeekModel.key(e))
+            case .group(let g): .planner(g.id)
+            }
+        } + model.listedSnoozed.map { RowKey.entry(PeekModel.key($0)) }
         func projectKeys(_ p: ProjectSummary) -> [RowKey] {
             let rows = listsWorkspaces(of: p.id) ? model.treeRows(of: p.id).map { RowKey.workspace($0.row.ref) } : []
             if model.showsHits && model.treeRows(of: p.id).isEmpty { return [] }
@@ -898,14 +952,20 @@ struct Sidebar: View {
         case .project(let id), .archivedGroup(let id): id
         case .archived(_, let p): p
         case .workspace(let ref): model.row(for: ref)?.project.id
-        case .entry, .group: nil
+        case .entry, .group, .planner: nil
         }
     }
 
     private var rawCurrentKey: RowKey? {
+        // A planner's group row carries the selection without moving it.
+        if let id = model.plannerRowID { return .planner(id) }
         switch model.selection {
         case .entry(let ref):
-            if model.treeRef != ref, let e = model.currentEntry { return .entry(PeekModel.key(e)) }
+            if model.treeRef != ref, let e = model.currentEntry {
+                // Hidden in a folded group: the group's row.
+                if model.hiddenInFoldedGroup(e), let id = model.groupRowID(of: e) { return .planner(id) }
+                return .entry(PeekModel.key(e))
+            }
             // A workspace hidden in a folded project: its project's row,
             // so ↑↓ go on from there instead of jumping to an end.
             if let id = model.row(for: ref)?.project.id, !listsWorkspaces(of: id) { return .project(id) }
@@ -942,6 +1002,8 @@ struct Sidebar: View {
             model.selectQuietly(.project(id))
         case .group(let name):
             model.selectQuietly(.group(name))
+        case .planner(let id):
+            model.selectPlannerRow(id)
         case .archivedGroup(let p):
             model.selectQuietly(.archivedGroup(p))
         case .archived(let id, let p):
@@ -1031,11 +1093,13 @@ struct SidebarInboxRow: View {
     @Environment(\.sidebarRowSize) private var rowSize
     let entry: InboxEntry
     var selected = false
+    /// A child of an open planner group, one level in.
+    var nested = false
 
     var body: some View {
         let session = model.row(for: entry.workspace)?.session
         let context = session.flatMap { $0.contextSize > 0 ? ContextFill(used: $0.contextUsed, size: $0.contextSize) : nil }
-        InboxRow(entry: entry, context: context, selected: selected, density: Density(rowSize), actions: quick,
+        InboxRow(entry: entry, context: context, selected: selected, density: Density(rowSize), nested: nested, actions: quick,
                  sessionName: { model.sessionName($0) }, stop: session?.isActive == true ? session?.stop ?? "" : "", title: model.title(of: entry.workspace),
                  agent: { model.proposedAgent($0) })
             .opacity(entry.isSnoozed || entry.declineOnly ? 0.75 : 1)

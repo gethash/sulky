@@ -126,7 +126,18 @@ type item struct {
 	// no workspace action takes it for a project).
 	group     string
 	groupHead bool
+	// planner: the ref of the planner whose started workspaces one line of
+	// Needs you groups; an inbox entry carries it when it stands in such a
+	// group, plannerHead marks the group's line (header is set too, so no
+	// workspace action takes it for a workspace). kids are the group's
+	// entries in list order, with their states for the line's counts.
+	planner     string
+	plannerHead bool
+	kids        []plannerKid
 }
+
+// plannerKid is one entry of a planner's group.
+type plannerKid struct{ key, state string }
 
 // key names the row across rebuilds: an inbox entry by its id (a
 // workspace can list a session and a proposal), a board row by its ref.
@@ -263,19 +274,23 @@ type Model struct {
 	refreshQueue   bool
 	selectRef      string // select this board row once it appears (a new workspace)
 
-	folded    map[string]bool                 // project id (or group:<name>) → folded in Projects
-	pending   *pendingLayout                  // the layout asked for that the status does not show yet
-	usage     api.AccountUsageResult          // account.usage
-	subagents map[string][]attention.Subagent // by session id, in order
-	history   map[string]*history             // by session id: the runs before it
-	turns     map[string]*turnFacts           // by session id: its finished turns (direct and main workspaces)
-	editLines map[string]*editLines           // by session id: the lines its edits changed
-	form      *newForm
-	formGen   int // the newest preview asked for, across forms
-	terms     *termPicker
-	subs      *subList
-	focus     *subFocus
-	rew       *rewindPick
+	folded map[string]bool // project id (or group:<name>) → folded in Projects
+	// plannerOpen: the planners whose group line in Needs you is open
+	// (folded is the default); it lives as long as the TUI runs.
+	plannerOpen map[string]bool
+	kept        string                          // key of the row the right pane shows while a planner's line is selected
+	pending     *pendingLayout                  // the layout asked for that the status does not show yet
+	usage       api.AccountUsageResult          // account.usage
+	subagents   map[string][]attention.Subagent // by session id, in order
+	history     map[string]*history             // by session id: the runs before it
+	turns       map[string]*turnFacts           // by session id: its finished turns (direct and main workspaces)
+	editLines   map[string]*editLines           // by session id: the lines its edits changed
+	form        *newForm
+	formGen     int // the newest preview asked for, across forms
+	terms       *termPicker
+	subs        *subList
+	focus       *subFocus
+	rew         *rewindPick
 	// subTimeline: the subagent list shows the turn over time (t); the
 	// choice stays while sulky ui runs.
 	subTimeline bool
@@ -346,7 +361,7 @@ func New(dial Dialer, execFn ExecFunc) *Model {
 		options:       map[string]api.SessionOptionsResult{},
 		commands:      map[string][]acp.Command{},
 		commandsAsked: map[string]bool{},
-		folded:        map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
+		folded:        map[string]bool{}, plannerOpen: map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
 		turns:    map[string]*turnFacts{},
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
 	}
@@ -1420,20 +1435,16 @@ func (m *Model) rebuildRows() []item {
 		rows[r.Workspace.Ref()] = r
 	}
 	var items []item
-	for i, e := range m.inbox {
-		r := rows[e.Workspace]
-		it := item{section: "inbox", ref: e.Workspace, projectID: e.ProjectID, project: e.ProjectName, wsID: r.Workspace.ID, session: r.Session, approvals: e.Approvals, ws: r.Workspace, conflicts: m.status.Conflicts[e.Workspace], terminals: r.Terminals, setup: e.State == attention.SetupFailed, since: e.Since, entryID: e.ID}
-		if it.ws.Name == "" { // a row the status does not have (yet)
-			_, it.ws.Name, _ = strings.Cut(e.Workspace, "/")
-			it.ws.Name = cmp.Or(it.ws.Name, "main")
+	planners := m.plannerGroups(rows)
+	for i := range m.inbox {
+		if g := planners.of(i); g != nil {
+			if g.index[0] != i {
+				continue // it stands under the group's line
+			}
+			items = append(items, m.plannerItems(g, rows)...)
+			continue
 		}
-		if e.Review != nil && e.Review.Kind == api.ReviewPRProposed {
-			it.proposal, it.setup, it.failure = e.Review, false, failureOf(&m.inbox[i])
-		}
-		if e.Review != nil && e.Review.Kind == api.ReviewWorkspaceProposed {
-			it.wsProposal, it.setup = e.Review, false
-		}
-		items = append(items, it)
+		items = append(items, m.inboxItem(i, rows))
 	}
 	tree, nested := treeRows(m.status.Rows)
 	byProject := map[string][]api.BoardRow{}
@@ -1474,12 +1485,34 @@ func (m *Model) rebuildRows() []item {
 	return items
 }
 
+// inboxItem is the row of m.inbox[i] in Needs you.
+func (m *Model) inboxItem(i int, rows map[string]api.BoardRow) item {
+	e := m.inbox[i]
+	r := rows[e.Workspace]
+	it := item{section: "inbox", ref: e.Workspace, projectID: e.ProjectID, project: e.ProjectName, wsID: r.Workspace.ID, session: r.Session, approvals: e.Approvals, ws: r.Workspace, conflicts: m.status.Conflicts[e.Workspace], terminals: r.Terminals, setup: e.State == attention.SetupFailed, since: e.Since, entryID: e.ID}
+	if it.ws.Name == "" { // a row the status does not have (yet)
+		_, it.ws.Name, _ = strings.Cut(e.Workspace, "/")
+		it.ws.Name = cmp.Or(it.ws.Name, "main")
+	}
+	if e.Review != nil && e.Review.Kind == api.ReviewPRProposed {
+		it.proposal, it.setup, it.failure = e.Review, false, failureOf(&m.inbox[i])
+	}
+	if e.Review != nil && e.Review.Kind == api.ReviewWorkspaceProposed {
+		it.wsProposal, it.setup = e.Review, false
+	}
+	return it
+}
+
 // rebuildSelection restores the selection on the new rows; true: it rebuilt.
 func (m *Model) rebuildSelection(items []item) bool {
-	var prev, prevRef, prevSection, prevProject, prevGroup string
+	var prev, prevRef, prevSection, prevProject, prevGroup, prevPlanner, prevEntry string
 	if m.sel >= 0 && m.sel < len(m.items) {
 		p := m.items[m.sel]
 		prev, prevRef, prevSection, prevProject, prevGroup = p.key(), p.ref, p.section, p.projectID, p.group
+		prevPlanner, prevEntry = p.planner, p.key()
+		if p.plannerHead {
+			prevEntry = ""
+		}
 	}
 	m.items = items
 	m.sel = -1
@@ -1505,6 +1538,14 @@ func (m *Model) rebuildSelection(items []item) bool {
 	if m.selectArch != "" {
 		if i, ok := m.archivedItem(m.selectArch); ok {
 			m.sel, m.selectArch = i, ""
+		}
+	}
+	if m.sel < 0 && prevPlanner != "" && prevEntry != "" && slices.ContainsFunc(m.inbox, func(e api.InboxEntry) bool { return "inbox|"+cmp.Or(e.ID, e.Workspace) == prevEntry }) {
+		// Folded away: its group's line keeps the selection.
+		for i, it := range items {
+			if it.plannerHead && it.planner == prevPlanner {
+				m.sel = i
+			}
 		}
 	}
 	if m.sel < 0 && prevSection == "inbox" {
@@ -1538,6 +1579,9 @@ func (m *Model) rebuildSelection(items []item) bool {
 	}
 	if m.sel < 0 && len(items) > 0 {
 		m.sel = 0 // every project folded, nothing waits: a project's line
+	}
+	if m.sel >= 0 && m.sel < len(items) && !items[m.sel].header {
+		m.kept = items[m.sel].key()
 	}
 	return false
 }
@@ -1623,7 +1667,7 @@ func (m *Model) selectProject(id string) {
 
 func (m *Model) firstSelectable(from, dir int) int {
 	for i := from; i >= 0 && i < len(m.items); i += dir {
-		if !m.items[i].header {
+		if !m.items[i].header || m.items[i].plannerHead {
 			return i
 		}
 	}
@@ -1707,6 +1751,7 @@ func (m *Model) afterSelection() tea.Cmd {
 		}
 	} else if it, ok := m.selected(); ok {
 		its = append(its, it)
+		m.kept = it.key()
 	}
 	for _, it := range its {
 		if it.archived {
@@ -1857,6 +1902,9 @@ func (m *Model) frameViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 			}
 		}
 	}
+	if (key == "left" || key == "right" || key == "h" || key == "l") && m.plannerKey(key) {
+		return m, m.afterSelection(), true
+	}
 	switch key {
 	case "q":
 		if m.view == viewOverview {
@@ -1890,6 +1938,9 @@ func (m *Model) frameViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 		}
 	case "space":
 		if m.view == viewOverview {
+			if m.plannerKey(key) {
+				return m, m.afterSelection(), true
+			}
 			if it, ok := m.selectedAny(); ok && it.groupHead {
 				return m, m.foldGroup(it.group), true
 			} else if ok && it.section == "board" {
@@ -1930,6 +1981,10 @@ func (m *Model) frameViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 		return m, m.openForm(project), true
 	case "enter":
 		if m.view == viewOverview {
+			if it, ok := m.selectedAny(); ok && it.plannerHead {
+				m.setPlannerOpen(it.planner, !m.plannerOpen[plannerFoldKey(it.planner)])
+				return m, m.afterSelection(), true
+			}
 			if it, ok := m.selectedAny(); ok && it.groupHead {
 				return m, m.foldGroup(it.group), true
 			} else if ok {
@@ -1959,7 +2014,7 @@ func (m *Model) frameViewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 		return m, m.frameKey(key), true
 	case "m":
 		if m.view == viewOverview {
-			if it, ok := m.selectedAny(); ok && it.header && !it.groupHead {
+			if it, ok := m.selectedAny(); ok && it.header && !it.groupHead && !it.plannerHead {
 				return m, m.openProjectForm(it.projectID), true
 			}
 		}
@@ -2427,7 +2482,7 @@ func (m *Model) jumpSection() {
 		if m.items[j].section == cur {
 			continue
 		}
-		if !m.items[j].header {
+		if !m.items[j].header || m.items[j].plannerHead {
 			m.sel = j
 			return
 		}
@@ -2440,27 +2495,46 @@ func (m *Model) jumpSection() {
 	}
 }
 
-// nextWaiting selects the next inbox entry (wrapping), also from the detail view.
+// nextWaiting selects the next inbox entry (wrapping), also from the detail
+// view. It reaches every entry of a folded planner's group: it opens the
+// group and selects that entry.
 func (m *Model) nextWaiting() tea.Cmd {
-	var inbox []int
+	type stop struct {
+		at    int    // the row, or the folded group's line
+		entry string // "": the row itself
+	}
+	var stops []stop
 	for i, it := range m.items {
-		if it.section == "inbox" {
-			inbox = append(inbox, i)
+		switch {
+		case it.section != "inbox":
+		case !it.plannerHead:
+			stops = append(stops, stop{at: i})
+		case !m.plannerOpen[plannerFoldKey(it.planner)]:
+			for _, k := range it.kids {
+				stops = append(stops, stop{i, k.key})
+			}
 		}
 	}
-	if len(inbox) == 0 {
+	if len(stops) == 0 {
 		return flash("inbox empty – nothing waits for you", false)
 	}
-	next := inbox[0]
+	next := stops[0]
 	if m.view == viewOverview {
-		for _, i := range inbox {
-			if i > m.sel {
-				next = i
+		onFolded := m.sel >= 0 && m.sel < len(m.items) && m.items[m.sel].plannerHead
+		for _, s := range stops {
+			if s.at > m.sel || (onFolded && s.at == m.sel) {
+				next = s
 				break
 			}
 		}
 	}
-	m.sel = next
+	m.sel = next.at
+	if next.entry != "" {
+		m.setPlannerOpen(m.items[next.at].planner, true)
+		if i := slices.IndexFunc(m.items, func(it item) bool { return it.key() == next.entry }); i >= 0 {
+			m.sel = i
+		}
+	}
 	m.view = viewOverview
 	return m.afterSelection()
 }

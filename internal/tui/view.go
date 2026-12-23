@@ -754,6 +754,14 @@ func (m *Model) overview(h int) string {
 	default:
 		if it, ok := m.selectedAny(); ok {
 			switch {
+			case it.plannerHead:
+				// Nothing new: the pane keeps what it showed.
+				if k, ok := m.keptPane(); ok {
+					right = m.sessionPane(k, rightW, h, false)
+				} else {
+					// Nothing was shown yet (the line is the first row at start).
+					right = sDim.Render("→ opens the planner's started workspaces")
+				}
 			case it.groupHead:
 				right = m.groupPane(it, rightW)
 			case it.header:
@@ -804,7 +812,12 @@ func (m *Model) listView(w, h int) string {
 		if it.group != "" && !it.groupHead {
 			rw = w - 2
 		}
+		if it.planner != "" && !it.plannerHead { // so do a planner's entries
+			rw = w - 2
+		}
 		switch {
+		case it.plannerHead:
+			rows = m.plannerRows(it, w)
 		case it.groupHead:
 			rows = m.groupRows(it, w)
 		case it.header:
@@ -817,7 +830,7 @@ func (m *Model) listView(w, h int) string {
 			rows = m.wsProposalRows(it, w)
 			selRows = 2
 		case it.section == "inbox":
-			rows = inboxRows(it, w, m.now())
+			rows = inboxRows(it, rw, m.now())
 			selRows = 2
 		default:
 			rows = m.boardRows(it, rw)
@@ -1433,6 +1446,14 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 			k("w", "archive", fmt.Sprint(live)), hint(scopeArchived, "D", "purge", fmt.Sprint(arch))}, nav
 	}
 	switch {
+	case ok && it.plannerHead && m.view == viewOverview:
+		// A planner's group line (board 929).
+		open := m.plannerOpen[plannerFoldKey(it.planner)]
+		keys = []string{"→ open", "← fold"}
+		if open {
+			keys = []string{"← fold"}
+		}
+		return keys, []string{hint(scopeAnyView, "?"), k("1"), k("n"), "j move", k("q")}
 	case ok && it.groupHead && m.view == viewOverview:
 		// A group's header: its own keys lead (board 905).
 		return []string{k("e", "rename"), k("J"), k("G", "ungroup")}, []string{hint(scopeAnyView, "?"), k("space"), k("q")}
@@ -1518,6 +1539,9 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 	}
 	if m.view == viewBoard {
 		return keys, m.frameNav(scopeBoard, hint(scopeBoard, "left"))
+	}
+	if ok && it.planner != "" && m.view == viewOverview && len(keys) > 0 {
+		keys = slices.Insert(keys, 1, "← fold the group")
 	}
 	nav = []string{hint(scopeAnyView, "?"), k("1")} // first, so a narrow terminal still shows them
 	if len(m.inbox) > 0 {

@@ -60,7 +60,7 @@ The board shows the highest-priority state and counts for each project. Approval
 
 ### 7.3 Inbox
 
-Items of equal urgency are ordered by waiting time, oldest first. A failed workspace setup or a failed held start can need attention before a session exists. The inbox also includes proposed workspaces, pull requests and finished work for review. A child workspace awaiting input stays out of the inbox while its planner is actively waiting for its result. The person can open, answer, snooze or acknowledge an item using its stable ID.
+Items of equal urgency are ordered by waiting time, oldest first. A failed workspace setup or a failed held start can need attention before a session exists. The inbox also includes proposed workspaces, pull requests and finished work for review. A child workspace awaiting input stays out of the inbox while its planner waits for it and for the rest of that planner turn. In the clients, two or more child workspaces of one planner that need the person stand under one folded group row, drawn like a project row with the most urgent state and the counts by state; this is display only, each child is answered in its own workspace and every count still counts each child. The person can open, answer, snooze or acknowledge an item using its stable ID.
 
 ## 8. Harness integration
 

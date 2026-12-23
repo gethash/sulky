@@ -92,8 +92,8 @@ struct TreeWorkspaceRow: View, Equatable {
     var selected = false
     var density: Density = .regular
     /// A workspace an agent started, one level under the workspace that
-    /// started it: 16 pt further in, on the file tree's 1 pt
-    /// `line-strong` guide under the starter's dot.
+    /// started it: 16 pt further in, with no guide beside it (the indent
+    /// shows the level, as in Mail's mailboxes; G-9).
     var nested = false
     /// An archived workspace in its project's group: the
     /// title in `dim`, what VoiceOver hears given whole.
@@ -147,16 +147,6 @@ struct TreeWorkspaceRow: View, Equatable {
         .padding(.trailing, Space.s2)
         .frame(minHeight: Self.height(density, summary: second != nil))
         .background(selected ? Palette.fill2 : .clear, in: RoundedRectangle(cornerRadius: Radius.row))
-        .overlay(alignment: .leading) {
-            if nested {
-                // Through the row and the 1 pt gap to the next, so the
-                // guide reads as one line.
-                Rectangle().fill(Palette.lineStrong).frame(width: 1)
-                    .padding(.bottom, -1)
-                    .padding(.leading, 26 + Layout.dot / 2 - 0.5)
-                    .accessibilityHidden(true)
-            }
-        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(Text(verbatim: tooltip))

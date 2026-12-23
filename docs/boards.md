@@ -54,6 +54,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 213 | Triage: splits, snooze, acknowledge, rules | 17 |
 | 214 | All caught up | 18 |
 | 215 | Sidebar: + on every project, and a richer row (open idea) | 110 |
+| 216 | Inbox: a planner’s started workspaces in one row | — |
 
 ## 3 · Transcript & agents
 
@@ -201,5 +202,6 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 926 | Archived workspaces: the archived line, the history, R restore | 106 |
 | 927 | W: prune, and purge old archives, from the TUI | 116 |
 | 928 | N: one prompt in several projects, a group or the marked ones | — |
+| 929 | Needs you: a planner’s started workspaces in one line | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

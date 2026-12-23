@@ -190,7 +190,14 @@ extension AppModel {
         return currentEntry
     }
 
-    var currentEntry: InboxEntry? {
+    /// The selected entry. None while a planner's group row carries the
+    /// selection: the actions (approve, snooze, acknowledge) act on a
+    /// child only.
+    var currentEntry: InboxEntry? { plannerRowID == nil ? selectedEntry : nil }
+
+    /// The entry the selection stands on, also while a group row is
+    /// selected (the detail keeps showing it).
+    var selectedEntry: InboxEntry? {
         guard case .entry(let ref) = selection else { return nil }
         let rows = inbox.filter { $0.workspace == ref }
         return rows.first { $0.id == selectedEntryID } ?? rows.first { !$0.isSnoozed }
@@ -202,6 +209,9 @@ extension AppModel {
     func open(_ e: InboxEntry, acknowledgeReview: Bool = true) {
         treeRef = nil
         endCreating()
+        // An entry opened some other way than by its row (a notification, a
+        // link) unfolds the group it hides in.
+        revealInGroup(e)
         selectedEntryID = e.id
         view = .inbox
         if selection != .entry(e.workspace) { selection = .entry(e.workspace) }
