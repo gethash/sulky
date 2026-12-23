@@ -359,6 +359,7 @@ var handlerScopes = map[string][]keyScope{
 	"updateKey":       {scopeAnyView, scopeOverview, scopeBoard, scopeDiff},
 	"diffViewKey":     {scopeDiff},
 	"frameViewKey":    {scopeOverview, scopeBoard},
+	"plannerKey":      {scopeOverview},
 	"historyKey":      {scopeHistory},
 	"timelineKey":     {scopeTimeline},
 	"frameKey":        inViews,

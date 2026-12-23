@@ -258,6 +258,7 @@ struct ResultAction {
     var selection: SidebarItem? {
         didSet {
             if case .entry(let ref) = selection, ref == treeRef {} else { treeRef = nil }
+            plannerRowID = nil
             // New workspace stays through a selection the person did not
             // make (↑↓ in the sidebar, the next row after an answer, n):
             // only `choose` and the other explicit ways end it.
@@ -350,6 +351,15 @@ struct ResultAction {
     var foldedGroups: Set<String> = [] {
         didSet { settings.store.set(Array(foldedGroups).sorted(), forKey: "foldedGroups"); trimMulti() }
     }
+    /// The planners whose group row in Needs you is open (board 216): a
+    /// group is folded by default, and the fold is remembered per planner
+    /// while the app runs, not saved.
+    var openPlanners: Set<String> = []
+    /// The planner group row that carries the selection (its row id,
+    /// `InboxGroupRow.id`). The detail keeps what it showed: the selection
+    /// itself does not move, so while this is set no entry is current.
+    /// Any other way of selecting clears it.
+    var plannerRowID: String?
     /// The group whose name is open as a field in the sidebar (a new
     /// group, Rename…).
     var renamingGroup: String?
@@ -383,6 +393,11 @@ struct ResultAction {
     /// Space), so the key monitor asks here.
     func spaceFoldsSelectedProject() -> Bool {
         guard sidebarFocused, settings.singleKeyShortcuts else { return false }
+        // A planner's group row folds like a project.
+        if let id = plannerRowID, let g = plannerGroup(id) {
+            togglePlanner(g.planner)
+            return true
+        }
         switch selection {
         case .project(let id)?:
             if foldedProjects.contains(id) { foldedProjects.remove(id) } else { foldedProjects.insert(id) }

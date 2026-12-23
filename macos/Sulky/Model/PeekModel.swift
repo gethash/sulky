@@ -52,7 +52,7 @@ import SwiftUI
     /// Space or ⌘Y on the selected row.
     func open(_ model: AppModel) {
         // Snoozed rows are put aside: the peek moves over what waits.
-        if model.currentEntry?.isSnoozed == true { return }
+        if model.currentEntry?.isSnoozed == true || model.plannerRowID != nil { return }
         guard let e = model.currentEntry ?? model.listed.first else { return }
         sidebarHadFocus = model.sidebarFocused
         isOpen = true
@@ -116,6 +116,8 @@ import SwiftUI
             suggestion = nil
         }
         current = key
+        // The row marked in the sidebar is never hidden in a folded group.
+        if !staged { model.revealInGroup(e) }
         order = model.listed.map(Self.key)
         guard !staged else { return }
         entries = []

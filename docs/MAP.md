@@ -385,6 +385,7 @@ Where: `internal/tui/`
 - `keys.go` – source of `docs/reference/tui-keys.md`, `o` shown only while `config.editor` says an editor is found
 - `wsproposal.go`
 - `startall.go` – `Y`: the question over a planner's open proposals, one `workspace.accept_proposals`, one status line
+- `planner.go` – a planner's group in Needs you (board 929): two or more Needs-you entries of one planner's started workspaces under one line drawn like a project line, its fold and keys
 - `projectform.go`
 - `archive.go` – `w`, marks (`M`, also of project lines for `N`), archived workspaces, restore
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
@@ -408,6 +409,7 @@ Tests:
   - `gallery_prune_test.go`: board 927, the Prune screen's staged report and archives, with their scenes
   - `prune_test.go`: the screen's keys, reports and confirm
   - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
+  - `gallery_agentws_test.go`: boards 917/918 and 929 (`planner-group*`, a planner's group in Needs you), with `planner_test.go`
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
@@ -576,6 +578,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ArchiveBatch.swift` – archiving several
   - `ProposalBatch.swift` – Start All N…: when it is offered (two or more open proposals), which proposals can start and why not (planner archived, harness not installed, an `approvals = "ask"` project and Edits or Auto), the ticks, the button count, the call and the outcome
   - `StartMany.swift` – a new workspace in several projects: `ManyTarget` (the ticked projects, a whole group, the chip's words), the dry run's `ManyState` per project (ready, name taken with the next free name, no commits), the ticks, the count and the outcome
+  - `InboxGroups.swift` – a planner's group in Needs you (board 216): which entries group (two or more of one planner), where the group stands, its counts by state, the visible rows for the open groups
   - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
@@ -624,6 +627,7 @@ Where: `macos/Sulky/Components/`
 - `InboxRow.swift`
 - `WorkspaceRow.swift`
 - `ProjectTreeRow.swift`
+- `PlannerGroupRow.swift` – a planner's group row in Needs you, drawn like a project row (board 216)
 - `GroupHeaderRow.swift` – the group header, its name field, the drop line and target look
 - `SidebarFoot.swift` – plan windows, today, the daemon line
 - `ArchiveUndoNote.swift` – the Undo note above the foot, the hover Archive button, the “N landed · Archive N” tail line
@@ -695,6 +699,7 @@ Where: `macos/Sulky/Model/`
 - `PromptHistory.swift`
 - `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
 - `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
+- `InboxGroupModel.swift` – Needs you with the planners' groups: the rows per section or split, the fold per planner while the app runs, `n` and a peek unfolding the group they reach, Open Planner
 - `ProjectEditor.swift`
 - `ArchiveModel.swift`
 - `ArchiveManyModel.swift`
@@ -816,6 +821,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
 
 - `SulkyTests/` (`make app-test`):
   - `*Tests.swift`, one suite per part
+    - `PlannerGroupTests.swift` – the planner's group: rows, folds, keys, `n`, inert actions on the group row
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
   - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
@@ -848,6 +854,7 @@ Tests:
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
+    - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines
 
 ## App live tests
 

@@ -49,6 +49,9 @@ extension AppModel {
     var answerableApproval: Approval? {
         // The Plan window has the keys: nothing answers the card behind it.
         if keyPlan != nil { return nil }
+        // A planner's group row has no approval of its own: the keys act on
+        // a child only.
+        if plannerRowID != nil, sidebarFocused { return nil }
         return session.openApprovals.first.flatMap { $0.toolKind == "switch_mode" ? nil : $0 }
     }
 

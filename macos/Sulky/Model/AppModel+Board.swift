@@ -182,8 +182,10 @@ extension AppModel {
             return
         }
         view = .inbox
-        let i = currentEntry.flatMap { c in rows.firstIndex { $0.id == c.id && $0.workspace == c.workspace } }
+        let i = selectedEntry.flatMap { c in rows.firstIndex { $0.id == c.id && $0.workspace == c.workspace } }
         let next = rows[i.map { ($0 + 1) % rows.count } ?? 0]
+        // n reaches every child: a folded group unfolds around it.
+        revealInGroup(next)
         selectedEntryID = next.id
         selection = .entry(next.workspace)
     }

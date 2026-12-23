@@ -9,11 +9,11 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | Keys | What | Where |
 |---|---|---|
 | `j/k ↑/↓` | move the selection; in the Board, switch the pane | Inbox, Board |
-| `h/l ←/→` | the same as k/j; in the Board, the previous/next pane | Inbox, Board |
+| `h/l ←/→` | the same as k/j; in the Board, the previous/next pane; on a planner’s group line in Needs you, → opens it and ← folds it, on an entry of an open group ← folds the group | Inbox, Board |
 | `1–4` | the view: Inbox, Board, Git, Activity; a narrowed project stays narrowed | Inbox, Board, Git, Activity |
 | `tab` | jump between Needs you and Projects | Inbox |
-| `space` | fold or unfold the project or group; on its archived line, unfold or fold its archived workspaces | Inbox |
-| `enter` | narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it | Inbox |
+| `space` | fold or unfold the project, group or planner’s group of started workspaces; on its archived line, unfold or fold its archived workspaces | Inbox |
+| `enter` | narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it; on a planner’s group line, open or fold the group | Inbox |
 | `J/K` | move the project one place; across a group's edge it changes group; on a group header, move the group | Inbox |
 | `G` | new group from the project, asking for its name; on a group header, ungroup it | Inbox |
 | `[ ]` | the previous / next project, in the order of Projects; before the first and after the last, every project | Board, Git, Activity |
