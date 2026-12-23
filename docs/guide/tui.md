@@ -212,7 +212,7 @@ The terminal picker and the subagent views name their own keys.
 
 ### New workspace
 
-`N` opens a small form: the project (`←`/`→`, preset from the selection), the place (`tab`: a new branch from the default branch, an existing branch, or directly in the project folder; the default is the project's `branching`, a project without git always works directly) and the first prompt, which names the workspace and starts its agent once setup is done.
+`N` opens a small form: the project (`←`/`→`, preset from the selection), the place (`tab`: a new branch from the default branch, an existing branch, or directly in the project folder; the default is the project's `branching`, a project without git always works directly) and the first prompt, which names the workspace and starts its agent once setup is done. `enter` with nothing typed creates the workspace at once and selects it: its folder and branch take a word (`sulky/linden`), no agent starts, and the first prompt you send from its pane starts the agent and renames the branch from its words.
 
 A dim line says what the daemon will do (the branch, setup, ports; a shared folder).
 

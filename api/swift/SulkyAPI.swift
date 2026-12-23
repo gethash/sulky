@@ -7314,8 +7314,9 @@ public struct Workspace: Codable, Sendable, Equatable {
     public var spawnedByWorkspace: String
     public var restoredFrom: String
     public var archivedBy: String
+    public var branchAuto: Bool
 
-    public init(id: String = "", projectId: String = "", name: String = "", kind: String = "", path: String = "", portBase: Int = 0, state: String = "", stateDetail: String = "", stateMessage: Message? = nil, stateSince: Int = 0, createdAt: Int = 0, archivedAt: Int = 0, repos: [WorkspaceRepo] = [], startPending: Bool = false, title: String = "", titleByPerson: Bool = false, start: WorkspaceStart? = nil, spawnedBy: String = "", spawnedByWorkspace: String = "", restoredFrom: String = "", archivedBy: String = "") {
+    public init(id: String = "", projectId: String = "", name: String = "", kind: String = "", path: String = "", portBase: Int = 0, state: String = "", stateDetail: String = "", stateMessage: Message? = nil, stateSince: Int = 0, createdAt: Int = 0, archivedAt: Int = 0, repos: [WorkspaceRepo] = [], startPending: Bool = false, title: String = "", titleByPerson: Bool = false, start: WorkspaceStart? = nil, spawnedBy: String = "", spawnedByWorkspace: String = "", restoredFrom: String = "", archivedBy: String = "", branchAuto: Bool = false) {
         self.id = id
         self.projectId = projectId
         self.name = name
@@ -7337,6 +7338,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         self.spawnedByWorkspace = spawnedByWorkspace
         self.restoredFrom = restoredFrom
         self.archivedBy = archivedBy
+        self.branchAuto = branchAuto
     }
 
     enum CodingKeys: String, CodingKey {
@@ -7361,6 +7363,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         case spawnedByWorkspace = "spawned_by_workspace"
         case restoredFrom = "restored_from"
         case archivedBy = "archived_by"
+        case branchAuto = "branch_auto"
     }
 
     public init(from decoder: Decoder) throws {
@@ -7386,6 +7389,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         spawnedByWorkspace = try c.decodeIfPresent(String.self, forKey: .spawnedByWorkspace) ?? ""
         restoredFrom = try c.decodeIfPresent(String.self, forKey: .restoredFrom) ?? ""
         archivedBy = try c.decodeIfPresent(String.self, forKey: .archivedBy) ?? ""
+        branchAuto = try c.decodeIfPresent(Bool.self, forKey: .branchAuto) ?? false
     }
 }
 

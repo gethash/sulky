@@ -4,7 +4,8 @@ import SwiftUI
 /// New workspace (N, ⌘N, the toolbar's + and a Board column's
 /// +): the session's place shows a composer whose head says where the
 /// workspace goes – project, place, agent – and what the dry run says will
-/// happen. The first prompt names it and starts the agent: no sheet, no
+/// happen. ↩ with nothing typed opens it at once (no agent yet); the first
+/// prompt otherwise names it and starts the agent: no sheet, no
 /// name field. ↩ creates, ⇧↩ adds a line, ⌥⌘P opens the place menu, Esc
 /// leaves.
 struct NewWorkspaceView: View {
@@ -29,8 +30,8 @@ struct NewWorkspaceView: View {
                         Text("One prompt, one workspace in each: the same short name on a new branch from each project’s default branch. Each project’s own agent starts it; the agent in each picks its title as it goes.",
                              comment: "New workspace in several projects: what the first prompt does")
                     } else {
-                        Text("Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.",
-                             comment: "New workspace: what the first prompt does")
+                        Text("Start it now, or say what to do first. ↩ with nothing typed opens the workspace at once: drop files, open its own files and terminals, and your first message starts the agent. Your first prompt names the branch.",
+                             comment: "New workspace: what ↩ does with and without a prompt")
                     }
                 }
                 .font(.style(.body)).foregroundStyle(Palette.dim)
@@ -118,7 +119,8 @@ struct CreatingComposer: View {
                 Text(draft.isMany ? LocalizedStringResource("↩ lists them · ⇧↩ new line", comment: "New workspace in several projects: keys")
                      : draft.nameIsTaken ? LocalizedStringResource("the name is taken", comment: "New workspace: the Branch field's name is held by an active workspace, nothing is created")
                      : draft.goesThere ? LocalizedStringResource("this branch is already checked out", comment: "New workspace: the chosen branch is open elsewhere")
-                                       : LocalizedStringResource("↩ creates · ⇧↩ new line", comment: "New workspace: keys"))
+                     : draft.nothingTyped ? LocalizedStringResource("↩ starts · ⇧↩ new line", comment: "New workspace: keys while the field is empty, ↩ opens the workspace without a prompt")
+                                          : LocalizedStringResource("↩ creates · ⇧↩ new line", comment: "New workspace: keys"))
                     .lineLimit(1)
                 SendButton(title: draft.isMany ? LocalizedStringResource("Start in \(draft.target.count) Projects", comment: "New workspace in several projects: the button")
                                                : draft.goesThere ? LocalizedStringResource("Go There", comment: "New workspace: open the workspace that has the branch")
@@ -158,7 +160,7 @@ struct CreatingComposer: View {
     }
 
     private var placeholder: String {
-        String(localized: "Message the agent…", comment: "Composer placeholder")
+        String(localized: "Say what to do, or ↩ to start without a prompt", comment: "New workspace: the field's placeholder; ↩ with nothing typed opens the workspace")
     }
 }
 
@@ -788,6 +790,8 @@ private struct BranchField: View {
             String(localized: "the same name in every project · also each folder’s name · from your prompt until you type your own", comment: "Place menu, Branch field with several projects: the prompt names the branch")
         case .own where draft.isMany:
             String(localized: "the same name in every project · also each folder’s name · empty follows the prompt again", comment: "Place menu, Branch field with several projects: the person typed the name")
+        case .follows where draft.nothingTyped:
+            String(localized: "a word until your first prompt names it · the folder keeps the word · type to choose your own", comment: "Place menu, Branch field: nothing is typed yet, the daemon's word stands in")
         case .follows:
             String(localized: "from your prompt · also the folder’s name · type to choose your own", comment: "Place menu, Branch field: the prompt names the branch")
         case .own:

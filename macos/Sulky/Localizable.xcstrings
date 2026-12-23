@@ -8921,6 +8921,18 @@
         }
       }
     },
+    "Drop to attach to the new workspace": {
+      "comment": "New workspace: files dragged over it",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Anhängen an den neuen Workspace ablegen"
+          }
+        }
+      }
+    },
     "Each as if archived alone: agents and terminals stop, teardown runs, the worktrees go and free their ports. The conversations stay.": {
       "comment": "Archive N sheet",
       "extractionState": "manual",
@@ -15587,14 +15599,14 @@
         }
       }
     },
-    "Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.": {
-      "comment": "New workspace: what the first prompt does",
+    "Say what to do, or ↩ to start without a prompt": {
+      "comment": "New workspace: the field's placeholder; ↩ with nothing typed opens the workspace",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sag, was zu tun ist. Dein erster Prompt benennt den Workspace und startet den Agenten. Der gibt ihm unterwegs einen Titel; den Titel kannst du später umbenennen, den Branch nicht."
+            "value": "Sag, was zu tun ist – oder ↩ startet ohne Prompt"
           }
         }
       }
@@ -17167,6 +17179,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "In 1 Projekt starten?"
+          }
+        }
+      }
+    },
+    "Start it now, or say what to do first. ↩ with nothing typed opens the workspace at once: drop files, open its own files and terminals, and your first message starts the agent. Your first prompt names the branch.": {
+      "comment": "New workspace: what ↩ does with and without a prompt",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starte sofort oder sag zuerst, was zu tun ist. ↩ ohne Text öffnet den Workspace gleich: leg Dateien ab, öffne seine Dateien und Terminals, und deine erste Nachricht startet den Agenten. Dein erster Prompt benennt den Branch."
           }
         }
       }
@@ -20346,6 +20370,18 @@
         }
       }
     },
+    "a word until your first prompt names it · the folder keeps the word · type to choose your own": {
+      "comment": "Place menu, Branch field: nothing is typed yet, the daemon's word stands in",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Wort, bis dein erster Prompt es benennt · der Ordner behält das Wort · tippe für einen eigenen"
+          }
+        }
+      }
+    },
     "a worktree each in %@ on %@": {
       "comment": "New workspace: what happens; repos and the branch",
       "extractionState": "manual",
@@ -22370,6 +22406,18 @@
         }
       }
     },
+    "created %@ – setup runs; your first message starts the agent": {
+      "comment": "Result line: a new workspace made with nothing typed, whose setup runs",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angelegt – das Setup läuft; deine erste Nachricht startet den Agenten"
+          }
+        }
+      }
+    },
     "created %@ – the agent starts": {
       "comment": "Result line: a new workspace",
       "extractionState": "manual",
@@ -22390,6 +22438,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ angelegt – der Agent startet, sobald das Setup fertig ist"
+          }
+        }
+      }
+    },
+    "created %@ – your first message starts the agent": {
+      "comment": "Result line: a new workspace made with nothing typed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angelegt – deine erste Nachricht startet den Agenten"
           }
         }
       }
@@ -27434,6 +27494,18 @@
         }
       }
     },
+    "renamed from your first prompt": {
+      "comment": "New workspace: nothing is typed, the branch is a word until the first prompt names it",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "umbenannt nach deinem ersten Prompt"
+          }
+        }
+      }
+    },
     "replied to %@": {
       "comment": "Result line",
       "extractionState": "manual",
@@ -31387,6 +31459,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ führt aus · der Tab heißt wie das erste Wort des Befehls · esc"
+          }
+        }
+      }
+    },
+    "↩ starts · ⇧↩ new line": {
+      "comment": "New workspace: keys while the field is empty, ↩ opens the workspace without a prompt",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ startet · ⇧↩ neue Zeile"
           }
         }
       }

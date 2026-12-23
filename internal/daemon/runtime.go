@@ -231,7 +231,7 @@ func (d *Daemon) createWorkspaceBy(q api.WorkspaceCreateParams, spawnedBy string
 	// A name made from the prompt may be taken meanwhile by a concurrent
 	// create of the same prompt: make the next free one.
 	for i := 0; derived && errors.Is(err, workspace.ErrNameTaken) && i < 5; i++ {
-		if q.Name, err = d.ws.FreeName(q.Project, workspace.Slug(q.Prompt)); err != nil {
+		if q.Name, err = d.derivedName(api.WorkspaceCreateParams{Project: q.Project, Prompt: q.Prompt, Attachments: q.Attachments}); err != nil {
 			break
 		}
 		w, err = d.ws.Create(q.Project, q.Name, opt)
