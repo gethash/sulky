@@ -87,7 +87,7 @@ Where: `internal/daemon/`
 - `recovery_test.go` – crash, reclaim
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
-- `githistory_test.go` – `workspace.history` with attribution, the ref watch and its leases, `against`
+- `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
 - `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the keychain read once per TTL, a login drops it) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
@@ -650,7 +650,7 @@ Where: `macos/Sulky/Components/`
 - `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
 - `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks
 - `SulkyCallLine.swift`
-- `ActivityLine.swift` – the activity line and its dot display
+- `ActivityLine.swift` – the one-line activity display, with animated frames drawn into a fixed AppKit layer
 - `ToolGlyph.swift`
 - `SourceChips.swift`
 - `PlanList.swift`
@@ -660,7 +660,7 @@ Where: `macos/Sulky/Components/`
 - `Composer.swift`
 - `ComposerTextView.swift`
 - `ReferencePopover.swift`
-- `QueueList.swift`
+- `QueueList.swift` – queued prompts, scrollable within the composer when long
 - `Context*.swift`
 - `UsagePace.swift`
 - `ResultLine.swift`

@@ -492,12 +492,13 @@ func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.Work
 	}
 	// The workspace's cache entries go with it: they are only read for
 	// workspaces the store still knows.
+	d.gitCheckMu.Lock()
+	delete(d.gitDiffs, w.ID)
 	d.conflictMu.Lock()
 	delete(d.conflicts, w.Ref())
 	delete(d.gitFacts, w.ID)
+	delete(d.gitRevisions, w.ID)
 	d.conflictMu.Unlock()
-	d.gitCheckMu.Lock()
-	delete(d.gitDiffs, w.ID)
 	d.gitCheckMu.Unlock()
 	d.gitKickMu.Lock()
 	delete(d.gitPending, w.ID)

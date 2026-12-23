@@ -120,13 +120,16 @@ struct DiffWindowContent: View {
         .onChange(of: active, initial: true) { _, state in
             if state == .key { model.keyDiff = diff } else if model.keyDiff === diff { model.keyDiff = nil }
         }
+        .onAppear { model.files.refsLease.hold(diff.watchHolder, ref: diff.ref) }
         .onDisappear {
+            model.files.refsLease.release(diff.watchHolder)
             if model.keyDiff === diff { model.keyDiff = nil }
             // Closed without comments: nothing worth keeping.
             if diff.comments.isEmpty { model.dropDiffModel(diff.ref) }
         }
         .task(id: model.isOnline) {
-            if model.isOnline, diff.diffs == nil { await diff.load() }
+            guard model.isOnline else { return }
+            if diff.diffs == nil { await diff.load() } else { diff.noteActivity() }
         }
         // The diff never moves under your eyes: a change of the workspace
         // (a turn, a git check) only raises the stale bar.
@@ -141,7 +144,8 @@ struct DiffWindowContent: View {
         // changes no file.
         let s = row?.session
         let turn = s.map { "\($0.state)/\($0.turnStartedAt)/\($0.turnTools)/\($0.turnFiles)" } ?? ""
-        return "\(turn)#\(repos)#\(model.status?.gitCheckedAt ?? 0)"
+        let gitCheck = row?.gitCheckRevision ?? model.status?.gitCheckedAt ?? 0
+        return "\(turn)#\(repos)#\(gitCheck)"
     }
 }
 

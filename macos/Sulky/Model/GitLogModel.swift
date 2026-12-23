@@ -369,65 +369,83 @@ import SulkyKit
     }
 }
 
-/// The connection's `workspace.watch` lease (HistorySection and FileTimeline
-/// READMEs): History and the Timeline each hold it while their list shows,
-/// and it goes back when neither does. One holder per view, so a list that
-/// hides while the other shows never drops the other's lease; the calls go
-/// out in order, so a release never overtakes the hold after it.
+/// The views that show one workspace share its lease. Different workspaces
+/// can be visible together, and calls on the connection run in order.
 final class RefsLease {
-    weak var app: AppModel?
-    /// Who holds it, for which workspace.
     private var holders: [String: String] = [:]
-    /// The workspace whose refs this connection watches.
-    private(set) var held: String?
-    private var renewTask: Task<Void, Never>?
-    /// The last release sent; the next hold waits for it.
-    private var releaseTask: Task<Void, Never>?
+    private var client: SulkyClient?
+    private var held: Set<String> = []
+    private var updateTask: Task<Void, Never>?
+    private var renewal: Task<Void, Never>?
+    private var needsRenewal = false
 
     /// How often the lease is renewed (`WatchRenewSeconds`).
     static let renew: Duration = .seconds(60)
 
-    init(app: AppModel? = nil) {
-        self.app = app
-    }
-
     func hold(_ holder: String, ref: String) {
+        guard holders[holder] != ref else { return }
         holders[holder] = ref
         update()
     }
 
     func release(_ holder: String) {
-        holders[holder] = nil
+        guard holders.removeValue(forKey: holder) != nil else { return }
         update()
     }
 
-    /// One workspace shows at a time; should two holders name different
-    /// ones, the first by name wins.
+    func hasHolder(_ holder: String) -> Bool { holders[holder] != nil }
+
+    /// The command socket can drop during a feed reconnect. Reassert every
+    /// desired lease after the new snapshot, including on the same client.
+    func connect(to client: SulkyClient) {
+        if self.client !== client {
+            held.removeAll()
+            self.client = client
+        }
+        needsRenewal = true
+        update()
+    }
+
+    func disconnect() {
+        client = nil
+        held.removeAll()
+        renewal?.cancel()
+        renewal = nil
+    }
+
     private func update() {
-        let want = holders.keys.sorted().first.flatMap { holders[$0] }
-        guard want != held else { return }
-        let old = held
-        held = want
-        let renewing = renewTask
-        renewing?.cancel()
-        renewTask = nil
-        guard let app else { return }
-        if let old {
-            let before = releaseTask
-            releaseTask = Task {
-                await before?.value
-                await renewing?.value
-                _ = try? await app.client.call(SulkyMethods.workspaceWatch, WorkspaceWatchParams(workspace: old, on: false))
+        guard client != nil, updateTask == nil else { return }
+        updateTask = Task { [weak self] in await self?.reconcile() }
+    }
+
+    private func reconcile() async {
+        while let client {
+            let wanted = Set(holders.values)
+            let remove = held.subtracting(wanted)
+            let add = needsRenewal ? wanted : wanted.subtracting(held)
+            needsRenewal = false
+            guard !remove.isEmpty || !add.isEmpty else { break }
+            held = wanted
+            for ref in remove where self.client === client {
+                _ = try? await client.call(SulkyMethods.workspaceWatch, WorkspaceWatchParams(workspace: ref, on: false))
+            }
+            for ref in add where self.client === client {
+                _ = try? await client.call(SulkyMethods.workspaceWatch, WorkspaceWatchParams(workspace: ref, on: true))
             }
         }
-        guard let want else { return }
-        let release = releaseTask
-        renewTask = Task { [weak self] in
-            await release?.value
-            while !Task.isCancelled, self?.held == want {
-                _ = try? await app.client.call(SulkyMethods.workspaceWatch, WorkspaceWatchParams(workspace: want, on: true))
-                try? await Task.sleep(for: Self.renew)
-            }
+        updateTask = nil
+        guard client != nil, !held.isEmpty else {
+            renewal?.cancel()
+            renewal = nil
+            return
+        }
+        guard renewal == nil else { return }
+        renewal = Task { [weak self] in
+            try? await Task.sleep(for: Self.renew)
+            guard !Task.isCancelled, let self else { return }
+            renewal = nil
+            needsRenewal = true
+            update()
         }
     }
 }

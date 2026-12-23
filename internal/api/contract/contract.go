@@ -198,6 +198,7 @@ var Events = []EventType{
 	{bus.WorkspaceCreated, store.Workspace{}, "a workspace was created"},
 	{bus.WorkspaceChanged, Any{}, `the workspace (state, setup, archive), {"terminal": TerminalInfo}, {"git": ref} (new git facts: ahead, behind, change size) or {"refs": ref} (a ref of the workspace's repos moved – a commit, checkout, fetch or push; sent only while a client holds a workspace.watch lease on it) – refetch`},
 	{bus.ConflictsChanged, map[string][]workspace.Conflict{}, "overlapping changes by workspace ref"},
+	{bus.WorkspaceGitChecked, nil, "Git check completed without changing board facts; refetch status for the workspace check revisions"},
 	{bus.ProjectChanged, nil, "config.toml was reloaded – refetch"},
 	{bus.AccountUsage, nil, "a harness reported new plan windows – refetch account.usage"},
 	{bus.Warning, "", "a warning for a session (e.g. a model the agent does not offer)"},

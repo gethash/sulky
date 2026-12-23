@@ -457,15 +457,17 @@ public struct BoardRow: Codable, Sendable, Equatable {
     public var approvals: [Approval]
     public var proposal: PRProposal?
     public var terminals: [TerminalInfo]
+    public var gitCheckRevision: Int?
     public var approvalsOff: Bool
 
-    public init(project: Project = Project(), workspace: Workspace = Workspace(), session: Session? = nil, approvals: [Approval] = [], proposal: PRProposal? = nil, terminals: [TerminalInfo] = [], approvalsOff: Bool = false) {
+    public init(project: Project = Project(), workspace: Workspace = Workspace(), session: Session? = nil, approvals: [Approval] = [], proposal: PRProposal? = nil, terminals: [TerminalInfo] = [], gitCheckRevision: Int? = nil, approvalsOff: Bool = false) {
         self.project = project
         self.workspace = workspace
         self.session = session
         self.approvals = approvals
         self.proposal = proposal
         self.terminals = terminals
+        self.gitCheckRevision = gitCheckRevision
         self.approvalsOff = approvalsOff
     }
 
@@ -476,6 +478,7 @@ public struct BoardRow: Codable, Sendable, Equatable {
         case approvals
         case proposal
         case terminals
+        case gitCheckRevision = "git_check_revision"
         case approvalsOff = "approvals_off"
     }
 
@@ -487,6 +490,7 @@ public struct BoardRow: Codable, Sendable, Equatable {
         approvals = try c.decodeIfPresent([Approval].self, forKey: .approvals) ?? []
         proposal = try c.decodeIfPresent(PRProposal.self, forKey: .proposal)
         terminals = try c.decodeIfPresent([TerminalInfo].self, forKey: .terminals) ?? []
+        gitCheckRevision = try c.decodeIfPresent(Int.self, forKey: .gitCheckRevision)
         approvalsOff = try c.decodeIfPresent(Bool.self, forKey: .approvalsOff) ?? false
     }
 }
@@ -9258,6 +9262,8 @@ public enum EventType {
     public static let workspaceChanged = "workspace.changed"
     /// overlapping changes by workspace ref – data: [String: [Conflict]]
     public static let workspaceConflicts = "workspace.conflicts"
+    /// Git check completed without changing board facts; refetch status for the workspace check revisions – data: no data
+    public static let workspaceGitChecked = "workspace.git_checked"
     /// config.toml was reloaded – refetch – data: no data
     public static let projectChanged = "project.changed"
     /// a harness reported new plan windows – refetch account.usage – data: no data

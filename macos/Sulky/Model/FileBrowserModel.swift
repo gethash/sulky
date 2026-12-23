@@ -856,8 +856,8 @@ extension HunkChip {
 
     // MARK: Timeline
 
-    /// The `workspace.watch` lease History and the Timeline share.
-    @ObservationIgnored private(set) lazy var refsLease = RefsLease(app: app)
+    /// Shared ref watching for views of the same workspace.
+    @ObservationIgnored let refsLease = RefsLease()
 
     /// The Timeline under the All lens: one file's commits and edits.
     @ObservationIgnored private(set) lazy var timeline = FileTimelineModel(app: app)

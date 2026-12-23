@@ -816,11 +816,12 @@ func (d *Daemon) conflictSnapshot() (int64, map[string][]workspace.Conflict) {
 }
 
 // withGit adds the last git check's facts and each repo's forge to w's
-// repos. branches lives for one request: direct workspaces on the same
-// checkout see the same branch without rereading HEAD for every row.
-func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) {
+// repos and returns the revision of those facts. branches lives for one
+// request so direct workspaces sharing a checkout read its HEAD once.
+func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) int64 {
 	d.conflictMu.Lock()
 	facts := d.gitFacts[w.ID]
+	revision := d.gitRevisions[w.ID]
 	d.conflictMu.Unlock()
 	var accts []forgeAccount
 	for i := range w.Repos {
@@ -857,6 +858,7 @@ func (d *Daemon) withGit(w *store.Workspace, branches map[string]string) {
 		r.ForgeHost, r.HasOrigin = e.repo.Host, e.has
 		r.Forge = forgeKind(accts, r.ForgeHost)
 	}
+	return revision
 }
 
 // remoteTTL is how long a repo's origin host is kept: a remote changed
@@ -1002,16 +1004,29 @@ func (d *Daemon) checkGit(only map[string]bool) {
 	changed := !reflect.DeepEqual(out, d.conflicts)
 	old := d.gitFacts
 	d.conflicts, d.gitFacts, d.conflictAt = out, facts, time.Now().UnixMilli()
+	d.gitRevision++
+	if d.gitRevisions == nil {
+		d.gitRevisions = make(map[string]int64)
+	}
+	// A patch can change while its file list and line counts stay the same.
+	for _, w := range fresh {
+		d.gitRevisions[w.ID] = d.gitRevision
+	}
 	d.conflictMu.Unlock()
 	if changed {
 		d.bus.Publish(bus.Event{Type: bus.ConflictsChanged, Data: out})
 	}
 	landed := false
+	notified := changed
 	for _, w := range wss {
 		if f, ok := facts[w.ID]; ok && !reflect.DeepEqual(f, old[w.ID]) {
 			landed = landed || newlyLanded(f, old[w.ID])
 			d.bus.Publish(bus.Event{Type: bus.WorkspaceChanged, ProjectID: w.ProjectID, WorkspaceID: w.ID, Data: map[string]any{"git": w.Ref()}})
+			notified = true
 		}
+	}
+	if !notified && len(fresh) > 0 {
+		d.bus.Publish(bus.Event{Type: bus.WorkspaceGitChecked})
 	}
 	if landed {
 		d.kickSweep()

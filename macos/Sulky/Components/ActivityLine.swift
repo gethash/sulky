@@ -1,3 +1,4 @@
+import AppKit
 import SulkyKit
 import SwiftUI
 
@@ -36,77 +37,30 @@ struct ActivityLine: View {
     /// Esc cancels the turn here; a subagent in focus takes Esc for back.
     var escCancels = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var ticker = ActivityTicker()
-    /// The animation's timeline runs only while the line is on screen.
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.font) private var font
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.locale) private var locale
     @State private var shown = false
 
     var body: some View {
+        let inputs = ActivityAnimation.Inputs(activity: activity, escCancels: escCancels, shown: shown,
+                                              reduceMotion: reduceMotion, fixedTime: AppClock.fixed,
+                                              colorScheme: colorScheme, font: font, layoutDirection: layoutDirection, locale: locale)
         Group {
-            // Under Reduce Motion and a fixed clock the block follows a
-            // one-second timeline and stands still; otherwise it moves at up
-            // to 30 frames a second. A frame changes only how the block is
-            // drawn (opacity, blur, offset, the display's Canvas); its texts
-            // are equatable views whose strings change about once a second,
-            // so a frame does not lay out the window again.
-            if reduceMotion || AppClock.fixed != nil {
-                TimelineView(.periodic(from: activity.turnStarted, by: 1)) { ctx in
-                    block(now: AppClock.fixed ?? ctx.date, animated: false)
-                }
+            if reduceMotion || inputs.fixedTime != nil {
+                ActivityAnimation(inputs: inputs)
             } else {
-                TimelineView(.animation(minimumInterval: Self.frameInterval, paused: !shown)) { ctx in
-                    block(now: ctx.date, animated: true)
-                }
+                ActivityLineHost(inputs: inputs)
             }
         }
-        .onAppear { if !shown { shown = true } }
-        .onDisappear { if shown { shown = false } }
+        .frame(maxWidth: .infinity)
+        .frame(height: DotGrid.activitySize.height)
+        .onAppear { shown = true }
+        .onDisappear { shown = false }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(activity.workspace) is working, \(Self.duration(Int((AppClock.fixed ?? Date()).timeIntervalSince(activity.turnStarted)))), \(activity.what.replacingOccurrences(of: "%@", with: activity.argument))",
                                  comment: "Activity line for VoiceOver: workspace, time of the turn, what it does"))
-    }
-
-    private func block(now: Date, animated: Bool) -> some View {
-        let frame = ticker.frame(at: now, activity, animated: animated)
-        let quiet = now.timeIntervalSince(activity.lastOutput)
-        // Still while the agent waits for you, under Reduce Motion and in
-        // the gallery: lit, no scan, no blink.
-        let moving = animated && !activity.waitingForYou
-        let display = moving ? ticker.display(at: now, quiet: quiet, sinceWord: frame.elapsed)
-            : ActivityDisplay.State(level: reduceMotion || activity.waitingForYou ? 1 : ActivityDisplayMotion.level(quiet: quiet))
-        return HStack(alignment: .center, spacing: 10) {
-            // In the spine's symbol column, overhanging it.
-            ActivityDisplay(state: display)
-            // One line: the word and its dots, then the `meta`, which
-            // gives way first where the line is narrow.
-            HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
-                ActivityWord(frame: frame, dots: !activity.waitingForYou, fade: reduceMotion && AppClock.fixed == nil)
-                    .font(.style(.body))
-                    .frame(height: 16, alignment: .leading)
-                    .layoutPriority(1)
-                ActivityDetails(text: details(now: now, quiet: quiet)).equatable()
-            }
-            .lineLimit(1)
-            .monospacedDigit()
-            Spacer(minLength: 0)
-        }
-        .padding(.trailing, 2)
-    }
-
-    /// The `meta` after the word: how long it is quiet, the turn's time, who asks,
-    /// tools, context, and “esc to interrupt” while there is something to
-    /// interrupt (the ask card has the keys while the agent waits for you).
-    private func details(now: Date, quiet: TimeInterval) -> String {
-        var parts: [String] = []
-        let turn = now.timeIntervalSince(activity.turnStarted)
-        if !activity.waitingForYou, ActivityDisplayMotion.saysQuiet(quiet: quiet, turn: turn) {
-            parts.append(String(localized: "quiet for \(compactDuration(Int(quiet)))", comment: "Activity line: no output for a while"))
-        }
-        parts.append(Self.duration(Int(turn)))
-        if !activity.note.isEmpty { parts.append(activity.note) }
-        if activity.tools > 0 { parts.append(String(localized: "\(activity.tools) tools", comment: "Activity line: tool calls this turn")) }
-        if let c = activity.contextAdded, c > 0 { parts.append(String(localized: "+\(ContextFill.tokens(c)) context", comment: "Activity line")) }
-        if escCancels, !activity.waitingForYou { parts.append(String(localized: "esc to interrupt", comment: "Activity line")) }
-        return parts.joined(separator: " · ")
     }
 
     /// The moving parts' frame rate. The motion follows the clock, so a
@@ -123,6 +77,159 @@ struct ActivityLine: View {
         let (big, small, unit) = s >= 3600 ? (s / 3600 * 3600, s % 3600 / 60, 60) : (s / 60 * 60, s % 60, 1)
         let rest = compactDuration(small * unit)
         return compactDuration(big) + " " + (small < 10 ? "0" + rest : rest)
+    }
+}
+
+/// Drawing through a layer keeps frame updates out of the window's view
+/// graph. A nested NSHostingView still asks AppKit to update its constraints
+/// as the contents animate, even with its sizing options disabled.
+private struct ActivityLineHost: NSViewRepresentable {
+    let inputs: ActivityAnimation.Inputs
+
+    func makeNSView(context: Context) -> Host { Host(inputs: inputs) }
+
+    func updateNSView(_ host: Host, context: Context) {
+        host.apply(inputs)
+    }
+
+    static func dismantleNSView(_ host: Host, coordinator: ()) {
+        host.stop()
+    }
+
+    final class Host: NSView {
+        private var inputs: ActivityAnimation.Inputs
+        private let ticker = ActivityTicker()
+        private var timer: Timer?
+
+        init(inputs: ActivityAnimation.Inputs) {
+            self.inputs = inputs
+            super.init(frame: .zero)
+            wantsLayer = true
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func apply(_ value: ActivityAnimation.Inputs) {
+            guard inputs != value else { return }
+            inputs = value
+            needsDisplay = true
+            updateTimer()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            needsDisplay = true
+            updateTimer()
+        }
+
+        private func updateTimer() {
+            guard inputs.shown, window != nil else { stop(); return }
+            guard timer == nil else { return }
+            let timer = Timer(timeInterval: ActivityLine.frameInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if let self, !self.visibleRect.isEmpty { self.needsDisplay = true }
+                }
+            }
+            timer.tolerance = 0.004
+            self.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+
+        func stop() {
+            timer?.invalidate()
+            timer = nil
+        }
+
+        override var wantsUpdateLayer: Bool { true }
+
+        override func updateLayer() {
+            guard let layer, let window, bounds.width > 0 else { return }
+            let renderer = ImageRenderer(content: ActivityAnimation.block(inputs, ticker: ticker, now: Date(), animated: true)
+                .frame(width: bounds.width, height: bounds.height))
+            renderer.scale = window.backingScaleFactor
+            layer.contentsScale = renderer.scale
+            layer.contents = renderer.cgImage
+        }
+
+        // The transcript still owns drag selection and scrolling over the row.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+private struct ActivityAnimation: View {
+    struct Inputs: Equatable {
+        var activity: ActivityLine.Activity
+        var escCancels: Bool
+        var shown: Bool
+        var reduceMotion: Bool
+        var fixedTime: Date?
+        var colorScheme: ColorScheme
+        var font: Font?
+        var layoutDirection: LayoutDirection
+        var locale: Locale
+    }
+
+    let inputs: Inputs
+    @State private var ticker = ActivityTicker()
+
+    var body: some View {
+        if let fixed = inputs.fixedTime {
+            Self.block(inputs, ticker: ticker, now: fixed, animated: false)
+        } else if inputs.shown {
+            TimelineView(.periodic(from: inputs.activity.turnStarted, by: 1)) { ctx in
+                Self.block(inputs, ticker: ticker, now: ctx.date, animated: false)
+            }
+        } else {
+            Self.block(inputs, ticker: ticker, now: Date(), animated: false)
+        }
+    }
+
+    static func block(_ inputs: Inputs, ticker: ActivityTicker, now: Date, animated: Bool) -> some View {
+        let frame = ticker.frame(at: now, inputs.activity, animated: animated)
+        let quiet = now.timeIntervalSince(inputs.activity.lastOutput)
+        // Still while the agent waits for you, under Reduce Motion and in
+        // the gallery: lit, no scan, no blink.
+        let moving = animated && !inputs.activity.waitingForYou
+        let display = moving ? ticker.display(at: now, quiet: quiet, sinceWord: frame.elapsed)
+            : ActivityDisplay.State(level: inputs.reduceMotion || inputs.activity.waitingForYou ? 1 : ActivityDisplayMotion.level(quiet: quiet))
+        return HStack(alignment: .center, spacing: 10) {
+            // In the spine's symbol column, overhanging it.
+            ActivityDisplay(state: display)
+            // Keep the word readable as the metadata gives way in a narrow row.
+            HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                ActivityWord(frame: frame, dots: !inputs.activity.waitingForYou, fade: inputs.reduceMotion && inputs.fixedTime == nil)
+                    .font(.style(.body))
+                    .frame(height: 16, alignment: .leading)
+                    .layoutPriority(1)
+                ActivityDetails(text: details(inputs, now: now, quiet: quiet)).equatable()
+            }
+            .lineLimit(1)
+            .monospacedDigit()
+            Spacer(minLength: 0)
+        }
+        .padding(.trailing, 2)
+        .environment(\.colorScheme, inputs.colorScheme)
+        .environment(\.font, inputs.font)
+        .environment(\.layoutDirection, inputs.layoutDirection)
+        .environment(\.locale, inputs.locale)
+        .accessibilityHidden(true)
+    }
+
+    /// The metadata after the word: how long it is quiet, the turn's time, who asks,
+    /// tools, context, and “esc to interrupt” while there is something to
+    /// interrupt (the ask card has the keys while the agent waits for you).
+    private static func details(_ inputs: Inputs, now: Date, quiet: TimeInterval) -> String {
+        var parts: [String] = []
+        let turn = now.timeIntervalSince(inputs.activity.turnStarted)
+        if !inputs.activity.waitingForYou, ActivityDisplayMotion.saysQuiet(quiet: quiet, turn: turn) {
+            parts.append(String(localized: "quiet for \(compactDuration(Int(quiet)))", comment: "Activity line: no output for a while"))
+        }
+        parts.append(ActivityLine.duration(Int(turn)))
+        if !inputs.activity.note.isEmpty { parts.append(inputs.activity.note) }
+        if inputs.activity.tools > 0 { parts.append(String(localized: "\(inputs.activity.tools) tools", comment: "Activity line: tool calls this turn")) }
+        if let c = inputs.activity.contextAdded, c > 0 { parts.append(String(localized: "+\(ContextFill.tokens(c)) context", comment: "Activity line")) }
+        if inputs.escCancels, !inputs.activity.waitingForYou { parts.append(String(localized: "esc to interrupt", comment: "Activity line")) }
+        return parts.joined(separator: " · ")
     }
 }
 

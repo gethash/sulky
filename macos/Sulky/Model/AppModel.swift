@@ -269,7 +269,15 @@ struct ResultAction {
         }
     }
     /// The workspace the detail shows.
-    private(set) var selectedRef: String?
+    private(set) var selectedRef: String? {
+        didSet {
+            if let selectedRef {
+                files.refsLease.hold("selection", ref: selectedRef)
+            } else {
+                files.refsLease.release("selection")
+            }
+        }
+    }
     /// All caught up: the first workspace that can be pruned
     /// (⌘⌫ archives it) and what was done today, for the sidebar.
     var caughtUpPrunable: String?
@@ -636,6 +644,7 @@ struct ResultAction {
     private func startFeed() {
         feedTask?.cancel()
         let path = settings.socketPath
+        files.refsLease.disconnect()
         let old = client
         Task { await old.close() }
         client = SulkyClient(socketPath: path)
@@ -675,9 +684,13 @@ struct ResultAction {
                     if settings.useExternalDaemon { lookUpLocalHost() }
                 case .snapshot(let st):
                     apply(st)
+                    files.refsLease.connect(to: client)
                     await refreshInbox()
-                    // A resync or reconnect may have missed what changes it.
+                    // A resync or reconnect may have missed file or ref changes.
                     await refreshDiff()
+                    for diff in diffModels.values where files.refsLease.hasHolder(diff.watchHolder) {
+                        diff.noteActivity()
+                    }
                     // Also after a daemon restart or a first start that
                     // registered the daemon only now.
                     await refreshHarnesses()
@@ -733,6 +746,7 @@ struct ResultAction {
         planTickTask?.cancel()
         planTickTask = nil
         session.detach()
+        files.refsLease.disconnect()
         let old = client
         Task { await old.close() }
     }
@@ -804,6 +818,9 @@ struct ResultAction {
             if let refs = strings?["refs"] {
                 files.gitLog.refsMoved(refs)
                 files.timeline.refsMoved(refs)
+                if let diff = diffModels[refs], files.refsLease.hasHolder(diff.watchHolder) {
+                    diff.noteActivity()
+                }
             }
             scheduleRefresh()
         case EventType.sessionStateChanged, EventType.sessionTurn:
@@ -860,8 +877,7 @@ struct ResultAction {
             return conflicts?[ref] != nil
         }
         if let w = workspace, !w.name.isEmpty { return w.ref == ref }
-        if let git = strings?["git"] { return git == ref }
-        return false
+        return strings?["git"] == ref || strings?["refs"] == ref
     }
 
     /// Whether the selected workspace's diff may have changed between two
@@ -871,8 +887,10 @@ struct ResultAction {
     /// session and would fetch the diff on every refresh again.
     static func diffChanged(ref: String?, _ a: StatusResult?, _ b: StatusResult?) -> Bool {
         guard let ref else { return false }
-        if a?.gitCheckedAt != b?.gitCheckedAt { return true }
         let x = a?.rows.first { $0.ref == ref }, y = b?.rows.first { $0.ref == ref }
+        let oldCheck = x?.gitCheckRevision ?? a?.gitCheckedAt
+        let newCheck = y?.gitCheckRevision ?? b?.gitCheckedAt
+        if oldCheck != newCheck { return true }
         let sx = x?.session, sy = y?.session
         return x?.workspace.state != y?.workspace.state || sx?.id != sy?.id || sx?.state != sy?.state
             || sx?.turnFiles != sy?.turnFiles || sx?.turnStartedAt != sy?.turnStartedAt
@@ -898,8 +916,11 @@ struct ResultAction {
             try? await Task.sleep(for: .milliseconds(150))
             guard let self else { return }
             refreshTask = nil
-            let p = Perf.begin("refresh"); defer { Perf.end(p) }
-            refreshes += 1
+            let p = Perf.begin("refresh")
+            defer {
+                refreshes += 1
+                Perf.end(p)
+            }
             // The status fetch always runs; the equality checks only skip
             // assigning what did not change. The inbox costs the daemon a
             // board pass, so it runs only when an event can change it. The

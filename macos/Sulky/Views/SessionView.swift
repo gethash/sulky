@@ -1032,8 +1032,8 @@ struct ActivityRow: View {
 
     var body: some View {
         ActivityLine(activity: activity)
-            .joinedOnTrail(trail)
             .accessibilityIdentifier("transcript.activity")
+            .joinedOnTrail(trail)
     }
 
     /// What the agent does now; nil while no turn runs and while a

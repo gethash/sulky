@@ -737,6 +737,9 @@ type StatusResult struct {
 type BoardRow struct {
 	store.BoardRow
 	Terminals []terminal.Info `json:"terminals,omitempty"`
+	// GitCheckRevision names the last completed Git check that scanned this
+	// workspace. Zero means it has not been checked, nil an older daemon.
+	GitCheckRevision *int64 `json:"git_check_revision,omitempty"`
 	// ApprovalsOff: the row's live session runs in a mode in which its
 	// harness no longer asks before edits and commands (the harness's
 	// ask_modes), a warning every card shows.
