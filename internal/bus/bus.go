@@ -49,7 +49,9 @@ const (
 	WorkspaceCreated = "workspace.created"
 	WorkspaceChanged = "workspace.changed" // state, setup result, run script, archive
 	ConflictsChanged = "workspace.conflicts"
-	ProjectChanged   = "project.changed"
+	// WorkspaceGitChecked makes a new pass visible when its counts and conflicts stayed the same.
+	WorkspaceGitChecked = "workspace.git_checked"
+	ProjectChanged      = "project.changed"
 	// AccountUsage: a harness reported new plan windows (account.usage);
 	// clients fetch them again.
 	AccountUsage = "account.usage"

@@ -455,68 +455,93 @@ struct R2SessionTests {
         }
     }
 
-    /// The inspector's diff is fetched when the selection changes, the
-    /// selected session's turn starts, edits or ends (also a turn too
-    /// short for two boards to differ), or git was checked – not on every
-    /// event of a busy session (cleanup C1).
+    /// Background turn completion still scans its workspace, but a status
+    /// that reports that check leaves the selected workspace's diff alone.
     @Test func diffFetchedOnlyWhenItMayChange() async throws {
         var o = DaemonFixture.Options()
-        o.daemon["conflict_check"] = "0s"
-        try await withApp(o) { d, model, api in
-            try await startSession(api, workspace: "web/a", prompt: "hello")
-            try await waitUntil("web/a done") { model.row("web/a")?.session?.state == SessionState.awaitingInput }
-            model.select(ref: "web/a")
-            try await waitUntil("the diff loaded") { model.diffRef == "web/a" && !model.session.loading }
-            // web/a's own turn end may still bring a fetch (an event that
-            // arrives after the first diff): let it land before counting,
-            // or it is blamed on web/b's turn below.
-            var fetched = model.diffFetches
-            var quiet = AwakeDeadline(seconds: 0.5)
-            let settle = AwakeDeadline(seconds: 5)
-            while !quiet.passed, !settle.passed {
-                try await Task.sleep(for: .milliseconds(50))
-                if model.diffFetches != fetched { fetched = model.diffFetches; quiet = AwakeDeadline(seconds: 0.5) }
-            }
-            var checks = Set([model.status?.gitCheckedAt ?? 0])
-            /// Waits for ok while noting every git check the board shows.
-            @MainActor func watch(_ what: String, _ ok: () -> Bool) async throws {
-                let deadline = AwakeDeadline(seconds: 30)
-                while !ok() {
-                    checks.insert(model.status?.gitCheckedAt ?? 0)
-                    guard !deadline.passed else { throw FixtureError("timed out waiting for: \(what)") }
-                    try await Task.sleep(for: .milliseconds(5))
+        o.daemon["conflict_check"] = "5m"
+        try await withApp(o) { _, model, api in
+            let a = "web/a"
+            let b = "web/b"
+            try await startSession(api, workspace: a, prompt: "first")
+            try await startSession(api, workspace: b, prompt: "second")
+            try await waitUntil("initial checks finished") {
+                [a, b].allSatisfy {
+                    (model.row($0)?.gitCheckRevision ?? 0) > 0
+                        && model.row($0)?.session?.state == SessionState.awaitingInput
                 }
-                checks.insert(model.status?.gitCheckedAt ?? 0)
+            }
+            model.select(ref: a)
+            try await waitUntil("the diff loaded") { model.diffRef == a && !model.session.loading }
+
+            @MainActor func waitForQuietDiff() async throws {
+                var fetched = model.diffFetches
+                var quiet = AwakeDeadline(seconds: 0.5)
+                try await waitUntil("diff requests settled") {
+                    if fetched != model.diffFetches {
+                        fetched = model.diffFetches
+                        quiet = AwakeDeadline(seconds: 0.5)
+                    }
+                    return quiet.passed
+                }
             }
 
-            // Another workspace streams a long turn: web/a's diff stays.
+            try await waitForQuietDiff()
+            let aCheck = try #require(model.row(a)?.gitCheckRevision)
+            let bCheck = try #require(model.row(b)?.gitCheckRevision)
             var base = model.diffFetches
-            var refreshes = model.refreshes
-            try await startSession(api, workspace: "web/b", prompt: "LONG:50")
-            try await watch("web/b done") {
-                model.row("web/b")?.session?.state == SessionState.awaitingInput
+            _ = try await api.call(SulkyMethods.sessionPrompt, SessionPromptParams(workspace: b, text: "LONG:50"))
+            try await waitUntil("background turn finished and its Git check reached the app") {
+                (model.row(b)?.gitCheckRevision ?? 0) > bCheck
+                    && model.row(b)?.session?.state == SessionState.awaitingInput
             }
-            #expect(model.diffFetches - base <= checks.count - 1, "fetched \(model.diffFetches - base) times for another session")
-            print("C1 diff: another session's turn: \(model.diffFetches - base) fetches in \(model.refreshes - refreshes) refreshes, \(checks.count - 1) git checks")
+            try await waitForQuietDiff()
+            #expect(model.row(a)?.gitCheckRevision == aCheck)
+            #expect(model.diffFetches == base, "background work requested the selected diff")
 
-            // The selected session's own long turn: its start and its end.
+            // Two different patches with the same added and deleted counts.
+            let folder = try #require(model.row(a)?.workspace.repos.first?.path)
+            let file = URL(fileURLWithPath: folder).appending(path: "same-size.txt")
+            try "one\n".write(to: file, atomically: true, encoding: .utf8)
+            #expect(await model.session.send("record first", attachments: []))
+            try await waitUntil("the first patch and Git check reached the app") {
+                model.diff(for: a).contains { $0.files.contains("same-size.txt") }
+                    && (model.row(a)?.gitCheckRevision ?? 0) > aCheck
+            }
+            try await waitForQuietDiff()
+            let firstCheck = try #require(model.row(a)?.gitCheckRevision)
+            let first = try await api.call(SulkyMethods.workspaceDiff,
+                                           WorkspaceDiffParams(workspace: a, patch: true))
+            try "two\n".write(to: file, atomically: true, encoding: .utf8)
             base = model.diffFetches
-            refreshes = model.refreshes
-            let before = checks.count
-            #expect(await model.session.send("LONG:50", attachments: []))
-            try await watch("web/a's long turn done") {
-                model.session.session?.state == SessionState.awaitingInput && model.session.entries.contains { $0.text.contains("long 50") }
+            #expect(await model.session.send("record second", attachments: []))
+            try await waitUntil("the same-size patch advances only this workspace's check") {
+                (model.row(a)?.gitCheckRevision ?? 0) > firstCheck && model.diffFetches > base
             }
-            let own = model.diffFetches - base
-            #expect(own >= 1 && own <= 2 + checks.count - before, "fetched \(own) times for one turn")
-            print("C1 diff: the selected session's turn: \(model.diffFetches - base) fetches in \(model.refreshes - refreshes) refreshes, \(checks.count - before) git checks")
+            let second = try await api.call(SulkyMethods.workspaceDiff,
+                                            WorkspaceDiffParams(workspace: a, patch: true))
+            #expect(first.map(\.numstat) == second.map(\.numstat))
+            #expect(first.map(\.patch) != second.map(\.patch))
 
-            // A selection change fetches; going back shows the cached one at once.
-            model.select(ref: "web/b")
-            #expect(model.diff(for: "web/b").isEmpty || model.diffRef == "web/b")
-            try await waitUntil("web/b's diff") { model.diffRef == "web/b" }
-            model.select(ref: "web/a")
-            #expect(model.diffRef == "web/a", "a recent diff shows at once")
+            model.select(ref: b)
+            try await waitUntil("web/b's diff") { model.diffRef == b }
+            model.select(ref: a)
+            #expect(model.diffRef == a, "a recent diff shows at once")
         }
+    }
+
+    @Test func diffCheckFallsBackForAnOlderDaemon() throws {
+        var before = Fixtures.status
+        let ref = try #require(before.rows.first?.ref)
+        before.gitCheckedAt = 1
+        var after = before
+        after.gitCheckedAt = 2
+        #expect(AppModel.diffChanged(ref: ref, before, after))
+
+        before.rows[0].gitCheckRevision = 0
+        after.rows[0].gitCheckRevision = 0
+        #expect(!AppModel.diffChanged(ref: ref, before, after))
+        after.rows[0].gitCheckRevision = 3
+        #expect(AppModel.diffChanged(ref: ref, before, after))
     }
 }

@@ -351,6 +351,16 @@
         "approvals_off": {
           "type": "boolean"
         },
+        "git_check_revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "project": {
           "$ref": "#/$defs/Project"
         },
@@ -8470,6 +8480,10 @@
         "$ref": "#/$defs/Workspace"
       },
       "description": "a workspace was created"
+    },
+    "workspace.git_checked": {
+      "data": null,
+      "description": "Git check completed without changing board facts; refetch status for the workspace check revisions"
     }
   },
   "methods": {

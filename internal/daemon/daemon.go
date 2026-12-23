@@ -59,7 +59,9 @@ type Daemon struct {
 	conflictAt int64
 	// gitFacts: the last git check per workspace id and repo id (ahead,
 	// behind, change size), merged into workspaces the API returns.
-	gitFacts map[string]map[string]store.WorkspaceRepo
+	gitFacts     map[string]map[string]store.WorkspaceRepo
+	gitRevisions map[string]int64 // by workspace id, published with its Git facts
+	gitRevision  int64            // incremented once per completed check
 	// The git check itself: one at a time (gitCheckMu); the last diff per
 	// workspace id, so a kick re-diffs only its workspace.
 	gitCheckMu sync.Mutex
@@ -490,8 +492,11 @@ func (d *Daemon) registerClients() {
 		out := make([]api.BoardRow, len(rows))
 		branches := map[string]string{}
 		for i, r := range rows {
-			d.withGit(&r.Workspace, branches)
-			out[i] = api.BoardRow{BoardRow: r, Terminals: d.terms.List(r.Workspace.ID), ApprovalsOff: approvalsOff(cfg, r.Session)}
+			gitRevision := d.withGit(&r.Workspace, branches)
+			out[i] = api.BoardRow{
+				BoardRow: r, Terminals: d.terms.List(r.Workspace.ID),
+				GitCheckRevision: &gitRevision, ApprovalsOff: approvalsOff(cfg, r.Session),
+			}
 		}
 		return api.StatusResult{Rev: rev, Projects: summarize(projects, rows, waitedOn(rows, d.sup.Waits()), cfg.Layout()), Rows: out, Conflicts: conflicts, GitCheckedAt: at, Recovering: d.sup.Recovering()}, nil
 	})

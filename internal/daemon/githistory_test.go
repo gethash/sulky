@@ -259,6 +259,60 @@ func TestRepoHistoryMirrorsRepoLog(t *testing.T) {
 	}
 }
 
+func TestGitCheckRevisionFollowsWorkspaceAndSharedBase(t *testing.T) {
+	e, repo := historyEnv(t, "SULKY_TEST_REFWATCH_POLL=50ms")
+	var a, b store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "one"}, &a)
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "two"}, &b)
+
+	checks := func() (one, two int64) {
+		var status api.StatusResult
+		e.must(api.MStatus, nil, &status)
+		for _, row := range status.Rows {
+			if row.GitCheckRevision == nil {
+				t.Fatal("status omitted the Git check revision")
+			}
+			switch row.Workspace.ID {
+			case a.ID:
+				one = *row.GitCheckRevision
+			case b.ID:
+				two = *row.GitCheckRevision
+			}
+		}
+		return
+	}
+	e.eventually(10*time.Second, "both workspaces checked", func() bool {
+		one, two := checks()
+		return one > 0 && two > 0
+	})
+	watcher, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { watcher.Close() })
+	for _, id := range []string{a.ID, b.ID} {
+		if err := watcher.Call(context.Background(), api.MWorkspaceWatch, api.WorkspaceWatchParams{Workspace: id, On: true}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, two := checks()
+	commitFile(t, b.Repos[0].Path, "only-two.txt", "move the second branch")
+	e.eventually(10*time.Second, "the second workspace was checked again", func() bool {
+		_, next := checks()
+		return next > two
+	})
+	if next, _ := checks(); next != one {
+		t.Fatalf("the other branch advanced the first workspace revision: %d → %d", one, next)
+	}
+
+	one, two = checks()
+	commitFile(t, repo, "shared.txt", "advance the common base")
+	e.eventually(10*time.Second, "the base moved for both workspaces", func() bool {
+		nextOne, nextTwo := checks()
+		return nextOne > one && nextTwo > two
+	})
+}
+
 // TestRefWatch: a connection that holds a lease on a workspace gets
 // workspace.changed {"refs": ref} when a ref of its repos moves, and while
 // it holds none nothing is watched: a released lease, a closed connection

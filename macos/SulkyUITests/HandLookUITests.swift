@@ -141,8 +141,15 @@ final class HandLookUITests: XCTestCase {
         guard activity.waitForExistence(timeout: 15) else { await shot("no-activity-line"); return note("transcript.activity") }
         log("activity: prompt \(prompt)")
         try await pause(0.3)
+        XCTAssertTrue(activity.label.contains("is working"), "VoiceOver has the activity summary")
         await shot("running")
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Running ActivityLine"
+        attachment.lifetime = .keepAlways
+        add(attachment)
         let f = activity.frame
+        print("ActivityLine row height: \(f.height) pt")
+        XCTAssertEqual(f.height, 20, accuracy: 1, "The running activity line fits its one-line display")
         let rect = CGRect(x: f.minX - 16, y: f.minY - 14, width: max(f.width, 640) + 32, height: f.height + 28)
         var frames: [(Int, Data)] = []
         let start = Date()

@@ -23,7 +23,9 @@ struct SulkyApp: App {
                     .task { start() }
             }
         }
-        .defaultSize(width: 1200, height: 760)
+        .defaultSize(width: AppRuntime.testMinimumMainWindow ? Layout.windowMinW : 1200,
+                     height: AppRuntime.testMinimumMainWindow ? Layout.windowMinH : 760)
+        .restorationBehavior(AppRuntime.testMinimumMainWindow ? .disabled : .automatic)
         .commands { MenuCommands(model: model) }
 
         // ⌘D: a Diff window per workspace (one for each ref; opening it
@@ -167,6 +169,7 @@ enum AppRuntime {
     /// `_AWAY_AFTER` (seconds) shorten the summary's minute, hour and
     /// 15 minutes away.
     static let testSystem = isUITesting && ProcessInfo.processInfo.environment["SULKY_TEST_SYSTEM"] == "1"
+    static let testMinimumMainWindow = isUITesting && ProcessInfo.processInfo.environment["SULKY_TEST_MINIMUM_MAIN_WINDOW"] == "1"
     /// A number of seconds a UI test set in the environment, else nil.
     static func testSeconds(_ name: String) -> TimeInterval? {
         guard testSystem, let v = ProcessInfo.processInfo.environment[name], let n = TimeInterval(v), n > 0 else { return nil }

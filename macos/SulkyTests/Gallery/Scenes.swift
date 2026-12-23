@@ -1426,7 +1426,7 @@ enum Scenes {
                 Caption("Quiet for more than 3 s: the cursor stands still")
                 ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test -- --watch=false", turnStarted: Fixtures.now.addingTimeInterval(-112), tools: 7,
                                              lastOutput: Fixtures.now.addingTimeInterval(-12)))
-                Caption("Where it stands: 14 pt under the running turn, off its spine, the dot display in the symbol column, overhanging it, its two lines beside it")
+                Caption("Where it stands: 14 pt under the running turn, off its spine, the dot display in the symbol column, overhanging it, with the activity text beside it")
                 VStack(alignment: .leading, spacing: StepTrail.blockGap) {
                     ForEach(TranscriptBlock.folded(TranscriptBlock.blocks(Fixtures.transcript), activity: true)) { b in
                         if case .activity(let trail) = b {

@@ -581,6 +581,7 @@ struct DiffComment: Identifiable, Hashable {
     /// The workspace is not in the daemon's status (archived, or a window
     /// restored for a workspace that is gone), and no history opened it.
     var gone: Bool { !staged && app?.status != nil && row == nil && archived == nil }
+    var watchHolder: String { "diff:" + ref }
 
     /// The workspace's title (its short name once it is gone).
     var workspaceName: String { row?.workspace.displayTitle ?? archived?.workspace.displayTitle ?? shortName(ref) }

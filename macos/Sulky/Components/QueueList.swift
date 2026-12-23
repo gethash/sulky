@@ -17,13 +17,31 @@ struct QueueList: View {
 
     var body: some View {
         if !prompts.isEmpty {
-            VStack(alignment: .leading, spacing: Space.s2) {
-                ForEach(Array(prompts.enumerated()), id: \.element.id) { i, p in
-                    row(i, p)
+            Group {
+                if prompts.count <= 3 {
+                    VStack(alignment: .leading, spacing: Space.s2) { rows }
+                } else {
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: Space.s2) { rows }
+                        }
+                        .frame(maxHeight: 112)
+                        .scrollBounceBehavior(.basedOnSize)
+                        .accessibilityIdentifier("queue.scroll")
+                        .onChange(of: editing, initial: true) { _, id in
+                            if let id { reader.scrollTo(id) }
+                        }
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Queued prompts, \(prompts.count)", comment: "QueueList: VoiceOver"))
+        }
+    }
+
+    private var rows: some View {
+        ForEach(Array(prompts.enumerated()), id: \.element.id) { i, p in
+            row(i, p)
         }
     }
 
@@ -35,6 +53,7 @@ struct QueueList: View {
         let moveDown: (() -> Void)? = i + 1 < count ? { move(p.id, i + 2 < count ? prompts[i + 2].id : "") } : nil
         return QueueRow(prompt: p, number: i + 1, count: count, editing: p.id == editing,
                         remove: { remove(p.id) }, edit: { edit(p.id) }, moveUp: moveUp, moveDown: moveDown)
+            .accessibilityIdentifier("queue.row." + p.id)
             .draggable(p.id)
             .dropDestination(for: String.self) { ids, _ in
                 guard let id = ids.first, id != p.id, let from = prompts.firstIndex(where: { $0.id == id }) else { return false }

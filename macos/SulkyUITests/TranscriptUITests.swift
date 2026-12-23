@@ -91,6 +91,63 @@ final class TranscriptUITests: XCTestCase {
 
     // MARK: The items
 
+    @MainActor
+    func testLongPromptQueueLeavesRoomForTranscript() async throws {
+        let t = try await UITestApp()
+        t.stopAfter(self)
+        t.app.launchEnvironment["SULKY_TEST_MINIMUM_MAIN_WINDOW"] = "1"
+        try await t.idle("web/a", prompt: "LONG:500", title: "Alpha")
+        let ref = "web/a"
+        _ = try await t.api.call(SulkyMethods.sessionPrompt, SessionPromptParams(workspace: ref, text: "HANG"))
+        try await waitState(t, ref, SessionState.running)
+        for i in 1...32 {
+            _ = try await t.api.call(SulkyMethods.sessionPrompt,
+                                     SessionPromptParams(workspace: ref, text: "draft \(i)", afterTurn: true))
+        }
+        let row = try await t.row(ref)
+        let session = try XCTUnwrap(row?.session)
+        let queued = session.promptsQueued
+        XCTAssertEqual(queued.count, 32)
+        let last = try XCTUnwrap(queued.last)
+        await t.launchSelecting(ref)
+        let size = t.app.windows.firstMatch.frame.size
+        print("Long prompt queue window: \(size.width) × \(size.height) pt")
+        XCTAssertEqual(size.width, 900, accuracy: 2)
+        XCTAssertLessThanOrEqual(size.height, 680)
+
+        let transcript = t.element("transcript.scroll")
+        let editor = t.element("composer.field").textViews.firstMatch
+        guard await t.until("transcript and composer are usable", timeout: 10, {
+            transcript.exists && transcript.frame.height > 100 && editor.isHittable
+        }) else { return }
+        transcript.click()
+        t.app.typeKey(.upArrow, modifierFlags: .command)
+        XCTAssertTrue(transcript.isHittable)
+        editor.click()
+        editor.typeText("unsent")
+        await t.until("composer accepts a draft") { (editor.value as? String)?.contains("unsent") == true }
+
+        let queue = t.element("queue.scroll")
+        guard queue.waitForExistence(timeout: 5) else { return XCTFail("Long queue has a scroll view") }
+        XCTAssertLessThanOrEqual(queue.frame.height, 113)
+        let lastRow = t.element("queue.row." + last.id)
+        let reached = await t.wheel(queue, deltaY: -1200) { lastRow.exists && lastRow.isHittable }
+        guard reached else { return XCTFail("Can reach the last queued prompt") }
+        let remove = lastRow.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: lastRow.frame.width - 15, dy: lastRow.frame.height / 2))
+        remove.click()
+        try await t.eventually("last prompt removed") {
+            try await t.row(ref)?.session?.promptsQueued.count == 31
+        }
+        for item in queued.dropLast().dropFirst(3) {
+            _ = try await t.api.call(SulkyMethods.sessionUnqueue, SessionUnqueueParams(session: session.id, id: item.id))
+        }
+        XCTAssertTrue(queue.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(t.element("queue.row." + queued[0].id).isHittable)
+        XCTAssertTrue(transcript.isHittable)
+    }
+
+
     /// The spine on a turn (hand test, App: chat): a thought and the text
     /// after it, a failure that stays on a folded turn, a tool inside an
     /// opened fold, a call waiting for you that ends the spine with no

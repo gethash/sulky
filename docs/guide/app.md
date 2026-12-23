@@ -227,7 +227,7 @@ While a turn runs, ↩ queues the message and the daemon sends it when the turn 
 
 ### Queued prompts
 
-Queued prompts show as a list above the composer: drag to reorder, ⌫ or ✕ removes one, ↑ on an empty field edits the last in place. A prompt the planner sent while the turn ran says whose it is (“from Plan the checkout rework”).
+Queued prompts show as a list above the composer: drag to reorder, ⌫ or ✕ removes one, ↑ on an empty field edits the last in place. Long queues scroll within their own list so the transcript and composer keep their room. A prompt the planner sent while the turn ran says whose it is (“from Plan the checkout rework”).
 
 ### References
 

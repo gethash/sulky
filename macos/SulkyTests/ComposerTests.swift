@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import SulkyKit
+import SwiftUI
 import Testing
 @testable import Sulky
 
@@ -7,6 +9,46 @@ import Testing
 /// draft with its tokens, the rewind list, the wording (the pure rules:
 /// SulkyCoreTests).
 struct ComposerTests {
+    @MainActor @Test func longQueueKeepsItsOwnHeight() {
+        let prompts = (1...32).map { QueuedPrompt(id: "q\($0)", text: "Draft \($0)") }
+        func height(_ count: Int) -> CGFloat {
+            NSHostingController(rootView: QueueList(prompts: Array(prompts.prefix(count))))
+                .sizeThatFits(in: CGSize(width: 420, height: 600)).height
+        }
+        let short = height(3)
+        let long = height(32)
+        #expect(short > 0 && short < long)
+        #expect(long == 112)
+    }
+
+    @MainActor @Test func activityLineFitsItsOneLineDisplay() {
+        let now = Date()
+        let activity = ActivityLine.Activity(what: "Running %@", argument: "npm test -- --watch=false",
+                                             turnStarted: now, tools: 7, lastOutput: now)
+        let host = NSHostingController(rootView: ActivityLine(activity: activity))
+        for width in [CGFloat(240), 700] {
+            let size = host.sizeThatFits(in: CGSize(width: width, height: 600))
+            #expect(size.height == 20)
+        }
+    }
+
+    @MainActor @Test func activityLayerDrawsTheRunningDots() throws {
+        let now = Date()
+        let activity = ActivityLine.Activity(what: "Running %@", argument: "npm test",
+                                             turnStarted: now, lastOutput: now)
+        let data = try #require(Renderer.png(ActivityLine(activity: activity), width: 420, height: 20,
+                                            theme: .light, ground: Palette.window))
+        let bitmap = try #require(NSBitmapImageRep(data: data))
+        let drawsGreenDots = (0..<bitmap.pixelsHigh).contains { y in
+            (0..<(bitmap.pixelsWide / 2)).contains { x in
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                return color.greenComponent > color.redComponent + 0.1
+                    && color.greenComponent > color.blueComponent + 0.1
+            }
+        }
+        #expect(drawsGreenDots, "The AppKit layer shows the activity line's green dots")
+    }
+
     @Test func testHistoryWalk() {
         let entries = [Entry(seq: 1, kind: "prompt", text: "first"), Entry(seq: 2, kind: "message", text: "ok"),
                        Entry(seq: 3, kind: "prompt", text: "second"), Entry(seq: 5, kind: "prompt", text: "first")]
