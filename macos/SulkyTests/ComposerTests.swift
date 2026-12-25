@@ -34,11 +34,16 @@ struct ComposerTests {
 
     @MainActor @Test func activityLayerDrawsTheRunningDots() throws {
         let now = Date()
-        let activity = ActivityLine.Activity(what: "Running %@", argument: "npm test",
-                                             turnStarted: now, lastOutput: now)
-        let data = try #require(Renderer.png(ActivityLine(activity: activity), width: 420, height: 20,
-                                            theme: .light, ground: Palette.window))
-        let bitmap = try #require(NSBitmapImageRep(data: data))
+        var inputs = ActivityHostTests.inputs(now: now)
+        inputs.colorScheme = .light
+        let (host, window) = ActivityHostTests.host(inputs, width: 420)
+        defer { host.stop(); window.close() }
+        // Offscreen windows intentionally do not animate. Exercise the
+        // real layer with an explicit clock rather than the gallery path.
+        for frame in 0...5 { host.draw(at: now.addingTimeInterval(Double(frame) / 30)) }
+        host.needsDisplay = false
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
         let drawsGreenDots = (0..<bitmap.pixelsHigh).contains { y in
             (0..<(bitmap.pixelsWide / 2)).contains { x in
                 guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }

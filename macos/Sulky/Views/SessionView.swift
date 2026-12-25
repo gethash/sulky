@@ -428,6 +428,7 @@ struct TranscriptView: View {
     /// streams in never animates; the person's jumps do, unless Reduce
     /// Motion is on.
     private func scroll(_ s: TranscriptFollow.Scroll?) {
+        if s != nil { Perf.event("transcript.scroll", log: false) }
         switch s {
         case .toEnd(let animated)?:
             if animated {
@@ -657,6 +658,7 @@ struct TranscriptView: View {
     }
 
     func update(_ m: Measure) -> TranscriptFollow.Scroll? {
+        Perf.event("transcript.geometry", log: false)
         contentOffset = m.contentOffset
         defer { publish() }
         let near = m.geometry.nearTop
@@ -670,7 +672,9 @@ struct TranscriptView: View {
     /// the geometry again within the same frame.
     func request(_ s: TranscriptFollow.Scroll?, perform: @escaping @MainActor (TranscriptFollow.Scroll) -> Void) {
         guard let s else { return }
+        Perf.event("transcript.request", log: false)
         if let p = pending {
+            Perf.event("transcript.merge", log: false)
             pending = p.merged(with: s)
             return
         }
@@ -679,6 +683,7 @@ struct TranscriptView: View {
             MainActor.assumeIsolated {
                 guard let self, let p = self.pending else { return }
                 self.pending = nil
+                Perf.event("transcript.perform", log: false)
                 perform(p)
             }
         }

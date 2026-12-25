@@ -565,6 +565,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
   - `DotMark.swift` – `DotGrid`, `MeterDots`
   - `ActivityDisplayMotion.swift` – the activity display's scan, blink and fade
+  - `ActivityLineLayout.swift` – the cached activity row's baseline geometry, right-to-left placement and visible/waiting timer cadence
   - `ConnectionGrace.swift` – how long a failed dial still counts as connecting, the launch mark's blink
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
@@ -659,7 +660,8 @@ Where: `macos/Sulky/Components/`
 - `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
 - `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks
 - `SulkyCallLine.swift`
-- `ActivityLine.swift` – the one-line activity display, with animated frames drawn into a fixed AppKit layer
+- `ActivityLine.swift` – the one-line activity display, words, metadata and SwiftUI reference rendering
+- `ActivityLineRendering.swift` – the fixed AppKit activity host: bounded text images, independent animated layers and visibility-controlled timers
 - `ToolGlyph.swift`
 - `SourceChips.swift`
 - `PlanList.swift`
@@ -832,6 +834,8 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `*Tests.swift`, one suite per part
     - `PlannerGroupTests.swift` – the planner's group: rows, folds, keys, `n`, inert actions on the group row
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
+  - `ActivityHostTests.swift` – activity text cache invalidation and bounds, timer visibility/cadence, rendered appearance and an opt-in isolated CPU profile
+  - `TranscriptProfileTests.swift` – opt-in staged streaming-follow, let-go, idle and hidden-window CPU, footprint and wakeup measurements without a daemon
   - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
   - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
