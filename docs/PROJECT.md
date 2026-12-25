@@ -100,7 +100,7 @@ The person can start all open proposals of one planner in one step (`workspace.a
 
 A workspace can show diffs by repository, branch, run, turn or commit. Its agent can contribute a commit and propose a pull request. The person chooses whether to push and open it; the daemon refuses a second open of the same workspace while one runs (`pr_in_progress`), so two pushes never race to create one pull request. Sulky supports GitHub, GitLab and Forgejo, and attributes assisted commits according to the project's trailer setting. Sulky never fetches by itself: `project.fetch` updates `origin/*` when the person asks, and with a forge token `origin_moved` and `branch_moved` say from the forge alone that a fetch would bring commits; `origin_new` and `branch_new` count them, from the forge's compare of the last fetched commit with its tip.
 
-Archive checks active sessions, pending approvals, handoff and working-tree changes before teardown. Branch deletion requires an explicit request and is restricted to branches sulky created. Archiving a direct workspace preserves its project folders. Archiving `main` preserves its runs in history and provides a fresh `main`; the app and TUI word it as clearing the folder conversation, and a `main` nothing ran in is not listed in their project tree (the Board and Needs you keep it). Restore, purge and prune have distinct effects and confirmation rules. See the [workspace guide](guide/workspaces.md#archived-workspaces) and the [destructive-operation rules](model.md).
+Archive checks active sessions, pending approvals, handoff and working-tree changes before teardown. Branch deletion requires an explicit request and is restricted to branches sulky created. The one standing request is a project's `archive_landed` (default `never`): the daemon then archives a worktree workspace whose work has landed, with no uncommitted changes and whose agent only waits, once it rested that long, deletes the branches sulky created and marks the archive `archived_by = auto`; it never purges. Archiving a direct workspace preserves its project folders. Archiving `main` preserves its runs in history and provides a fresh `main`; the app and TUI word it as clearing the folder conversation, and a `main` nothing ran in is not listed in their project tree (the Board and Needs you keep it). Restore, purge and prune have distinct effects and confirmation rules. See the [workspace guide](guide/workspaces.md#archived-workspaces) and the [destructive-operation rules](model.md).
 
 ## 11. Handoff and reclaim
 
@@ -152,7 +152,7 @@ Revert, cherry-pick into a session and squashing agent commits before a pull req
 
 ## 17. Delivery status
 
-The daemon, CLI, TUI and native macOS app are implemented. Packaging exists for the app and for headless Linux. The first signed public macOS releases (v0.1.0 and v0.2.0) are published, with the Homebrew tap and the Sparkle appcast in place. See [release verification](handtest.md#release).
+The daemon, CLI, TUI and native macOS app are implemented. Packaging exists for the app and for headless Linux. Signed public macOS releases have been published since v0.1.0, with the Homebrew tap and the Sparkle appcast in place. See [release verification](handtest.md#release).
 
 ## 18. Operational risks
 

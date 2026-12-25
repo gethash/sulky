@@ -8,7 +8,7 @@ A personal cockpit for coding agents. sulky runs Claude Code, OpenCode, Codex an
 
 - **Many projects, many sessions.** A project is one or more repos (or plain folders). Each task gets its own workspace (a git worktree per repo on a new `sulky/<name>` branch or one you pick, or the project folder itself) with its own agent session, port block and terminals.
 - **Your choice of agent.** Claude Code, OpenCode, Codex and Antigravity CLI are built in and driven through the [Agent Client Protocol](https://agentclientprotocol.com) (ACP). Choose the harness per project or per session; instructions (`AGENTS.md`) and MCP servers are the same for every harness.
-- **One inbox.** Sessions waiting for an approval or your next message, plus errors, rate limits, stalled sessions and workspaces whose setup failed, sorted by urgency and waiting time. Answer from the CLI or the TUI, or get a macOS or [ntfy](https://ntfy.sh) notification.
+- **One inbox.** Sessions waiting for an approval or your next message, plus errors, rate limits, stalled sessions and workspaces whose setup failed, sorted by urgency and waiting time. Answer from the macOS app, the TUI or the CLI, or get a macOS or [ntfy](https://ntfy.sh) notification.
 - **Policies.** Per-project rules allow or deny tool calls (read, edit, execute, fetch …) before they reach you. Chained shell commands are never auto-allowed.
 - **Search.** Every transcript stays searchable, also of stopped sessions and archived workspaces: `sulky search payment retry`.
 - **Hand over and take back.** Continue a session in the terminal (`claude --resume`, `opencode --session`, `codex resume`, `agy --conversation`) and reclaim it later without losing context.
@@ -17,11 +17,11 @@ A personal cockpit for coding agents. sulky runs Claude Code, OpenCode, Codex an
   - `sulky ws commit` commits a workspace and adds an `Assisted-by:` trailer for the agents that worked in it; files from `copy_files` (such as `.env`) are never committed.
   - `sulky ws pr` pushes and opens one pull request per repo on GitHub, GitLab or Forgejo, through their APIs: no `gh`, `glab` or `tea` needed.
   - Agents get sulky's own tools: they commit through sulky and propose a pull request that you open from the inbox.
-  - A planning agent can also hand work to other agents: it proposes workspaces on any harness and model, and you start them from the inbox (`sulky inbox start`); it then prompts them, waits for them and reads their answers.
+  - A planning agent can also hand work to other agents: it proposes workspaces on any harness and model, and you start them from the inbox, one by one or all at once (`sulky inbox start`); it then prompts them, waits for them and reads their answers. One prompt can also start the same workspace in several projects at once (`sulky ws new site-a,site-b builder-bump -p …`).
   - sulky warns when two workspaces change the same files.
-  - `sulky ws prune` cleans up workspaces whose work has been merged.
+  - `sulky ws prune` cleans up workspaces whose work has been merged; a project with `archive_landed` archives them on its own.
 
-The native macOS app is built through packaging; the first public releases (v0.1.0 and v0.2.0) are published. The [release checklist](docs/handtest.md#release) records what a real machine verified.
+The native macOS app is built through packaging; signed and notarized releases have been published since v0.1.0 ([releases](https://github.com/gethash/sulky/releases)). The [release checklist](docs/handtest.md#release) records what a real machine verified.
 
 ## Concepts
 
@@ -32,7 +32,7 @@ Use the [product glossary](docs/PROJECT.md#4-concepts) for the shared vocabulary
 ## How it works
 
 ```text
- sulky CLI / sulky ui
+ macOS app / sulky ui / CLI
           │  JSON-RPC over a Unix socket
           ▼
  ┌──────────────────────────────┐
@@ -52,7 +52,7 @@ Use the [product glossary](docs/PROJECT.md#4-concepts) for the shared vocabulary
 
 - **Daemon.** It holds projects, workspaces, terminals and the state in SQLite, and serves the API on `~/.sulky/run/sulky.sock`. There is no TCP port.
 - **Shims.** Each session runs in its own small shim process. The shim owns the agent's stdio and logs every message, so killing or upgrading the daemon never ends a session: the restarted daemon reattaches and rebuilds the state from the log.
-- **Clients.** The CLI and the TUI are clients of the daemon's API.
+- **Clients.** The macOS app, the TUI and the CLI are clients of the daemon's API.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the inside: processes, the event log, recovery, the API and the design decisions.
 

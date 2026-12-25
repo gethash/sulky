@@ -116,7 +116,7 @@ The transcript stands on a step trail: a run of tool calls hangs on `┌ ├ └
 `O` walks the pane's tool calls: the trail's call lines get a cursor, on the newest call, and the pane follows it (the footer then names the walk's keys).
 
 - `↑`/`↓` (or `j`/`k`) move between calls only.
-- `enter`, `l` or `→` opens the call's last 10 lines under it, behind a dim `│` guide and never wrapped; `… n more` stands first when the call put out more (the lines above them and what the daemon cut). `←` or `h` closes it. A call that put out nothing says so instead of opening.
+- `enter`, `l` or `→` opens the call under it, behind a dim `│` guide and never wrapped: a command shows its `$` lines and facts (`exit 2 · 4.2 s · in web/`, the exit code only when it is not 0) first, then the last 10 lines of output; a failed command opens by itself in the running turn; `… n more` stands first when the call put out more (the lines above them and what the daemon cut). `←` or `h` closes it. A call that put out nothing says so instead of opening.
 - `enter` on an open call with more opens its whole kept output in the pager (`j`/`k`, `space`/`b`, `g`/`G`, `q`); a call that is still running shows what it has put out so far there and in the pane.
 - A folded step, a run of three or more calls that are not edits (`Ran 4 commands · read 3 files · 12 s`) and an ended thought are one stop each: `enter`, `l` or `→` opens it (its calls hang under it, a thought shows whole), `←` or `h` closes it, and `y` copies the commands it holds, one per line.
 - `O` again opens every step, run, thought and call that has output, the app's `⌥⌘O`; once all are open it closes them.

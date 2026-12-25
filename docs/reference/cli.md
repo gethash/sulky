@@ -1407,7 +1407,7 @@ sulky forge login gitlab --host git.example.org
 
 Flags:
 
-- `--host string`: the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)
+- `--host string`: the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host
 
 ### sulky forge logout
 
@@ -1419,7 +1419,7 @@ sulky forge logout github|gitlab|forgejo [flags]
 
 Flags:
 
-- `--host string`: the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)
+- `--host string`: the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host
 
 ### sulky forge status
 
