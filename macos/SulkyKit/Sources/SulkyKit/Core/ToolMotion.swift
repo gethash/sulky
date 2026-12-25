@@ -93,6 +93,38 @@ public enum ToolMotion {
         positive(date.timeIntervalSinceReferenceDate, 1512)
     }
 
+    /// Seconds after which a kind's icon looks the same again, so a
+    /// running icon can loop through frames drawn once: the globe's
+    /// meridians swap places every 60° (1.2 s), the page turns every
+    /// 1.2 s, the lens circles in 1.4 s, the pencil's tilt and drift meet
+    /// every 1.35 s, the command retypes every 0.96 s, the gear turns once
+    /// in 6 s (its teeth's symmetry is not relied on).
+    public static func period(of kind: Kind) -> Double {
+        switch kind {
+        case .fetch, .read: 1.2
+        case .search: 1.4
+        case .edit: 1.35
+        case .execute: 0.96
+        case .other: 6
+        }
+    }
+
+    /// The frame of `kind`'s loop at clock `t` (`clock(_:)`), `fps` frames
+    /// a second: always in `0..<frames(of:fps:)`.
+    public static func frame(of kind: Kind, at t: Double, fps: Double) -> Int {
+        min(Int(positive(t, period(of: kind)) * fps), frames(of: kind, fps: fps) - 1)
+    }
+
+    /// How many frames one loop of `kind` holds at `fps`.
+    public static func frames(of kind: Kind, fps: Double) -> Int {
+        max(1, Int((period(of: kind) * fps).rounded(.up)))
+    }
+
+    /// The time a frame shows: its start within the loop.
+    public static func time(ofFrame frame: Int, fps: Double) -> Double {
+        Double(frame) / fps
+    }
+
     static func positive(_ x: Double, _ m: Double) -> Double {
         let r = x.truncatingRemainder(dividingBy: m)
         return r < 0 ? r + m : r

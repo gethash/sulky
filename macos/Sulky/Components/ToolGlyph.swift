@@ -7,28 +7,34 @@ import SwiftUI
 /// works, in `ink`: the globe turns, a page turns, the lens scans, the
 /// pencil writes, the command types, the gear turns. A call that ended
 /// shows the same icon at rest in `dim`, so nothing jumps; Reduce Motion
-/// and a fixed clock stand it still. The timeline pauses off screen.
-/// Hidden from VoiceOver: the row says what it is.
+/// and a fixed clock stand it still. A running icon moves through a
+/// layer (`ToolGlyphHost`), never through the transcript's view graph;
+/// it pauses off screen. Hidden from VoiceOver: the row says what it is.
 struct ToolGlyph: View {
     let kind: ToolMotion.Kind
     var running = false
     var size: CGFloat = 13
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
 
     var body: some View {
-        let moving = running && !reduceMotion && AppClock.fixed == nil
-        TimelineView(.animation(minimumInterval: ActivityLine.frameInterval, paused: !moving || !shown)) { ctx in
-            Canvas { g, sz in
-                Self.draw(kind, at: moving ? ToolMotion.clock(ctx.date) : nil, in: &g, size: sz,
-                          color: running ? Palette.ink : Palette.dim)
+        Group {
+            if Self.animates(running: running, reduceMotion: reduceMotion, fixedClock: AppClock.fixed != nil) {
+                ToolGlyphHost(kind: kind, size: size)
+            } else {
+                Canvas { g, sz in
+                    Self.draw(kind, at: nil, in: &g, size: sz, color: running ? Palette.ink : Palette.dim)
+                }
             }
         }
         .frame(width: size, height: size)
-        .onAppear { if !shown { shown = true } }
-        .onDisappear { if shown { shown = false } }
         .accessibilityHidden(true)
+    }
+
+    /// Whether the icon moves: only while its call runs, never under
+    /// Reduce Motion or a fixed clock (tests, the gallery).
+    static func animates(running: Bool, reduceMotion: Bool, fixedClock: Bool) -> Bool {
+        running && !reduceMotion && !fixedClock
     }
 
     /// The icon at `t` (nil: at rest), from its 16 × 16 box, stroke 1.2.
