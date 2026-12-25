@@ -38,6 +38,7 @@ struct ActivityLine: View {
     var escCancels = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.font) private var font
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.locale) private var locale
@@ -46,7 +47,7 @@ struct ActivityLine: View {
     var body: some View {
         let inputs = ActivityAnimation.Inputs(activity: activity, escCancels: escCancels, shown: shown,
                                               reduceMotion: reduceMotion, fixedTime: AppClock.fixed,
-                                              colorScheme: colorScheme, font: font, layoutDirection: layoutDirection, locale: locale)
+                                              colorScheme: colorScheme, font: font, layoutDirection: layoutDirection, locale: locale, contrast: contrast)
         Group {
             if reduceMotion || inputs.fixedTime != nil {
                 ActivityAnimation(inputs: inputs)
@@ -66,7 +67,7 @@ struct ActivityLine: View {
     /// The moving parts' frame rate. The motion follows the clock, so a
     /// lower rate drops frames, never time; 30 frames are smooth enough for
     /// dots and fades and cost a quarter of a 120 Hz display's.
-    static let frameInterval: TimeInterval = 1.0 / 30
+    static let frameInterval: TimeInterval = ActivityLineSchedule.frameInterval
 
     /// “14s”, “1m 02s” (German “1 min 02 s”): the locale's narrow units,
     /// seconds padded so the line does not jump while it ticks.
@@ -83,7 +84,7 @@ struct ActivityLine: View {
 /// Drawing through a layer keeps frame updates out of the window's view
 /// graph. A nested NSHostingView still asks AppKit to update its constraints
 /// as the contents animate, even with its sizing options disabled.
-private struct ActivityLineHost: NSViewRepresentable {
+struct ActivityLineHost: NSViewRepresentable {
     let inputs: ActivityAnimation.Inputs
 
     func makeNSView(context: Context) -> Host { Host(inputs: inputs) }
@@ -95,68 +96,9 @@ private struct ActivityLineHost: NSViewRepresentable {
     static func dismantleNSView(_ host: Host, coordinator: ()) {
         host.stop()
     }
-
-    final class Host: NSView {
-        private var inputs: ActivityAnimation.Inputs
-        private let ticker = ActivityTicker()
-        private var timer: Timer?
-
-        init(inputs: ActivityAnimation.Inputs) {
-            self.inputs = inputs
-            super.init(frame: .zero)
-            wantsLayer = true
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        func apply(_ value: ActivityAnimation.Inputs) {
-            guard inputs != value else { return }
-            inputs = value
-            needsDisplay = true
-            updateTimer()
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            needsDisplay = true
-            updateTimer()
-        }
-
-        private func updateTimer() {
-            guard inputs.shown, window != nil else { stop(); return }
-            guard timer == nil else { return }
-            let timer = Timer(timeInterval: ActivityLine.frameInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    if let self, !self.visibleRect.isEmpty { self.needsDisplay = true }
-                }
-            }
-            timer.tolerance = 0.004
-            self.timer = timer
-            RunLoop.main.add(timer, forMode: .common)
-        }
-
-        func stop() {
-            timer?.invalidate()
-            timer = nil
-        }
-
-        override var wantsUpdateLayer: Bool { true }
-
-        override func updateLayer() {
-            guard let layer, let window, bounds.width > 0 else { return }
-            let renderer = ImageRenderer(content: ActivityAnimation.block(inputs, ticker: ticker, now: Date(), animated: true)
-                .frame(width: bounds.width, height: bounds.height))
-            renderer.scale = window.backingScaleFactor
-            layer.contentsScale = renderer.scale
-            layer.contents = renderer.cgImage
-        }
-
-        // The transcript still owns drag selection and scrolling over the row.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
 }
 
-private struct ActivityAnimation: View {
+struct ActivityAnimation: View {
     struct Inputs: Equatable {
         var activity: ActivityLine.Activity
         var escCancels: Bool
@@ -167,6 +109,7 @@ private struct ActivityAnimation: View {
         var font: Font?
         var layoutDirection: LayoutDirection
         var locale: Locale
+        var contrast: ColorSchemeContrast = .standard
     }
 
     let inputs: Inputs
@@ -218,7 +161,7 @@ private struct ActivityAnimation: View {
     /// The metadata after the word: how long it is quiet, the turn's time, who asks,
     /// tools, context, and “esc to interrupt” while there is something to
     /// interrupt (the ask card has the keys while the agent waits for you).
-    private static func details(_ inputs: Inputs, now: Date, quiet: TimeInterval) -> String {
+    static func details(_ inputs: Inputs, now: Date, quiet: TimeInterval) -> String {
         var parts: [String] = []
         let turn = now.timeIntervalSince(inputs.activity.turnStarted)
         if !inputs.activity.waitingForYou, ActivityDisplayMotion.saysQuiet(quiet: quiet, turn: turn) {
@@ -290,6 +233,7 @@ struct ActivityWord: View {
     var dots = true
     /// Reduce Motion: a change is a plain crossfade, no rise, no blur.
     var fade = false
+    var ink: Color? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -297,12 +241,12 @@ struct ActivityWord: View {
                 // The texts are equatable views: a frame that only moves them
                 // (`face`) keeps their layout.
                 if let previous = frame.previous {
-                    ActivityWordText(content: previous).equatable().face(SpinnerMotion.outgoing(at: frame.elapsed))
+                    ActivityWordText(content: previous, ink: ink).equatable().face(SpinnerMotion.outgoing(at: frame.elapsed))
                 }
                 if fade {
-                    ActivityWordText(content: frame.current).equatable().id(frame.current).transition(.opacity)
+                    ActivityWordText(content: frame.current, ink: ink).equatable().id(frame.current).transition(.opacity)
                 } else {
-                    ActivityWordText(content: frame.current).equatable()
+                    ActivityWordText(content: frame.current, ink: ink).equatable()
                         .face(frame.previous == nil ? .settled : SpinnerMotion.incoming(at: frame.elapsed))
                 }
             }
@@ -313,17 +257,17 @@ struct ActivityWord: View {
 
     /// A word as it is (English in every language), a line with its
     /// argument in SF Mono where its %@ stands.
-    static func text(_ content: SpinnerLine.Content) -> Text {
+    static func text(_ content: SpinnerLine.Content, ink: Color = Palette.ink) -> Text {
         var runs = TextRuns()
         switch content {
         case .word(let w):
-            runs.add(w, Palette.ink)
+            runs.add(w, ink)
         case .line(let what, let argument):
             let parts = what.components(separatedBy: "%@")
-            runs.add(parts[0], Palette.ink)
+            runs.add(parts[0], ink)
             if parts.count > 1 {
-                runs.add(argument, Palette.ink, font: .style(.code))
-                runs.add(parts[1...].joined(), Palette.ink)
+                runs.add(argument, ink, font: .style(.code))
+                runs.add(parts[1...].joined(), ink)
             }
         }
         return runs.text
@@ -334,19 +278,21 @@ struct ActivityWord: View {
 /// re-runs its body and measures it again only when the content changes.
 struct ActivityWordText: View, Equatable {
     let content: SpinnerLine.Content
+    var ink: Color? = nil
 
-    var body: some View { ActivityWord.text(content) }
+    var body: some View { ActivityWord.text(content, ink: ink ?? Palette.ink) }
 }
 
 /// The activity line's `meta` after the word. Equatable for the same reason as
 /// `ActivityWordText`: its string changes about once a second.
 struct ActivityDetails: View, Equatable {
     let text: String
+    var ink: Color? = nil
 
     var body: some View {
         Text(verbatim: text)
             .font(.style(.meta))
-            .foregroundStyle(Palette.dim)
+            .foregroundStyle(ink ?? Palette.dim)
     }
 }
 

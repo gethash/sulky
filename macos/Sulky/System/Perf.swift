@@ -30,9 +30,9 @@ enum Perf {
         logger.debug("\(String(describing: s.name), privacy: .public) \(ms(since: s.start), format: .fixed(precision: 1), privacy: .public)ms \(detail, privacy: .public)")
     }
 
-    static func event(_ name: StaticString, _ detail: String = "") {
+    static func event(_ name: StaticString, _ detail: String = "", log: Bool = true) {
         signposter.emitEvent(name, "\(detail, privacy: .public)")
-        if trace { logger.debug("\(String(describing: name), privacy: .public) \(detail, privacy: .public)") }
+        if trace, log { logger.debug("\(String(describing: name), privacy: .public) \(detail, privacy: .public)") }
     }
 
     // MARK: Selecting a workspace
