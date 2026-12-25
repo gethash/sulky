@@ -243,6 +243,13 @@ enum RoutedKeys {
            model.spaceFoldsSelectedProject() {
             return nil
         }
+        // The Approve Plan card's Space and 1–4 reach it from anywhere in
+        // the main window (issue #75): at once where focus would only
+        // swallow them, otherwise at the end of the window's chain.
+        if let window = event.window, PlanCardKeyRoute.isMain(window) {
+            PlanCardKeyCatcher.ensure(in: window, model)
+            if PlanCardKeyRoute.run(event, model, unhandled: false) { return nil }
+        }
         // The Plan window steps through its headings with the transcript's
         // prompt keys (⌥⌘↑ / ⌥⌘↓); its scope is its own, so they are taken here.
         if model.keyPlan != nil, event.window?.identifier?.rawValue.hasPrefix("main") != true {
