@@ -723,7 +723,8 @@ enum ComposerHints {
         }
     }
 
-    /// Sends the draft: queued while a turn runs, held at a rate limit.
+    /// Sends the draft: queued while a turn runs, held at a rate limit,
+    /// at once after stopping a stalled turn.
     @discardableResult func send(start: StartChoice = StartChoice(), holdOff: Bool = false) async -> Bool {
         if let create {
             guard canSend, !sending else { return false }
@@ -743,6 +744,16 @@ enum ComposerHints {
             guard await s.requeue(id: id, text: promptText) else { return false }
             clear()
             return true
+        }
+        // Stalled, the queue would wait behind a turn that may never end:
+        // stop it and send, as ⌘↩ does. It follows the state at the
+        // moment of ↩, like the rate limit's hold.
+        if let s = session, s.stalled {
+            if await s.sendNow(sentText, attachments: promptAttachments) {
+                clear()
+                return true
+            }
+            return false
         }
         // ↩ in the field passes no choice: the pickers'.
         let choice = start == StartChoice() ? self.start ?? StartChoice() : start

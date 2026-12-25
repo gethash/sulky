@@ -229,7 +229,7 @@ There is no separate start: a prompt to an idle workspace starts its agent again
 
 ### Sending
 
-While a turn runs, ↩ queues the message and the daemon sends it when the turn ends; ⌘↩ interrupts the turn and sends at once; Esc interrupts. While the agent is rate limited, ↩ holds the message until the limit resets (Send Now Anyway sends at once; messages already held for the reset go first, in their order, each after the turn before); a stalled agent offers Nudge… (p) and Cancel Turn (c).
+While a turn runs, ↩ queues the message and the daemon sends it when the turn ends; ⌘↩ interrupts the turn and sends at once; Esc interrupts. While the agent is rate limited, ↩ holds the message until the limit resets (Send Now Anyway sends at once; messages already held for the reset go first, in their order, each after the turn before); a stalled agent offers Nudge… (p) and Cancel Turn (c). While the agent is stalled, ↩ does not queue: a turn that has gone quiet may never end, so ↩ stops it and sends at once, as ⌘↩ does (the field reads “Tell the agent what to do instead…”, the button Stop and Send). Nudge… only puts the cursor there. When the agent sends anything again, the stall ends and ↩ queues as before.
 
 ### Queued prompts
 

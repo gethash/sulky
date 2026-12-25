@@ -11042,6 +11042,18 @@
         }
       }
     },
+    "Message to %@, stops the stalled turn and sends": {
+      "comment": "Composer for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachricht an %@, bricht den hängenden Turn ab und sendet"
+          }
+        }
+      }
+    },
     "Mode": {
       "comment": "Session info",
       "localizations": {
@@ -17716,6 +17728,18 @@
         }
       }
     },
+    "Stop and Send": {
+      "comment": "Composer button while the turn is stalled: stops it and sends",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen und senden"
+          }
+        }
+      }
+    },
     "Stop asking for approvals in %@?": {
       "comment": "Settings › Projects: alert title",
       "localizations": {
@@ -18108,6 +18132,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dem Agenten sagen"
+          }
+        }
+      }
+    },
+    "Tell the agent what to do instead…": {
+      "comment": "Composer placeholder while the turn is stalled: ↩ stops it and sends",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sag dem Agenten, was er stattdessen tun soll…"
           }
         }
       }
@@ -31717,6 +31753,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ startet · ⇧↩ neue Zeile"
+          }
+        }
+      }
+    },
+    "↩ stops the turn and sends": {
+      "comment": "Composer hint while the turn is stalled",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ bricht den Turn ab und sendet"
           }
         }
       }

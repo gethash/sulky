@@ -237,6 +237,14 @@ import SwiftUI
         return [SessionState.running, SessionState.needsApproval, SessionState.stalled, SessionState.starting].contains(s.state)
     }
 
+    /// A turn that has gone quiet for `stalled_after` (board 410): a prompt
+    /// queued behind it would wait for an end that may not come, so ↩
+    /// stops the turn and sends instead.
+    var stalled: Bool {
+        guard let s = session, s.isActive else { return false }
+        return s.state == SessionState.stalled
+    }
+
     /// Compact in the composer and the menu: there while the agent offers
     /// `/compact` and the session runs here, live between turns.
     var compactState: CompactAvailability {
