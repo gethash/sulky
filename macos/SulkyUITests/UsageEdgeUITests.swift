@@ -46,13 +46,13 @@ final class UsageEdgeUITests: XCTestCase {
         XCTAssertGreaterThan(abs(head.frame.minY - before), 50, "the content scrolls: the API keys head moved from \(before) to \(head.frame.minY) in a window \(usage.frame.height) pt high")
     }
 
-    /// Board 412 (H-17): “Usage” beside the traffic lights, over the
-    /// sidebar, as the Diff window's title, the range at the trailing
-    /// edge; with the sidebar hidden the title stays beside the lights,
-    /// once. The frames go into every message: only the
-    /// summary leaves the VM.
+    /// Board 412: “Usage” at the content's leading edge, right of the
+    /// sidebar, as macOS places a split view's title, the range at the
+    /// trailing edge; with the sidebar hidden the title moves with the
+    /// content to the lights and Show Sidebar, once. The frames go into
+    /// every message: only the summary leaves the VM.
     @MainActor
-    func testTitleBesideTheLights() async throws {
+    func testTitleFollowsTheContent() async throws {
         var opts = DaemonFixture.Options()
         opts.projects = [DaemonFixture.Project(id: "web", repos: ["web"])]
         let t = try await UITestApp(opts)
@@ -70,15 +70,16 @@ final class UsageEdgeUITests: XCTestCase {
         let w = usage.frame, tf = title.frame, sb = all.frame
         let state = "window \(Int(w.minX))–\(Int(w.maxX)), title \(Int(tf.minX))–\(Int(tf.maxX)) y \(Int(tf.midY)), sidebar row \(Int(sb.minX))–\(Int(sb.maxX)), range \(Int(range.frame.minX))–\(Int(range.frame.maxX))"
         shot("title", usage)
-        // The lights end about 76 pt in; the board puts the title 10 after.
-        XCTAssertLessThan(tf.minX - w.minX, 110, "\(state): the title beside the lights")
-        XCTAssertLessThan(tf.maxX, sb.maxX, "\(state): the title over the sidebar")
+        // The board puts the title 16 pt after the sidebar's edge; the
+        // All accounts row ends a few points inside that edge.
+        XCTAssertGreaterThanOrEqual(tf.minX, sb.maxX, "\(state): the title right of the sidebar, not over it")
+        XCTAssertLessThan(tf.minX - sb.maxX, 48, "\(state): the title at the content's leading edge")
         XCTAssertLessThan(tf.midY - w.minY, 52, "\(state): the title in the title bar")
         // The range at the trailing edge, as the Diff window's Commit….
         XCTAssertLessThan(w.maxX - range.frame.maxX, 40, "\(state): the range trailing")
 
-        // The split view's sidebar button: the title moves into the
-        // title bar. ⌃⌘S follows below.
+        // The split view's sidebar button: the title moves with the
+        // content to the lights. ⌃⌘S follows below.
         let toggle = usage.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "sidebar", "sidebar")).firstMatch
         XCTAssertTrue(toggle.exists, "the sidebar button")
         toggle.click()
@@ -91,6 +92,7 @@ final class UsageEdgeUITests: XCTestCase {
         let titles = usage.descendants(matching: .any).matching(identifier: "usage.title").count
         XCTAssertEqual(titles, 1, "sidebar hidden: one title, not the sidebar's and the detail's")
         XCTAssertLessThan(hidden.minX - w.minX, 200, "sidebar hidden, title \(Int(hidden.minX))–\(Int(hidden.maxX)): beside the lights and the sidebar button")
+        XCTAssertGreaterThan(tf.minX - hidden.minX, (sb.maxX - w.minX) / 2, "sidebar hidden, title from \(Int(tf.minX)) to \(Int(hidden.minX)): it moved left with the content")
         XCTAssertLessThan(hidden.midY - w.minY, 52, "sidebar hidden, title y \(Int(hidden.midY)): in the title bar")
         XCTAssertLessThan(w.maxX - range.frame.maxX, 40, "sidebar hidden, range \(Int(range.frame.minX))–\(Int(range.frame.maxX)) in a window to \(Int(w.maxX)): trailing")
 

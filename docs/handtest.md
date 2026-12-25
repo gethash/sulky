@@ -80,6 +80,7 @@ These items moved out of the hand test; the test named after each checks them. L
 
 ## App: settings, menu bar, Usage, notifications
 
+- [ ] Usage (⌘5), ⌃⌘S twice: the title “Usage” slides with the content's leading edge as the sidebar hides and shows, with no jump and no second title, also with a remote daemon (“Usage on host”). Its places are checked in the VM (`UsageEdgeUITests`, `testTitleFollowsTheContent`), the motion only by eye (board 412)
 - [ ] Usage (⌘5): the pace charts look right. The shots exist (`make vm-uitest SUITE=HandLookUITests`, `testUsagePaceCharts`), so only the look is left (guide/app.md)
 - [ ] Codex with several model limits: they stand in its JSON key order (the fake agent reports one; `SettingsUITests` checks the main limit first)
 - [ ] Alerts for a model group ("Weekly limit for Opus reached", Resume at Reset) fire once; three accounts with Antigravity's groups together look right (open-points: not seen live)
