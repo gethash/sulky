@@ -685,12 +685,14 @@ action = "allow"
 	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "a"}, &w)
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web/a", Prompt: "hello"}, nil)
 	e.waitSummary("web/a", "echo: hello")
+	// The new turn must have ended: an earlier summary may already hold want.
 	say := func(text, want string) {
 		t.Helper()
+		before := e.session("web/a").StateSince
 		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/a"}, Text: text}, nil)
 		e.eventually(20*time.Second, "the agent says "+want, func() bool {
 			s := e.session("web/a")
-			return s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, want)
+			return s.State == attention.AwaitingInput && s.StateSince != before && strings.Contains(s.LastSummary, want)
 		})
 	}
 	os.WriteFile(filepath.Join(w.Repos[0].Path, "f.txt"), []byte("x\n"), 0o644)
@@ -1242,12 +1244,14 @@ path = %q
 `, srv.URL, fakeBin, filepath.Join(tmp, "site"), filepath.Join(tmp, "auto"), filepath.Join(tmp, "plain")))
 	e.startDaemon()
 
+	// The new turn must have ended: an earlier summary may already hold want.
 	say := func(ref, text, want string) string {
 		t.Helper()
+		before := e.session(ref).StateSince
 		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: ref}, Text: text}, nil)
 		var s store.Session
 		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-			if s = e.session(ref); s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, want) {
+			if s = e.session(ref); s.State == attention.AwaitingInput && s.StateSince != before && strings.Contains(s.LastSummary, want) {
 				return s.LastSummary
 			}
 		}
@@ -1372,7 +1376,8 @@ path = %q
 
 // rejectedSetup is movedSetup for an agent whose commits and pull request
 // proposals go through sulky's tools; say sends it a prompt and waits for
-// the summary to contain want.
+// that turn to end with a summary that contains want (the turn before may
+// have ended with the same words).
 func rejectedSetup(t *testing.T) (m *movedEnv, say func(text, want string)) {
 	m = movedSetup(t, true, `
 [[project.web.policy]]
@@ -1388,10 +1393,11 @@ action = "allow"
 	m.waitSummary("web/a", "echo: hello")
 	say = func(text, want string) {
 		t.Helper()
+		before := m.session("web/a").StateSince
 		m.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/a"}, Text: text}, nil)
 		m.eventually(20*time.Second, "the agent says "+want, func() bool {
 			s := m.session("web/a")
-			return s.State == attention.AwaitingInput && strings.Contains(s.LastSummary, want)
+			return s.State == attention.AwaitingInput && s.StateSince != before && strings.Contains(s.LastSummary, want)
 		})
 	}
 	return m, say

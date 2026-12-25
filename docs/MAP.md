@@ -557,7 +557,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `Subagents.swift` – the subagent tree's walks (`SubagentTree`: tree order, newest first, folded), the lane stack, the live strip (running and waiting tiles, the ended counted), the timeline
   - `ActivityTape.swift`
   - `SpinnerWords.swift`
-  - `ToolMotion.swift`
+  - `ToolMotion.swift` – the running tool icons' motion per kind, each kind's loop period and frame index
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
   - `TranscriptOutline.swift` – the transcript's outline (board 316): which turn is current (the pinned prompt's rule), the jump target, the rail's ticks and their pitch, the panel's facts and dots, stepping; `PlanOutline` for the plan window's headings, `OutlineCursor` for the keyboard
@@ -662,7 +662,9 @@ Where: `macos/Sulky/Components/`
 - `SulkyCallLine.swift`
 - `ActivityLine.swift` – the one-line activity display, words, metadata and SwiftUI reference rendering
 - `ActivityLineRendering.swift` – the fixed AppKit activity host: bounded text images, independent animated layers and visibility-controlled timers
-- `ToolGlyph.swift`
+- `ToolGlyph.swift` – a tool call's drawn icon: at rest a static canvas, running through `ToolGlyphHost`
+- `ToolGlyphHost.swift` – the running icon's layer host: frames drawn once per loop and look, one shared 30 fps clock that runs only while an icon is visible (`ToolGlyphClock`)
+- `AnimationVisibility.swift` – when a layer animation may tick (window visible and unoccluded, in the viewport, display awake), shared by the activity line and the tool icons
 - `SourceChips.swift`
 - `PlanList.swift`
 - `ApprovalBar.swift` – approval and ask cards
@@ -835,6 +837,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
     - `PlannerGroupTests.swift` – the planner's group: rows, folds, keys, `n`, inert actions on the group row
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
   - `ActivityHostTests.swift` – activity text cache invalidation and bounds, timer visibility/cadence, rendered appearance and an opt-in isolated CPU profile
+  - `ToolGlyphHostTests.swift` – the running tool icon: shared clock and visibility, frames reused after one loop, per-appearance frames, ticks that leave layout and constraints alone
   - `TranscriptProfileTests.swift` – opt-in staged streaming-follow, let-go, idle and hidden-window CPU, footprint and wakeup measurements without a daemon
   - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
   - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)

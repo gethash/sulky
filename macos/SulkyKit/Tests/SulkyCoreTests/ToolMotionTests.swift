@@ -81,4 +81,54 @@ struct ToolMotionTests {
             #expect(abs(n - n.rounded()) < 1e-9, "\(period)")
         }
     }
+
+    /// A running icon loops through frames drawn once, so each kind must
+    /// look the same again after its period.
+    @Test(arguments: ToolMotion.Kind.allCases)
+    func everyKindRepeatsAfterItsPeriod(kind: ToolMotion.Kind) {
+        let period = ToolMotion.period(of: kind)
+        func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
+        for t in stride(from: 0.0, to: 7, by: 0.137) {
+            let u = t + period
+            switch kind {
+            case .fetch:
+                // The meridians swap places: the same set, in another order.
+                let a = ToolMotion.meridians(at: t).sorted { $0.rx < $1.rx }
+                let b = ToolMotion.meridians(at: u).sorted { $0.rx < $1.rx }
+                #expect(zip(a, b).allSatisfy { close($0.rx, $1.rx) && close($0.opacity, $1.opacity) }, "\(t)")
+            case .read:
+                let a = ToolMotion.page(at: t), b = ToolMotion.page(at: u)
+                #expect((a == nil) == (b == nil), "\(t)")
+                if let a, let b { #expect(close(a.x, b.x) && close(a.lift, b.lift), "\(t)") }
+            case .search:
+                let a = ToolMotion.lens(at: t), b = ToolMotion.lens(at: u)
+                #expect(close(a.x, b.x) && close(a.y, b.y), "\(t)")
+            case .edit:
+                let a = ToolMotion.pencil(at: t), b = ToolMotion.pencil(at: u)
+                #expect(close(a.degrees, b.degrees) && close(a.x, b.x), "\(t)")
+            case .execute:
+                // Steps of 0.16 s: compare inside a step, not on its edge.
+                let mid = (t / 0.16).rounded(.down) * 0.16 + 0.08
+                #expect(ToolMotion.typed(at: mid) == ToolMotion.typed(at: mid + period), "\(t)")
+            case .other:
+                let a = ToolMotion.gear(at: t), b = ToolMotion.gear(at: u)
+                #expect(close(a, b) || close(abs(a - b), 360), "\(t)")
+            }
+        }
+    }
+
+    @Test(arguments: ToolMotion.Kind.allCases)
+    func framesStayInTheLoop(kind: ToolMotion.Kind) {
+        let count = ToolMotion.frames(of: kind, fps: 30)
+        #expect(count == Int((ToolMotion.period(of: kind) * 30).rounded(.up)))
+        var seen = Set<Int>()
+        for t in stride(from: -3.0, to: 20, by: 1.0 / 90) {
+            let f = ToolMotion.frame(of: kind, at: t, fps: 30)
+            #expect(f >= 0 && f < count, "\(t)")
+            seen.insert(f)
+        }
+        #expect(seen.count == count, "every frame of the loop shows")
+        #expect(ToolMotion.frame(of: kind, at: 0, fps: 30) == 0)
+        #expect(ToolMotion.time(ofFrame: 3, fps: 30) == 0.1)
+    }
 }

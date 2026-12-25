@@ -52,13 +52,10 @@ extension ActivityLineHost {
             makePaths()
             postsFrameChangedNotifications = true
             let center = NotificationCenter.default
-            for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
-                         NSWindow.didDeminiaturizeNotification, NSWindow.didResizeNotification,
-                         NSWindow.didChangeScreenNotification,
-                         NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+            for name in NSView.animationVisibilityNotifications {
                 center.addObserver(self, selector: #selector(visibilityChanged(_:)), name: name, object: nil)
             }
-            for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+            for name in NSView.displaySleepNotifications {
                 NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayChanged(_:)),
                                                                   name: name, object: nil)
             }
@@ -105,20 +102,11 @@ extension ActivityLineHost {
             updateTimer()
         }
 
-        private var visible: Bool {
-            window.map { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) } == true
-                && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty && bounds.width > 0 && displayAwake
-        }
+        private var visible: Bool { isAnimationVisible }
 
         @objc private func displayChanged(_ note: Foundation.Notification) {
             updateTimer()
             if cadence != .stopped { needsDisplay = true }
-        }
-
-        private var displayAwake: Bool {
-            guard let screen = window?.screen,
-                  let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return true }
-            return CGDisplayIsAsleep(CGDirectDisplayID(number.uint32Value)) == 0
         }
 
         private func updateTimer() {
