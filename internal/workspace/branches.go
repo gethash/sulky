@@ -215,22 +215,31 @@ func (m *Manager) FreeName(projectID, base string) (string, error) {
 		if i > 1 {
 			n = fmt.Sprintf("%s-%d", base, i)
 		}
-		if _, err := m.Store.WorkspaceByName(projectID, n); err == nil {
-			continue
-		}
-		if _, err := os.Stat(m.Layout.WorkspaceDir(projectID, n)); err == nil {
-			continue
-		}
-		taken := false
-		for _, r := range repos {
-			if r.IsGit && git(r.Path, "rev-parse", "--verify", "--quiet", "refs/heads/sulky/"+n) == nil {
-				taken = true
-				break
-			}
-		}
-		if !taken {
+		if m.nameFree(projectID, repos, n) {
 			return n, nil
 		}
 	}
 	return "", fmt.Errorf("no free workspace name for %q in project %s", base, projectID)
+}
+
+// nameFree reports whether n is free as FreeName means it.
+func (m *Manager) nameFree(projectID string, repos []store.Repo, n string) bool {
+	if _, err := m.Store.WorkspaceByName(projectID, n); err == nil {
+		return false
+	}
+	if _, err := os.Stat(m.Layout.WorkspaceDir(projectID, n)); err == nil {
+		return false
+	}
+	return !branchExists(repos, n)
+}
+
+// branchExists reports whether a git repo of repos has the branch
+// sulky/<n>.
+func branchExists(repos []store.Repo, n string) bool {
+	for _, r := range repos {
+		if r.IsGit && git(r.Path, "rev-parse", "--verify", "--quiet", "refs/heads/sulky/"+n) == nil {
+			return true
+		}
+	}
+	return false
 }

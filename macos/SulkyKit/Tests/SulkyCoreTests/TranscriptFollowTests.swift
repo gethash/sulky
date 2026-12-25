@@ -242,6 +242,18 @@ struct TranscriptFollowTests {
         #expect(PromptBand.pin(prompts: [], firstVisible: 4, frames: [:], height: 30, gap: 14) == nil)
     }
 
+    /// The outline's rail marks the turn the band names, also while its
+    /// bubble still shows (nothing pins then).
+    @Test func currentPromptIsTheLastAtOrAboveTheTopBlock() {
+        #expect(PromptBand.current(prompts: Self.prompts, firstVisible: 0) == 10)
+        #expect(PromptBand.current(prompts: Self.prompts, firstVisible: 4) == 10)
+        #expect(PromptBand.current(prompts: Self.prompts, firstVisible: 5) == 50, "bubble in view: not pinned, still current")
+        #expect(PromptBand.current(prompts: Self.prompts, firstVisible: 30) == 90)
+        #expect(PromptBand.current(prompts: [P(id: 30, index: 3)], firstVisible: 1) == nil)
+        #expect(PromptBand.current(prompts: Self.prompts, firstVisible: nil) == nil)
+        #expect(PromptBand.current(prompts: [], firstVisible: 4) == nil)
+    }
+
     // MARK: The view's keys and the pinned prompt's line
 
     /// The entries' count and the last one's length: streaming grows the

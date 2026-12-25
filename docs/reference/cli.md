@@ -386,7 +386,7 @@ Create a workspace and start a session in it
 sulky ws new <project>[,<project>…] [<name>] [<prompt>…] [flags]
 ```
 
-The words after &lt;name&gt; are the first prompt. Without a name the workspace is named after the prompt given with -p.
+The words after &lt;name&gt; are the first prompt. Without a name the workspace is named after the prompt given with -p. With neither, it takes a word (linden, rowan, …) and no agent starts: the first prompt `sulky s start` sends renames its branch sulky/&lt;word&gt; from its words, while nothing is pushed.
 
 --place decides where it works: new (a worktree on a new branch sulky/&lt;name&gt;, from --base), branch (a worktree on the existing --branch, which no other workspace has checked out) or direct (the project folder itself: no worktree, no setup). Without --place the project's branching key decides.
 

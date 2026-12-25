@@ -21,6 +21,8 @@ const (
 	scopeSubagent  keyScope = "one subagent"
 	scopeBeside    keyScope = "workspace beside a subagent"
 	scopeRewind    keyScope = "rewind"
+	scopeOutline   keyScope = "outline"
+	scopeTurn      keyScope = "a turn of the outline"
 	scopePlan      keyScope = "plan"
 	scopeWalk      keyScope = "tool calls"
 	scopeOutput    keyScope = "tool output"
@@ -94,6 +96,7 @@ var keyTable = []keyRow{
 	{show: "v", keys: []string{"v"}, scopes: inList, section: "Agent", what: "the run's subagents", foot: "v subagents"},
 	{show: "z", keys: []string{"z"}, scopes: inList, section: "Agent", what: "rewind to before an earlier prompt: the conversation, the files or both", foot: "z rewind"},
 	{show: "i", keys: []string{"i"}, scopes: inList, section: "Agent", what: "read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision", foot: "i read plan"},
+	{show: "T", keys: []string{"T"}, scopes: inList, section: "Agent", what: "the outline of the run: its turns, oldest first, each with its prompt, time, files and the headings of the reply; enter reads one (see Outline)", foot: "T outline"},
 	{show: "O", keys: []string{"O"}, scopes: inList, section: "Agent", what: "walk the pane's tool calls: a cursor on the newest, enter opens a call's last 10 lines of output under it (see Tool calls)"},
 	{show: "I", keys: []string{"I"}, scopes: inList, section: "Agent", what: "read the arguments of the MCP call that waits for approval, whole, in the pager (the pane shows the first six, values cut)", foot: "I read arguments"},
 
@@ -194,7 +197,7 @@ var keyTable = []keyRow{
 	{show: "←/→", keys: []string{"left", "right"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "the project (while the prompt is empty, or in the branch list)"},
 	{show: "tab", keys: []string{"tab"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "the place: new branch, existing branch, direct", foot: "tab place"},
 	{show: "↑/↓ ctrl+p/n", keys: []string{"up", "down", "ctrl+p", "ctrl+n"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "pick an existing branch", foot: "↑/↓ branch"},
-	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "create the workspace; in the branch list, use the branch", foot: "enter create"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "create the workspace (nothing typed: at once, and the first prompt names its branch); in the branch list, use the branch", foot: "enter create"},
 	{show: "ctrl+r", keys: []string{"ctrl+r"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "name the new branch yourself (sulky/<name>, also the folder): type it, tab takes the free name when it is taken, enter goes back to the prompt, esc gives naming back to the prompt", foot: "ctrl+r name"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeOptions}, section: "Options (m)", what: "the option", foot: "↑/↓ option"},
@@ -226,6 +229,16 @@ var keyTable = []keyRow{
 	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "pick the prompt; then rewind (with the files, after a confirm)", foot: "↩ pick"},
 	{show: "esc", keys: []string{"esc"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "back to the prompts; from the prompts, close", foot: "esc cancel"},
 	{show: "q", keys: []string{"q"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "close"},
+
+	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeOutline}, section: "Outline (T)", what: "the turn", foot: "↑/↓ turn"},
+	{show: "h/l ←/→", keys: []string{"h", "l", "left", "right"}, scopes: []keyScope{scopeOutline}, section: "Outline (T)", what: "→ steps down into the selected turn’s headings, ← back up to the turn", foot: "←/→ headings"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeOutline}, section: "Outline (T)", what: "read the turn – or the turn at the selected heading – read-only in a pager", foot: "↩ read"},
+	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeOutline}, section: "Outline (T)", what: "close", foot: "esc cancel"},
+	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: scroll a line", foot: "j/k scroll"},
+	{show: "space/f pgdown", keys: []string{"space", "f", "pgdown"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: a page down", foot: "space/b page"},
+	{show: "b pgup", keys: []string{"b", "pgup"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: a page up"},
+	{show: "g/G", keys: []string{"g", "G"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: top / end", foot: "g/G top/end"},
+	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: back to the outline", foot: "esc back to the outline"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "the previous / next call or command run (3 or more calls that are not edits are one node), finished step of the running turn or ended thought; the pane follows the cursor", foot: "↑/↓ call"},
 	{show: "enter l/→", keys: []string{"enter", "l", "right"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "open the call: a command shows its $ lines and facts, then the last 10 lines of output under it (“… n more” above them); on an open call with more, the whole output in the pager; enter closes an open one that has no more; on a command run or a step, its calls come into view, on a thought all of it (enter again closes it)", foot: "enter/→ open"},

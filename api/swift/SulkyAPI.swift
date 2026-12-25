@@ -2923,6 +2923,100 @@ public struct OptionValue: Codable, Sendable, Equatable {
     }
 }
 
+public struct OutlineHeading: Codable, Sendable, Equatable {
+    public var seq: Int
+    public var level: Int
+    public var text: String
+    public var index: Int
+
+    public init(seq: Int = 0, level: Int = 0, text: String = "", index: Int = 0) {
+        self.seq = seq
+        self.level = level
+        self.text = text
+        self.index = index
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case seq
+        case level
+        case text
+        case index
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0
+        level = try c.decodeIfPresent(Int.self, forKey: .level) ?? 0
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        index = try c.decodeIfPresent(Int.self, forKey: .index) ?? 0
+    }
+}
+
+public struct OutlineTurn: Codable, Sendable, Equatable {
+    public var number: Int
+    public var promptSeq: Int
+    public var endSeq: Int
+    public var startedAt: Int
+    public var endedAt: Int
+    public var prompt: String
+    public var from: EntryFrom?
+    public var selfStarted: Bool
+    public var failed: Bool
+    public var waiting: Bool
+    public var files: Int
+    public var headings: [OutlineHeading]
+    public var moreHeadings: Int
+
+    public init(number: Int = 0, promptSeq: Int = 0, endSeq: Int = 0, startedAt: Int = 0, endedAt: Int = 0, prompt: String = "", from: EntryFrom? = nil, selfStarted: Bool = false, failed: Bool = false, waiting: Bool = false, files: Int = 0, headings: [OutlineHeading] = [], moreHeadings: Int = 0) {
+        self.number = number
+        self.promptSeq = promptSeq
+        self.endSeq = endSeq
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.prompt = prompt
+        self.from = from
+        self.selfStarted = selfStarted
+        self.failed = failed
+        self.waiting = waiting
+        self.files = files
+        self.headings = headings
+        self.moreHeadings = moreHeadings
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case number
+        case promptSeq = "prompt_seq"
+        case endSeq = "end_seq"
+        case startedAt = "started_at"
+        case endedAt = "ended_at"
+        case prompt
+        case from
+        case selfStarted = "self_started"
+        case failed
+        case waiting
+        case files
+        case headings
+        case moreHeadings = "more_headings"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        number = try c.decodeIfPresent(Int.self, forKey: .number) ?? 0
+        promptSeq = try c.decodeIfPresent(Int.self, forKey: .promptSeq) ?? 0
+        endSeq = try c.decodeIfPresent(Int.self, forKey: .endSeq) ?? 0
+        startedAt = try c.decodeIfPresent(Int.self, forKey: .startedAt) ?? 0
+        endedAt = try c.decodeIfPresent(Int.self, forKey: .endedAt) ?? 0
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? ""
+        from = try c.decodeIfPresent(EntryFrom.self, forKey: .from)
+        selfStarted = try c.decodeIfPresent(Bool.self, forKey: .selfStarted) ?? false
+        failed = try c.decodeIfPresent(Bool.self, forKey: .failed) ?? false
+        waiting = try c.decodeIfPresent(Bool.self, forKey: .waiting) ?? false
+        files = try c.decodeIfPresent(Int.self, forKey: .files) ?? 0
+        headings = try c.decodeIfPresent([OutlineHeading].self, forKey: .headings) ?? []
+        moreHeadings = try c.decodeIfPresent(Int.self, forKey: .moreHeadings) ?? 0
+    }
+}
+
 public struct PRProposal: Codable, Sendable, Equatable {
     public var workspaceId: String
     public var sessionId: String
@@ -5620,6 +5714,48 @@ public struct SessionOptions: Codable, Sendable, Equatable {
     }
 }
 
+public struct SessionOutlineParams: Codable, Sendable, Equatable {
+    public var session: String
+    public var workspace: String
+
+    public init(session: String = "", workspace: String = "") {
+        self.session = session
+        self.workspace = workspace
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session
+        case workspace
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decodeIfPresent(String.self, forKey: .session) ?? ""
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+    }
+}
+
+public struct SessionOutlineResult: Codable, Sendable, Equatable {
+    public var session: Session
+    public var turns: [OutlineTurn]
+
+    public init(session: Session = Session(), turns: [OutlineTurn] = []) {
+        self.session = session
+        self.turns = turns
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session
+        case turns
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decodeIfPresent(Session.self, forKey: .session) ?? Session()
+        turns = try c.decodeIfPresent([OutlineTurn].self, forKey: .turns) ?? []
+    }
+}
+
 public struct SessionPlan: Codable, Sendable, Equatable {
     public var sessionId: String
     public var plan: [PlanEntry]
@@ -7314,8 +7450,9 @@ public struct Workspace: Codable, Sendable, Equatable {
     public var spawnedByWorkspace: String
     public var restoredFrom: String
     public var archivedBy: String
+    public var branchAuto: Bool
 
-    public init(id: String = "", projectId: String = "", name: String = "", kind: String = "", path: String = "", portBase: Int = 0, state: String = "", stateDetail: String = "", stateMessage: Message? = nil, stateSince: Int = 0, createdAt: Int = 0, archivedAt: Int = 0, repos: [WorkspaceRepo] = [], startPending: Bool = false, title: String = "", titleByPerson: Bool = false, start: WorkspaceStart? = nil, spawnedBy: String = "", spawnedByWorkspace: String = "", restoredFrom: String = "", archivedBy: String = "") {
+    public init(id: String = "", projectId: String = "", name: String = "", kind: String = "", path: String = "", portBase: Int = 0, state: String = "", stateDetail: String = "", stateMessage: Message? = nil, stateSince: Int = 0, createdAt: Int = 0, archivedAt: Int = 0, repos: [WorkspaceRepo] = [], startPending: Bool = false, title: String = "", titleByPerson: Bool = false, start: WorkspaceStart? = nil, spawnedBy: String = "", spawnedByWorkspace: String = "", restoredFrom: String = "", archivedBy: String = "", branchAuto: Bool = false) {
         self.id = id
         self.projectId = projectId
         self.name = name
@@ -7337,6 +7474,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         self.spawnedByWorkspace = spawnedByWorkspace
         self.restoredFrom = restoredFrom
         self.archivedBy = archivedBy
+        self.branchAuto = branchAuto
     }
 
     enum CodingKeys: String, CodingKey {
@@ -7361,6 +7499,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         case spawnedByWorkspace = "spawned_by_workspace"
         case restoredFrom = "restored_from"
         case archivedBy = "archived_by"
+        case branchAuto = "branch_auto"
     }
 
     public init(from decoder: Decoder) throws {
@@ -7386,6 +7525,7 @@ public struct Workspace: Codable, Sendable, Equatable {
         spawnedByWorkspace = try c.decodeIfPresent(String.self, forKey: .spawnedByWorkspace) ?? ""
         restoredFrom = try c.decodeIfPresent(String.self, forKey: .restoredFrom) ?? ""
         archivedBy = try c.decodeIfPresent(String.self, forKey: .archivedBy) ?? ""
+        branchAuto = try c.decodeIfPresent(Bool.self, forKey: .branchAuto) ?? false
     }
 }
 
@@ -9161,6 +9301,7 @@ public enum SulkyMethods {
     public static let sessionEvents = SulkyMethod<SessionEventsParams, SessionEventsResult>("session.events")
     public static let sessionTranscript = SulkyMethod<SessionTranscriptParams, SessionTranscriptResult>("session.transcript")
     public static let sessionToolOutput = SulkyMethod<SessionToolOutputParams, SessionToolOutputResult>("session.tool_output")
+    public static let sessionOutline = SulkyMethod<SessionOutlineParams, SessionOutlineResult>("session.outline")
     public static let sessionHandoff = SulkyMethod<Target, HandoffResult>("session.handoff")
     public static let sessionReclaim = SulkyMethod<Target, ReclaimResult>("session.reclaim")
     public static let sessionOptions = SulkyMethod<Target, SessionOptions>("session.options")

@@ -76,6 +76,42 @@ struct MessageTests {
         // an unknown line: the daemon's body
         n = SulkyKit.Notification(state: SessionState.error, body: "Error: x", lines: [Message(id: "from_the_future")])
         #expect(n.localizedBody == nil)
+        #expect(n.localizedWhat == nil)
+    }
+
+    /// The banner's body under its subtitle (board 110): only what it is
+    /// about, the state left to the subtitle.
+    @Test func notificationWhat() {
+        var n = SulkyKit.Notification(state: SessionState.needsApproval,
+                                      lines: [Message(id: "approval_needed", args: ["title": "Run npm test", "detail": "in web/"])])
+        #expect(n.localizedWhat == "Run npm test\nin web/")
+        n = SulkyKit.Notification(state: SessionState.awaitingInput, lines: [Message(id: "waiting_for_input", args: ["summary": "Should I?"]),
+                                                                              Message(id: "context_full", args: ["percent": "92"])])
+        #expect(n.localizedWhat == "Should I?\nContext \(PlanPace.percent(0.92)) – the next turn may compact. Answer or start fresh.")
+        // Nothing to say beyond the state: an empty body, the subtitle says it.
+        n = SulkyKit.Notification(state: SessionState.awaitingInput, lines: [Message(id: "waiting_for_input", args: ["summary": ""])])
+        #expect(n.localizedWhat == "")
+        n = SulkyKit.Notification(state: SessionState.rateLimited, lines: [Message(id: "rate_limited", args: ["error": "overloaded", "resets_at": ""])])
+        #expect(n.localizedWhat == "overloaded")
+        n = SulkyKit.Notification(state: SessionState.stalled, lines: [Message(id: "stalled")])
+        #expect(n.localizedWhat == "No activity for a while")
+        n = SulkyKit.Notification(state: SessionState.error, lines: [Message(id: "harness_exited", args: ["code": "1"])])
+        #expect(n.localizedWhat == "adapter exited with code 1")
+        n = SulkyKit.Notification(state: SessionState.setupFailed, lines: [Message(id: "setup_failed", args: ["command": "npm ci", "exit": "1"])])
+        #expect(n.localizedWhat == "npm ci exited 1")
+        n = SulkyKit.Notification(state: SessionState.error, lines: [Message(id: "error", args: ["error": "prompt: overloaded"])])
+        #expect(n.localizedWhat == "prompt: overloaded")
+    }
+
+    /// The subtitle: the state word or the proposal, then the project;
+    /// nothing for a notification about no workspace.
+    @Test func notificationSubtitle() {
+        #expect(Notifier.subtitle(SulkyKit.Notification(projectId: "shop", workspace: "shop/a", state: SessionState.needsApproval)) == "approval · shop")
+        #expect(Notifier.subtitle(SulkyKit.Notification(projectId: "blog", workspace: "blog/a", state: SessionState.setupFailed)) == "setup failed · blog")
+        #expect(Notifier.subtitle(SulkyKit.Notification(projectId: "shop", workspace: "shop/plan", review: "pr_proposed")) == "pull request proposed · shop")
+        #expect(Notifier.subtitle(SulkyKit.Notification(projectId: "shop", workspace: "shop/plan", review: "workspace_proposed")) == "workspace proposed · shop")
+        #expect(Notifier.subtitle(SulkyKit.Notification(workspace: "a", state: SessionState.awaitingInput)) == "waiting")
+        #expect(Notifier.subtitle(SulkyKit.Notification(test: true)).isEmpty)
     }
 
     /// The daemon's post through the app while it is closed
@@ -89,7 +125,9 @@ struct MessageTests {
         let app = Notifier.request(for: n, name: "Round tax", settings: settings, category: "APPROVAL.allow_once")
         let poster = Notifier.request(for: n, name: shortName(n.workspace), settings: settings, category: "")
         #expect(app.identifier == "session:s7" && poster.identifier == app.identifier)
-        #expect(poster.content.body == "Approval needed: Run npm test" && poster.content.body == app.content.body)
+        #expect(app.content.title == "Round tax" && poster.content.title == "a")
+        #expect(poster.content.subtitle == "approval · shop" && poster.content.subtitle == app.content.subtitle)
+        #expect(poster.content.body == "Run npm test" && poster.content.body == app.content.body)
         #expect(poster.content.threadIdentifier == "shop" && poster.content.categoryIdentifier.isEmpty)
         #expect(poster.content.userInfo["workspace"] as? String == "shop/a")
         #expect(poster.content.interruptionLevel == .timeSensitive)
@@ -103,8 +141,10 @@ struct MessageTests {
         #expect(n.localizedBody == "Workspace proposed: tax-tests")
         n.lines = [Message(id: "workspace_proposed", args: ["title": "tax-tests", "more": "2"])]
         #expect(n.localizedBody == "Workspace proposed: tax-tests and 2 more")
+        #expect(n.localizedWhat == "tax-tests and 2 more")
         n = SulkyKit.Notification(workspace: "shop/plan", review: "pr_proposed", lines: [Message(id: "pr_proposed", args: ["title": "Per-order tax"])])
         #expect(n.localizedBody == "Pull request proposed: Per-order tax")
+        #expect(n.localizedWhat == "Per-order tax")
         #expect(Notifier.announcement(n, name: "Plan the checkout") == "Plan the checkout: Pull request proposed: Per-order tax")
         #expect(Message(id: "no_editor").text == "No editor found – install one, or check PATH")
         #expect(Message(id: "no_editor", args: ["editor": "zed"]).text == "No editor found – install one, or check PATH")

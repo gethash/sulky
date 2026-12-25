@@ -283,6 +283,36 @@ func (b *TranscriptBuilder) Resume() (status string, closesRuns bool, acpSession
 	return b.state.Status, b.state.closesRuns, b.state.root
 }
 
+// OpenTurn returns the running turn's start and counts so far (the Turn's
+// StartSeq, StartedAt, Files and Tools), if one runs.
+func (b *TranscriptBuilder) OpenTurn() (Turn, bool) {
+	s := b.state
+	if s.TurnStartedAt == 0 {
+		return Turn{}, false
+	}
+	return Turn{StartSeq: s.TurnStartSeq, StartedAt: s.TurnStartedAt, Files: s.TurnFiles, Tools: s.TurnTools}, true
+}
+
+// OutlineInput returns what Outline reads of the builder as copies the
+// caller may use after the builder moved on: the entries that matter to an
+// outline (without their files, output and attachments), the finished turns
+// and the running one.
+func (b *TranscriptBuilder) OutlineInput() (entries []Entry, turns []Turn, open *Turn) {
+	for i := range b.Entries {
+		e := &b.Entries[i]
+		switch e.Kind {
+		case KindPrompt, KindMessage, KindError, KindTurnEnd, KindPermission, KindDecision:
+			entries = append(entries, Entry{Seq: e.Seq, TS: e.TS, Kind: e.Kind, Text: e.Text, Parent: e.Parent, Subagent: e.Subagent,
+				From: e.From, Approval: e.Approval, DecidedBy: e.DecidedBy})
+		}
+	}
+	turns = slices.Clone(b.Turns)
+	if t, ok := b.OpenTurn(); ok {
+		open = &t
+	}
+	return entries, turns, open
+}
+
 // Subagents returns the session's subagents so far (State.Subagents).
 func (b *TranscriptBuilder) Subagents() []Subagent { return b.state.Subagents() }
 

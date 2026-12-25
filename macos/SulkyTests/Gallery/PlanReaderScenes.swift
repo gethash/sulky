@@ -72,6 +72,23 @@ extension Scenes {
     }
 
     static let planReaderScenes: [GalleryScene] = [
+        GalleryScene(id: "316-outline-plan", source: .board, title: "The plan window: the same rail over the plan's headings, the panel grows out of it with whole ticks and no facts", width: 820) {
+            let open = Fixtures.lastPlan()
+            let m = Fixtures.planApp(plan: open, approval: Fixtures.planApproval)
+            @MainActor func window(_ stage: OutlineStage) -> some View {
+                let reader = PlanReaderModel.staged(ref: "shop/checkout-v2", app: m, plan: open)
+                reader.stagedOutline = stage
+                return PlanReaderContent(reader: reader).environment(m)
+                    .frame(width: 780, height: 460)
+                    .background(Palette.window)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 0.5))
+            }
+            return AnyView(VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading) { Caption("At rest: a tick per heading, “Changes” in view"); window(OutlineStage(open: .none, current: 2)) }
+                VStack(alignment: .leading) { Caption("Hover: the headings, indented by level"); window(OutlineStage(open: .hover(row: "p3"), current: 2)) }
+            }.padding(20).environment(m))
+        },
         GalleryScene(id: "409-plan-window", source: .board, title: "The plan window: deciding, decided, stale, Codex, Antigravity", width: 1580) {
             let at = Fixtures.ago(25 * 60)
             let open = Fixtures.lastPlan()

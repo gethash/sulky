@@ -63,3 +63,22 @@ func (s *Store) BranchCreatedBefore(repoID, branch string) (bool, error) {
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM workspace_repo WHERE repo_id=? AND branch=? AND created_branch=1`, repoID, branch).Scan(&n)
 	return n > 0, err
 }
+
+// TakeBranchAuto clears a workspace's BranchAuto and reports whether it
+// was set: of several concurrent starts exactly one gets to rename the
+// branch.
+func (s *Store) TakeBranchAuto(id string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE workspace SET branch_auto=0 WHERE id=? AND branch_auto=1`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// SetRepoBranch records the branch a workspace's repo works on after sulky
+// renamed it.
+func (s *Store) SetRepoBranch(wsID, repoID, branch string) error {
+	_, err := s.db.Exec(`UPDATE workspace_repo SET branch=? WHERE workspace_id=? AND repo_id=?`, branch, wsID, repoID)
+	return err
+}

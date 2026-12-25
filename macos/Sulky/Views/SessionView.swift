@@ -80,6 +80,8 @@ struct SessionView: View {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { windowWidth = $0 }
+                // Below 1100 pt the lane covers the chat column and the outline's rail with it.
+                .environment(\.outlineSuppressed, !beside && model.lanes.open != nil)
             } else {
                 EmptyState.noSelection().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -89,26 +91,38 @@ struct SessionView: View {
         // Drop files anywhere on the session: they join the composer's
         // attachments, with a visible target while you drag.
         .dropDestination(for: URL.self) { urls, _ in
+            // While creating, the files join the new workspace's composer.
+            if let draft = model.creating {
+                for url in urls where url.isFileURL { draft.composer.prefill(text: "", attach: url.path) }
+                return true
+            }
             guard model.session.row != nil else { return false }
             for url in urls where url.isFileURL {
                 NotificationCenter.default.post(name: .prefillComposer, object: nil, userInfo: ["attach": url.path])
             }
             return true
-        } isTargeted: { dropping = $0 && model.session.row != nil }
+        } isTargeted: { dropping = $0 && (model.creating != nil || model.session.row != nil) }
         .overlay {
-            if dropping, let row = model.session.row {
-                RoundedRectangle(cornerRadius: Radius.panel)
-                    .strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                    .overlay {
-                        Text("Drop to attach to \(row.workspace.displayTitle)", comment: "Session: files dragged over it")
-                            .font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
-                            .padding(.horizontal, Space.s4).padding(.vertical, Space.s2)
-                            .background(Palette.raised, in: Capsule())
-                    }
-                    .padding(Space.s3)
-                    .allowsHitTesting(false)
+            if dropping, model.creating != nil {
+                dropTarget(Text("Drop to attach to the new workspace", comment: "New workspace: files dragged over it"))
+            } else if dropping, let row = model.session.row {
+                dropTarget(Text("Drop to attach to \(row.workspace.displayTitle)", comment: "Session: files dragged over it"))
             }
         }
+    }
+
+    /// The dashed frame and its words while files are dragged over.
+    private func dropTarget(_ words: Text) -> some View {
+        RoundedRectangle(cornerRadius: Radius.panel)
+            .strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            .overlay {
+                words
+                    .font(.style(.bodyMedium)).foregroundStyle(Palette.ink)
+                    .padding(.horizontal, Space.s4).padding(.vertical, Space.s2)
+                    .background(Palette.raised, in: Capsule())
+            }
+            .padding(Space.s3)
+            .allowsHitTesting(false)
     }
 }
 
@@ -167,6 +181,10 @@ struct TranscriptView: View {
     /// The activity line and the folded transcript, kept per change of
     /// their inputs (`TranscriptMemo`).
     @State private var memo = TranscriptMemo()
+    /// The outline's panel (board 316) and where the messages' headings stand.
+    @State private var outline = OutlineState()
+    @State private var anchors = HeadingAnchors()
+    @Environment(\.outlineSuppressed) private var outlineSuppressed
 
     var body: some View {
         let entries = model.session.entries
@@ -205,6 +223,7 @@ struct TranscriptView: View {
         let outlived = turnEnded && works && blocks.contains { b in
             if case .subagent(let spawn, _, let ended, _) = b { !TranscriptBlock.ended(spawn, ended, model.session.subagentsByID) } else { false }
         }
+        let railShown = TranscriptOutline.showsRail(turns: model.session.outline.count) && !outlineSuppressed && !model.session.isStale
         let list = ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 // What came before loads by the scroll's geometry
@@ -236,7 +255,7 @@ struct TranscriptView: View {
                         if outlived { outlivedNote }
                         ActivityRow(activity: activity, trail: trail)
                     } else {
-                        TranscriptBlockView(block: b, marks: b.id == hit ? model.session.revealWords : []).modifier(HitMark(on: b.id == hit && !b.underlines))
+                        TranscriptBlockView(block: b, marks: b.id == hit ? model.session.revealWords : []).modifier(HitMark(on: b.id == hit && !b.underlines && model.session.revealMark))
                             .modifier(PromptFrame(id: b.id, on: b.isPrompt, follow: follow))
                     }
                 }
@@ -252,6 +271,7 @@ struct TranscriptView: View {
                 .environment(\.openTurnFile, model.session.turnFileAction)
                 .environment(\.markdownMemo, model.session.markdown)
                 .environment(\.proseSelection, proseSelection)
+                .environment(\.headingAnchors, anchors)
                 .environment(\.streamingMessage, streaming)
                 .environment(\.streamingThought, thinking)
                 .environment(\.pathDisplay, paths)
@@ -280,7 +300,9 @@ struct TranscriptView: View {
             .scrollTargetLayout()
             .font(.style(.body))
             .textSelection(.enabled)
-            .padding(.horizontal, Space.s6)
+            .padding(.leading, Space.s6)
+            // A prompt bubble never runs under a tick: 40 pt while the rail shows.
+            .padding(.trailing, railShown ? 40 : Space.s6)
             .padding(.vertical, Space.s4)
             .frame(maxWidth: .infinity, alignment: .leading)
             // The previous session's transcript while the new one loads:
@@ -299,7 +321,7 @@ struct TranscriptView: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollPosition($position)
         let followed = follows(list, shown: shown, ids: ids, entries: entries)
-        chrome(followed, shown: shown, hit: hit, entries: entries)
+        chrome(followed, shown: shown, hit: hit, entries: entries, railShown: railShown)
     }
 
     /// Following the output (TranscriptFollow) and the pinned prompt's inputs.
@@ -336,7 +358,7 @@ struct TranscriptView: View {
     }
 
     /// Focus, keys, a search hit, ⌘↑ ⌘↓, the band and the pill.
-    private func chrome(_ list: some View, shown: [TranscriptBlock], hit: Int?, entries: [Entry]) -> some View {
+    private func chrome(_ list: some View, shown: [TranscriptBlock], hit: Int?, entries: [Entry], railShown: Bool) -> some View {
         list
             .focusable(interactions: .edit)
             .focusEffectDisabled()
@@ -361,8 +383,24 @@ struct TranscriptView: View {
                 if let seq = model.session.revealSeq { model.session.turnFolds.reveal(seq, in: shown) }
                 if let hit {
                     follow.letGo(reveal: model.session.revealToken)
-                    position.scrollTo(id: hit, anchor: .center)
+                    if model.session.revealMark {
+                        position.scrollTo(id: hit, anchor: .center)
+                    } else {
+                        // The outline's jump: the entry at the top, no mark, nothing
+                        // left set that a later fold could scroll back to; a heading
+                        // then moves the view to its own place in the message.
+                        position.scrollTo(id: hit, anchor: .top)
+                        // The entry's own block (not one near it while a fold hides
+                        // it or it is not loaded): the jump is done.
+                        if let seq = model.session.revealSeq, shown.contains(where: { $0.seqs.contains(seq) }) {
+                            if let heading = model.session.revealHeading { headingJump(entry: seq, index: heading) }
+                            model.session.finishReveal()
+                        }
+                    }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .stepPrompt)) { n in
+                if let d = n.object as? Int { stepPrompt(d, shown: shown) }
             }
             // ⌘↑ / ⌘↓ (scope `.transcript`).
             .onReceive(NotificationCenter.default.publisher(for: .transcriptTop)) { _ in
@@ -371,7 +409,10 @@ struct TranscriptView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .transcriptEnd)) { _ in scroll(follow.jumpToEnd()) }
             .overlay(alignment: .top) {
-                PromptBandView(follow: follow, shown: shown) { jump(to: $0) }
+                PromptBandView(follow: follow, shown: shown, trailing: railShown ? 40 : Space.s6) { jump(to: $0) }
+            }
+            .overlay(alignment: .trailing) {
+                TranscriptOutlineOverlay(follow: follow, state: outline, jump: { outlineJump($0, shown: shown) }, step: { stepPrompt($0, shown: shown) })
             }
             .overlay(alignment: .bottom) {
                 NewOutputPill(follow: follow) { scroll(follow.jumpToEnd()) }
@@ -422,6 +463,55 @@ struct TranscriptView: View {
             animate { position.scrollTo(y: max(0, y - Space.s3)) }
         } else {
             animate { position.scrollTo(id: id, anchor: .top) }
+        }
+    }
+
+    /// A click or ↩ on the outline (board 316): the turn's prompt, or a
+    /// heading in its message. The view lets go of the output and sets no
+    /// search mark; what is not loaded pages back first (`reveal`).
+    private func outlineJump(_ target: OutlineTarget, shown: [TranscriptBlock]) {
+        let turns = model.session.outline
+        switch target {
+        case .item(let i):
+            guard turns.indices.contains(i), let seq = TranscriptOutline.target(of: turns[i]) else { return }
+            goTo(seq: seq, heading: nil, shown: shown)
+        case .heading(let i, let j):
+            guard turns.indices.contains(i), turns[i].headings.indices.contains(j) else { return }
+            let h = turns[i].headings[j]
+            goTo(seq: h.seq, heading: h.index, shown: shown)
+        }
+    }
+
+    private func goTo(seq: Int, heading: Int?, shown: [TranscriptBlock]) {
+        // A prompt that is loaded scrolls as the pinned band does; the
+        // rest goes through `reveal`, which pages back and opens folds.
+        if heading == nil, shown.contains(where: { $0.isPrompt && $0.id == seq }) {
+            jump(to: seq)
+        } else {
+            follow.letGo(reveal: model.session.revealToken)
+            model.session.reveal(seq: seq, mark: false, heading: heading)
+        }
+    }
+
+    /// ⌥⌘↑ / ⌥⌘↓: the previous or next prompt.
+    private func stepPrompt(_ direction: Int, shown: [TranscriptBlock]) {
+        let turns = model.session.outline
+        let current = TranscriptOutline.current(turns, promptSeq: follow.currentPrompt)
+        guard let i = TranscriptOutline.step(turns, from: current, by: direction) else { return }
+        outlineJump(.item(i), shown: shown)
+    }
+
+    /// The message is at the top of the view; its heading is where the text
+    /// view lays it out, known once the message is on screen.
+    private func headingJump(entry: Int, index: Int) {
+        Task { @MainActor in
+            for _ in 0..<15 {
+                try? await Task.sleep(for: .milliseconds(80))
+                if let top = anchors.top(scope: entry, index: index) {
+                    animate { position.scrollTo(y: max(0, follow.contentOffset + top - Space.s3)) }
+                    return
+                }
+            }
         }
     }
 
@@ -513,6 +603,9 @@ struct TranscriptView: View {
     private(set) var nearTop = false
     /// The pinned prompt and how far the next one pushed it up.
     private(set) var band: PromptBand.Pin?
+    /// The prompt of the turn being read (its block's id, the entry's seq),
+    /// pinned or not: the outline's rail marks the same turn the band names.
+    private(set) var currentPrompt: Int?
 
     @ObservationIgnored private var state = TranscriptFollow()
     /// The scroll view's own `contentOffset.y`, for `scrollTo(y:)`.
@@ -676,6 +769,8 @@ struct TranscriptView: View {
         let p = PromptBand.pin(prompts: prompts, firstVisible: firstVisible, frames: frames,
                                height: Self.bandHeight, gap: StepTrail.blockGap)
         if band != p { band = p }
+        let c = PromptBand.current(prompts: prompts, firstVisible: firstVisible)
+        if currentPrompt != c { currentPrompt = c }
     }
 }
 
@@ -707,6 +802,7 @@ private struct PromptFrame: ViewModifier {
 private struct PromptBandView: View {
     let follow: TranscriptFollowing
     let shown: [TranscriptBlock]
+    var trailing: CGFloat = Space.s6
     let jump: (Int) -> Void
     @Environment(AppModel.self) private var model
 
@@ -729,7 +825,7 @@ private struct PromptBandView: View {
                             .fixedSize()
                     }
                 }
-                .padding(.horizontal, Space.s6)
+                .padding(.leading, Space.s6).padding(.trailing, trailing)
                 .frame(maxWidth: .infinity)
                 .frame(height: TranscriptFollowing.bandHeight)
                 .background(Palette.window)

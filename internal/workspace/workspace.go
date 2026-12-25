@@ -274,6 +274,10 @@ type CreateOptions struct {
 	RestoredFrom  string
 	Title         string
 	TitleByPerson bool
+	// BranchAuto: name is a word from Words because nothing was typed; a
+	// workspace whose new branch sulky/<name> is made now records it
+	// (store.Workspace.BranchAuto), so the first prompt can rename it.
+	BranchAuto bool
 }
 
 // RestoreRepo is how workspace.restore takes up one repo: continue Branch
@@ -948,6 +952,11 @@ func (m *Manager) Create(projectID, name string, opt CreateOptions) (store.Works
 	}
 	if opt.Setup {
 		w.State = store.WSSettingUp
+	}
+	if opt.BranchAuto {
+		w.BranchAuto = slices.ContainsFunc(w.Repos, func(r store.WorkspaceRepo) bool {
+			return r.IsWorktree && r.CreatedBranch && !r.Reused && r.Branch == "sulky/"+name
+		})
 	}
 	return w, m.insert(&w, opt.Ports, rollback)
 }

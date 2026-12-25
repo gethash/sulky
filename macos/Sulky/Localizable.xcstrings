@@ -268,6 +268,48 @@
         }
       }
     },
+    "%@ and %lld more": {
+      "comment": "Notification body under the subtitle “workspace proposed”: the first proposal's name, how many others",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ und %lld weiterer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ und %lld weitere"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@ answers only the approval you see – ↩ runs it here": {
       "comment": "Palette: ⌘↩ on an approval action",
       "localizations": {
@@ -1711,6 +1753,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ – fragt nie"
+          }
+        }
+      }
+    },
+    "%@ – resets at %@": {
+      "comment": "Notification body under the subtitle “rate limit”: the error, then when the limit lifts",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ – wieder frei um %2$@"
           }
         }
       }
@@ -6405,18 +6459,6 @@
         }
       }
     },
-    "Approval needed: Run npm test -- --watch=false": {
-      "comment": "Notification sample: the ask",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Freigabe nötig: npm test -- --watch=false ausführen"
-          }
-        }
-      }
-    },
     "Approval: %@, %@, asked %@ ago": {
       "localizations": {
         "de": {
@@ -8921,6 +8963,18 @@
         }
       }
     },
+    "Drop to attach to the new workspace": {
+      "comment": "New workspace: files dragged over it",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Anhängen an den neuen Workspace ablegen"
+          }
+        }
+      }
+    },
     "Each as if archived alone: agents and terminals stop, teardown runs, the worktrees go and free their ports. The conversations stay.": {
       "comment": "Archive N sheet",
       "extractionState": "manual",
@@ -9895,6 +9949,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Harnesses"
+          }
+        }
+      }
+    },
+    "Heading level %lld, %@": {
+      "comment": "Outline for VoiceOver: a heading of an agent's reply",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überschrift Ebene %lld, %@"
           }
         }
       }
@@ -11529,6 +11595,18 @@
         }
       }
     },
+    "Next Heading": {
+      "comment": "Plan window outline rail: VoiceOver action",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Überschrift"
+          }
+        }
+      }
+    },
     "Next Mode": {
       "comment": "Keyboard: the mode ring's next stop (Plan · Ask · Edits · Auto)",
       "extractionState": "manual",
@@ -11537,6 +11615,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächster Modus"
+          }
+        }
+      }
+    },
+    "Next Prompt": {
+      "comment": "Menu: View › Next Prompt, the transcript's next turn",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Prompt"
           }
         }
       }
@@ -11594,6 +11684,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Gruppe"
+          }
+        }
+      }
+    },
+    "No activity for a while": {
+      "comment": "Notification body under the subtitle “stalled”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit einer Weile keine Aktivität"
           }
         }
       }
@@ -12899,6 +13001,66 @@
         }
       }
     },
+    "Outline": {
+      "comment": "Outline: the panel's accessibility name; Go › Show Outline…",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung"
+          }
+        }
+      }
+    },
+    "Outline, %lld headings": {
+      "comment": "Plan window's outline rail for VoiceOver, no heading in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, %lld Überschriften"
+          }
+        }
+      }
+    },
+    "Outline, %lld turns": {
+      "comment": "Outline rail for VoiceOver, no turn in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, %lld Turns"
+          }
+        }
+      }
+    },
+    "Outline, heading %lld of %lld": {
+      "comment": "Plan window's outline rail for VoiceOver: the heading in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, Überschrift %lld von %lld"
+          }
+        }
+      }
+    },
+    "Outline, turn %lld of %lld": {
+      "comment": "Outline rail for VoiceOver: the turn in view of the turns",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung, Turn %lld von %lld"
+          }
+        }
+      }
+    },
     "Output speed": {
       "comment": "Usage window, measured row: heading",
       "extractionState": "manual",
@@ -13344,6 +13506,18 @@
         }
       }
     },
+    "Previous Heading": {
+      "comment": "Plan window outline rail: VoiceOver action",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorherige Überschrift"
+          }
+        }
+      }
+    },
     "Previous Mode": {
       "comment": "Keyboard: the mode ring's previous stop",
       "extractionState": "manual",
@@ -13352,6 +13526,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriger Modus"
+          }
+        }
+      }
+    },
+    "Previous Prompt": {
+      "comment": "Menu: View › Previous Prompt, the transcript's previous turn",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voriger Prompt"
           }
         }
       }
@@ -15587,14 +15773,14 @@
         }
       }
     },
-    "Say what to do. Your first prompt names the workspace and starts the agent. The agent picks a title as it goes; you can rename the title later, but not the branch.": {
-      "comment": "New workspace: what the first prompt does",
+    "Say what to do, or ↩ to start without a prompt": {
+      "comment": "New workspace: the field's placeholder; ↩ with nothing typed opens the workspace",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sag, was zu tun ist. Dein erster Prompt benennt den Workspace und startet den Agenten. Der gibt ihm unterwegs einen Titel; den Titel kannst du später umbenennen, den Branch nicht."
+            "value": "Sag, was zu tun ist – oder ↩ startet ohne Prompt"
           }
         }
       }
@@ -16391,6 +16577,18 @@
         }
       }
     },
+    "Show Outline": {
+      "comment": "Menu: Go › Show Outline; also the rail's VoiceOver action",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gliederung zeigen"
+          }
+        }
+      }
+    },
     "Show Output": {
       "comment": "Transcript: the tooltip and VoiceOver action of a tool row with output",
       "extractionState": "manual",
@@ -17171,6 +17369,18 @@
         }
       }
     },
+    "Start it now, or say what to do first. ↩ with nothing typed opens the workspace at once: drop files, open its own files and terminals, and your first message starts the agent. Your first prompt names the branch.": {
+      "comment": "New workspace: what ↩ does with and without a prompt",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starte sofort oder sag zuerst, was zu tun ist. ↩ ohne Text öffnet den Workspace gleich: leg Dateien ab, öffne seine Dateien und Terminals, und deine erste Nachricht startet den Agenten. Dein erster Prompt benennt den Branch."
+          }
+        }
+      }
+    },
     "Start new agents in %@": {
       "comment": "Mode menu: make this stop the project's default",
       "extractionState": "manual",
@@ -17238,6 +17448,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gestartet von %@"
+          }
+        }
+      }
+    },
+    "Started by the agent": {
+      "comment": "Outline: a turn the agent began itself, no prompt of yours",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Agenten gestartet"
           }
         }
       }
@@ -20346,6 +20568,18 @@
         }
       }
     },
+    "a word until your first prompt names it · the folder keeps the word · type to choose your own": {
+      "comment": "Place menu, Branch field: nothing is typed yet, the daemon's word stands in",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Wort, bis dein erster Prompt es benennt · der Ordner behält das Wort · tippe für einen eigenen"
+          }
+        }
+      }
+    },
     "a worktree each in %@ on %@": {
       "comment": "New workspace: what happens; repos and the branch",
       "extractionState": "manual",
@@ -21940,6 +22174,18 @@
         }
       }
     },
+    "close": {
+      "comment": "Outline: the keyboard list's foot, after the escape key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "schließen"
+          }
+        }
+      }
+    },
     "closed": {
       "comment": "A pull request's state",
       "localizations": {
@@ -22370,6 +22616,18 @@
         }
       }
     },
+    "created %@ – setup runs; your first message starts the agent": {
+      "comment": "Result line: a new workspace made with nothing typed, whose setup runs",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angelegt – das Setup läuft; deine erste Nachricht startet den Agenten"
+          }
+        }
+      }
+    },
     "created %@ – the agent starts": {
       "comment": "Result line: a new workspace",
       "extractionState": "manual",
@@ -22390,6 +22648,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ angelegt – der Agent startet, sobald das Setup fertig ist"
+          }
+        }
+      }
+    },
+    "created %@ – your first message starts the agent": {
+      "comment": "Result line: a new workspace made with nothing typed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angelegt – deine erste Nachricht startet den Agenten"
+          }
+        }
+      }
+    },
+    "current": {
+      "comment": "Outline for VoiceOver: the turn in view",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aktuell"
           }
         }
       }
@@ -24560,6 +24842,18 @@
         }
       }
     },
+    "jump": {
+      "comment": "Outline: the keyboard list's foot, after the return key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "springen"
+          }
+        }
+      }
+    },
     "keep": {
       "comment": "Prune sheet: a workspace that stays",
       "localizations": {
@@ -25019,6 +25313,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "mehr als 99 neue Commits"
+          }
+        }
+      }
+    },
+    "move": {
+      "comment": "Outline: the keyboard list's foot, after the arrow keys",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bewegen"
           }
         }
       }
@@ -26736,6 +27042,18 @@
         }
       }
     },
+    "pull request proposed": {
+      "comment": "Notification subtitle: an agent proposed a pull request; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request vorgeschlagen"
+          }
+        }
+      }
+    },
     "purged": {
       "comment": "Prune sheet: an archive's history went",
       "extractionState": "manual",
@@ -27430,6 +27748,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "umbenannt von %@"
+          }
+        }
+      }
+    },
+    "renamed from your first prompt": {
+      "comment": "New workspace: nothing is typed, the branch is a word until the first prompt names it",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "umbenannt nach deinem ersten Prompt"
           }
         }
       }
@@ -28950,30 +29280,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "sulky wartet, bis der Turn endet, stoppt den Prozess und sperrt den Workspace, bis du ihn zurückholst."
-          }
-        }
-      }
-    },
-    "sulky · %@": {
-      "comment": "Notification title: a plan alert of an account",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sulky · %@"
-          }
-        }
-      }
-    },
-    "sulky · %@ · %@": {
-      "comment": "Notification title: a workspace by its title, then its project",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sulky · %1$@ · %2$@"
           }
         }
       }
@@ -30643,6 +30949,18 @@
         }
       }
     },
+    "workspace proposed": {
+      "comment": "Notification subtitle: an agent proposed a workspace; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace vorgeschlagen"
+          }
+        }
+      }
+    },
     "worktree removed": {
       "comment": "History: the last divider",
       "extractionState": "manual",
@@ -31387,6 +31705,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ führt aus · der Tab heißt wie das erste Wort des Befehls · esc"
+          }
+        }
+      }
+    },
+    "↩ starts · ⇧↩ new line": {
+      "comment": "New workspace: keys while the field is empty, ↩ opens the workspace without a prompt",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↩ startet · ⇧↩ neue Zeile"
           }
         }
       }

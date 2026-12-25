@@ -563,12 +563,12 @@ web/site (default main)
   main  <sha>  <age>  default, checked out in web/main (project folder)  init
 
 $ sulky ws new web
-sulky: a workspace needs a name, or a prompt (-p) to take one from
-[exit 1]
+workspace web/linden created at $SULKY_HOME/worktrees/web/linden/site (PORT=<port>)
+no agent yet: `sulky s start web/linden <prompt>` starts it, and that first prompt names the branch
 
 $ sulky ws new web --no-session
-sulky: a workspace needs a name, or a prompt (-p) to take one from
-[exit 1]
+workspace web/rowan created at $SULKY_HOME/worktrees/web/rowan/site (PORT=<port>)
+no agent yet: `sulky s start web/rowan <prompt>` starts it, and that first prompt names the branch
 
 $ sulky ws new web x some words -p twice
 sulky: give the first prompt either with -p or after the name, not both
@@ -645,6 +645,8 @@ $ sulky ws ls web
 WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
 web/main  main  ready  <port>  $REPO  site@main
 web/fix-the-login-form  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
+web/rowan  worktree  ready  <port>  $SULKY_HOME/worktrees/web/rowan/site  site@sulky/rowan
+web/linden  worktree  ready  <port>  $SULKY_HOME/worktrees/web/linden/site  site@sulky/linden
 
 $ sulky status
 WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
@@ -653,6 +655,8 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
 ■ web · Web shop  ● awaiting_input  1 waiting
   main  -  
   fix-the-login-form · Fake session  ● awaiting_input  <age>  fake 1.0.0  provider  <id>  echo: fix the login form
+  rowan  -  
+  linden  -  
 
 $ sulky ws rename web/fix-the-login-form Login form
 web/fix-the-login-form is titled Login form
@@ -661,6 +665,8 @@ $ sulky ws ls web
 WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
 web/main  main  ready  <port>  $REPO  site@main
 web/fix-the-login-form  Login form  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
+web/rowan  worktree  ready  <port>  $SULKY_HOME/worktrees/web/rowan/site  site@sulky/rowan
+web/linden  worktree  ready  <port>  $SULKY_HOME/worktrees/web/linden/site  site@sulky/linden
 
 $ sulky ws rename web/fix-the-login-form
 sulky: give a title, or --reset to follow the agent's title again
@@ -696,6 +702,8 @@ web/main  main  ready  <port>  $REPO  site@main
 web/wire-the-footer  worktree  ready  <port>  $SULKY_HOME/worktrees/web/wire-the-footer/site  site@sulky/wire-the-footer
 web/fix-the-login-form-2  Fake session  direct  ready  <port>  $REPO  site@main
 web/fix-the-login-form  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/fix-the-login-form/site  site@sulky/fix-the-login-form
+web/rowan  worktree  ready  <port>  $SULKY_HOME/worktrees/web/rowan/site  site@sulky/rowan
+web/linden  worktree  ready  <port>  $SULKY_HOME/worktrees/web/linden/site  site@sulky/linden
 
 $ sulky s prompt web/fix-the-login-form SUBAGENT NESTED
 
@@ -970,6 +978,8 @@ WORKSPACE  TITLE  KIND  STATE  PORT  PATH  REPOS
 web/main  main  ready  <port>  $REPO  site@main
 web/cart  Fake session ↳ web/planner  worktree  ready  <port>  $SULKY_HOME/worktrees/web/cart/site  site@sulky/cart
 web/planner  Fake session  worktree  ready  <port>  $SULKY_HOME/worktrees/web/planner/site  site@sulky/planner
+web/rowan  worktree  ready  <port>  $SULKY_HOME/worktrees/web/rowan/site  site@sulky/rowan
+web/linden  worktree  ready  <port>  $SULKY_HOME/worktrees/web/linden/site  site@sulky/linden
 
 $ sulky s prompt web/planner MCPCALL:sulky.start_workspace {"prompt":"also the footer"}
 
@@ -1053,6 +1063,8 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
   vpn  ● setup_failed  <age>  ! setup failed (exit 7) – see `sulky ws term ops/vpn setup`
 ■ web · Web shop  
   main  -  
+  rowan  -  
+  linden  -  
 
 $ sulky project rm ops
 sulky: project ops has 1 workspace(s) not archived (vpn), which stay on disk but leave every list; confirm to remove it anyway (run again with --yes)

@@ -309,7 +309,8 @@ struct PlanAlert: Equatable {
         func waiting(_ harness: String, _ limit: String, _ resetsAt: Int) -> [InboxEntry] {
             PlanAccounts.waiting(inbox, harness: harness, limit: limit, resetsAt: resetsAt, among: windows)
         }
-        func title(_ harness: String) -> String { String(localized: "sulky · \(harnessName(harness))", comment: "Notification title: a plan alert of an account") }
+        // The account alone (board 413): the icon says who speaks.
+        func title(_ harness: String) -> String { harnessName(harness) }
         for w in windows {
             let p = PlanPace(w, now: now)
             guard let reset = p.reset else { continue }

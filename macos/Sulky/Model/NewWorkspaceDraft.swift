@@ -88,6 +88,7 @@ enum Place: String, CaseIterable {
             guard let self else { return false }
             return await self.create(prompt: text, attachments: attachments)
         }
+        composer.createsEmpty = { [weak self] in self.map { !$0.isMany } ?? false }
         composer.leave = { [weak self] in self?.app?.endCreating() }
         composer.cycleStop = { [weak self] forward in self?.cycleStop(forward: forward) }
     }
@@ -118,6 +119,7 @@ enum Place: String, CaseIterable {
         self.ports = ports
         chosenPlace = place
         stagedConfig = config
+        hook()
     }
 
     @ObservationIgnored private var stagedConfig: ProjectConfig?
@@ -287,12 +289,25 @@ enum Place: String, CaseIterable {
         return branchList.first { $0.name == branch }?.checkedOut
     }
 
-    /// The branch a new workspace gets once the prompt names it, as the
-    /// dry run says (nil before the first letter: the menu then shows
-    /// “sulky/…”).
+    /// Nothing typed and nothing attached: ↩ creates the workspace at once
+    /// with a word for a name and no agent (board 501). Several projects
+    /// always need a prompt.
+    var nothingTyped: Bool {
+        !isMany && composer.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && composer.promptAttachments.isEmpty
+    }
+
+    /// The new branch is a word until the first prompt renames it: nothing
+    /// typed and no name of the person's own.
+    var branchFromWord: Bool { place == .new && nothingTyped && BranchName.chosen(branchField) == nil }
+
+    /// The branch a new workspace gets, as the dry run says: the prompt's
+    /// words, or with nothing typed the free word. Several projects wait
+    /// for the first letter (the menu then shows “sulky/…”).
     var newBranchName: String? {
-        guard !composer.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        if isMany { return manyPreview.flatMap { $0.name.isEmpty ? nil : BranchName.prefix + $0.name } }
+        if isMany {
+            guard !composer.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return manyPreview.flatMap { $0.name.isEmpty ? nil : BranchName.prefix + $0.name }
+        }
         return preview?.repos.first { $0.isWorktree && !$0.branch.isEmpty }?.branch
     }
 
@@ -391,7 +406,12 @@ enum Place: String, CaseIterable {
             let from = worktrees.first.map { $0.base }.flatMap { $0.isEmpty || place == .branch ? nil : $0 }
             let lead = worktrees.count == 1 ? String(localized: "a worktree in \(names) on \(branchName)", comment: "New workspace: what happens; a repo and the branch")
                                             : String(localized: "a worktree each in \(names) on \(branchName)", comment: "New workspace: what happens; repos and the branch")
-            parts.append(from.map { lead + " " + String(localized: "from \($0)", comment: "New Workspace: the base branch") } ?? lead)
+            var head = from.map { lead + " " + String(localized: "from \($0)", comment: "New Workspace: the base branch") } ?? lead
+            // The word is only for now: the first prompt names the branch.
+            if branchFromWord {
+                head += ", " + String(localized: "renamed from your first prompt", comment: "New workspace: nothing is typed, the branch is a word until the first prompt names it")
+            }
+            parts.append(head)
             let plain = w.repos.filter { !$0.isWorktree }.map(NewWorkspacePreview.repoName)
             if !plain.isEmpty {
                 parts.append(String(localized: "\(plain.formatted(.list(type: .and))) referenced", comment: "New workspace: repos without a worktree"))
@@ -453,13 +473,11 @@ enum Place: String, CaseIterable {
             p.place = Place.branch.rawValue
             p.branch = branch
         }
-        // The person's own name goes along; else the prompt names the branch.
-        // A dry run needs a name or a prompt: the prompt's words, else a
-        // placeholder (the branch then reads sulky/…).
+        // The person's own name goes along; else the prompt names the branch,
+        // and with nothing typed the daemon takes a free word (a dry run
+        // names it too, so the branch shows as sulky/linden).
         if place == .new, let own = BranchName.chosen(branchField) {
             p.name = own
-        } else if dryRun, prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            p.name = NewWorkspacePreview.placeholder
         }
         return p
     }
@@ -499,6 +517,10 @@ enum Place: String, CaseIterable {
             preview = w
             refusal = nil
             nameTaken = nil
+        } catch is CancellationError {
+            // A newer word replaced this dry run: its answer is the one to
+            // show, not a refusal in red.
+            return
         } catch {
             guard p == project else { return }
             if case .rpc(let rpc) = SulkyError(error), let m = rpc.errorMessage, m.id == "workspace_name_taken" {
@@ -539,6 +561,8 @@ enum Place: String, CaseIterable {
             guard ids == targetIDs else { return }
             manyPreview = r
             refusal = nil
+        } catch is CancellationError {
+            return
         } catch {
             guard ids == targetIDs else { return }
             manyPreview = nil
@@ -578,12 +602,21 @@ enum Place: String, CaseIterable {
             p.place = Place.direct.rawValue
             p.branch = ""
         }
+        // ↩ with nothing typed: the workspace opens, no agent runs yet.
+        let empty = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         busy = true
         defer { busy = false }
         guard let ws = await app.perform(SulkyMethods.workspaceCreate, p) else { return false }
-        app.show(ok: true, ws.startPending || ws.state == WorkspaceState.settingUp
-                 ? String(localized: "created \(ws.name) – the agent starts when setup is ready", comment: "Result line: a new workspace whose setup runs")
-                 : String(localized: "created \(ws.name) – the agent starts", comment: "Result line: a new workspace"))
+        let settingUp = ws.startPending || ws.state == WorkspaceState.settingUp
+        if empty {
+            app.show(ok: true, settingUp
+                     ? String(localized: "created \(ws.name) – setup runs; your first message starts the agent", comment: "Result line: a new workspace made with nothing typed, whose setup runs")
+                     : String(localized: "created \(ws.name) – your first message starts the agent", comment: "Result line: a new workspace made with nothing typed"))
+        } else {
+            app.show(ok: true, settingUp
+                     ? String(localized: "created \(ws.name) – the agent starts when setup is ready", comment: "Result line: a new workspace whose setup runs")
+                     : String(localized: "created \(ws.name) – the agent starts", comment: "Result line: a new workspace"))
+        }
         app.finishCreating()
         app.view = .inbox
         app.selection = .entry(ws.ref)

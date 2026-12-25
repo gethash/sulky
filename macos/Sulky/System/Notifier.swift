@@ -139,12 +139,15 @@ final class Notifier: NSObject {
     /// buttons, empty for none.
     static func request(for n: SulkyKit.Notification, name: String, settings: AppSettings, category: String) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        // The workspace by its title, as everywhere in the app; the
-        // daemon's own title (“sulky · shop/a”) names its ref.
-        content.title = n.workspace.isEmpty ? n.title : title(name, project: n.projectId)
-        // The daemon's lines in the app's language; its English body for
-        // an id this build does not know.
-        content.body = n.localizedBody ?? body(n.body)
+        // Three lines (board 110): which workspace, what happened, what it
+        // is about. The workspace by its title, as everywhere in the app;
+        // the daemon's own title (“sulky · shop/a”) names its ref and is
+        // only for a notification about no workspace (the test).
+        content.title = n.workspace.isEmpty ? n.title : name
+        content.subtitle = subtitle(n)
+        // The daemon's lines in the app's language without the state the
+        // subtitle says; its English body for an id this build does not know.
+        content.body = n.localizedWhat ?? body(n.body)
         content.userInfo = ["session": n.sessionId, "workspace": n.workspace, "approval": n.approvalId]
         if settings.groupNotificationsByProject { content.threadIdentifier = n.projectId }
         content.categoryIdentifier = category
@@ -170,10 +173,19 @@ final class Notifier: NSObject {
             .joined(separator: "\n")
     }
 
-    /// A workspace's notification title: “sulky · Round tax · shop”.
-    static func title(_ name: String, project: String) -> String {
-        project.isEmpty ? String(localized: "sulky · \(name)", comment: "Notification title: a workspace by its title")
-            : String(localized: "sulky · \(name) · \(project)", comment: "Notification title: a workspace by its title, then its project")
+    /// A notification's subtitle: what happened, then the project –
+    /// “approval · shop”, “pull request proposed · shop” (board 110). The
+    /// state words are the app's everywhere; empty for a notification
+    /// about no workspace.
+    static func subtitle(_ n: SulkyKit.Notification) -> String {
+        guard !n.workspace.isEmpty else { return "" }
+        let what: String
+        switch n.review {
+        case "workspace_proposed": what = String(localized: "workspace proposed", comment: "Notification subtitle: an agent proposed a workspace; the project follows")
+        case "pr_proposed": what = String(localized: "pull request proposed", comment: "Notification subtitle: an agent proposed a pull request; the project follows")
+        default: what = n.state.isEmpty ? "" : String(localized: StateStyle(n.state).word)
+        }
+        return [what, n.projectId].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// What VoiceOver says instead of a banner for the workspace on
@@ -540,7 +552,7 @@ extension Notifier: UNUserNotificationCenterDelegate {
 }
 
 /// A UI test's Notification Center: every request is appended to a file as a
-/// JSON line (`id`, `title`, `body`, `category`) and macOS "allows" it, so
+/// JSON line (`id`, `title`, `subtitle`, `body`, `category`) and macOS "allows" it, so
 /// a test sees what the app would post without the system's permission
 /// prompt or a banner.
 final class FileNotificationCenter: NotificationCenterLike {
@@ -554,8 +566,8 @@ final class FileNotificationCenter: NotificationCenterLike {
     func setCategories(_ categories: Set<UNNotificationCategory>) {}
 
     func add(_ request: UNNotificationRequest) async throws {
-        let line: [String: String] = ["id": request.identifier, "title": request.content.title, "body": request.content.body,
-                                      "category": request.content.categoryIdentifier]
+        let line: [String: String] = ["id": request.identifier, "title": request.content.title, "subtitle": request.content.subtitle,
+                                      "body": request.content.body, "category": request.content.categoryIdentifier]
         guard var data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]) else { return }
         data.append(0x0A)
         if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }

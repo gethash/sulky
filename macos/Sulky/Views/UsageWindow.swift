@@ -205,7 +205,23 @@ struct UsageWindow: View {
                     // window's trailing group).
                     .toolbar { windowToolbar }
             }
+            .background { sidebarKey }
         }
+    }
+
+    /// ⌃⌘S hides and shows this window's sidebar, as in the main window
+    /// (board 412). View › Hide Sidebar never reached the Usage window
+    /// (VM, macOS 26), so the key lives in the window: a key equivalent in
+    /// the key window's views is tried before the menu bar's.
+    private var sidebarKey: some View {
+        Button {
+            withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
+        } label: { EmptyView() }
+            .keyboardShortcut("s", modifiers: [.control, .command])
+            .buttonStyle(.plain)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityHidden(true)
     }
 
     /// The range trailing, as the Diff window's Commit…; the title before

@@ -279,7 +279,7 @@ func (m *Model) body(h int) string {
 		body = strings.Join(m.activityLines(m.actView(), m.width, h), "\n")
 	case viewTerminals:
 		body = m.termsView(h)
-	case viewSubagents, viewSubagent, viewRewind:
+	case viewSubagents, viewSubagent, viewRewind, viewOutline:
 		if m.beside() {
 			body = m.splitView(h)
 		} else if m.overlayFrom == viewOverview && m.width >= 100 {
@@ -298,6 +298,9 @@ func (m *Model) body(h int) string {
 func (m *Model) overlayView(w, h int) string {
 	if m.view == viewRewind {
 		return m.rewindView(w, h)
+	}
+	if m.view == viewOutline {
+		return m.outlineView(w, h)
 	}
 	if m.view == viewSubagent && m.focus != nil {
 		return m.focusView(w, h)
@@ -749,7 +752,7 @@ func (m *Model) overview(h int) string {
 	rightW := m.width - leftW - 1
 	right := ""
 	switch {
-	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind:
+	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline:
 		right = m.overlayView(rightW, h)
 	default:
 		if it, ok := m.selectedAny(); ok {
@@ -1414,6 +1417,12 @@ func (m *Model) contextKeys() string {
 		if r := m.rew; r != nil && r.choosing {
 			keys = []string{hint(scopeRewind, "enter", "rewind")}
 			nav = []string{hint(scopeRewind, "j", "what", "goes", "back"), hint(scopeRewind, "esc", "back", "to", "the", "prompts")}
+		}
+	case viewOutline:
+		keys = []string{hint(scopeOutline, "enter")}
+		nav = []string{hint(scopeOutline, "j"), hint(scopeOutline, "esc")}
+		if o := m.outl; o != nil && o.loaded && len(o.turns) > 0 && len(o.turns[o.selIndex()].Headings) > 0 {
+			nav = []string{hint(scopeOutline, "j"), hint(scopeOutline, "l"), hint(scopeOutline, "esc")}
 		}
 	default:
 		keys, nav = m.selectionKeys()
@@ -2399,7 +2408,7 @@ func helpBand(blocks [][]string, cols, colW int) []string {
 
 // viewScopes are the views help can be opened from and their keys' scope.
 var viewScopes = map[view]keyScope{viewOverview: scopeOverview, viewBoard: scopeBoard, viewGit: scopeGit, viewActivity: scopeActivity, viewDiff: scopeDiff, viewOptions: scopeOptions,
-	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewPlan: scopePlan, viewPrune: scopePrune}
+	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewPlan: scopePlan, viewPrune: scopePrune}
 
 // helpScope is the scope of the keys help was opened over: the view's, or
 // History's or the Timeline's in the diff view while it shows.
@@ -2412,6 +2421,9 @@ func (m *Model) helpScope() keyScope {
 	}
 	if m.helpFrom == viewPlan && m.plan != nil && m.plan.out != nil {
 		return scopeOutput
+	}
+	if m.helpFrom == viewPlan && m.plan != nil && m.plan.turn != nil {
+		return scopeTurn
 	}
 	if it, ok := m.selected(); ok && it.session != nil && m.walkSel(it) != "" {
 		return scopeWalk

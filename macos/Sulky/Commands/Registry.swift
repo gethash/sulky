@@ -284,6 +284,29 @@ extension AppCommand {
                        return m.transcriptShown && !m.fileTabInFront
                    },
                    perform: { _ in NotificationCenter.default.post(name: .transcriptEnd, object: nil) }),
+        // The outline (TranscriptOutline component, board 316): ⌥⌘↑ / ⌥⌘↓ go to
+        // the previous / next prompt while the transcript shows – the Diff
+        // window's turn keys, so “previous turn” keeps one meaning – and ⇧⌘O
+        // lists the turns for the keyboard. In the plan window the same keys
+        // step through its headings and list them.
+        AppCommand(id: .previousPrompt, title: LocalizedStringResource("Previous Prompt", comment: "Menu: View › Previous Prompt, the transcript's previous turn"),
+                   shortcut: Shortcut(.up, [.command, .option]), menu: .view, scope: .transcript, owner: .previousTurn,
+                   isEnabled: { $0.keyPlan != nil || ($0.transcriptShown && !$0.fileTabInFront) },
+                   perform: { m in
+                       if m.keyPlan != nil { NotificationCenter.default.post(name: .stepPlanHeading, object: -1) } else { NotificationCenter.default.post(name: .stepPrompt, object: -1) }
+                   }),
+        AppCommand(id: .nextPrompt, title: LocalizedStringResource("Next Prompt", comment: "Menu: View › Next Prompt, the transcript's next turn"),
+                   shortcut: Shortcut(.down, [.command, .option]), menu: .view, scope: .transcript, owner: .nextTurn,
+                   isEnabled: { $0.keyPlan != nil || ($0.transcriptShown && !$0.fileTabInFront) },
+                   perform: { m in
+                       if m.keyPlan != nil { NotificationCenter.default.post(name: .stepPlanHeading, object: 1) } else { NotificationCenter.default.post(name: .stepPrompt, object: 1) }
+                   }),
+        AppCommand(id: .showOutline, title: LocalizedStringResource("Show Outline", comment: "Menu: Go › Show Outline; also the rail's VoiceOver action"),
+                   shortcut: Shortcut("o", [.command, .shift]), menu: .go, scope: .transcript,
+                   isEnabled: { $0.keyPlan != nil || ($0.transcriptShown && !$0.fileTabInFront) },
+                   perform: { m in
+                       NotificationCenter.default.post(name: m.keyPlan != nil ? .showPlanOutline : .showOutline, object: nil)
+                   }),
         // ⇧⇥ / ⌥⇧⇥ (4-keyboard.md › Composer): the mode ring. Taken before
         // the composer's text view and while the transcript has focus
         // (RoutedKeys, scope `.composer`); elsewhere ⇧⇥ moves between panes.

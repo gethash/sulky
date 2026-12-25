@@ -212,7 +212,7 @@ The terminal picker and the subagent views name their own keys.
 
 ### New workspace
 
-`N` opens a small form: the project (`←`/`→`, preset from the selection), the place (`tab`: a new branch from the default branch, an existing branch, or directly in the project folder; the default is the project's `branching`, a project without git always works directly) and the first prompt, which names the workspace and starts its agent once setup is done.
+`N` opens a small form: the project (`←`/`→`, preset from the selection), the place (`tab`: a new branch from the default branch, an existing branch, or directly in the project folder; the default is the project's `branching`, a project without git always works directly) and the first prompt, which names the workspace and starts its agent once setup is done. `enter` with nothing typed creates the workspace at once and selects it: its folder and branch take a word (`sulky/linden`), no agent starts, and the first prompt you send from its pane starts the agent and renames the branch from its words.
 
 A dim line says what the daemon will do (the branch, setup, ports; a shared folder).
 
@@ -418,11 +418,19 @@ A commit names its session only when it carries sulky's trailers (the agent comm
 
 The keys are under [History and Timeline](../reference/tui-keys.md#history-h).
 
+### Outline with T
+
+`T` lists the selected workspace's turns of the current run, over the pane as `z` does: each with its number, the first line of its prompt and its facts (`1m 40s  2 files`, `failed ✗`, `waits for you  2m ●`, `running  40s`), `started by the agent` for a run the agent began itself and a dim `from <workspace>` line for a planning agent's prompt. The headings of the agent's answers stand indented under their turn (up to eight, then `+n more`). The list follows the session while it is open and keeps the selected turn.
+
+- `↑`/`↓` (or `j`/`k`) move between turns; `→`/`l` steps into the selected turn's headings, `←`/`h` back out.
+- `enter` opens the turn in the pager, read only (`j`/`k`, `space`/`b`, `g`/`G`); on a heading it opens at that answer. A turn older than the pane's transcript is fetched for it. `esc` goes back to the list.
+- `esc` or `q` closes the list.
+
 ### Rewind
 
 `z` goes back to before an earlier prompt, over the pane as `v` opens the subagents (as the app's Rewind and `sulky s fork` do; see [rewinding a session](workspaces.md#rewinding-a-session)).
 
-It lists the run's turns newest first, each with its number, the start of its prompt and the files it changed.
+It lists the run's turns newest first, each with its number, the start of its prompt and the files it changed (a prompt older than the pane's transcript comes from the outline).
 
 `enter` on one asks what goes back, each choice with a line on what it does: conversation and files (the default), conversation only, files only (not while a turn runs).
 

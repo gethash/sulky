@@ -617,6 +617,7 @@ func (d *Daemon) registerSessions() {
 		if err != nil {
 			return nil, err
 		}
+		w = d.nameFromFirstPrompt(w, q.Prompt)
 		if q.AfterSetup {
 			if held, err := d.holdStart(w, q, nil); err != nil || held {
 				return store.Session{WorkspaceID: w.ID}, err
@@ -782,6 +783,36 @@ func (d *Daemon) registerTranscripts() {
 			sub.Paths = attention.RelPaths(sub.Paths, d.workspaceRoots(s.WorkspaceID)...)
 		}
 		return api.SessionTranscriptResult{Session: s, Entries: entries, LastSeq: last, More: more, Subagent: sub}, nil
+	})
+	h(api.MSessionOutline, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		var q api.SessionOutlineParams
+		if err := api.Decode(p, &q); err != nil {
+			return nil, err
+		}
+		s, err := d.resolveSession(q.Target)
+		if err != nil {
+			return nil, err
+		}
+		entries, turns, open, err := d.transcripts.outline(s.ID, d.opts.Layout.Events(s.ID))
+		if err != nil {
+			return nil, err
+		}
+		out := attention.Outline(entries, turns, open)
+		// The files as session.context_history counts them (the files only
+		// shell calls wrote included), where the index has the turn yet.
+		if rows, err := d.store.Turns(s.ID); err == nil {
+			d.withShellFiles(s, rows)
+			files := make(map[int64]int, len(rows))
+			for _, r := range rows {
+				files[r.Seq] = r.Files
+			}
+			for i := range out {
+				if n, ok := files[out[i].EndSeq]; ok && out[i].EndSeq != 0 {
+					out[i].Files = n
+				}
+			}
+		}
+		return api.SessionOutlineResult{Session: s, Turns: out}, nil
 	})
 	h(api.MSessionToolOutput, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.SessionToolOutputParams

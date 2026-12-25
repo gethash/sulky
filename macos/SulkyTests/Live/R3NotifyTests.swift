@@ -57,8 +57,10 @@ struct R3NotifyTests {
             try await waitUntil("the app got it") { allowed.last(session: sid) != nil }
             #expect(d.osascriptLog.isEmpty)
             let request = try #require(allowed.last(session: sid))
-            // The workspace by its title, as everywhere in the app.
-            #expect(request.content.title == "sulky · Allow the tests · web", "\(request.content.title)")
+            // The workspace by its title, as everywhere in the app; the
+            // state word and the project under it (board 110).
+            #expect(request.content.title == "Allow the tests", "\(request.content.title)")
+            #expect(request.content.subtitle == "approval · web", "\(request.content.subtitle)")
             // The reply field follows a new title: registered again.
             try await waitUntil("the reply field names the title") { model.notifier.replyName("web/a") == "Allow the tests" }
             try await retitle(api, model, "web/a", "Run the tests")

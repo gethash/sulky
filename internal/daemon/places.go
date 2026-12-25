@@ -228,17 +228,62 @@ func (d *Daemon) createOptions(q *api.WorkspaceCreateParams, p config.Project) (
 		}
 	}
 	if q.Name == "" {
-		base := workspace.Slug(q.Prompt)
-		if base == "" && strings.TrimSpace(q.Prompt) == "" {
-			return opt, &api.Error{Code: acp.CodeInvalidParams, Message: "a workspace needs a name or a prompt to take one from"}
-		}
-		name, err := d.ws.FreeName(q.Project, base)
+		opt.BranchAuto = nothingTyped(*q)
+		name, err := d.derivedName(*q)
 		if err != nil {
 			return opt, err
 		}
 		q.Name = name
 	}
 	return opt, nil
+}
+
+// nothingTyped: workspace.create came with no name, no prompt and no
+// attachments, so no agent starts yet and the workspace takes a word
+// (board 501).
+func nothingTyped(q api.WorkspaceCreateParams) bool {
+	return q.Name == "" && strings.TrimSpace(q.Prompt) == "" && len(q.Attachments) == 0
+}
+
+// derivedName is the name of a workspace created without one: from the
+// prompt's first words, else the next free word.
+func (d *Daemon) derivedName(q api.WorkspaceCreateParams) (string, error) {
+	if nothingTyped(q) {
+		return d.ws.FreeWord(q.Project)
+	}
+	return d.ws.FreeName(q.Project, workspace.Slug(q.Prompt))
+}
+
+// nameFromFirstPrompt renames the branch of a workspace created with
+// nothing typed from the first prompt that starts its agent, before the
+// agent runs (workspace.RenameAutoBranch). Any start ends the chance: an
+// agent that runs works on the branch as it is. A branch that cannot be
+// renamed keeps its word, which is no error for the start.
+func (d *Daemon) nameFromFirstPrompt(w store.Workspace, prompt string) store.Workspace {
+	if !w.BranchAuto {
+		return w
+	}
+	took, err := d.store.TakeBranchAuto(w.ID)
+	if err != nil || !took {
+		return w
+	}
+	w.BranchAuto = false
+	base := workspace.Slug(prompt)
+	if base == "" {
+		return w
+	}
+	renamed, err := d.ws.RenameAutoBranch(w, base)
+	if err != nil {
+		if !errors.Is(err, workspace.ErrNotAutoBranch) {
+			d.log.Warn("naming the branch from the first prompt", "workspace", w.Ref(), "err", err)
+		}
+		return w
+	}
+	if fresh, err := d.store.Workspace(renamed.ID); err == nil {
+		renamed = fresh
+	}
+	d.publishWS(renamed)
+	return renamed
 }
 
 // liveBranches fills Branch of the git repos a main or direct workspace

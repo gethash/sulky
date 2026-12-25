@@ -84,7 +84,7 @@ Each session records its harness, version and authentication mode. A subscriptio
 
 ### 10.1 Creation and placement
 
-A project can default to a new branch, a branch selected by the person, or the project directory. The configuration value for branch selection is `branching = "pick"`. A creation request specifies `place = "branch"` and the branch name. A project with only ordinary directories works directly. The workspace can derive its short name from the first prompt; for a new branch the person can set it before creating (it names the folder and `sulky/<name>` and is not renamed later). A user-set title takes precedence over the agent's title.
+A project can default to a new branch, a branch selected by the person, or the project directory. The configuration value for branch selection is `branching = "pick"`. A creation request specifies `place = "branch"` and the branch name. A project with only ordinary directories works directly. The workspace can derive its short name from the first prompt; for a new branch the person can set it before creating (it names the folder and `sulky/<name>` and is not renamed later). Created with neither a name nor a prompt, the workspace takes a free word from sulky's list and starts no agent; the first prompt that starts its agent renames its new branch once from its words, before the agent runs and only while the branch is unpushed and has no pull request, and the folder keeps the word. A user-set title takes precedence over the agent's title.
 
 For a new worktree, the daemon prepares the repositories, copies the configured files, reserves ports and runs setup. If setup fails, its output is available in the setup terminal and the first prompt stays held for retry. Direct workspaces share their project directories and skip worktree setup. A git repository without any commit can only work directly: a new worktree there, a restore into one and an agent's proposal are refused with `repo_no_commits` (the proposal already when the agent makes it), and adding the project warns about it. See [workspace placement](guide/workspaces.md#where-a-workspace-works).
 
@@ -137,6 +137,8 @@ Commands use a project ID, a workspace reference such as `shop/checkout`, or a s
 ## 16. User interfaces
 
 The [terminal UI](guide/tui.md) and [macOS app](guide/app.md) present the same projects, workspaces, agents and inbox through the daemon API. The workspace transcript shows runs in sequence, groups work by turn, and can open a subagent's own activity. Workspace views provide access to terminals, files, changes and history. The [TUI keys](reference/tui-keys.md) and [app keys](reference/app-keys.md) document commands in their focus contexts.
+
+The transcript has an outline of the shown run (`session.outline`, built from the daemon's folded log, so it covers turns older than a client has loaded and the running one): one entry per turn with its prompt's first line, its facts and the headings of the agent's own answers (levels 1–3, at most eight per turn). The app draws it as a tick rail with a panel (board 316) and gives the plan window the same rail over its headings; the TUI lists it with `T` (board 930). Earlier runs are not in it.
 
 ### 16.1 History and Timeline
 

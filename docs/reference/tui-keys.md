@@ -42,6 +42,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `v` | the run's subagents | Inbox, Board |
 | `z` | rewind to before an earlier prompt: the conversation, the files or both | Inbox, Board |
 | `i` | read the agent's plan full screen: the one it asks to leave plan mode with (the options are at its foot), or its last one, also after the decision | Inbox, Board |
+| `T` | the outline of the run: its turns, oldest first, each with its prompt, time, files and the headings of the reply; enter reads one (see Outline) | Inbox, Board |
 | `O` | walk the pane's tool calls: a cursor on the newest, enter opens a call's last 10 lines of output under it (see Tool calls) | Inbox, Board |
 | `I` | read the arguments of the MCP call that waits for approval, whole, in the pager (the pane shows the first six, values cut) | Inbox, Board |
 
@@ -187,7 +188,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `←/→` | the project (while the prompt is empty, or in the branch list) | new workspace |
 | `tab` | the place: new branch, existing branch, direct | new workspace |
 | `↑/↓ ctrl+p/n` | pick an existing branch | new workspace |
-| `enter` | create the workspace; in the branch list, use the branch | new workspace |
+| `enter` | create the workspace (nothing typed: at once, and the first prompt names its branch); in the branch list, use the branch | new workspace |
 | `ctrl+r` | name the new branch yourself (sulky/<name>, also the folder): type it, tab takes the free name when it is taken, enter goes back to the prompt, esc gives naming back to the prompt | new workspace |
 
 ## Options (m)
@@ -235,6 +236,20 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `enter` | pick the prompt; then rewind (with the files, after a confirm) | rewind |
 | `esc` | back to the prompts; from the prompts, close | rewind |
 | `q` | close | rewind |
+
+## Outline (T)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | the turn | outline |
+| `h/l ←/→` | → steps down into the selected turn’s headings, ← back up to the turn | outline |
+| `enter` | read the turn – or the turn at the selected heading – read-only in a pager | outline |
+| `esc/q` | close | outline |
+| `j/k ↑/↓` | in the pager: scroll a line | a turn of the outline |
+| `space/f pgdown` | in the pager: a page down | a turn of the outline |
+| `b pgup` | in the pager: a page up | a turn of the outline |
+| `g/G` | in the pager: top / end | a turn of the outline |
+| `esc/q` | in the pager: back to the outline | a turn of the outline |
 
 ## Tool calls (O)
 

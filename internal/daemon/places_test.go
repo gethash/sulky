@@ -88,8 +88,11 @@ path = %q
 	if pre.Name != "fix-the-header" {
 		t.Fatalf("second name: %s", pre.Name)
 	}
-	if err := e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web"}, nil); err == nil {
-		t.Fatal("a workspace without name and prompt")
+	// Nothing typed takes a word (TestWorkspaceCreateNothingTyped).
+	var nothing store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", DryRun: true}, &nothing)
+	if nothing.Name != "linden" {
+		t.Fatalf("a workspace without name and prompt takes a word: %s", nothing.Name)
 	}
 
 	// The title follows the agent until the person sets one.

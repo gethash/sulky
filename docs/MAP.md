@@ -38,7 +38,7 @@ Where: `internal/daemon/`
 
 - `daemon.go` – `Run`, lock, reload, core handlers
 - `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
-- `places.go` – a new workspace's place, name, branch
+- `places.go` – a new workspace's place, name, branch; the word and the first prompt's branch name of a workspace created with nothing typed (`nameFromFirstPrompt`, tested in `autoname_test.go`)
 - `createmany.go` – one workspace in several projects or a sidebar group
 - `titles.go`
 - `fork.go`
@@ -55,7 +55,8 @@ Where: `internal/daemon/`
 - `policy.go`
 - `preferences.go`
 - `search.go` – the index pass
-- `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`)
+- `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`, `session.outline`)
+- `outline_test.go` – `session.outline` against `session.context_history`: numbers, headings, a running and a cancelled turn
 - `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log`
 - `snapshots.go`
 - `files.go`
@@ -175,6 +176,7 @@ Where: `internal/attention/`
 - `rollup.go` – rollup, inbox order
 - `subagents.go`
 - `transcript.go` – the transcript entries, one plan entry per turn, a tool call's output (fences and trailers off, `CallOutput`), an MCP call's `mcp` on its permission and decision entries
+- `outline.go` – `session.outline`'s turns: `Outline` cuts the log at the builder's turns (the store's numbering) and lists each prompt's first line and the agent's own headings (goldmark blocks)
 - `sulky.go` – sulky's own tool calls, a planner's waits
 - `commands.go` – an execute call's command facts on its entry (command, cwd, exit status, start and end) per harness (`CommandFacts`, shared by the transcript builder and the supervisor's live events)
 
@@ -273,6 +275,7 @@ Where: `internal/workspace/`
 
 - `workspace.go` – projects, worktrees, places
 - `branches.go`
+- `autoname.go` – the word list for a workspace created with nothing typed (`FreeWord`), and the branch renamed from its first prompt (`RenameAutoBranch`)
 - `runtime.go` – ports, `copy_files`, archive checks
 - `diff.go`
 - `gitcache.go` – filter and ref caches, the Log preamble cache, `IsAncestor`
@@ -362,7 +365,10 @@ Where: `internal/tui/`
 - `terminals.go` – `t`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
-- `rewind.go` – `z`
+- `rewind.go` – `z`; the prompts of turns older than the loaded transcript come from `session.outline`
+- `outline.go` – `T`, the outline of the run over the pane (`session.outline`: turns oldest first with their facts, the reply's headings under each, a selection kept by turn number) and the pager that reads one turn (`session.transcript` paged back to the turn's start, scrolled to a heading's message):
+  - `outline_test.go`
+  - `gallery_outline_test.go`: board 930
 - `plan.go` – `i`, the plan pager
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
@@ -554,6 +560,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ToolMotion.swift`
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
+  - `TranscriptOutline.swift` – the transcript's outline (board 316): which turn is current (the pinned prompt's rule), the jump target, the rail's ticks and their pitch, the panel's facts and dots, stepping; `PlanOutline` for the plan window's headings, `OutlineCursor` for the keyboard
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
   - `DotMark.swift` – `DotGrid`, `MeterDots`
@@ -648,6 +655,8 @@ Where: `macos/Sulky/Components/`
 - `ToolOutputBlock.swift` – a tool call's output block, the tool row's copying (menu, ⌘C, focus)
 - `TurnChangesCard.swift` – a turn's changes under its end
 - `MarkdownBlocksView.swift` – headings, lists, quotes, rules, images, tables, code
+- `TranscriptOutline.swift` – the outline's rail of ticks at the transcript's trailing edge, its hover panel and the ⇧⌘O list (`OutlineHost`, shared with the plan window), the rows' words
+- `HeadingAnchors.swift` – where a message's headings stand in its text view, so a jump to a heading lands it near the top
 - `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
 - `ProseSelection.swift` – the selection across agent messages and its plain text, including intervening blocks
 - `SulkyCallLine.swift`
@@ -738,7 +747,7 @@ Where: `macos/Sulky/Views/`
 - `MainWindow.swift` – toolbar, columns, restoration
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
-- `SessionView.swift` – the transcript and its selection across the messages in the current run
+- `SessionView.swift` – the transcript and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
 - scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance
 - `SubagentFocus.swift`
 - `SubagentLane.swift`
@@ -827,12 +836,14 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `MessageProseTests.swift` – layout, selection, streaming and plain text, the frame SwiftUI gives kept (a long plan, messages across a resize)
   - `ActivityHostTests.swift` – activity text cache invalidation and bounds, timer visibility/cadence, rendered appearance and an opt-in isolated CPU profile
   - `TranscriptProfileTests.swift` – opt-in staged streaming-follow, let-go, idle and hidden-window CPU, footprint and wakeup measurements without a daemon
+  - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
   - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
   - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
   - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label
+  - `NewWorkspaceEmptyTests.swift` – ↩ with nothing typed in New Workspace: no name in the call, an empty send only while creating one project, the branch shown as a word
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
   - `*UITests.swift`

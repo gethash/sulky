@@ -250,6 +250,9 @@ enum CommandID: String, CaseIterable, Sendable {
     case rewind, editInEditor, sendNow, searchPrompts, expandToolOutput
     // The transcript's top and end (⌘↑, ⌘↓), in no menu.
     case transcriptTop, transcriptEnd
+    // The outline (board 316): View › Previous Prompt / Next Prompt (⌥⌘↑ / ⌥⌘↓,
+    // the Diff window's turn keys in the transcript scope), Go › Show Outline (⇧⌘O).
+    case previousPrompt, nextPrompt, showOutline
     // The mode ring: in the composer and the transcript, in no menu.
     case nextStop, previousStop
     case planOption1, planOption2, planOption3, planOption4
