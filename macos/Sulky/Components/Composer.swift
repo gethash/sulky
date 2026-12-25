@@ -257,6 +257,8 @@ private struct ComposerFacts {
     let harness: String
     /// While a turn runs (or an approval waits) ↩ queues the prompt.
     let queues: Bool
+    /// A stalled turn: ↩ stops it and sends (board 410).
+    let stalled: Bool
     let resets: Int
     let startsHere: Bool
     let workspace: String
@@ -268,6 +270,7 @@ private struct ComposerFacts {
         handedOff = s.session?.state == SessionState.external
         crashed = s.session.map { $0.state == SessionState.error && $0.endedAt > 0 } ?? false
         queues = s.turnRunning
+        stalled = s.stalled
         resets = s.session.map { $0.state == SessionState.rateLimited && Double($0.rateLimitResetsAt) > AppClock.now.timeIntervalSince1970 ? $0.rateLimitResetsAt : 0 } ?? 0
         startsHere = starting && !handedOff && !crashed
         ended = s.session.map { !$0.isActive && $0.endedAt > 0 } ?? false
@@ -347,8 +350,9 @@ private struct ComposerField: View {
                 focused = on
                 model.composerFocused = on
             }
-            .accessibilityLabel(f.queues ? Text("Message to \(f.workspace), sends when the turn ends", comment: "Composer for VoiceOver")
-                                         : Text("Message to \(f.workspace)"))
+            .accessibilityLabel(f.stalled ? Text("Message to \(f.workspace), stops the stalled turn and sends", comment: "Composer for VoiceOver")
+                                : f.queues ? Text("Message to \(f.workspace), sends when the turn ends", comment: "Composer for VoiceOver")
+                                : Text("Message to \(f.workspace)"))
             .accessibilityHint(Text(verbatim: ComposerStatusLine.shownStop(c, f, s, start: start).flatMap(StopRing.meaning) ?? ""))
             .accessibilityIdentifier("composer.field")
             ComposerStatusLine(c: c, f: f, start: start, choice: $choice)
@@ -377,6 +381,7 @@ private struct ComposerField: View {
             let name = harnessName(f.startsHere ? (start.harness.isEmpty ? f.harness : start.harness) : f.harness)
             return String(localized: "Message the agent… ↩ starts \(name) again", comment: "Composer placeholder: the run ended or crashed")
         }
+        if f.stalled { return String(localized: "Tell the agent what to do instead…", comment: "Composer placeholder while the turn is stalled: ↩ stops it and sends") }
         return ComposerWords.placeholder(workspace: f.workspace, handedOff: f.handedOff, starting: f.startsHere)
     }
 }
@@ -628,6 +633,9 @@ private struct ComposerStatusLine: View {
             EmptyView()
         } else if f.resets > 0 {
             Text("sends at \(clockTime(unixSeconds: f.resets)), when the limit resets · Esc cancels", comment: "Composer hint while rate limited").lineLimit(1)
+        } else if f.stalled, c.mode != .shell, c.mode != .memory, c.editingQueued == nil {
+            // Not a key hint: it says what ↩ does now, so it never drops.
+            Text("↩ stops the turn and sends", comment: "Composer hint while the turn is stalled").lineLimit(1)
         } else if !hints {
             // What follows only names keys: a narrow line drops it first.
             EmptyView()
@@ -648,6 +656,7 @@ private struct ComposerStatusLine: View {
 
     private var sendTitle: LocalizedStringResource? {
         if c.editingQueued != nil { return LocalizedStringResource("Put Back", comment: "Composer button: an edited queued prompt goes back to its place") }
+        if f.stalled, c.mode != .shell, c.mode != .memory { return LocalizedStringResource("Stop and Send", comment: "Composer button while the turn is stalled: stops it and sends") }
         if f.queues { return QueueList.sendTitle(waiting: model.session.queued.count) }
         if f.resets > 0 { return LocalizedStringResource("Hold for \(clockTime(unixSeconds: f.resets))", comment: "Composer button while rate limited: sends at the reset") }
         if f.startsHere || f.crashed { return LocalizedStringResource("Start", comment: "Composer button: starts a session") }

@@ -283,10 +283,12 @@ final class SessionCardsUITests: XCTestCase {
 
     // MARK: Cards
 
-    /// The stalled card (hand test, App: chat): a turn that hangs with
-    /// `stalled_after` at 1 s shows “no output for …”; Nudge… puts the
-    /// focus in the composer, where typing arrives; Cancel Turn ends the
-    /// turn.
+    /// The stalled card (hand test, App: chat; board 410): a turn that
+    /// hangs with `stalled_after` at 1 s shows “no output for …”; Nudge…
+    /// puts the focus in the composer, where typing arrives, the status
+    /// line says “↩ stops the turn and sends” and Send reads Stop and Send;
+    /// ↩ stops the turn and the agent answers. A second stall: Cancel Turn
+    /// ends the turn.
     @MainActor
     func testStalledCardNudgeAndCancelTurn() async throws {
         var o = DaemonFixture.Options()
@@ -310,7 +312,19 @@ final class SessionCardsUITests: XCTestCase {
         t.app.typeText("go on")
         let typed = await t.holds(within: 5) { self.value(text).contains("go on") }
         XCTAssertTrue(typed, "after Nudge… typing reaches the composer: \(value(text))")
+        XCTAssertTrue(words(t.app, "↩ stops the turn and sends").exists, "the status line says what ↩ does while stalled")
+        XCTAssertEqual(t.element("composer.send").label, "Stop and Send", "the send button while stalled")
 
+        // ↩: the turn stops (HANG never ends by itself) and the nudge goes
+        // out at once; R6ComposerTests checks the agent's answer.
+        t.app.typeKey(.return, modifierFlags: [])
+        try await waitState(t, "web/a", SessionState.awaitingInput)
+        await t.until("the card leaves") { !cancel.exists }
+
+        // A second stall: Cancel Turn ends it without a word.
+        _ = try await t.api.call(SulkyMethods.sessionPrompt, SessionPromptParams(workspace: "web/a", text: "HANG"))
+        try await waitState(t, "web/a", SessionState.stalled)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "the stalled card again")
         cancel.click()
         try await waitState(t, "web/a", SessionState.awaitingInput)
         await t.until("the card leaves") { !cancel.exists }

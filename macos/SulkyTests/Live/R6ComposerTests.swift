@@ -206,6 +206,30 @@ struct R6ComposerTests {
         }
     }
 
+    /// A stalled turn (board 410): ↩ does not queue behind it but stops it
+    /// and sends at once, as ⌘↩ does; nothing is left in the queue and the
+    /// agent answers the nudge.
+    @Test func stalledTurnReturnStopsAndSends() async throws {
+        var o = DaemonFixture.Options()
+        o.daemon["stalled_after"] = "1s"
+        try await withApp(o) { d, model, api in
+            try await startSession(api, workspace: "web/a", prompt: "HANG")
+            try await waitUntil("stalled") { model.row("web/a")?.session?.state == SessionState.stalled }
+            model.select(ref: "web/a")
+            try await waitUntil("shown stalled") { model.session.row?.ref == "web/a" && model.session.stalled }
+            let c = model.composer(for: "web/a")
+            c.setDraft("go on")
+            await c.submit()
+            #expect(c.text.isEmpty, "sent, not kept")
+            #expect(model.session.queued.isEmpty, "nothing queued behind the stalled turn")
+            try await waitUntil("the agent answers the nudge") {
+                model.session.entries.contains { $0.kind == "message" && $0.text == "echo: go on" }
+            }
+            try await waitUntil("its turn ends") { model.session.session?.state == SessionState.awaitingInput }
+            #expect(!model.session.stalled)
+        }
+    }
+
     /// Rewind to before turn 2 with the files: the fake agent forks at the
     /// turn (method fork), the file turn 2 wrote is gone, the files as they
     /// were stay in a new workspace, the prompt of turn 2 is back in the
