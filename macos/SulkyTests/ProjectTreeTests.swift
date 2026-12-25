@@ -35,6 +35,18 @@ struct ProjectTreeTests {
         #expect(ProjectRollup(rows: []).state == nil && ProjectRollup(rows: []).words.isEmpty)
     }
 
+    /// The tree lists main only with a session; the counts name only what
+    /// it lists (issue #76).
+    @Test func testFolderWithoutSessionIsNotCounted() {
+        let folder = ProjectRollup(rows: [row("main", kind: "main")])
+        #expect(folder.counts.isEmpty && folder.words.isEmpty)
+        #expect(folder.state == SessionState.stopped && folder.folder != nil)
+        let both = ProjectRollup(rows: [row("main", kind: "main"), row("a", state: SessionState.running)])
+        #expect(both.words == ProjectRollup.word(.working, 1))
+        let talking = ProjectRollup(rows: [row("main", state: SessionState.stopped, kind: "main")])
+        #expect(talking.words == ProjectRollup.word(.idle, 1))
+    }
+
     @Test func testFactsLine() {
         var pr = WorkspaceRepo(repoId: "web", path: "/w/web", branch: "sulky/a", isGit: true)
         pr.prNumber = 57

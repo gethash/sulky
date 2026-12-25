@@ -17,7 +17,8 @@ struct ProjectRollup: Equatable {
     /// The most urgent state among the workspaces (a session state; a
     /// failed setup is `setup_failed`); nil without workspaces.
     let state: String?
-    /// Counts per group, most urgent first, zeros left out.
+    /// Counts per group over the workspaces the tree lists (main only
+    /// with a session), most urgent first, zeros left out.
     let counts: [(group: Group, count: Int)]
     /// Open pull requests (open or draft) over the project's repos.
     let pullRequests: Int
@@ -40,7 +41,11 @@ struct ProjectRollup: Equatable {
         for r in rows {
             let s = Self.state(of: r)
             if let s { states.append(s) }
-            tally[Self.group(of: s), default: 0] += 1
+            // The counts name the rows the tree lists: main without a
+            // session is the project row itself, not a workspace under it.
+            if FolderRow.shows(kind: r.workspace.kind, hasSession: r.session != nil) {
+                tally[Self.group(of: s), default: 0] += 1
+            }
         }
         state = Counts.order.first { states.contains($0) } ?? (rows.isEmpty ? nil : SessionState.stopped)
         counts = Group.allCases.compactMap { g in tally[g].map { (g, $0) } }
