@@ -37,7 +37,9 @@ struct HoverCardContent {
 /// after the pointer rests `HoverCardLayout.delay` on a row and swaps at
 /// once to the next row; the pointer may cross into the card; it closes when
 /// the pointer leaves row and card, on scrolling, a click elsewhere, Esc, or
-/// when the window resigns key. Keyboard selection never opens it. One per
+/// when the window resigns key. Keyboard selection never opens it, and a
+/// click on a row keeps it shut until the pointer leaves that row: a click
+/// means to open the row, not to read its card. One per
 /// kind of card, owned by the model that knows its rows; the panel is a
 /// non-activating child of the window, so the list keeps the keys.
 final class HoverCard {
@@ -55,6 +57,12 @@ final class HoverCard {
     private var height: CGFloat = 0
     private var monitor: Any?
     private var resign: NSObjectProtocol?
+    /// Watches clicks while a card waits to open or stands open.
+    private var clicks: Any?
+    /// The row last clicked, by its content's id: it opens no card until the
+    /// pointer leaves it. An id, not the view, because selecting a row may
+    /// rebuild it under the pointer.
+    private var clicked: String?
 
     init(app: AppModel?) {
         self.app = app
@@ -66,7 +74,8 @@ final class HoverCard {
     func enter(_ c: HoverCardContent, from view: NSView) {
         closing?.cancel()
         pending?.cancel()
-        guard view.window?.isKeyWindow == true else { return }
+        guard view.window?.isKeyWindow == true, c.id != clicked else { return }
+        watchClicks()
         if isShown {
             show(c, from: view)
             return
@@ -80,7 +89,8 @@ final class HoverCard {
     }
 
     /// The pointer left a row.
-    func leave(_ view: NSView) {
+    func leave(_ view: NSView, id: String?) {
+        if id == clicked { clicked = nil }
         if resting === view {
             pending?.cancel()
             resting = nil
@@ -123,6 +133,24 @@ final class HoverCard {
             panel.parent?.removeChildWindow(panel)
             panel.orderOut(nil)
         }
+    }
+
+    /// A click in the window: on the row the card waits for or points at,
+    /// it keeps that row's card shut until the pointer leaves the row.
+    private func watchClicks() {
+        guard clicks == nil else { return }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { @MainActor [weak self] e in
+            self?.noteClick(e)
+            return e
+        }
+    }
+
+    private func noteClick(_ e: NSEvent) {
+        guard e.window !== panel, let row = resting ?? anchor, row.window === e.window,
+              row.bounds.contains(row.convert(e.locationInWindow, from: nil)) else { return }
+        clicked = (row as? HoverCardAnchor.AnchorView)?.content?.id
+        pending?.cancel()
+        resting = nil
     }
 
     private func closeSoon() {
@@ -186,7 +214,10 @@ final class HoverCard {
                     self.close()
                     return nil
                 }
-                if e.window !== self.panel { self.close() }
+                if e.window !== self.panel {
+                    self.noteClick(e)
+                    self.close()
+                }
                 return e
             }
         }
@@ -280,7 +311,7 @@ struct HoverCardAnchor: NSViewRepresentable {
         }
 
         override func mouseExited(with event: NSEvent) {
-            hover?.leave(self)
+            hover?.leave(self, id: content?.id)
         }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
