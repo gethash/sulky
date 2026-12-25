@@ -184,25 +184,16 @@ struct UsageWindow: View {
             .toolbar { windowToolbar }
         } else {
             NavigationSplitView(columnVisibility: $columns) {
+                // No toolbar items of its own: an item here belongs to the
+                // sidebar and stays by the lights when it hides, instead of
+                // moving with the content (board 412).
                 sidebar.navigationSplitViewColumnWidth(min: 220, ideal: Layout.sidebarW, max: 360)
-                    // Board 412 (H-17): the title beside the traffic lights,
-                    // over the sidebar, as the Diff window's. `.navigation`
-                    // here lands after the sidebar (VM, macOS 26): the
-                    // sidebar's own part of the toolbar takes `.automatic`,
-                    // and the spacer holds it to the lights. With the
-                    // sidebar hidden macOS keeps this part beside the
-                    // lights, so the title stays there and the detail adds
-                    // none of its own (it read “Usage ⧉ Usage”).
-                    .toolbar {
-                        ToolbarItem(placement: .automatic) { title }
-                            .sharedBackgroundVisibility(.hidden)
-                        ToolbarSpacer(.flexible)
-                    }
             } detail: {
                 content
                     // On the detail column, not the split view: there macOS
                     // 26 left the range beside the title (as the main
-                    // window's trailing group).
+                    // window's trailing group). Its `.navigation` item is
+                    // the title at the content's leading edge.
                     .toolbar { windowToolbar }
             }
             .background { sidebarKey }
@@ -224,15 +215,14 @@ struct UsageWindow: View {
             .accessibilityHidden(true)
     }
 
-    /// The range trailing, as the Diff window's Commit…; the title before
-    /// it in the gallery's flat window, which has no sidebar column to
-    /// carry it.
+    /// Board 412: the title at the content's leading edge, where macOS
+    /// puts a split view's title and where the main window's view capsule
+    /// stands, so it moves with the content when the sidebar hides; the
+    /// range trailing, as the Diff window's Commit….
     @ToolbarContentBuilder
     private var windowToolbar: some ToolbarContent {
-        if flat {
-            ToolbarItem(placement: .navigation) { title }
-                .sharedBackgroundVisibility(.hidden)
-        }
+        ToolbarItem(placement: .navigation) { title }
+            .sharedBackgroundVisibility(.hidden)
         ToolbarSpacer(.flexible)
         ToolbarItem {
             Picker(selection: $range) {
