@@ -251,7 +251,7 @@ func projectFlag(c *cobra.Command, v *string, oldShort string) {
 }
 
 func hostFlag(c *cobra.Command, v *string) {
-	c.Flags().StringVar(v, "host", "", "the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)")
+	c.Flags().StringVar(v, "host", "", "the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host")
 }
 
 func layout() paths.Layout {

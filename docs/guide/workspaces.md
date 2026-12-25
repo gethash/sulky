@@ -65,7 +65,7 @@ The agent also gets `SULKY_HOME` and `SULKY_SESSION_ID`.
 
 ### Looking at the work
 
-- Workspaces are listed `main` first, then the newest first (`sulky ws ls` and the board). The TUI and the app list it last under its project line, as "your folder", and leave it out while nothing ran in it.
+- Workspaces are listed `main` first, then the newest first (`sulky ws ls` and the board). The TUI and the app list it first under its project line, as "your folder", and leave it out while nothing ran in it.
 - `sulky ws diff <workspace>` shows the changes per repo against the base branch: committed, uncommitted and untracked. `--stat` lists lines added and deleted per file with git's letter (`A`dded, `M`odified, `D`eleted, `R`enamed with its old path) and marks `copy_files` and untracked files.
 - `--scope uncommitted` shows only what differs from the last commit; `--turn <seq>` what one turn changed, `--scope session` everything since the session began, `--commit <sha>` one commit against its parent, `--scope commits` what the branch committed without what is not committed yet (`--repo` keeps any of these to one repo). `sulky s turns <workspace>` lists the turns with their seq.
 
@@ -157,7 +157,7 @@ sulky ws prune                    # later: what can go (merged PR or branch); ad
   - Forgejo: an access token with `write:repository` and `read:user`.
 - **GitHub Enterprise.** Set `api_url` and add your host to `hosts` under `[forge.github]`.
 - **Pull requests opened elsewhere.** When a workspace branch is on `origin` and has an open pull request sulky did not open (an agent ran `gh` or `glab`, you used the browser), sulky finds it within two minutes and follows it like its own: checks, ready to merge, merged.
-- **Conflict warning.** After each turn and every `conflict_check` (default 5 minutes), sulky compares the changed files of the workspaces in each project. `sulky status` and the TUI mark workspaces that change the same files with `⚠`, so you see likely merge conflicts before opening the pull requests. `sulky status` also names the files whose changes would conflict in git's merge (the same lines, or touching ones); the same file changed apart usually merges cleanly.
+- **Conflict warning.** After each turn, commit, push or fetch and at least every `conflict_check` (default 5 minutes), sulky compares the changed files of the workspaces in each project. `sulky status` and the TUI mark workspaces that change the same files with `⚠`, so you see likely merge conflicts before opening the pull requests. `sulky status` also names the files whose changes would conflict in git's merge (the same lines, or touching ones); the same file changed apart usually merges cleanly.
 - **`ws prune`** lists task workspaces that can go:
   - all their pull requests are merged (checked live on the forge, which also covers squash merges);
   - or their branches were merged into the base;

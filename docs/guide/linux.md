@@ -55,7 +55,7 @@ With linger the unit also starts at boot, before anyone logs in. `sulky doctor` 
 ### Check it
 
 ```bash
-sulky doctor                      # daemon started by systemd (sulky install), linger, PATH, git, harnesses, ntfy
+sulky doctor                      # daemon started by systemd (sulky install), linger, PATH, git, harnesses, ntfy, leftover sessions
 systemctl --user status sulky
 tail -f ~/.sulky/logs/sulky.log   # the daemon's log, as on macOS
 journalctl --user -u sulky        # systemd's record of starts, stops and exit codes

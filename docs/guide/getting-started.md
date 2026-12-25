@@ -125,6 +125,8 @@ The commit gets an `Assisted-by:` line for each agent that worked in the workspa
 sulky ws prune --yes                       # later, once it is merged: archive the workspace
 ```
 
+A project can also do this on its own: with `archive_landed = "1d"` (or `"now"`) in its section of `config.toml`, the daemon archives a workspace whose work landed once it rested that long ([configuration](../reference/configuration.md)).
+
 You can also work directly on the main checkout: `sulky s start shop "…"` starts a session in the `main` workspace.
 
 ## Files, images and slash commands

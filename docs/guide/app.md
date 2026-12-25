@@ -1,4 +1,4 @@
-# The macOS app (in development)
+# The macOS app
 
 `macos/` holds a native app for macOS 26 and later (Apple silicon): another client of the daemon, like the TUI. It speaks English and German, including what the daemon says: errors, setup failures, push and archive outcomes and notifications come with a message id the app translates. An agent's own words stay as the agent wrote them.
 
@@ -115,6 +115,10 @@ They are labelled “as the file stands now”, since they come from the run's d
 
 `d` still opens the Diff window.
 
+Three or more calls in a row that are not edits fold under one head (“Ran 4 commands · read 3 files · 12 s”): a click, ↩ or → opens it, ← closes it. An edit or the agent's words end such a run; a failed call and a call that waits on you stay rows under the head, and while the turn runs its newest call stays visible.
+
+An opened command is one card: IN holds the whole command, OUT its output (below), and a facts line says what the harness reported (“exit 2 · 4.2 s · in web/”; the exit code only when it is not 0). A failed command's card opens by itself in the running turn and under a fold you opened.
+
 A tool call that put out text ends in a chevron after its words. A click on the row, or → on the focused row, opens that call's output under it; ← or another click closes it. The block shows the last 10 lines in SF Mono, unwrapped (a long line scrolls sideways); “Show all 42 lines” on top opens the rest in place, and when the daemon cut some (it keeps the last 200 lines, at most 16 KB, per call) the top line says “… 160 lines cut”. ⌥⌘O opens every call's output at once in the same block; ⌥⌘O again closes them, the calls you opened stay open. What is open survives scrolling. A failed call carries a red dot and “· failed” on its own row.
 
 Select text inside a tool’s output and press ⌘C, or hover over the block and click Copy to take the whole retained output. The tool row’s context menu offers Copy Command and Copy Output. Pressing ⌘C on the focused row copies the full command, even when the row shows a shortened version. Thoughts show bold, italic and code; an ended one is one line until you open it.
@@ -123,7 +127,7 @@ Drag through an agent’s answer to select paragraphs, headings, lists and quote
 
 Press ⌘C to copy the selection as plain text. Task boxes become `[ ]` and `[x]`. A blank line separates messages and blocks. To copy an entire answer with its original Markdown, right-click it and choose **Copy Message**. VoiceOver offers the same action.
 
-Links read as links: `ink` text with a `dim` underline, never blue; a search hit's underline is `ink`. Bare `http(s)://` addresses in the agent's words, thoughts, your prompt and tool output are links too. A click opens the browser, ⌘-click copies the address. The context shows “compacted 14:02” after a compaction: Claude Code, Codex and OpenCode report it, also when they compact on their own; with Antigravity sulky sees only the `/compact` you sent.
+Links read as links: `ink` text with a `dim` underline, never blue; a search hit's underline is `ink`. Bare `http(s)://` addresses in the agent's words, thoughts, your prompt and tool output are links too. A click opens the browser, ⌘-click copies the address, and the context menu's Copy Link copies it too. The context shows “compacted 14:02” after a compaction: Claude Code, Codex and OpenCode report it, also when they compact on their own; with Antigravity sulky sees only the `/compact` you sent.
 
 #### Calls of sulky's own tools
 
@@ -230,6 +234,10 @@ There is no separate start: a prompt to an idle workspace starts its agent again
 ### Sending
 
 While a turn runs, ↩ queues the message and the daemon sends it when the turn ends; ⌘↩ interrupts the turn and sends at once; Esc interrupts. While the agent is rate limited, ↩ holds the message until the limit resets (Send Now Anyway sends at once; messages already held for the reset go first, in their order, each after the turn before); a stalled agent offers Nudge… (p) and Cancel Turn (c). While the agent is stalled, ↩ does not queue: a turn that has gone quiet may never end, so ↩ stops it and sends at once, as ⌘↩ does (the field reads “Tell the agent what to do instead…”, the button Stop and Send). Nudge… only puts the cursor there. When the agent sends anything again, the stall ends and ↩ queues as before.
+
+### Context and Compact
+
+The ring and numbers in the composer's status line show how full the agent's context is after each turn (yellow from 75 %, red from 90 %); a click or ⌃⌘K opens the details above the composer. Compact, beside it, sends the agent's own `/compact` between turns (Workspace › Compact Context does the same); while a turn runs it waits.
 
 ### Queued prompts
 
@@ -405,7 +413,7 @@ Wrap Lines and Hide Whitespace are remembered with the layout; selection and com
 
 ### Search (⌘F)
 
-Search (⌘F) finds words in every transcript, also of earlier runs and archived workspaces. The ring and numbers in the composer's status line show how full the agent's context is after each turn (yellow from 75 %, red from 90 %); a click or ⌃⌘K opens the details above the composer. Compact, beside it, sends the agent's own `/compact` between turns (Session › Compact Context does the same); while a turn runs it waits.
+Search (⌘F) finds words in every transcript, also of earlier runs and archived workspaces.
 
 ## Commit and pull request
 

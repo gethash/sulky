@@ -191,7 +191,7 @@ var keyTable = []keyRow{
 	{show: "ctrl+o", keys: []string{"ctrl+o"}, scopes: inTyping, section: "Writing", what: "attach a file to the prompt (a path; one dragged in works)", foot: "ctrl+o file"},
 	{show: "ctrl+x", keys: []string{"ctrl+x"}, scopes: inTyping, section: "Writing", what: "remove the attached files"},
 	{show: "esc", keys: []string{"esc"}, scopes: inTyping, section: "Writing", what: "cancel (in N's branch list: back to it)", foot: "esc cancel"},
-	{show: "y/enter", keys: []string{"y", "enter"}, scopes: []keyScope{scopeConfirm}, section: "Writing", what: "go ahead where sulky asks first; any other key cancels"},
+	{show: "y/enter", keys: []string{"y", "enter"}, scopes: []keyScope{scopeConfirm}, section: "Writing", what: "go ahead where sulky asks first; any other key cancels. Pushes, pull requests, Git clean-up, forced or marked archives, purges, the stop switch and leaving plan mode take y only"},
 	{show: "F", keys: []string{"F"}, scopes: []keyScope{scopeConfirm}, section: "Writing", what: "archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked)"},
 
 	{show: "←/→", keys: []string{"left", "right"}, scopes: []keyScope{scopeForm}, section: "New workspace", what: "the project (while the prompt is empty, or in the branch list)"},

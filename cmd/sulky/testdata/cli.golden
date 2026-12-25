@@ -1145,7 +1145,7 @@ Examples:
 
 Flags:
   -h, --help  help for login
-  --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)
+  --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host
 
 $ sulky forge logout --help
 Remove a forge token from the keychain
@@ -1155,7 +1155,7 @@ Usage:
 
 Flags:
   -h, --help  help for logout
-  --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org)
+  --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host
 
 $ sulky forge status --help
 Show the configured forges and whether their tokens work

@@ -178,7 +178,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `ctrl+o` | attach a file to the prompt (a path; one dragged in works) | composer, new workspace |
 | `ctrl+x` | remove the attached files | composer, new workspace |
 | `esc` | cancel (in N's branch list: back to it) | composer, new workspace |
-| `y/enter` | go ahead where sulky asks first; any other key cancels | confirm |
+| `y/enter` | go ahead where sulky asks first; any other key cancels. Pushes, pull requests, Git clean-up, forced or marked archives, purges, the stop switch and leaving plan mode take y only | confirm |
 | `F` | archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked) | confirm |
 
 ## New workspace
