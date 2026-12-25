@@ -574,6 +574,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `UsageScope.swift` – `UsageRange` from local midnight, the 30 local day keys and the range's marks, the account selection (All accounts first, ↑↓, an account gone falls back to All) and its filter
   - `UsageMeasured.swift` – the measured row of an account without plan windows, models merged by name, output speed
   - `PlanFoot.swift`
+  - `PlanCardKeys.swift` – where the Approve Plan card's Space and `1`–`4` are heard: at once, if nothing else used them, or never, by what has the keys
   - `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands
   - `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask
   - `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries
@@ -622,6 +623,7 @@ Where: `macos/Sulky/`
   - `Tokens.swift` (generated), `Palette.swift`, `StateStyle.swift`, `Words.swift`, `MCPCallText.swift` – an MCP approval in the app's words, `ApprovalSubject`
 - `Commands/`:
   - `AppCommand.swift`, `Registry.swift`, `MenuCommands.swift`, `TypingGuard.swift`
+  - `PlanCardKeyRoute.swift` – the Approve Plan card's Space and `1`–`4` from anywhere in the main window: the key monitor's early route and `PlanCardKeyCatcher`, the window's last responder
   - `Resources/SpinnerWords.json`
   - `Resources/Acknowledgements.json` – from `acknowledgements.py`
 
@@ -856,7 +858,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `HandLookUITests.swift` – a second camera beside the tour, for the items that only look right (`make vm-uitest SUITE=HandLookUITests`)
   - `ComposerStartUITests.swift` – mode, model and effort keep their line when a prompt starts the agent
   - `ProposalUITests.swift` – Open Pull Request reads “Opening…” and both buttons are off while a slow fake forge answers
-  - `PlanWindowUITests.swift` – the Plan window: what opens it, keys, Send Back, ⌘C, the confirmation in a guarded project, Antigravity's foot
+  - `PlanWindowUITests.swift` – the Plan window: what opens it, the card's Space and 1–4 from anywhere but the composer, keys, Send Back, ⌘C, the confirmation in a guarded project, Antigravity's foot
   - `WindowTourUITests.swift` – every window photographed (`make vm-tour`)
   - `Live/DaemonFixture.swift` – symlink
 

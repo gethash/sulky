@@ -136,6 +136,98 @@ final class PlanWindowUITests: XCTestCase {
         XCTAssertEqual(open?.decision, "", "reading decided nothing")
     }
 
+    /// The card never takes focus, so Space and 1–4 reach it from anywhere
+    /// in the main window while no text field has the cursor (issue #75):
+    /// in the composer they are text; from an empty spot of the transcript
+    /// (a view that leaves Space alone, heard at the end of the window's
+    /// chain) and from an agent's message (read-only text that would
+    /// swallow it, heard before) Space opens the plan and 1 picks.
+    @MainActor
+    func testCardKeysReachFromAnywhereButTheComposer() async throws {
+        let t = try await asking()
+        let w = planWindow(t)
+        let field = t.element("composer.field")
+        let inner = field.textViews.firstMatch
+        let composer = inner.exists ? inner : field
+
+        // The composer: text.
+        composer.click()
+        let focused = await t.holds(within: 5) { (composer.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        XCTAssertTrue(focused, "the composer has the cursor")
+        composer.typeText(" 1")
+        let typed = await t.holds(within: 5) { ((composer.value as? String) ?? "") == " 1" }
+        XCTAssertTrue(typed, "Space and 1 are text in the composer: \(String(describing: composer.value))")
+        XCTAssertFalse(w.waitForExistence(timeout: 2), "Space in the composer opens no Plan window")
+        var open = try await approvals(t, "web/a").last
+        XCTAssertEqual(open?.decision, "", "1 in the composer decided nothing")
+
+        // An empty spot of the transcript, below the last entry.
+        let scroll = t.element("transcript.scroll")
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).click()
+        let left = await t.holds(within: 5) { (composer.value(forKey: "hasKeyboardFocus") as? Bool) != true }
+        XCTAssertTrue(left, "the click took the cursor out of the composer")
+        t.app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(w.waitForExistence(timeout: 10), "Space from the transcript opens the Plan window")
+        t.app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(w.waitForNonExistence(timeout: 5))
+
+        // An agent's message: a click in its text (the main window is key
+        // again once the Plan window closed).
+        // A message row is one accessibility element; its words start 17 pt
+        // in (SelectionUITests). Selecting a word gives its text the keys.
+        let message = t.app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Agent: echo: hello")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10), "the agent's first answer")
+        let word = message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18, dy: 10))
+        word.click(forDuration: 0.2, thenDragTo: word.withOffset(CGVector(dx: 30, dy: 0)))
+        t.app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(w.waitForExistence(timeout: 10), "Space from an agent's message opens the Plan window")
+        t.app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(w.waitForNonExistence(timeout: 5))
+        open = try await approvals(t, "web/a").last
+        XCTAssertEqual(open?.decision, "", "reading decided nothing")
+
+        // 1 from the same place picks the first option.
+        t.app.typeKey("1", modifierFlags: [])
+        try await t.eventually("1 from the transcript approved the plan", timeout: 20) {
+            try await self.approvals(t, "web/a").last?.decision == Decision.allowOnce
+        }
+    }
+
+    /// A row inside the transcript that uses Space keeps it while a plan
+    /// waits: Space on a focused fold row toggles the fold and opens no
+    /// Plan window (issue #75).
+    @MainActor
+    func testFoldRowKeepsSpaceWhileAPlanWaits() async throws {
+        let t = try await UITestApp()
+        t.stopAfter(self)
+        try await t.idle("web/a", prompt: "READ:notes.md", title: "Alpha")
+        try await t.say("web/a", "hello again", want: "hello again")
+        _ = try await t.api.call(SulkyMethods.sessionPrompt, SessionPromptParams(workspace: "web/a", text: "PLANEXIT"))
+        try await waitState(t, "web/a", SessionState.needsApproval)
+        await t.launchSelecting("web/a")
+        XCTAssertTrue(t.element("approval.readPlan").waitForExistence(timeout: 10), "the Approve Plan card")
+        let fold = t.element("transcript.turnFold")
+        XCTAssertTrue(fold.waitForExistence(timeout: 10), "the first turn's fold row")
+        guard fold.exists else { return }
+        let expanded = { (fold.value as? String) == "expanded" }
+        // A click on the chevron toggles it and gives the row the keys.
+        let was = expanded()
+        let clicked = await t.clickFold(fold)
+        // The fold click itself does not reach the row in the VM right now
+        // (InputItemsUITests.testFoldRowOpensOnClick fails the same way,
+        // before any key): without it the row never has the keys.
+        if clicked == was {
+            throw XCTSkip("a click on the fold's chevron does not toggle it in this environment")
+        }
+        t.app.typeKey(" ", modifierFlags: [])
+        await t.until("Space on the fold row toggles it back") { expanded() == was }
+        XCTAssertFalse(planWindow(t).waitForExistence(timeout: 2), "Space on the fold row opens no Plan window")
+        let open = try await approvals(t, "web/a").last
+        XCTAssertEqual(open?.decision, "", "nothing decided")
+    }
+
     // MARK: Deciding
 
     /// 1 picks the first option (the agent leaves plan mode); the foot

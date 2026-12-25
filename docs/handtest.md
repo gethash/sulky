@@ -63,6 +63,7 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] An MCP approval (Codex in Ask calling sulky's `pull_request`): the inbox row, the peek and the card read “propose pull request “…”” with the arguments as lines, no JSON, and Allow answers it (open-points: bottom of the session)
 - [ ] Open Pull Request on a proposal with a real forge: “Opening…” and the result line's ring at once, a double click opens one pull request, a rejected push brings the card back with the reason; the same with `P` in the TUI (open-points: opening a pull request)
 - [ ] A rejected push on a proposal with a real forge (issue #49): push the branch, amend it, Open Pull Request → the card says “– the branch was rebased or amended after it was pushed” with Send to Agent; Send → the agent pulls with rebase and proposes again, the reason is gone; the same with `P` and `b` in the TUI; nothing is force-pushed
+- [ ] With a plan waiting, Space on a focused fold row in the transcript toggles the fold and opens no Plan window; then Space in an empty spot of the transcript opens it (issue #75; the VM test skips while fold clicks do not reach the row, open-points: fold clicks in the VM)
 
 ## App: files sidebar and Diff window
 

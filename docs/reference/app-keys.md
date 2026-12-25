@@ -197,6 +197,8 @@ Keys inside a field, a card or a window of their own. They show in the command p
 
 ### Approve Plan card
 
+The card never takes focus, so its keys reach it from anywhere in the main window while no text field has the cursor; a focused fold row, subagent tile, file row or button keeps Space for itself (`PlanCardKeyRoute`, issue #75).
+
 | Command | Shortcut | Key | Scope | Title | Help |
 |---|---|---|---|---|---|
 | planOption1 | – | 1 | planCard | Plan Option 1 | – |

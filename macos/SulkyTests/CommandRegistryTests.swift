@@ -148,6 +148,18 @@ struct CommandRegistryTests {
         #expect(AppCommand.forKey("1", scopes: [.main])?.id != .planOption1, "only while a plan waits")
     }
 
+    /// Space on the Approve Plan card is Read Plan, a single key of the
+    /// card's scope (no shortcut, no menu item of its own), and wins over
+    /// Peek's Space while a plan waits; `PlanCardKeyRoute` looks it up
+    /// this way (issue #75).
+    @Test func testReadPlanOnSpace() {
+        let c = AppCommand.command(.readPlanCard)
+        #expect(c.key == " " && c.scope == .planCard && c.shortcut == nil && c.menu == .none)
+        #expect(AppCommand.forKey(" ", scopes: [.planCard])?.id == .readPlanCard)
+        #expect(AppCommand.forKey(" ", scopes: [.main, .planCard])?.id == .readPlanCard)
+        #expect(AppCommand.forKey(" ", scopes: [.main])?.id == .peek, "Peek while no plan waits")
+    }
+
     /// ⇧⇥ / ⌥⇧⇥ move through the mode ring: in no menu, only
     /// while the composer or the transcript has focus (scope `.composer`);
     /// elsewhere ⇧⇥ stays the system's pane key.
