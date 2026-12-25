@@ -154,12 +154,15 @@ struct MainWindow: View {
             Menu {
                 ScopePicker(model: model).pickerStyle(.inline).labelsHidden()
             } label: {
+                // The menu's own inset left the name almost on the glass's
+                // edge; this matches the view capsule's segments beside it.
+                // The inset belongs inside the label: outside the menu it
+                // widened the glass but not the control, so the hover sat
+                // as a smaller pill inside the glass.
                 Text(verbatim: model.narrowedProject.map { model.projectName($0.id) } ?? String(localized: "All Projects", comment: "Project pop-up and Go › Project: every project"))
+                    .padding(.horizontal, Space.s2)
             }
             .fixedSize()
-            // The menu's own inset left the name almost on the glass's
-            // edge; this matches the view capsule's segments beside it.
-            .padding(.horizontal, Space.s2)
                 .help(Text("Project: every project or one · Esc shows all projects", comment: "Toolbar: the project pop-up's tooltip"))
                 .accessibilityIdentifier("toolbar.scope")
         }
