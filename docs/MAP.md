@@ -22,6 +22,7 @@ Where: `cmd/sulky/`
 - `projectorder.go` – `project move`, `project group`
 - `search.go`
 - `term.go` – terminal attach
+- `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
 - `ui.go` – the TUI
 - `install.go` – launchd agent or systemd user unit
 
@@ -333,6 +334,16 @@ Where: `internal/terminal/`
 - `tshim.go` – one terminal's PTY
 
 Tests: `*_test.go`
+
+## SSH helpers
+
+Where: `internal/sshhelper/`
+
+- `guard.go` – `Guard`: one command (the app's ssh) in a process group of its own, ended with SIGTERM, then SIGKILL, once the lifeline (the guard's stdin) closes; signals passed on, the exit status passed back
+- `askpass.go` – `Askpass`: ssh's prompt to the app over a Unix socket, one JSON line each way; prints only `yes`, a notice (`SSH_ASKPASS_PROMPT=none`) waits for SIGTERM or the socket's close
+- `main.go` – `GuardMain`, `AskpassMain`: the process's stdin, environment and signals
+
+Tests: `*_test.go` (the test binary runs itself as either helper)
 
 ## Notifications
 
