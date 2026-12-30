@@ -432,4 +432,58 @@ final class TranscriptUITests: XCTestCase {
         XCTAssertTrue(shownLast, "the last answer is shown at the end; the transcript shows: \(shown(t))")
         XCTAssertEqual(t.app.state, .runningForeground, "the app still runs at the end")
     }
+
+    // MARK: Coming back
+
+    /// The transcript's rows drawn where it shows: labelled elements inside
+    /// its scroll view whose frames reach into the view. None while the
+    /// transcript has rows is the blank view seen after coming back to the
+    /// app (2026-12-30), which stayed until the person scrolled.
+    @MainActor
+    private func drawn(_ t: UITestApp) -> [String] {
+        let scroll = t.element("transcript.scroll")
+        let view = scroll.frame
+        return scroll.descendants(matching: .any).allElementsBoundByIndex
+            .filter { !$0.label.isEmpty && $0.frame.height > 0 && $0.frame.intersects(view) }
+            .map { String($0.label.prefix(40)) }
+    }
+
+    /// Back in the app after another app was in front, after it was hidden,
+    /// and after a turn ended while it was hidden: the transcript shows its
+    /// rows each time, with no scroll.
+    @MainActor
+    func testComingBackLeavesTheTranscriptDrawn() async throws {
+        let t = try await UITestApp()
+        t.stopAfter(self)
+        let ref = "web/a"
+        // Turns enough for a transcript taller than the window, each
+        // folded once it ended.
+        try await t.idle(ref, prompt: "LONG:40", title: "Alpha")
+        for i in 1...11 { try await t.say(ref, "LONG:\(40 + i)", want: "long \(40 + i)") }
+        await t.launchSelecting(ref)
+        guard await t.until("the transcript draws its rows", timeout: 15, { !drawn(t).isEmpty }) else {
+            return XCTFail("the transcript draws nothing at launch")
+        }
+        let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+        var n = 52
+        for round in 1...4 {
+            // Another app in front, then back.
+            finder.activate()
+            _ = await t.holds(within: 2) { false }
+            t.app.activate()
+            var shown = await t.holds(within: 3) { !drawn(t).isEmpty }
+            XCTAssertTrue(shown, "round \(round): the transcript draws rows after Finder was in front")
+
+            // Hidden (⌘H), a turn ends meanwhile, then back.
+            t.app.typeKey("h", modifierFlags: .command)
+            _ = await t.holds(within: 5) { t.app.state != .runningForeground }
+            n += 1
+            try await t.say(ref, "LONG:\(n)", want: "long \(n)")
+            _ = await t.holds(within: 1) { false }
+            t.app.activate()
+            shown = await t.holds(within: 3) { !drawn(t).isEmpty }
+            XCTAssertTrue(shown, "round \(round): the transcript draws rows after a turn ended while hidden")
+            if !shown { return }
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import Combine
 import SulkyKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -337,6 +338,8 @@ struct TranscriptView: View {
                 follow.request(follow.phase(person: phase == .interacting || phase == .decelerating)) { scroll($0) }
             }
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { follow.visible($0) }
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { follow.earlierVisible($0) }
+            .onReceive(TranscriptFollowing.systemEvents) { follow.note($0) }
             .onChange(of: ids, initial: true) {
                 follow.layout(ids: ids, prompts: TranscriptFollowing.places(shown))
             }
@@ -383,6 +386,7 @@ struct TranscriptView: View {
                 if let seq = model.session.revealSeq { model.session.turnFolds.reveal(seq, in: shown) }
                 if let hit {
                     follow.letGo(reveal: model.session.revealToken)
+                    follow.note("scroll to entry \(hit)")
                     if model.session.revealMark {
                         position.scrollTo(id: hit, anchor: .center)
                     } else {
@@ -405,6 +409,7 @@ struct TranscriptView: View {
             // ⌘↑ / ⌘↓ (scope `.transcript`).
             .onReceive(NotificationCenter.default.publisher(for: .transcriptTop)) { _ in
                 follow.letGo(reveal: model.session.revealToken)
+                follow.note("scroll to top")
                 animate { position.scrollTo(edge: .top) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .transcriptEnd)) { _ in scroll(follow.jumpToEnd()) }
@@ -428,7 +433,10 @@ struct TranscriptView: View {
     /// streams in never animates; the person's jumps do, unless Reduce
     /// Motion is on.
     private func scroll(_ s: TranscriptFollow.Scroll?) {
-        if s != nil { Perf.event("transcript.scroll", log: false) }
+        if let s {
+            Perf.event("transcript.scroll", log: false)
+            follow.note(s.description)
+        }
         switch s {
         case .toEnd(let animated)?:
             if animated {
@@ -459,6 +467,7 @@ struct TranscriptView: View {
     /// above it; the view lets go of the output.
     private func jump(to id: Int) {
         follow.letGo(reveal: model.session.revealToken)
+        follow.note("scroll to prompt \(id)")
         if let y = follow.contentY(of: id) {
             animate { position.scrollTo(y: max(0, y - Space.s3)) }
         } else {
@@ -616,6 +625,11 @@ struct TranscriptView: View {
     @ObservationIgnored private var prompts: [PromptBand.Place] = []
     @ObservationIgnored private var frames: [Int: ClosedRange<Double>] = [:]
     @ObservationIgnored private var firstVisible: Int?
+    /// The shown run's rows in view, and whether an earlier run's part
+    /// shows: a transcript with rows that shows none is blank (`blank`).
+    @ObservationIgnored private var rowsInView = 0
+    @ObservationIgnored private var earlierInView = false
+    @ObservationIgnored private var blank = TranscriptBlankWatch()
     /// The search-hit token at the last jump of ours: entries a search hit
     /// fetched above are its own, not a load to keep the view for.
     @ObservationIgnored private var revealSeen: Int?
@@ -659,6 +673,11 @@ struct TranscriptView: View {
 
     func update(_ m: Measure) -> TranscriptFollow.Scroll? {
         Perf.event("transcript.geometry", log: false)
+        // A jump in height (a fold, a load, rows realized) may leave the
+        // view where nothing is drawn.
+        if let old = state.geometry, abs(m.geometry.contentHeight - old.contentHeight) > old.viewportHeight / 2 {
+            note("content \(Int(old.contentHeight)) → \(Int(m.geometry.contentHeight))")
+        }
         contentOffset = m.contentOffset
         defer { publish() }
         let near = m.geometry.nearTop
@@ -690,7 +709,8 @@ struct TranscriptView: View {
     }
 
     func phase(person: Bool) -> TranscriptFollow.Scroll? {
-        state.scrollPhase(person: person)
+        if person != state.personScrolling { note(person ? "hand on" : "hand off") }
+        return state.scrollPhase(person: person)
     }
 
     func outputArrived() {
@@ -722,30 +742,103 @@ struct TranscriptView: View {
     /// them (it scrolls to its entry itself).
     func headGrew(reveal: Int) {
         if let seen = revealSeen, seen == reveal { return }
+        note("entries above")
         state.headGrew()
     }
 
     /// Another session: following, nothing unread, nothing pinned.
     func reset(letGo: Bool) {
+        note("session switch")
         state = TranscriptFollow()
         pending = nil
         if letGo { state.letGo() }
         frames = [:]
         firstVisible = nil
+        rowsInView = 0
+        earlierInView = false
         publish()
         pin()
     }
 
     func layout(ids: [Int], prompts: [PromptBand.Place]) {
+        // A fold or a load, not one more streamed entry.
+        if abs(ids.count - order.count) > 2 { note("rows \(order.count) → \(ids.count)") }
         order = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         self.prompts = prompts
         pin()
     }
 
+    /// The view follows the output.
+    var following: Bool { state.following }
+
+    /// The shown run's blocks in view; `unblank` gets the offset to nudge
+    /// at when the view stays blank (`watchBlank`).
+    /// The shown run's blocks in view.
     func visible(_ ids: [Int]) {
-        firstVisible = ids.compactMap { order[$0] }.min()
+        let shown = ids.compactMap { order[$0] }
+        firstVisible = shown.min()
+        rowsInView = shown.count
         pin()
+        watchBlank()
     }
+
+    /// The earlier runs in view (their ids are their sessions').
+    func earlierVisible(_ ids: [String]) {
+        earlierInView = !ids.isEmpty
+        watchBlank()
+    }
+
+    /// Something that may explain a blank view, kept for its report.
+    func note(_ what: String) {
+        blank.record(what, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// A view that went blank is checked a moment later, once the layout
+    /// that made it so has settled; still blank, it is logged with where it
+    /// stands and what came before, and so is its end. Only logged: the
+    /// cause is still to be found (`TranscriptBlankWatch`).
+    private func watchBlank() {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch blank.rows(rowsInView, blocks: order.count, earlierRun: earlierInView, at: now) {
+        case .wentBlank?:
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.blank.stillBlank() else { return }
+                    Perf.logger.notice("transcript.blank \(self.blankReport(), privacy: .public)")
+                }
+            }
+        case .drewAgain(let after)?:
+            Perf.logger.notice("transcript.blank ended after \(after, format: .fixed(precision: 1), privacy: .public)s · \(self.blankReport(), privacy: .public)")
+        case nil:
+            break
+        }
+    }
+
+    private func blankReport() -> String {
+        blank.report(now: ProcessInfo.processInfo.systemUptime, geometry: state.geometry, rows: rowsInView, blocks: order.count,
+                     following: state.following, hand: state.personScrolling)
+    }
+
+    /// The app and its windows coming and going, for the blank view's
+    /// report: active or not, a window shown or covered, the display
+    /// waking, another Space.
+    static let systemEvents: AnyPublisher<String, Never> = {
+        let app = NotificationCenter.default, ws = NSWorkspace.shared.notificationCenter
+        func on(_ c: NotificationCenter, _ name: Foundation.Notification.Name, _ what: @escaping (Foundation.Notification) -> String) -> AnyPublisher<String, Never> {
+            c.publisher(for: name).map(what).eraseToAnyPublisher()
+        }
+        return Publishers.MergeMany([
+            on(app, NSApplication.didBecomeActiveNotification) { _ in "app active" },
+            on(app, NSApplication.didResignActiveNotification) { _ in "app inactive" },
+            on(app, NSWindow.didChangeOcclusionStateNotification) { n in
+                let w = n.object as? NSWindow
+                return "window \(w?.title ?? "?") \(w?.occlusionState.contains(.visible) == true ? "shown" : "covered")"
+            },
+            on(app, NSWindow.didDeminiaturizeNotification) { _ in "window out of the Dock" },
+            on(ws, NSWorkspace.screensDidWakeNotification) { _ in "display woke" },
+            on(ws, NSWorkspace.activeSpaceDidChangeNotification) { _ in "another Space" },
+        ]).eraseToAnyPublisher()
+    }()
 
     /// A prompt row's place from the view's top; nil once it left the
     /// lazy list.

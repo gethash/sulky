@@ -94,6 +94,15 @@ import Testing
         return doc.isFlipped ? (doc.frame.height - shown.maxY, shown.minY) : (shown.minY, doc.frame.height - shown.maxY)
     }
 
+    /// Prose rows drawn in the visible part: their text views, laid out
+    /// where the scroll view shows. None while rows exist is the blank view.
+    private func proseInView(_ window: NSWindow) -> Int {
+        guard let s = scroller(window), let doc = s.documentView else { return 0 }
+        let shown = s.contentView.documentVisibleRect
+        func all(_ v: NSView) -> [NSView] { (v is ProseTextView ? [v] : []) + v.subviews.flatMap(all) }
+        return all(doc).filter { !$0.isHiddenOrHasHiddenAncestor && doc.convert($0.bounds, from: $0).intersects(shown) }.count
+    }
+
     @Test func streamingFollowsAndLetGoHolds() throws {
         try streamThenTop(jump: .smooth(duration: 0.3), asleep: nil)
     }
@@ -104,6 +113,60 @@ import Testing
     /// a sleeping display; the jump does not wait for it.
     @Test func letGoLandsWhileTheDisplaySleeps() throws {
         try streamThenTop(jump: .linear(duration: 10_000), asleep: true)
+    }
+
+    /// A long turn ends while the view follows: the finished turn folds and
+    /// the content shrinks under the view. The view must end at the new
+    /// end, not past it, where the lazy stack draws no row at all.
+    @Test func turnEndFoldLeavesNoBlankView() throws {
+        let row = Fixtures.row(Fixtures.shop, "cart-tax", Fixtures.cartTax)
+        let model = AppModel.staged(status: nil, inbox: [])
+        var entries = Self.turn(300)
+        model.session.stage(row: row, entries: entries)
+        model.session.stage(earlierRuns: Self.earlierRuns(Fixtures.cartTax, tables: true), more: false)
+        let window = host(model)
+        defer { window.close() }
+        pump(0.8)
+        let before = try #require(place(window))
+        #expect(before.toEnd < CGFloat(TranscriptFollow.endSlack), "the view follows the running turn: \(before)")
+        let tall = scroller(window)?.documentView?.frame.height ?? 0
+
+        entries.append(Entry(seq: entries.count + 1, ts: Fixtures.ago(1), kind: "turn_end", text: "end_turn"))
+        let waiting = Fixtures.session("s6", state: SessionState.awaitingInput, since: Fixtures.ago(1), model: "Sonnet 5.5", used: 76_000, size: 200_000)
+        model.session.stage(row: Fixtures.row(Fixtures.shop, "cart-tax", waiting), entries: entries)
+        pump(1.0)
+        let short = scroller(window)?.documentView?.frame.height ?? 0
+        let after = try #require(place(window))
+        #expect(short < tall, "the finished turn folds: \(tall) → \(short)")
+        #expect(short > 640, "earlier runs keep the content taller than the view: \(short)")
+        #expect(after.toEnd > -1, "the view stands within the content, not past its end: \(after), document \(short)")
+        #expect(after.toEnd < CGFloat(TranscriptFollow.endSlack), "the view ends at the folded turn's end: \(after)")
+        #expect(proseInView(window) > 0, "rows are drawn where the view stands: \(after), document \(short)")
+    }
+
+    /// Another session opens at its end with its rows drawn, and so does
+    /// the first one again: a switch never leaves the view blank.
+    @Test func aSessionSwitchLeavesNoBlankView() throws {
+        let model = AppModel.staged(status: nil, inbox: [])
+        let a = Fixtures.row(Fixtures.shop, "cart-tax", Fixtures.cartTax)
+        let bSession = Fixtures.session("s9", state: SessionState.awaitingInput, since: Fixtures.ago(1))
+        let b = Fixtures.row(Fixtures.shop, "search-ui", bSession)
+        var bEntries = Self.turn(120)
+        bEntries.append(Entry(seq: 121, ts: Fixtures.ago(1), kind: "turn_end", text: "end_turn"))
+        bEntries += Self.turn(160).map { e in var e = e; e.seq += 121; if !e.toolCallId.isEmpty { e.toolCallId = "b" + e.toolCallId }; return e }
+        model.session.stage(row: a, entries: Self.turn(300))
+        let window = host(model)
+        defer { window.close() }
+        pump(0.8)
+        var log: [String] = []
+        for (row, entries) in [(b, bEntries), (a, Self.turn(300)), (b, bEntries)] {
+            model.session.stage(row: row, entries: entries)
+            pump(1.0)
+            let p = place(window)
+            log.append("\(row.session?.id ?? "") \(String(describing: p)) prose \(proseInView(window))")
+            #expect(proseInView(window) > 0, "rows are drawn after the switch: \(log)")
+            #expect((p?.toEnd ?? 0) > -1 || (p?.fromTop ?? 0) < 1, "the view stands within the content: \(log)")
+        }
     }
 
     private func streamThenTop(jump: Animation, asleep: Bool?) throws {
