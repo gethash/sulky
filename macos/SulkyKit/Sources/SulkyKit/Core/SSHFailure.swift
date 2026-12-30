@@ -21,12 +21,15 @@ public enum SSHFailure: Equatable, Sendable {
     case publicKeyDenied
     case passphraseNeeded
     case pinNeeded
+    /// A password, keyboard-interactive or one-time-code prompt (also from a
+    /// ProxyJump host): sulky signs in with keys only.
+    case passwordNeeded
 
     /// Whether no automatic retry can fix this; the app waits for the
     /// person instead of dialing again.
     public var needsPerson: Bool {
         switch self {
-        case .hostKeyChanged, .hostKeyDeclined, .publicKeyDenied, .passphraseNeeded, .pinNeeded:
+        case .hostKeyChanged, .hostKeyDeclined, .publicKeyDenied, .passphraseNeeded, .pinNeeded, .passwordNeeded:
             return true
         case .dns, .timeout, .refused, .unreachable, .closed, .daemonNotRunning, .muxDisabled, .unknown:
             return false
@@ -34,8 +37,9 @@ public enum SSHFailure: Equatable, Sendable {
     }
 
     /// Classify ssh's stderr. Case-insensitive substring rules, checked in
-    /// order so the most specific message wins. `passphraseNeeded` and
-    /// `pinNeeded` are never produced here; the app sets them from askpass.
+    /// order so the most specific message wins. `passphraseNeeded`,
+    /// `pinNeeded` and `passwordNeeded` are never produced here; the app sets
+    /// them from askpass.
     public static func classify(_ stderr: String) -> SSHFailure {
         let s = stderr.lowercased()
         if s.contains("remote host identification has changed") { return .hostKeyChanged }

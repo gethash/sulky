@@ -34,4 +34,14 @@ struct SSHFailureTests {
         #expect(SSHFailure.lastLine("Warning: Permanently added 'devbox' (ED25519) to the list of known hosts.\nberk@devbox: Permission denied (publickey).") == "berk@devbox: Permission denied (publickey).")
         #expect(SSHFailure.lastLine("\n\n") == nil)
     }
+
+    /// Only what no retry can fix waits for the person.
+    @Test func needsPerson() {
+        for f in [SSHFailure.hostKeyChanged, .hostKeyDeclined, .publicKeyDenied, .passphraseNeeded, .pinNeeded, .passwordNeeded] {
+            #expect(f.needsPerson, "\(f)")
+        }
+        for f in [SSHFailure.dns, .timeout, .refused, .unreachable, .closed, .daemonNotRunning, .muxDisabled, .unknown] {
+            #expect(!f.needsPerson, "\(f)")
+        }
+    }
 }
