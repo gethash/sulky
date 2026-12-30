@@ -6640,15 +6640,19 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var host: String
     public var os: String
     public var arch: String
+    public var machineId: String
+    public var home: String
     public var items: [CheckItem]
 
-    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", items: [CheckItem] = []) {
+    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", items: [CheckItem] = []) {
         self.daemon = daemon
         self.api = api
         self.owner = owner
         self.host = host
         self.os = os
         self.arch = arch
+        self.machineId = machineId
+        self.home = home
         self.items = items
     }
 
@@ -6659,6 +6663,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         case host
         case os
         case arch
+        case machineId = "machine_id"
+        case home
         case items
     }
 
@@ -6670,6 +6676,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
         os = try c.decodeIfPresent(String.self, forKey: .os) ?? ""
         arch = try c.decodeIfPresent(String.self, forKey: .arch) ?? ""
+        machineId = try c.decodeIfPresent(String.self, forKey: .machineId) ?? ""
+        home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
         items = try c.decodeIfPresent([CheckItem].self, forKey: .items) ?? []
     }
 }
@@ -7404,12 +7412,16 @@ public struct VersionResult: Codable, Sendable, Equatable {
     public var daemon: String
     public var methods: [String]
     public var recovering: Int
+    public var machineId: String
+    public var home: String
 
-    public init(api: Int = 0, daemon: String = "", methods: [String] = [], recovering: Int = 0) {
+    public init(api: Int = 0, daemon: String = "", methods: [String] = [], recovering: Int = 0, machineId: String = "", home: String = "") {
         self.api = api
         self.daemon = daemon
         self.methods = methods
         self.recovering = recovering
+        self.machineId = machineId
+        self.home = home
     }
 
     enum CodingKeys: String, CodingKey {
@@ -7417,6 +7429,8 @@ public struct VersionResult: Codable, Sendable, Equatable {
         case daemon
         case methods
         case recovering
+        case machineId = "machine_id"
+        case home
     }
 
     public init(from decoder: Decoder) throws {
@@ -7425,6 +7439,8 @@ public struct VersionResult: Codable, Sendable, Equatable {
         daemon = try c.decodeIfPresent(String.self, forKey: .daemon) ?? ""
         methods = try c.decodeIfPresent([String].self, forKey: .methods) ?? []
         recovering = try c.decodeIfPresent(Int.self, forKey: .recovering) ?? 0
+        machineId = try c.decodeIfPresent(String.self, forKey: .machineId) ?? ""
+        home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
     }
 }
 

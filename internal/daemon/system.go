@@ -41,7 +41,8 @@ func (d *Daemon) registerSystem() {
 		items = append(items, d.checkHarnesses(cfg)...)
 		items = append(items, checkCLI(owner), d.checkShims(), d.checkLeftovers(cfg))
 		host, _ := os.Hostname()
-		return api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, Items: items}, nil
+		machineID, home := hostIdentity()
+		return api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, Items: items}, nil
 	})
 }
 

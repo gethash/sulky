@@ -144,9 +144,15 @@ type SystemCheckResult struct {
 	API    int    `json:"api"`
 	Owner  string `json:"owner"` // who started the daemon: install | app | manual
 	// Where the daemon runs, for a client connected to a remote one.
-	Host  string      `json:"host"`
-	OS    string      `json:"os"`   // e.g. "macOS 26.2"
-	Arch  string      `json:"arch"` // e.g. arm64
+	Host string `json:"host"`
+	OS   string `json:"os"`   // e.g. "macOS 26.2"
+	Arch string `json:"arch"` // e.g. arm64
+	// MachineID is an app-specific hash of the daemon machine's id; a
+	// client compares it with its own to tell local from remote; empty
+	// when unknown.
+	MachineID string `json:"machine_id,omitempty"`
+	// Home is the daemon user's home directory on its machine.
+	Home  string      `json:"home,omitempty"`
 	Items []CheckItem `json:"items"`
 }
 
@@ -719,6 +725,12 @@ type VersionResult struct {
 	// its start (the API serves meanwhile; those sessions answer that
 	// they are being reattached).
 	Recovering int `json:"recovering,omitempty"`
+	// MachineID is an app-specific hash of the daemon machine's id; a
+	// client compares it with its own to tell local from remote; empty
+	// when unknown.
+	MachineID string `json:"machine_id,omitempty"`
+	// Home is the daemon user's home directory on its machine.
+	Home string `json:"home,omitempty"`
 }
 
 // StatusResult is a board snapshot; follow up with subscribe and apply

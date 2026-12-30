@@ -50,6 +50,7 @@ Where: `internal/daemon/`
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
 - `system.go`
+- `hostid.go` – the app-specific machine id and home api.version and system.check report (`hostIdentity`)
 - `settings.go`
 - `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order
 - `policy.go`
@@ -106,6 +107,7 @@ Where: `internal/daemon/`
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
 - `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
 - `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so
+- `hostid_test.go` – the machine id vectors: normalization and the app-specific hash
 
 Tests: none.
 

@@ -207,6 +207,10 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	defer unlock()
 
+	// The machine id and home are read once here, before the API serves,
+	// so the first api.version does not wait on ioreg.
+	hostIdentity()
+
 	// The system-end read (syslog on macOS, ~22 ms, up to 5 s) starts here
 	// and overlaps the rest of the start-up, the project sync above all;
 	// its result is waited for only where it is first needed, before
@@ -475,7 +479,8 @@ func (d *Daemon) register() {
 func (d *Daemon) registerClients() {
 	h := d.api.Handle
 	h(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
-		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering()}, nil
+		machineID, home := hostIdentity()
+		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
 	})
 	h(api.MStatus, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		rev := d.bus.Rev()

@@ -6161,6 +6161,9 @@
         "daemon": {
           "type": "string"
         },
+        "home": {
+          "type": "string"
+        },
         "host": {
           "type": "string"
         },
@@ -6172,6 +6175,9 @@
             "array",
             "null"
           ]
+        },
+        "machine_id": {
+          "type": "string"
         },
         "os": {
           "type": "string"
@@ -6778,6 +6784,12 @@
           "type": "integer"
         },
         "daemon": {
+          "type": "string"
+        },
+        "home": {
+          "type": "string"
+        },
+        "machine_id": {
           "type": "string"
         },
         "methods": {
