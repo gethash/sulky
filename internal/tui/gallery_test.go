@@ -317,6 +317,24 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 				}
 			}
 		}
+	case api.MApprovalAnswer: // a question: checked and said in words, like the daemon
+		var q api.ApprovalAnswerParams
+		json.Unmarshal(b, &q)
+		for _, r := range g.status.Rows {
+			for _, a := range r.Approvals {
+				if a.ID != q.ID || a.Question == nil {
+					continue
+				}
+				if q.Action == acp.ElicitAccept {
+					content, err := a.Question.ValidateAnswer(q.Answers)
+					if err != nil {
+						return &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+					}
+					a.Answer = a.Question.AnswerText(content)
+				}
+				res = a
+			}
+		}
 	case api.MSessionConfigure: // a stop: a locked one wants the person's yes, like the daemon
 		var q api.SessionConfigureParams
 		json.Unmarshal(b, &q)

@@ -65,6 +65,7 @@ const (
 	viewOutline   // T: the run's turns, each read in a pager
 	viewPlan      // i: the agent's plan, full screen
 	viewPrune     // W: prune workspaces and purge old archives
+	viewQuestion  // a on a question: the small form in the pane's place
 )
 
 type inputMode int
@@ -292,6 +293,7 @@ type Model struct {
 	subs        *subList
 	focus       *subFocus
 	rew         *rewindPick
+	qf          *questionForm // viewQuestion
 	outl        *outlinePick
 	// subTimeline: the subagent list shows the turn over time (t); the
 	// choice stays while sulky ui runs.
@@ -1008,6 +1010,13 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 			m.planClose()
 		}
 		return flash(msg.text, msg.err), true
+
+	case questionDoneMsg:
+		cmd := flash(msg.text, false)
+		if m.view == viewQuestion {
+			cmd = tea.Batch(m.questionClose(), cmd)
+		}
+		return cmd, true
 
 	case rewindTurnsMsg:
 		if r := m.rew; r != nil && r.sessionID == msg.sessionID {
@@ -1812,6 +1821,9 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.view == viewHelp {
 		return m.helpKey(key)
 	}
+	if m.view == viewQuestion && !(key == "?" && m.qf != nil && !m.qf.editing) {
+		return m.questionKey(k) // typing takes ? too
+	}
 	switch key {
 	case "ctrl+c":
 		return m, tea.Quit
@@ -2137,6 +2149,15 @@ func (m *Model) decideKey(key string, it item) tea.Cmd {
 	}
 	if len(it.approvals) == 0 {
 		return flash("no pending approval here", true)
+	}
+	if _, ok := questionOf(it); ok {
+		switch key {
+		case "a":
+			return m.questionOpen(it)
+		case "x":
+			return m.questionSkip(it)
+		}
+		return flash("a question has no always – a answers it", true)
 	}
 	a := it.approvals[0]
 	decision := map[string]string{"a": "allow_once", "A": "allow_always", "x": "reject_once"}[key]

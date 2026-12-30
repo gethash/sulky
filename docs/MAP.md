@@ -373,6 +373,9 @@ Where: `internal/tui/`
   - `outline_test.go`
   - `gallery_outline_test.go`: board 930
 - `plan.go` – `i`, the plan pager
+- `question.go` – a question with choices (board 931): `⏸ Choose` in the pane and CHOOSE in the Inbox, `a`'s form in the pane's place (digits, space, `o` free text, `←/→` between questions, `↩` sends with `approval.answer`), `x` skips, the trail's `Chose …`/`Skipped …` lines:
+  - `question_test.go`
+  - `gallery_questions_test.go`: board 931
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
   - `gallery_toolout_test.go`: board 912

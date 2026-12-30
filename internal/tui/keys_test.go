@@ -108,8 +108,10 @@ var keyScenes = map[keyScope]keyScene{
 	scopeTerminals: {concept: true, setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/round-tax"); key(t, m, "t", "j") }},
 	scopeSubagents: {concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "v") }},
 	scopeSubagent:  {concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "v", "enter") }},
-	scopeBeside:    {concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "v", "enter", "tab") }},
-	scopeComposer:  {setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/search-ui"); key(t, m, "p") }},
+	// On the second of three questions, the cursor on its second option.
+	scopeQuestion: {concept: true, data: questionsDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "a", "enter", "down") }},
+	scopeBeside:   {concept: true, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "v", "enter", "tab") }},
+	scopeComposer: {setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/search-ui"); key(t, m, "p") }},
 	scopeForm: {concept: true, setup: func(t *testing.T, m *Model) {
 		pick(m, "board", "shop/round-tax")
 		key(t, m, "N")
@@ -321,6 +323,9 @@ func fingerprint(m *Model, c *countConn) string {
 	if a := m.act; a != nil {
 		fmt.Fprintf(&b, " act=%+v/%v", a.sel, a.rng)
 	}
+	if f := m.qf; f != nil {
+		fmt.Fprintf(&b, " question=%d/%d/%v/%v/%v/%q", f.step, f.cursor, f.picks, f.texts, f.editing, f.err)
+	}
 	fmt.Fprintf(&b, " archOpen=%v", m.archOpen)
 	if it, ok := m.selectedAny(); ok && it.archived && m.archPanes[it.wsID] != nil {
 		p := m.archPanes[it.wsID]
@@ -398,6 +403,7 @@ var handlerScopes = map[string][]keyScope{
 	"startKey":        {scopeOptions},
 	"pickerKey":       {scopeOptions},
 	"termsKey":        {scopeTerminals},
+	"questionKey":     {scopeQuestion},
 	"subsKey":         {scopeSubagents},
 	"focusKey":        {scopeSubagent},
 	"besideKey":       {scopeBeside},
@@ -422,6 +428,9 @@ var notInHelp = map[string][]string{
 	"focusKey": {"p"},
 	// Editing a name: backspace is text editing, not a command.
 	"nameKey": {"backspace"},
+	// Typing into the question's free text: text editing, and ctrl+c quits
+	// as everywhere.
+	"questionKey": {"ctrl+c", "backspace", "ctrl+u"},
 }
 
 // packageFiles parses the package's non-test files.

@@ -32,7 +32,7 @@ func stagedHarnesses() []api.HarnessInfo {
 		{Name: "claude", Auth: "subscription", Installed: true, Version: "claude-agent-acp@0.31.0", Options: models("opus", "Opus 5.5", "sonnet", "Sonnet 5.5", "haiku", "Haiku 4.5")},
 		{Name: "codex", Auth: "subscription", Installed: true, Version: "codex-acp 0.9.1", Options: models("gpt-5.5-codex", "GPT-5.5 Codex")},
 		{Name: "antigravity", Auth: "subscription", Installed: true, Version: "agy 1.5.28", Options: models("gemini-4-hydrogen", "Gemini 4 Hydrogen")},
-		{Name: "opencode", Auth: "api_key", Installed: true, Version: "1.4.2", Options: models("sonnet-5.5", "Sonnet 5.5", "haiku-4.5", "Haiku 4.5")},
+		{Name: "opencode", Auth: "api_key", Installed: true, Version: "1.4.2", SkipEndsTurn: true, Options: models("sonnet-5.5", "Sonnet 5.5", "haiku-4.5", "Haiku 4.5")},
 	}
 }
 
