@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SulkyKit
 import SwiftUI
 import Testing
 @testable import Sulky
@@ -134,6 +135,27 @@ import Testing
         let pb = AppRuntime.pasteboard
         #expect(view.writeSelection(to: pb, types: [.URL, NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")]))
         #expect(pb.string(forType: .URL) == "https://example.com/x")
+    }
+
+    /// With the daemon on another machine (board 301): a path outside the
+    /// workspace is no link and its tooltip says why; one inside stays a
+    /// link (it opens the file tab), as does a web link; locally all stay.
+    @Test func aPathOnTheDaemonsMachineIsInert() {
+        let text = "see [notes](/home/berk/notes/a.md), [tax](/home/berk/w/shop/tax.ts) and [web](https://example.com)"
+        let leaves = MessageProse.leaves(messageBlocks(text))
+        func links(_ s: NSAttributedString) -> [String] {
+            var out: [String] = []
+            s.enumerateAttribute(.link, in: NSRange(location: 0, length: s.length)) { v, _, _ in
+                if let u = v as? URL { out.append(u.absoluteString) }
+            }
+            return out
+        }
+        let remote = ProseStyle.attributed(leaves, marks: [], files: DaemonFiles(local: false, host: "devbox", roots: ["/home/berk/w/shop"]))
+        #expect(links(remote) == ["/home/berk/w/shop/tax.ts", "https://example.com"])
+        let notes = (remote.string as NSString).range(of: "notes")
+        let tip = remote.attribute(.toolTip, at: notes.location, effectiveRange: nil) as? String
+        #expect(tip?.contains("devbox") == true)
+        #expect(links(ProseStyle.attributed(leaves, marks: [])).count == 3)
     }
 
     @Test func layoutMatchesTheTextItReplaces() {

@@ -467,7 +467,8 @@ final class HandSystemUITests: XCTestCase {
     /// ssh-guard`), adds the socket forward through it and titles say “on
     /// <host>”. The host is this very Mac (ssh to localhost with a key of the
     /// VM user); the app is told another Mac is “here”
-    /// (SULKY_TEST_LOCAL_HOST), since a daemon on the same host is not remote.
+    /// (SULKY_TEST_LOCAL_MACHINE_ID, and SULKY_TEST_LOCAL_HOST for the host
+    /// name), since a daemon on the same machine is not remote.
     @MainActor
     func testExternalDaemonOverAnSSHTunnel() async throws {
         let t = try await UITestApp()
@@ -478,6 +479,7 @@ final class HandSystemUITests: XCTestCase {
         defaults?.set(host, forKey: "externalSSHHost")
         defaults?.set(t.daemon.socket, forKey: "externalRemoteSocket")
         t.app.launchEnvironment["SULKY_TEST_LOCAL_HOST"] = "elsewhere"
+        t.app.launchEnvironment["SULKY_TEST_LOCAL_MACHINE_ID"] = "elsewhere"
         let uid = UInt32(getuid())
         let control = SSHCommand.controlPath(uid: uid, host: host, remote: t.daemon.socket)
         let local = SSHCommand.localSocket(uid: uid, host: host, remote: t.daemon.socket)

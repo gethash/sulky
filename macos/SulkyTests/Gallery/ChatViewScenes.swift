@@ -103,6 +103,16 @@ extension Fixtures {
     ![Totals in the cart](docs/cart-totals.png)
     """
 
+    /// Board 301's remote panel: an image and two file links an agent on
+    /// devbox names, one outside the workspace, one inside.
+    static let remotePaths = """
+    The cart page after the change – the screenshot is on devbox:
+
+    ![](/tmp/cart-after.png)
+
+    Details are in [/home/berk/notes/rounding.md](/home/berk/notes/rounding.md) and in [src/cart/tax.ts](/home/berk/w/shop/src/cart/tax.ts).
+    """
+
     static func message(_ seq: Int, _ text: String) -> Entry {
         Entry(seq: seq, ts: ago(30), kind: "message", text: text)
     }
@@ -125,6 +135,11 @@ extension Scenes {
         },
         GalleryScene(id: "301-markdown", source: .board, title: "Markdown in the transcript: every block of one agent message", width: 760) {
             AnyView(TranscriptBlockView(block: .message(Fixtures.message(5, Fixtures.everyBlock), trail: .none))
+                .font(.style(.body)).padding(16))
+        },
+        GalleryScene(id: "301-markdown-remote", source: .board, title: "Markdown in the transcript with a daemon on another machine: an image is a chip, a path outside the workspace is inert", width: 760) {
+            AnyView(TranscriptBlockView(block: .message(Fixtures.message(6, Fixtures.remotePaths), trail: .none))
+                .environment(\.daemonFiles, DaemonFiles(local: false, host: "devbox", roots: ["/home/berk/w/shop"]))
                 .font(.style(.body)).padding(16))
         },
         GalleryScene(id: "SourceChips", source: .component, title: "Sources an answer ends in: chips with the site's icon (letter tiles in the gallery, which fetches nothing) and the domain, wrapping", width: 760) {

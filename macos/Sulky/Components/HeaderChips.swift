@@ -629,9 +629,15 @@ private struct PopoverButton: View {
     let title: Text
     var shortcut = ""
     var enabled = true
+    /// The tooltip, here for why it is off.
+    var help: Text? = nil
     let action: () -> Void
 
     var body: some View {
+        if let help { button.help(help) } else { button }
+    }
+
+    private var button: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 title
@@ -693,7 +699,12 @@ struct RunPopover: View {
                                   enabled: script || run != nil) { runScript() }
                 }
                 if run?.running == true, row.workspace.portBase > 0 {
-                    PopoverButton(title: Text("Open in Browser", comment: "Header chip popover")) {
+                    // localhost is this Mac: a dev server on another machine
+                    // is not there until ports are forwarded.
+                    let here = model.filesAreLocal
+                    let host = model.remoteHost ?? String(localized: "another machine", comment: "Open in Browser's tooltip: the daemon's host while unknown")
+                    PopoverButton(title: Text("Open in Browser", comment: "Header chip popover"), enabled: here,
+                                  help: here ? nil : Text("The dev server runs on \(host); port forwarding comes later", comment: "Header chip popover: Open in Browser is off with a daemon on another machine")) {
                         if let url = URL(string: "http://localhost:\(String(row.workspace.portBase))") { NSWorkspace.shared.open(url) }
                     }
                 }

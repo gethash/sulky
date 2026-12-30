@@ -108,9 +108,9 @@ struct NewProjectSheet: View {
     }
 
     /// No folder has git (as found on this Mac): the project works
-    /// directly. Unknown with an external daemon, whose host has the folders.
+    /// directly. Unknown while the daemon runs on another machine, which has the folders.
     private var noGit: Bool {
-        guard !folders.isEmpty, !model.settings.useExternalDaemon else { return false }
+        guard !folders.isEmpty, model.filesAreLocal else { return false }
         return folders.allSatisfy { path in
             labels[path].map { $0.hasPrefix("no git") } ?? (Self.gitBranch(URL(filePath: path)) == nil)
         }
@@ -140,7 +140,7 @@ struct NewProjectSheet: View {
                             Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
                                 .font(.style(.code)).lineLimit(1).truncationMode(.middle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(verbatim: labels[path] ?? (model.settings.useExternalDaemon ? "" : Self.gitLabel(URL(filePath: path)))).font(.style(.meta)).foregroundStyle(Palette.dim).gridColumnAlignment(.trailing)
+                            Text(verbatim: labels[path] ?? (model.filesAreLocal ? Self.gitLabel(URL(filePath: path)) : "")).font(.style(.meta)).foregroundStyle(Palette.dim).gridColumnAlignment(.trailing)
                             Button { folders.removeAll { $0 == path } } label: {
                                 Image(systemName: "minus").font(.system(size: 10, weight: .semibold)).frame(width: 10, height: 14)
                             }
@@ -150,7 +150,7 @@ struct NewProjectSheet: View {
                     }
                 }
             }
-            if model.settings.useExternalDaemon {
+            if !model.filesAreLocal {
                 // The repos live on the daemon's host: typed, and git is the
                 // daemon's to find.
                 TypedPathField { p in

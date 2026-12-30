@@ -76,7 +76,7 @@ struct SubagentStrip: View {
         let s = model.session
         return SubagentTile(tile: t, nowMs: nowMs,
                             symbolKind: StripWords.symbolKind(t, entries: s.entries),
-                            paths: PathDisplay(root: s.row?.workspace.path ?? ""),
+                            paths: model.pathDisplay(root: s.row?.workspace.path ?? ""),
                             inLane: model.focusedSubagent == t.id, focused: focus == t.id, availableWidth: width)
             .contentShape(RoundedRectangle(cornerRadius: SubagentTile.radius))
             .onTapGesture {

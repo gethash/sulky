@@ -6,13 +6,9 @@ import SulkyKit
 /// only where it can work (`EditorAction`).
 extension AppModel {
     /// The daemon runs on another machine: its files are not on this Mac, so
-    /// no editor here can open them. Over SSH the daemon counts as remote
-    /// until `system.check` names its host (never a button that fails).
-    var editorRemote: Bool {
-        guard settings.useExternalDaemon else { return false }
-        if remoteHost != nil { return true }
-        return !settings.sshHost.isEmpty && daemonSystem == nil
-    }
+    /// no editor here can open them. Until its machine is known it counts
+    /// as remote (never a button that fails).
+    var editorRemote: Bool { !filesAreLocal }
 
     /// What Open in <editor> may do and say now.
     var editorAction: EditorAction {

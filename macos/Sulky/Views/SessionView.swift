@@ -211,7 +211,7 @@ struct TranscriptView: View {
         let ids = shown.map(\.id)
         let streaming = TranscriptBlock.streaming(blocks, running: model.session.turnRunning)
         let thinking = TranscriptBlock.streamingThought(blocks, running: model.session.turnRunning)
-        let paths = PathDisplay(root: model.session.row?.workspace.path ?? "")
+        let paths = model.pathDisplay(root: model.session.row?.workspace.path ?? "")
         let messages = shown.compactMap { block -> ProseSelection.Message? in
             guard case .message(let e, _) = block else { return nil }
             return .init(entry: e.seq, text: e.text, streaming: streaming == e.seq)
@@ -240,7 +240,7 @@ struct TranscriptView: View {
                 // Earlier runs pin no prompt: their blocks are no targets of
                 // the scroll, and the band stands for the shown run.
                 ForEach(model.session.earlierRuns.reversed()) { run in
-                    EarlierRunView(run: run, session: model.session,
+                    EarlierRunView(run: run, session: model.session, paths: paths,
                                    divider: run.id != model.session.earlierRuns.first?.id ? model.session.divider(run) : nil,
                                    open: model.session.turnFolds.open, runs: model.session.turnFolds.runs,
                                    steps: model.session.turnFolds.steps)
@@ -925,6 +925,7 @@ private struct EarlierLoader: View {
 private struct EarlierRunView: View, Equatable {
     let run: EarlierRun
     let session: SessionModel
+    let paths: PathDisplay
     let divider: String?
     /// The fold choices the run's blocks fold with (`TurnFolds`), passed in
     /// so equality sees a fold the person made in this run.
@@ -933,7 +934,7 @@ private struct EarlierRunView: View, Equatable {
     let steps: [String: Bool]
 
     static func == (a: Self, b: Self) -> Bool {
-        a.run == b.run && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.steps == b.steps && a.session === b.session
+        a.run == b.run && a.paths == b.paths && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.steps == b.steps && a.session === b.session
     }
 
     var body: some View {
@@ -943,7 +944,7 @@ private struct EarlierRunView: View, Equatable {
         .environment(\.markdownMemo, session.markdown)
         .environment(\.turnFolds, session.turnFolds)
         .environment(\.toolOutputs, session.runToolOutputs(run.id))
-        .environment(\.pathDisplay, PathDisplay(root: session.row?.workspace.path ?? ""))
+        .environment(\.pathDisplay, paths)
         .environment(\.startWarnings, run.session.warnings)
         .opacity(0.85)
         if let divider { RunDividerView(text: divider) }

@@ -419,7 +419,7 @@ struct HarnessSettings: View {
     }
 
     private var whereNote: String {
-        model.settings.useExternalDaemon
+        !model.filesAreLocal
             ? String(localized: "An external daemon is connected: the key goes to the keychain of the machine it runs on.", comment: "Settings › Harnesses: sheet note")
             : String(localized: "The daemon runs on this Mac. With an external daemon the key goes to that machine's keychain.", comment: "Settings › Harnesses: sheet note")
     }

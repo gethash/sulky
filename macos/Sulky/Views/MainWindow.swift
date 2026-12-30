@@ -36,6 +36,8 @@ struct MainWindow: View {
                 narrow(.width)
             }
             .modifier(FilesFollow())
+            // Paths agents name in its transcripts (board 301).
+            .modifier(DaemonFilesScope())
             // The view's name, and the project it is narrowed to.
             .navigationTitle(Text(verbatim: windowTitle))
             .toolbar(removing: .title)

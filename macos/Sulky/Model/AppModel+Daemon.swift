@@ -90,14 +90,58 @@ extension AppModel {
         }
     }
 
+    /// Whether the daemon's files are this Mac's: the one switch for every
+    /// place that opens, previews, drags or reveals a daemon path. The
+    /// bundled daemon's are; an external one's only when its machine id
+    /// (or, from an older daemon, its host name) is this Mac's. Unknown
+    /// counts as elsewhere (`RemoteRule`).
+    var filesAreLocal: Bool {
+        RemoteRule.filesAreLocal(external: settings.useExternalDaemon, daemonMachineID: daemonMachineID,
+                                 localMachineID: LocalMachine.id, daemonHost: daemonSystem?.host, localHost: localHost)
+    }
+
     /// “on devbox” in every title bar while an external daemon runs on
-    /// another machine: paths and terminals are remote then.
+    /// another machine: paths and terminals are remote then. Nil while the
+    /// daemon's host is unknown.
     var remoteHost: String? {
-        guard settings.useExternalDaemon, let host = daemonSystem?.host, !host.isEmpty else { return nil }
-        let there = host.split(separator: ".").first.map(String.init) ?? host
-        // Until this Mac's name is known, the daemon's host as is.
-        guard let here = localHost else { return there }
-        return there.caseInsensitiveCompare(here) == .orderedSame ? nil : there
+        let host = RemoteRule.remoteHost(external: settings.useExternalDaemon, daemonMachineID: daemonMachineID,
+                                         localMachineID: LocalMachine.id, daemonHost: daemonSystem?.host, localHost: localHost)
+        return host.map { $0.split(separator: ".").first.map(String.init) ?? $0 }
+    }
+
+    /// The daemon's machine id (`api.version`, else `system.check`); nil
+    /// from a daemon that predates it.
+    private var daemonMachineID: String? {
+        [version?.machineId, daemonSystem?.machineId].compactMap { $0 }.first { !$0.isEmpty }
+    }
+
+    /// The home folder on the daemon's machine while its files are
+    /// elsewhere ("" while unknown), nil while they are this Mac's:
+    /// what `PathDisplay` reads as `~`.
+    var remoteHome: String? {
+        guard !filesAreLocal else { return nil }
+        return [version?.home, daemonSystem?.home].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+    }
+
+    /// Paths short against `root` and the home of the daemon's machine.
+    func pathDisplay(root: String) -> PathDisplay {
+        PathDisplay(root: root, remoteHome: remoteHome)
+    }
+
+    /// What the transcript of workspace `ref` may do with a path an agent
+    /// names (board 301): with the daemon's files elsewhere, the repos whose
+    /// files open in sulky's own file tab.
+    func daemonFiles(ref: String?) -> DaemonFiles {
+        guard !filesAreLocal else { return DaemonFiles() }
+        let roots = ref.flatMap { row(for: $0) }?.workspace.repos.map(\.path) ?? []
+        return DaemonFiles(local: false, host: remoteHost, roots: roots)
+    }
+
+    /// A file link in workspace `ref`'s transcript: the workspace in the
+    /// main window, the file as its tab (read through the daemon).
+    func openLinkedFile(ref: String, root: String, path: String) {
+        if selectedRef != ref { showWorkspace(ref) }
+        files.openTab(.file(repo: root, path: path), keep: false)
     }
 
     /// Install Command Line Tool…: links /usr/local/bin/sulky to the helper.

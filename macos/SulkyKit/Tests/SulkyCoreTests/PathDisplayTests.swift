@@ -19,6 +19,18 @@ struct PathDisplayTests {
         #expect(d.short("relative/path") == "relative/path")
     }
 
+    /// A daemon on another machine: its home reads `~`, this Mac's does
+    /// not; unknown, no `~` at all; local, this Mac's home as before.
+    @Test func theDaemonsHomeWhenItsFilesAreElsewhere() {
+        let there = PathDisplay(root: "/home/berk/w", remoteHome: "/home/berk")
+        #expect(there.short("/home/berk/notes/a.md") == "~/notes/a.md")
+        #expect(there.short("/home/berk/w/src/a.ts") == "src/a.ts")
+        #expect(there.short(NSHomeDirectory() + "/x") == NSHomeDirectory() + "/x")
+        let unknown = PathDisplay(remoteHome: "")
+        #expect(unknown.short("/home/berk/notes/a.md") == "/home/berk/notes/a.md")
+        #expect(PathDisplay(root: "/w", remoteHome: nil) == PathDisplay(root: "/w"))
+    }
+
     @Test func privateTmpAndVarLoseTheirPrefix() {
         #expect(d.short("/private/tmp/claude-501/x") == "/tmp/claude-501/x")
         #expect(d.short("/private/var/folders/x") == "/var/folders/x")

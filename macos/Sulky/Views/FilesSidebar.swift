@@ -483,7 +483,7 @@ struct FileLensTree: View {
                 if n.dir { files.setExpanded(n, !files.expanded.contains(n.id)) } else { open(n, tree: tree, keep: false) }
             },
             quickLook: { n in
-                guard !n.dir, !model.settings.useExternalDaemon else { return false }
+                guard !n.dir, model.filesAreLocal else { return false }
                 quickLook = URL(fileURLWithPath: FileTreeView.absolute(n))
                 return true
             },
@@ -494,7 +494,7 @@ struct FileLensTree: View {
                         files.openTab(changed ? .filePatch(repo: repo.path, path: path) : .file(repo: repo.path, path: path), keep: true)
                     }
             },
-            url: { URL(fileURLWithPath: FileTreeView.absolute($0)) },
+            url: { model.filesAreLocal ? URL(fileURLWithPath: FileTreeView.absolute($0)) : nil },
             key: { e, _ in lensKey(e) })
     }
 
@@ -530,7 +530,7 @@ struct FileLensTree: View {
         if !n.path.isEmpty {
             out.append(.item(String(localized: "Copy Relative Path", comment: "File tree menu")) { FileTreeView.copy(n.path) })
         }
-        if !model.settings.useExternalDaemon {
+        if model.filesAreLocal {
             out.append(.item(String(localized: "Reveal in Finder", comment: "File tree menu")) { FileTreeView.reveal(n) })
         }
         return out

@@ -172,7 +172,7 @@ struct FileTreeView: View {
                 Task { await model.openInEditor(ref: row.ref, repo: n.repo.repoId, path: n.path) }
             })
         }
-        if !model.settings.useExternalDaemon {
+        if model.filesAreLocal {
             out.append(.item(String(localized: "Reveal in Finder", comment: "File tree menu")) { reveal(n) })
         }
         out += [
@@ -208,7 +208,7 @@ struct FileTreeView: View {
         if !n.path.isEmpty {
             out.append(.item(String(localized: "Copy Relative Path", comment: "File tree menu")) { copy(n.path) })
         }
-        if !model.settings.useExternalDaemon {
+        if model.filesAreLocal {
             out.append(.item(String(localized: "Reveal in Finder", comment: "File tree menu")) { reveal(n) })
         }
         return out
@@ -241,12 +241,12 @@ struct FileTreeView: View {
             doubleClick: { n in if !clickOpens, !n.dir { open(n.repo, n.path) } },
             activate: { n in activate(n) },
             quickLook: { n in
-                guard !n.dir, !model.settings.useExternalDaemon else { return false }
+                guard !n.dir, model.filesAreLocal else { return false }
                 quickLook = URL(fileURLWithPath: absolute(n))
                 return true
             },
             menu: { n in menu(n, tree: tree) },
-            url: { n in URL(fileURLWithPath: absolute(n)) })
+            url: { n in model.filesAreLocal ? URL(fileURLWithPath: absolute(n)) : nil })
     }
 
     private func select(_ n: Node?) {
@@ -485,8 +485,9 @@ struct FileOutline: NSViewRepresentable {
         /// Space; false when there is nothing to look at.
         let quickLook: (FileTree.Node) -> Bool
         let menu: (FileTree.Node) -> [MenuEntry]
-        /// What a drag carries: the file's URL.
-        let url: (FileTree.Node) -> URL
+        /// What a drag carries: the file's URL; nil: no drag (the daemon's
+        /// files are on another machine, so no URL here names them).
+        let url: (FileTree.Node) -> URL?
         /// Keys before the outline's own (the files browser's lenses); true
         /// when taken. The selected row, if any.
         var key: ((NSEvent, FileTree.Node?) -> Bool)? = nil
@@ -629,7 +630,7 @@ struct FileOutline: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
             guard let item = item as? Item, let p = parent, !item.node.root else { return nil }
-            return p.actions.url(item.node) as NSURL
+            return p.actions.url(item.node).map { $0 as NSURL }
         }
 
         // MARK: What the person does
