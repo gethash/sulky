@@ -27,7 +27,7 @@ import (
 )
 
 // DefaultClaudeCommand is the pinned Claude ACP adapter (see docs/spikes/claude-code.md).
-var DefaultClaudeCommand = []string{"npx", "-y", "@agentclientprotocol/claude-agent-acp@0.117.0"}
+var DefaultClaudeCommand = []string{"npx", "-y", "@agentclientprotocol/claude-agent-acp@0.120.1"}
 
 // DefaultAntigravityCommand runs Antigravity CLI's own ACP server; agy has
 // no npm package to pin and updates itself (`agy update`;
@@ -35,7 +35,7 @@ var DefaultClaudeCommand = []string{"npx", "-y", "@agentclientprotocol/claude-ag
 var DefaultAntigravityCommand = []string{"agy", "acp"}
 
 // DefaultCodexCommand is the pinned Codex ACP adapter (docs/spikes/codex.md).
-var DefaultCodexCommand = []string{"npx", "-y", "@agentclientprotocol/codex-acp@2.13.0"}
+var DefaultCodexCommand = []string{"npx", "-y", "@agentclientprotocol/codex-acp@2.18.0"}
 
 type Config struct {
 	Daemon  Daemon             `toml:"daemon"`

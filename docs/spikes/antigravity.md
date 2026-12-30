@@ -122,3 +122,38 @@ Observed in sulky's own `events.jsonl` logs (74 `run_command` calls, no probe). 
 - `/compact` as prompt text runs for about 2.7 s and reports nothing of its own: no tool call, no text, no `session_info_update`; only a `usage_update` whose `used` grew (11751 → 13052, `turnUsage` 3121 input + 9540 cached read, 391 output), then `end_turn`. The context number therefore does not show the compaction.
 - **Implemented:** the fold counts a person's `/compact` prompt (alone or with words after it) that ends with `end_turn` as a compaction when the turn reported none (`Session.compacted_at`), for every harness. A compaction Antigravity starts on its own stays unseen.
 
+## Questions with choices (agy 1.6.2)
+
+Probed 2026-12-28 with `agy acp` 1.6.2 (default model), `spike/m0`, one prompt asking for a colour, once with `-caps '{"elicitation":{"form":{}}}'` and once without.
+
+- agy's tool is `ask_question` (tool call `kind: other`, title "Run ask_question").
+- **With `clientCapabilities.elicitation.form`** it becomes `elicitation/create`:
+
+  ```json
+  {"mode":"form","toolCallId":"call_…","message":"The agent has a question.","requestedSchema":{"type":"object","properties":{
+    "q1":{"type":"string","title":"Which colour should the button be?","oneOf":[{"const":"1","title":"red"},{"const":"2","title":"green"},{"const":"3","title":"blue"}]},
+    "q1_other":{"type":"string","title":"Other","description":"Optional free-form answer to: Which colour should the button be?"}}}}
+  ```
+
+  Fields `q<n>` (from 1) and `q<n>_other`; the question is the field's `title`, the option `const` is its number and the label is only the `title`, so an answer must send the `const`. No option descriptions. Refused by the client (`-32601`), agy wrote the question and its numbered options as text and ended the turn (`end_turn`).
+- **Without the capability** agy also writes the question with numbered options as text (`[1] red`, …) and ends the turn; the `ask_question` call stays `pending`, no update ends it.
+
+- **Answers, probed 2026-12-29** (`spike/m0 -elicit`): `accept` with `{"q1": "1"}` completes the tool call and agy uses "red". `decline` and `cancel` also complete it; agy reads both as "User Skipped" and ends the turn with `end_turn`. **An accepted label instead of the number** (`{"q1": "green"}`) is read as skipped too, without an error: an answer must send the option's `const`.
+- **A harness that dies with the question open** (SIGKILL 20 s after the prompt): after `session/resume` nothing asks again; asked, agy says the question was cancelled. An open permission request behaves the same: not asked again, the command never ran.
+
+## Resume (agy 1.6.2)
+
+Probed 2026-12-29 with `spike/m0 -resume`, default model: one turn ("remember the word kiwi", mode `plan`), a new process, `session/resume`, a follow-up prompt.
+
+- **No replay:** the answer came after 1.6–1.9 s with no `session/update` before it.
+- **Answer:** `{sessionId, models, modes, configOptions, _meta}`.
+- **Context kept** ("kiwi"); model kept; **mode not**: back to `default` (as after `session/load`, see [Load, Resume, Lock](#load-resume-lock)).
+- **Unknown id:** `-32603 Failed to read session <id>; retry, or load it with session/load`.
+
+## Update to agy 1.6.5
+
+Probed 2026-12-30 after `agy update` (1.6.2 → 1.6.5), default model, `spike/m0`. agy has no pin in sulky (`agy acp` from the PATH).
+
+- **`initialize`:** the same capabilities as 1.6.2.
+- **Questions:** the same form (`q1` with numbered `const`, `q1_other`, `message` "The agent has a question."); `accept` with `"1"` gives "red", `decline` reads as skipped, `end_turn`.
+- **Resume:** as with 1.6.2: no replay (answer after 1.9 s), context kept.

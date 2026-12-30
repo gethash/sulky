@@ -114,7 +114,7 @@ tool   = "sulky.commit"         # one MCP tool by name, <server>.<tool>
 action = "allow"
 
 [harness.claude]                # only needed to override the built-in values
-command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.117.0"]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.120.1"]
 auth    = "subscription"        # subscription | api_key | provider
 
 [harness.opencode]

@@ -3,6 +3,8 @@
 //
 //	go run ./spike/m0 -cwd /tmp/sk-spike -prompt "Create hello.txt" -approve allow_once
 //	go run ./spike/m0 -cwd /tmp/sk-spike -load <sessionId> -prompt "What did you just do?"
+//	go run ./spike/m0 -cwd /tmp/sk-spike -resume <sessionId> -prompt "Which word did I ask you to remember?"
+//	go run ./spike/m0 -cwd /tmp/sk-spike -caps '{"elicitation":{"form":{}}}' -elicit first -prompt "Ask me which colour the button should be"
 //	go run ./spike/m0 -cwd /tmp/sk-spike -cursors -prompts "say one|say two" -fork 1 -forkprompt "What did I say?"
 package main
 
@@ -19,6 +21,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -32,6 +36,9 @@ func main() {
 		links   = flag.String("link", "", "comma-separated files sent with the first prompt as resource_link blocks: path[#fragment][=name]")
 		approve = flag.String("approve", "", "auto-answer permissions: allow_once|allow_always|reject_once|... (empty: ask on stdin)")
 		load    = flag.String("load", "", "session id to load instead of creating a new one")
+		resume  = flag.String("resume", "", "session id to resume (session/resume, no history replay expected) instead of creating a new one")
+		elicit  = flag.String("elicit", "", "answer elicitation/create: first (first option of every choice field) | accept:<content json> | decline | cancel | stdin (empty: refuse with -32601)")
+		killAt  = flag.Duration("kill-after", 0, "SIGKILL the harness's process group this long after the first prompt went out, then exit (a harness that dies mid-turn)")
 		logPath = flag.String("log", "spike/m0/spike.jsonl", "raw frame log")
 		agent   = flag.String("agent", "npx -y @agentclientprotocol/claude-agent-acp@0.113.0", "agent command")
 		model   = flag.String("model", "", "model value to set via session/set_config_option")
@@ -71,13 +78,15 @@ func main() {
 	parts := strings.Fields(*agent)
 	cmd := exec.Command(parts[0], parts[1:]...)
 	cmd.Dir = abs
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // npx starts the adapter as a child: kill the group
 	cmd.Stderr, _ = os.Create("spike/m0/agent.stderr.log")
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {
 		fatal(err.Error())
 	}
-	defer func() { _ = cmd.Process.Kill() }()
+	killGroup := func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	defer killGroup()
 
 	tr := &acp.StdioTransport{W: stdin, Tap: func(f []byte) { logFrame("out", f) }}
 	conn := acp.NewConn(tr, fmt.Sprintf("spike%d", time.Now().Unix()))
@@ -86,7 +95,11 @@ func main() {
 	var cursorMu sync.Mutex
 	var cursorIDs []string
 	var cancelOnce sync.Once
+	var updates atomic.Int64 // session/update frames seen, to tell a replay before a load or resume answer
 	conn.OnNotification = func(m *acp.Message) {
+		if m.Method == acp.MethodSessionUpdate {
+			updates.Add(1)
+		}
 		if m.Method != acp.MethodSessionUpdate {
 			fmt.Printf("\n[notify %s] %s\n", m.Method, trunc(string(m.Params), 300))
 			return
@@ -136,6 +149,16 @@ func main() {
 		}
 	}
 	conn.OnRequest = func(m *acp.Message) bool {
+		if m.Method == "elicitation/create" && *elicit != "" {
+			fmt.Printf("\n[ELICITATION] %s\n", trunc(string(m.Params), 4000))
+			go func() {
+				res := elicitAnswer(*elicit, m.Params, stdinReader)
+				b, _ := json.Marshal(res)
+				fmt.Printf("  -> %s\n", b)
+				_ = conn.Respond(m.ID, res)
+			}()
+			return true
+		}
 		if m.Method != acp.MethodRequestPermission {
 			fmt.Printf("\n[agent request %s] %s\n", m.Method, trunc(string(m.Params), 300))
 			return false
@@ -203,16 +226,29 @@ func main() {
 	pretty("initialize", ini)
 
 	var sessionID string
-	if *load != "" {
+	if *resume != "" {
+		var sc map[string]json.RawMessage
+		_ = json.Unmarshal(ini.AgentCapabilities.SessionCapabilities, &sc)
+		if _, ok := sc["resume"]; !ok {
+			fmt.Println("agent does NOT advertise sessionCapabilities.resume")
+		}
+		start, before := time.Now(), updates.Load()
+		var res json.RawMessage
+		if err := conn.Call(ctx, "session/resume", acp.LoadSessionParams{SessionID: *resume, CWD: abs, MCPServers: []acp.MCPServer{}}, &res); err != nil {
+			fatal("session/resume: " + err.Error())
+		}
+		fmt.Printf("\n[session/resume ok in %s, %d session/update frames before the answer] %s\n", time.Since(start), updates.Load()-before, trunc(string(res), 3000))
+		sessionID = *resume
+	} else if *load != "" {
 		if !ini.AgentCapabilities.LoadSession {
 			fmt.Println("agent does NOT advertise loadSession")
 		}
-		start := time.Now()
+		start, before := time.Now(), updates.Load()
 		var res json.RawMessage
 		if err := conn.Call(ctx, acp.MethodSessionLoad, acp.LoadSessionParams{SessionID: *load, CWD: abs, MCPServers: []acp.MCPServer{}}, &res); err != nil {
 			fatal("session/load: " + err.Error())
 		}
-		fmt.Printf("\n[session/load ok in %s] %s\n", time.Since(start), trunc(string(res), 1500))
+		fmt.Printf("\n[session/load ok in %s, %d session/update frames before the answer] %s\n", time.Since(start), updates.Load()-before, trunc(string(res), 1500))
 		sessionID = *load
 	} else {
 		var ns acp.NewSessionResult
@@ -262,9 +298,21 @@ func main() {
 		go func() { time.Sleep(d); setOption(id, value) }()
 	}
 
+	var killOnce sync.Once
 	send := func(text string) {
 		var pr acp.PromptResult
 		start := time.Now()
+		if *killAt > 0 {
+			killOnce.Do(func() {
+				go func() {
+					time.Sleep(*killAt)
+					fmt.Printf("\n[SIGKILL the harness after %s; session %s]\n", *killAt, sessionID)
+					killGroup()
+					time.Sleep(200 * time.Millisecond)
+					os.Exit(0)
+				}()
+			})
+		}
 		blocks := []any{acp.TextBlock(text)}
 		blocks = append(blocks, attachments(*attach, *links)...)
 		*attach, *links = "", "" // only with the first prompt
@@ -346,6 +394,68 @@ func main() {
 			send(t)
 		}
 	}
+}
+
+// elicitAnswer builds the answer to an elicitation/create request as the
+// -elicit flag says: first picks the first option of every choice field
+// (a multiple choice as a one-element array) and leaves free text out.
+func elicitAnswer(how string, params json.RawMessage, in *bufio.Reader) map[string]any {
+	if how == "stdin" {
+		fmt.Print("answer (first | decline | cancel | accept:<json>): ")
+		line, _ := in.ReadString('\n')
+		how = strings.TrimSpace(line)
+	}
+	switch {
+	case how == "decline" || how == "cancel":
+		return map[string]any{"action": how}
+	case strings.HasPrefix(how, "accept:"):
+		var content map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(how, "accept:")), &content); err != nil {
+			fmt.Println("  accept: not a JSON object:", err)
+		}
+		return map[string]any{"action": "accept", "content": content}
+	}
+	type option struct {
+		Const any `json:"const"`
+	}
+	var p struct {
+		RequestedSchema struct {
+			Properties map[string]struct {
+				Type  string   `json:"type"`
+				OneOf []option `json:"oneOf"`
+				AnyOf []option `json:"anyOf"`
+				Enum  []any    `json:"enum"`
+				Items struct {
+					AnyOf []option `json:"anyOf"`
+					OneOf []option `json:"oneOf"`
+					Enum  []any    `json:"enum"`
+				} `json:"items"`
+			} `json:"properties"`
+		} `json:"requestedSchema"`
+	}
+	_ = json.Unmarshal(params, &p)
+	first := func(opts []option, enum []any) any {
+		if len(opts) > 0 {
+			return opts[0].Const
+		}
+		if len(enum) > 0 {
+			return enum[0]
+		}
+		return nil
+	}
+	content := map[string]any{}
+	for name, f := range p.RequestedSchema.Properties {
+		if f.Type == "array" {
+			if v := first(append(f.Items.AnyOf, f.Items.OneOf...), f.Items.Enum); v != nil {
+				content[name] = []any{v}
+			}
+			continue
+		}
+		if v := first(append(f.OneOf, f.AnyOf...), f.Enum); v != nil {
+			content[name] = v
+		}
+	}
+	return map[string]any{"action": "accept", "content": content}
 }
 
 func asErr(err error, target **acp.Error) bool {
