@@ -22,6 +22,10 @@ Below 100 columns the views shrink to their keys (`1 2 3 4`), and where even tha
 - `[` and `]` in Board, Git and Activity step to the previous and next project in the order of Projects (the order of `[sidebar]`, which `sulky project move` sets); after the last, and before the first, comes every project again.
 - `esc` there widens a narrowed view to every project; on every project it goes back to the Inbox. `q` goes back to the Inbox, and quits in the Inbox. `ctrl+c` quits from everywhere.
 
+### A daemon on another machine
+
+With `--socket` or `SULKY_SOCKET` (a socket forwarded over SSH, or the app's Open TUI) `sulky ui` compares the daemon's machine id with this machine's; with the default socket the daemon is always local. When the ids differ, line 1 names the host, `sulky_ on devbox · needs you 2`. `o` starts no editor here and prints instead where the files are, `o: the files are on devbox – open them there: /home/berk/.sulky/worktrees/shop/cart-tax` (remote editors come later). Attached files go as their content: images (PNG, JPEG, GIF, WebP) up to 5 MB and text up to 1 MB, 20 MB together. Every other file stays here, and the composer marks it with a red dot and the reason (`● build.log stays here – too large for devbox · 7.2 MB`). The prompt goes without them.
+
 ## Four views
 
 ### Inbox

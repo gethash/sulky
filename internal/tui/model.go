@@ -222,7 +222,11 @@ type Model struct {
 	// through the path line, attaching = that line is open).
 	attachments []string
 	attaching   bool
-	picker      *picker
+	// attPlan: the attachments as a daemon on another machine gets them
+	// (remote.go), read when one is added; nil for a local daemon.
+	attPlan []remoteAtt
+	machine machine // where the daemon runs (board 932)
+	picker  *picker
 	// harnesses: harness.list, for what a workspace proposal would start
 	// (its agent's billing and model names); asked once one is in the inbox.
 	harnesses      []api.HarnessInfo
@@ -269,6 +273,7 @@ type Model struct {
 	flash          string
 	flashErr       bool
 	flashBusy      bool            // the flash is dim, with no mark: what is under way, or why a key did nothing
+	flashPlain     string          // the busy flash's tail drawn plain (o's host path); ignored once the flash no longer ends in it
 	fetching       map[string]bool // projects with a project.fetch in flight
 	openingPR      map[string]bool // workspace refs with a workspace.pr in flight
 	flashAt        time.Time
@@ -354,10 +359,10 @@ type turnFacts struct {
 }
 
 // New creates the model.
-func New(dial Dialer, execFn ExecFunc) *Model {
+func New(dial Dialer, execFn ExecFunc, opts ...Option) *Model {
 	ti := newInput()
 	ti.CharLimit = 4000
-	return &Model{
+	m := &Model{
 		dial: dial, exec: execFn, after: tea.Tick, now: time.Now, input: ti, ta: newComposer(),
 		transcripts: map[string]*transcript{}, subscribed: map[string]bool{}, details: map[string]*wsDetail{},
 		options:       map[string]api.SessionOptionsResult{},
@@ -366,7 +371,12 @@ func New(dial Dialer, execFn ExecFunc) *Model {
 		folded:        map[string]bool{}, plannerOpen: map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
 		turns:    map[string]*turnFacts{},
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
+		machine: machine{localID: localID},
 	}
+	for _, o := range opts {
+		o(m)
+	}
+	return m
 }
 
 // ---- messages ----
@@ -728,7 +738,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.paste(msg)
 	}
 	// Each group handles its own message types; no type is in two.
-	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline} {
+	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline, m.updateMachine} {
 		if cmd, ok := update(msg); ok {
 			return m, cmd
 		}
@@ -763,7 +773,7 @@ func (m *Model) updateConn(msg tea.Msg) (tea.Cmd, bool) {
 				delete(m.transcripts, id)
 			}
 		}
-		return tea.Batch(waitEvent(m.conn), m.fetchSnapshot()), true
+		return tea.Batch(waitEvent(m.conn), m.fetchSnapshot(), m.checkMachine()), true
 
 	case disconnectedMsg:
 		m.connected = false
@@ -2291,6 +2301,9 @@ func (m *Model) workspaceKey(key string, it item) tea.Cmd {
 	case "r":
 		return m.execAttach("ws", "run", it.ref)
 	case "o":
+		if m.remote() {
+			return m.openThere(it.ref)
+		}
 		if !m.editorAvailable() {
 			return flash("no editor found – set [editor] in config.toml", true)
 		}
@@ -2808,22 +2821,28 @@ func cleanPath(p string) string {
 	return b.String()
 }
 
-// apiAttachments turns the composer's paths into attachments: ~ and
-// relative paths resolved here, where the person typed them.
+// apiAttachments turns the composer's paths into attachments for a daemon
+// on this machine, which reads the files itself.
 func apiAttachments(paths []string) []api.Attachment {
 	var out []api.Attachment
 	for _, p := range paths {
-		if rest, ok := strings.CutPrefix(p, "~/"); ok {
-			if home, err := os.UserHomeDir(); err == nil {
-				p = filepath.Join(home, rest)
-			}
-		}
-		if abs, err := filepath.Abs(p); err == nil {
-			p = abs
-		}
-		out = append(out, api.Attachment{Path: p})
+		out = append(out, api.Attachment{Path: localPath(p)})
 	}
 	return out
+}
+
+// localPath resolves a path as typed in the composer: ~ and relative
+// paths are resolved here, where the person typed them.
+func localPath(p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			p = filepath.Join(home, rest)
+		}
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	return p
 }
 
 func (m *Model) closeInput() {
@@ -2890,6 +2909,7 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "enter":
 			if p := cleanPath(m.input.Value()); p != "" {
 				m.attachments = append(m.attachments, p)
+				m.planAttachments()
 			}
 			m.attaching = false
 			if m.mode == inputNewForm {
@@ -3054,7 +3074,7 @@ func busy(s *store.Session) bool {
 // replaced.
 func (m *Model) send(it item, d draft) tea.Cmd {
 	s, title, ref := it.session, wsTitle(it.ws), it.ref
-	text, atts := d.text, apiAttachments(d.paths)
+	text, atts := d.text, m.sendAttachments(d.paths)
 	failed := func(err string) tea.Msg { return draftFailedMsg{ref: ref, d: d, err: err} }
 	switch {
 	case s != nil && s.EndedAt == 0 && s.State != attention.External:
@@ -3131,6 +3151,7 @@ func (m *Model) reopenDraft(msg draftFailedMsg) tea.Cmd {
 	m.ta.SetValue(msg.d.text)
 	m.ta.CursorEnd()
 	m.attachments = msg.d.paths
+	m.planAttachments()
 	m.resizeComposer()
 	return tea.Batch(cmd, errFlash)
 }

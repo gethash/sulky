@@ -98,3 +98,14 @@ func Identity() (machineID, home string) {
 	})
 	return identity.machineID, identity.home
 }
+
+// Remote tells whether a daemon runs on another machine: only a socket
+// that was overridden (--socket, $SULKY_SOCKET) can lead elsewhere, and
+// then differing ids say so. Fail closed: a missing id on either side
+// counts as remote, so no client takes the daemon's files for its own.
+func Remote(overridden bool, daemonID, localID string) bool {
+	if !overridden {
+		return false
+	}
+	return daemonID == "" || localID == "" || daemonID != localID
+}

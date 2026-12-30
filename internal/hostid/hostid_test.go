@@ -19,3 +19,26 @@ func TestMachineID(t *testing.T) {
 		}
 	}
 }
+
+// TestRemote: the socket override and the two machine ids decide whether
+// a daemon runs on another machine.
+func TestRemote(t *testing.T) {
+	for _, c := range []struct {
+		name              string
+		overridden        bool
+		daemonID, localID string
+		want              bool
+	}{
+		{"default socket", false, "", "", false},
+		{"default socket with ids", false, "abc", "def", false},
+		{"same machine", true, "abc", "abc", false},
+		{"different machines", true, "abc", "def", true},
+		{"daemon id missing", true, "", "abc", true},
+		{"local id missing", true, "abc", "", true},
+		{"both ids missing", true, "", "", true},
+	} {
+		if got := Remote(c.overridden, c.daemonID, c.localID); got != c.want {
+			t.Errorf("%s: Remote(%v, %q, %q) = %v, want %v", c.name, c.overridden, c.daemonID, c.localID, got, c.want)
+		}
+	}
+}

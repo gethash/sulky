@@ -49,16 +49,22 @@ func uiCmd() *cobra.Command {
 			// The TUI's children (sulky ws term, …) run this binary
 			// again; when the socket is overridden they must reach the
 			// same one, so they get SULKY_SOCKET.
+			// Only an overridden socket may lead to a daemon on another
+			// machine; then the TUI compares machine ids (board 932).
 			selfExec := tui.SelfExec()
-			if socket, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv); err == nil && overridden && selfExec != nil {
-				inner := selfExec
-				selfExec = func(args ...string) *exec.Cmd {
-					cmd := inner(args...)
-					cmd.Env = append(os.Environ(), "SULKY_SOCKET="+socket)
-					return cmd
+			var opts []tui.Option
+			if socket, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv); err == nil && overridden {
+				opts = append(opts, tui.OtherSocket())
+				if selfExec != nil {
+					inner := selfExec
+					selfExec = func(args ...string) *exec.Cmd {
+						cmd := inner(args...)
+						cmd.Env = append(os.Environ(), "SULKY_SOCKET="+socket)
+						return cmd
+					}
 				}
 			}
-			p := tea.NewProgram(tui.New(dial, selfExec), tea.WithColorProfile(profile))
+			p := tea.NewProgram(tui.New(dial, selfExec, opts...), tea.WithColorProfile(profile))
 			_, err = p.Run()
 			return err
 		},

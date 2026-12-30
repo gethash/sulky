@@ -645,7 +645,7 @@ func (m *Model) submitForm() tea.Cmd {
 	}
 	text := strings.TrimSpace(m.ta.Value())
 	paths := m.attachments
-	atts := apiAttachments(paths)
+	atts := m.sendAttachments(paths)
 	if h := f.goesTo(); h != nil {
 		m.closeForm()
 		m.selectRef = h.Workspace
@@ -785,7 +785,10 @@ func (m *Model) formView() string {
 		}
 		lines = append(lines, indent+sDim.Render(p))
 	}
-	if len(m.attachments) > 0 {
+	switch {
+	case len(m.attachments) > 0 && m.remote():
+		lines = append(lines, m.remoteAttachmentNotes()...)
+	case len(m.attachments) > 0:
 		var names []string
 		for _, a := range m.attachments {
 			names = append(names, filepath.Base(a))

@@ -24,7 +24,7 @@ Where: `cmd/sulky/`
 - `search.go`
 - `term.go` – terminal attach
 - `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
-- `remote.go` – whether the daemon the CLI talks to runs on another machine
+- `remote.go` – whether the daemon the CLI talks to runs on another machine (the rule is `hostid.Remote`)
 - `ui.go` – the TUI
 - `install.go` – launchd agent or systemd user unit
 
@@ -179,7 +179,7 @@ Where: `internal/attention/`
   - also an Approve Plan request's detail
 - `options.go`
 - `attach.go`
-- `remote.go` – attachments sent as content to a daemon on another machine (`ContentAttachment`, `ContentCost`)
+- `remote.go` – attachments sent as content to a daemon on another machine (`ContentAttachment`, `ContentCost`, `ContentRefusal` for a UI's short reason)
 - `stops.go`
 - `policy.go`
 - `rollup.go` – rollup, inbox order
@@ -416,6 +416,7 @@ Where: `internal/tui/`
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
+- `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` printing the host path, attachments as content or staying here with their reason
 
 Tests:
 
@@ -435,6 +436,7 @@ Tests:
   - `prune_test.go`: the screen's keys, reports and confirm
   - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
   - `gallery_agentws_test.go`: boards 917/918 and 929 (`planner-group*`, a planner's group in Needs you), with `planner_test.go`
+  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o`, attachments, with `remote_test.go`
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
@@ -457,11 +459,11 @@ Tests: `*_test.go`
 
 Where: `internal/hostid/`
 
-- `hostid.go` – the app-specific machine id and home api.version and system.check report (`Identity`), and the raw id it derives from
+- `hostid.go` – the app-specific machine id and home api.version and system.check report (`Identity`), and the raw id it derives from; `Remote`, the one rule for whether a daemon runs on another machine (CLI and TUI)
 
 Tests:
 
-- `hostid_test.go` – the machine id vectors: normalization and the app-specific hash
+- `hostid_test.go` – the machine id vectors: normalization and the app-specific hash; `Remote`'s cases
 
 ## Messages
 

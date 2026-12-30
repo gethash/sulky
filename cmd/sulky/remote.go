@@ -26,15 +26,5 @@ func daemonRemote() (remote bool, err error) {
 		return false, err
 	}
 	local, _ := hostid.Identity()
-	return isRemote(true, v.MachineID, local), nil
-}
-
-// isRemote compares the daemon's machine id with this machine's: an
-// overridden socket whose ids differ (or are missing) is another machine's
-// daemon.
-func isRemote(overridden bool, daemonID, localID string) bool {
-	if !overridden {
-		return false
-	}
-	return daemonID == "" || localID == "" || daemonID != localID
+	return hostid.Remote(true, v.MachineID, local), nil
 }

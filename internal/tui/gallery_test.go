@@ -235,6 +235,12 @@ func (g *galleryConn) Call(_ context.Context, method string, params, result any)
 		res = g.activity(ap)
 	case api.MWorkspaceArchive: // w: the daemon's Landed rule let it go
 		res = api.WorkspaceArchiveResult{Teardown: "ok"}
+	case api.MVersion: // a daemon on devbox (board 932); only asked over another socket
+		res = api.VersionResult{API: api.Version, MachineID: "devbox-id", Home: "/home/berk"}
+	case api.MSystemCheck:
+		res = api.SystemCheckResult{Host: "devbox", OS: "Ubuntu 24.04", Arch: "amd64", MachineID: "devbox-id", Home: "/home/berk"}
+	case api.MWorkspaceOpen:
+		res = api.WorkspaceOpenResult{Target: "/home/berk/.sulky/worktrees/" + p.Workspace}
 	case api.MWorkspaceArchiveCheck:
 		var q api.WorkspaceArchiveParams
 		json.Unmarshal(b, &q)

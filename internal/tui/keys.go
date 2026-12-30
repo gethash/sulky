@@ -329,7 +329,9 @@ func keySections() []string {
 
 // editorAvailable is whether o can open an editor: the daemon found one, or
 // it is too old to say (the CLI then still tries VS Code).
-func (m *Model) editorAvailable() bool { return m.editor == nil || m.editor.Available }
+func (m *Model) editorAvailable() bool {
+	return m.remote() || m.editor == nil || m.editor.Available // remote: o prints the host path
+}
 
 // hiddenRow is a row help leaves out for this model: o without an editor.
 func (m *Model) hiddenRow(r keyRow) bool { return r.editor && !m.editorAvailable() }
