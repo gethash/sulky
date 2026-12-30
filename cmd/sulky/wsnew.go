@@ -126,7 +126,7 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 	if flags.base != "" && (flags.place == api.PlaceBranch || flags.place == api.PlaceDirect) {
 		return fmt.Errorf("--base is the branch --place new starts from")
 	}
-	atts, err := attachments(flags.attach)
+	atts, err := attachmentsFor(flags.attach)
 	if err != nil {
 		return err
 	}

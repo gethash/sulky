@@ -1,0 +1,57 @@
+package attention
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+)
+
+// Limits for attachments sent as content to a daemon on another machine.
+// They mirror internal/supervisor/attach.go (a test there checks they stay
+// equal): the daemon measures a size as sent (base64, JSON escapes), and
+// the margin leaves room for the prompt's own text and the frame's JSON.
+const (
+	RemoteMaxImage    = 5 << 20
+	RemoteMaxText     = 1 << 20
+	RemoteMaxTotal    = 20 << 20
+	RemoteTotalMargin = 512 << 10
+)
+
+// ContentAttachment builds an attachment from a file's content: a daemon
+// on another machine cannot read this machine's files, so what --attach
+// names goes as content instead of a path. Only the images providers
+// accept and text files are sent; anything else fails here, before the
+// prompt goes out.
+func ContentAttachment(name string, data []byte) (Attachment, error) {
+	mime := http.DetectContentType(data)
+	if strings.HasPrefix(mime, "image/") {
+		switch mime {
+		case "image/png", "image/jpeg", "image/gif", "image/webp":
+			if base64.StdEncoding.EncodedLen(len(data)) > RemoteMaxImage {
+				return Attachment{}, fmt.Errorf("%s: image is over %d MB as sent; a daemon on another machine gets files as content (uploads come later)", name, RemoteMaxImage>>20)
+			}
+			return Attachment{Data: data, MimeType: mime, Name: name}, nil
+		default:
+			return Attachment{}, fmt.Errorf("%s: only PNG, JPEG, GIF and WebP images can be sent", name)
+		}
+	}
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+		return Attachment{}, fmt.Errorf("%s: a daemon on another machine takes only images and text files for now (uploads come later)", name)
+	}
+	if len(data) > RemoteMaxText {
+		return Attachment{}, fmt.Errorf("%s: text is over %d MB", name, RemoteMaxText>>20)
+	}
+	return Attachment{Data: data, MimeType: "text/plain", Name: name}, nil
+}
+
+// ContentCost is what an attachment costs on the wire: the length of its
+// JSON, which is roughly what the daemon measures (base64, escapes).
+// Attachment holds only plain data, so marshalling cannot fail.
+func ContentCost(a Attachment) int {
+	b, _ := json.Marshal(a)
+	return len(b)
+}

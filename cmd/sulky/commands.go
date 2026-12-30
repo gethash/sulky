@@ -656,22 +656,60 @@ func wsCmd() *cobra.Command {
 	return c
 }
 
-// attachments turns --attach paths into API attachments: absolute, since
-// the daemon resolves them (a relative path means the CLI's directory).
-func attachments(paths []string) ([]api.Attachment, error) {
+// attachments turns --attach paths into API attachments. The daemon on this
+// machine resolves them as absolute paths (a relative path means the CLI's
+// directory); one on another machine cannot read this machine's files, so
+// there each file's content goes with it, within the daemon's limits.
+func attachments(paths []string, remote bool) ([]api.Attachment, error) {
 	var out []api.Attachment
+	total := 0
 	for _, p := range paths {
-		abs, err := filepath.Abs(p)
+		if !remote {
+			abs, err := filepath.Abs(p)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, api.Attachment{Path: abs})
+			continue
+		}
+		if fi, err := os.Stat(p); err != nil {
+			return nil, err
+		} else if fi.IsDir() {
+			return nil, fmt.Errorf("%s: folders cannot be sent to a daemon on another machine yet", filepath.Base(p))
+		}
+		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, api.Attachment{Path: abs})
+		a, err := attention.ContentAttachment(filepath.Base(p), data)
+		if err != nil {
+			return nil, err
+		}
+		total += attention.ContentCost(a)
+		if total > attention.RemoteMaxTotal-attention.RemoteTotalMargin {
+			return nil, fmt.Errorf("attachments are over %d MB together", attention.RemoteMaxTotal>>20)
+		}
+		out = append(out, a)
 	}
 	return out, nil
 }
 
+// attachmentsFor turns --attach paths into API attachments, asking whether
+// the daemon runs on another machine only when there is something to
+// attach: a remote daemon gets each file's content, a local one its path.
+func attachmentsFor(paths []string) ([]api.Attachment, error) {
+	if len(paths) == 0 {
+		return attachments(paths, false)
+	}
+	remote, err := daemonRemote()
+	if err != nil {
+		return nil, err
+	}
+	return attachments(paths, remote)
+}
+
 func startSession(ref, harnessName, model, mode, effort, prompt string, attach []string) error {
-	atts, err := attachments(attach)
+	atts, err := attachmentsFor(attach)
 	if err != nil {
 		return err
 	}
@@ -758,7 +796,7 @@ func sessionPromptCmd() *cobra.Command {
 		),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			atts, err := attachments(promptAttach)
+			atts, err := attachmentsFor(promptAttach)
 			if err != nil {
 				return err
 			}

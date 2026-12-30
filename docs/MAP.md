@@ -165,6 +165,7 @@ Tests:
 
 - `*_test.go`
 - `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's; benchmarks of a live and a replayed event
+- `remote_limits_test.go` – the CLI's remote attachment limits mirror the daemon's
 - the daemon tests
 
 ## State
@@ -178,6 +179,7 @@ Where: `internal/attention/`
   - also an Approve Plan request's detail
 - `options.go`
 - `attach.go`
+- `remote.go` – attachments sent as content to a daemon on another machine (`ContentAttachment`, `ContentCost`)
 - `stops.go`
 - `policy.go`
 - `rollup.go` – rollup, inbox order
