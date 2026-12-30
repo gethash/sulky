@@ -207,9 +207,11 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	defer unlock()
 
-	// The machine id and home are read once here, before the API serves,
-	// so the first api.version does not wait on ioreg.
-	hostIdentity()
+	// The machine id and home are read once, starting now: ioreg takes
+	// ~30 ms on macOS (up to its 5 s timeout), which overlaps the rest of
+	// the start-up instead of delaying it; the first api.version waits for
+	// it only if it is still running.
+	go hostIdentity()
 
 	// The system-end read (syslog on macOS, ~22 ms, up to 5 s) starts here
 	// and overlaps the rest of the start-up, the project sync above all;

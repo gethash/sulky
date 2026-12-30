@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-// machineIDAppKey is the message appMachineID hashes the machine id with;
-// it names the derivation, so the value cannot be matched with other
-// apps' ids.
+// machineIDAppKey is the message appMachineID hashes under the machine id
+// as the HMAC key; it names the derivation, so the value cannot be matched
+// with other apps' ids. The app computes the same value from IOKit
+// (SulkyKit's MachineID), so both must stay byte for byte the same.
 const machineIDAppKey = "io.sulky.machine-id.v1"
 
 // normalizeMachineID turns a raw machine id (Linux's machine-id file, the
@@ -66,7 +67,7 @@ func readMachineID(ctx context.Context, goos string) string {
 	case "darwin":
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, "ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
+		out, err := exec.CommandContext(ctx, "/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
 		if err != nil {
 			return ""
 		}
