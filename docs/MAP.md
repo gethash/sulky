@@ -487,6 +487,7 @@ Where: `internal/live/`
   - `TestClaudeLongWait`, `TestCodexLongWait`
 - `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`
 - `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open
+- `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`
 
 Tests: `make live`, `make live-long`
 
