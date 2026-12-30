@@ -620,10 +620,12 @@ Where: `macos/SulkyKit/` (Swift package)
   - `BareURLs.swift` – http(s) URLs in plain text, without a sentence's trailing punctuation
   - `PlaceDefault.swift` – the place a new workspace starts at: the project's branching, direct without git or before a repo's first commit
   - `ProposalStart.swift` – `ProposalChoice` and what Start Workspace sends for a proposal (`accept_proposal` with only the changes, the stop kept on a harness change), which stops the Mode pop-up offers, whether a proposal is held back by the project's own stop
+  - `AskpassPrompt.swift` – what one of ssh's askpass prompts asks (an unknown host key with its host, key type and fingerprint, a FIDO touch, a passphrase, PIN or password, another yes/no) and whether the app may ever answer it yes
 
 Tests:
 
 - `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
+  - `AskpassPromptTests.swift` – OpenSSH 9's own prompt texts
 - `Tests/SulkyKitTests/`:
   - `ClientTests.swift` – against `FakeServer.swift`
   - `DaemonTests.swift`
