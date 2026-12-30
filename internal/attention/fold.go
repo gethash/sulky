@@ -128,7 +128,7 @@ type State struct {
 
 	// Options are the session's configuration options (model, mode,
 	// effort, …) as the agent last reported them, per process epoch: from
-	// the session/new and session/load results, the answer to
+	// the session/new, load and resume results, the answer to
 	// set_config_option (or the value asked for, if the answer carries
 	// none) and the agent's config_option_update and current_mode_update.
 	// Setting one option may change others, so every report replaces the
@@ -272,7 +272,7 @@ type State struct {
 	// turn waited for. The agent answers what its wait returned for after
 	// the call, so that stays held until the turn ends (Waits).
 	waited  []WaitCover
-	loading bool // session/load in flight: updates are replayed history
+	loading bool // session/load (or session/resume) in flight: updates are replayed history
 	// promptFollows: sulky sends a first prompt right after the handshake
 	// (eventlog.SysPromptFollows), so the session stays starting until
 	// that prompt goes out or SysPromptDropped withdraws it. opened: the
@@ -829,7 +829,8 @@ func (s *State) failWith(prefix string, err *acp.Error, ts int64, r *Result) {
 }
 
 // newEpoch resets per-process state when a harness is started again for the
-// same session (reclaim/resume). The ACP session id is kept for session/load.
+// same session (reclaim/resume). The ACP session id is kept for
+// session/resume and session/load.
 func (s *State) newEpoch(ts int64, r *Result) {
 	s.Ended = false
 	s.ExitCode = nil
@@ -949,7 +950,9 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 				r.Index.Summary = p.ConfigID + " → " + p.Value
 			}
 		}
-		if m.Method == acp.MethodSessionLoad {
+		// A resume should send no history; if one does, it is history
+		// all the same.
+		if m.Method == acp.MethodSessionLoad || m.Method == acp.MethodSessionResume {
 			s.loading = true
 		}
 		if m.Method == acp.MethodSessionPrompt {
@@ -1156,9 +1159,14 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 		if m.Error != nil {
 			s.failWith("initialize: ", m.Error, e.TS, r)
 		}
-	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionFork:
-		if method == acp.MethodSessionLoad {
+	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionResume, acp.MethodSessionFork:
+		if method == acp.MethodSessionLoad || method == acp.MethodSessionResume {
 			s.loading = false
+		}
+		if m.Error != nil && method == acp.MethodSessionResume {
+			// The supervisor goes on with session/load, or ends the run
+			// and gives the reclaim the error: the session has not failed.
+			return
 		}
 		if m.Error != nil {
 			s.failWith(method+": ", m.Error, e.TS, r)

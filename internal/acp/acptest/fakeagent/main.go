@@ -251,6 +251,9 @@ func main() {
 			if os.Getenv("FAKE_NOFORK") == "" {
 				sessCaps = map[string]any{"fork": map[string]any{}, "options": map[string]any{}}
 			}
+			if os.Getenv("FAKE_NORESUME") == "" {
+				sessCaps["resume"] = map[string]any{}
+			}
 			respond(m.ID, map[string]any{
 				"protocolVersion": 1,
 				"agentCapabilities": map[string]any{"loadSession": os.Getenv("FAKE_NOLOAD") == "",
@@ -301,13 +304,22 @@ func main() {
 				map[string]any{"name": "review", "description": "Review changes", "input": map[string]any{"hint": "what to review"}},
 			}})
 			update(sid, map[string]any{"sessionUpdate": "session_info_update", "title": "Fake session"})
-		case "session/load":
+		case "session/load", "session/resume":
+			resume := m.Method == "session/resume"
 			var lp struct {
 				SessionID  string      `json:"sessionId"`
 				CWD        string      `json:"cwd"`
 				MCPServers []mcpServer `json:"mcpServers"`
 			}
 			_ = json.Unmarshal(m.Params, &lp)
+			// Like Claude's adapter with a session it cannot resume.
+			if f := os.Getenv("FAKE_RESUME_FAIL_FILE"); resume && f != "" {
+				if _, err := os.Stat(f); err == nil {
+					write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32002,
+						"message": "Resource not found", "data": map[string]any{"sessionId": lp.SessionID}}})
+					break
+				}
+			}
 			// Like Codex's adapter while another client holds the session.
 			if f := os.Getenv("FAKE_LOAD_BUSY_FILE"); f != "" {
 				if _, err := os.Stat(f); err == nil {
@@ -323,7 +335,9 @@ func main() {
 			mcpDefs[lp.SessionID] = defs
 			mcpMu.Unlock()
 			startupFailed(lp.SessionID, skipped)
-			chunk(lp.SessionID, "replayed history") // like claude-agent-acp: history before the response
+			if !resume {
+				chunk(lp.SessionID, "replayed history") // like claude-agent-acp: history before the response
+			}
 			respond(m.ID, opened(""))
 		case "session/fork":
 			var fp struct {

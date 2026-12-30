@@ -281,6 +281,25 @@ func TestClaudePlanner(t *testing.T) {
 		_ = e.call(api.MWorkspaceChildren, api.WorkspaceChildrenParams{Session: s.ID}, &kids)
 		return len(kids.Children) == 2 && len(kids.Proposals) == 0
 	})
+	// The second child starts with a first prompt the teardown cannot see
+	// before its session runs (docs/testing.md), so wait for its answer.
+	e.eventually(turnTimeout, "the second child answers", func() bool {
+		_ = e.call(api.MWorkspaceChildren, api.WorkspaceChildrenParams{Session: s.ID}, &kids)
+		for _, c := range kids.Children {
+			if c.SessionID == "" {
+				continue
+			}
+			var aps []store.Approval
+			_ = e.call(api.MApprovalList, api.ApprovalListParams{Session: c.SessionID}, &aps)
+			for _, a := range aps {
+				e.decide(a, "allow_once")
+			}
+			if strings.Contains(strings.ToLower(c.LastAnswer), "second-ok") {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // TestClaudeArtifacts (hand test, Claude: claude.ai artifact tools): under

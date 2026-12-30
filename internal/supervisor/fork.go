@@ -398,7 +398,8 @@ func (s *Supervisor) writeForkLog(id, from string, envs []eventlog.Envelope, cut
 // (without the tokens they report: they were spent in the source), the
 // agent's updates in a turn, permission requests and their answers. The
 // process records, the handshake, option and usage reports, cursors (the
-// fork has its own) and history replayed by session/load stay behind.
+// fork has its own) and history replayed by session/load (or by a
+// session/resume that sends some) stay behind.
 func forkCopy(envs []eventlog.Envelope, cut int64) []eventlog.Envelope {
 	var out []eventlog.Envelope
 	prompts, perms := map[string]bool{}, map[string]bool{}
@@ -421,7 +422,7 @@ func forkCopy(envs []eventlog.Envelope, cut int64) []eventlog.Envelope {
 			switch m.Method {
 			case acp.MethodSessionPrompt:
 				prompts[m.IDKey()], keep = true, true
-			case acp.MethodSessionLoad:
+			case acp.MethodSessionLoad, acp.MethodSessionResume:
 				loading = m.IDKey()
 			}
 		case e.Dir == eventlog.DirOut && m.Kind() == acp.KindNotification:

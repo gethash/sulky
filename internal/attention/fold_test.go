@@ -190,6 +190,41 @@ func TestNewEpochAndReplay(t *testing.T) {
 	}
 }
 
+// TestResume: a session/resume reopens the session like a load; history
+// that comes despite it is replay all the same. A failed resume does not
+// fail the session: the supervisor goes on with session/load.
+func TestResume(t *testing.T) {
+	restart := append(append([]step{}, handshake...),
+		step{"sys", `{"event":"terminate_requested"}`},
+		step{"sys", `{"event":"harness_exit","code":0}`},
+		step{"sys", `{"event":"started","pid":43}`},
+		step{"out", `{"jsonrpc":"2.0","id":"c-1","method":"initialize","params":{}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-1","result":{"protocolVersion":1}}`},
+	)
+	s, rs := run(t, append(append([]step{}, restart...),
+		step{"out", `{"jsonrpc":"2.0","id":"c-2","method":"session/resume","params":{"sessionId":"acp-1"}}`},
+		step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"old answer"}}}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-2","result":{"configOptions":[]}}`},
+	))
+	if rs[len(rs)-2].Index.Kind != KindReplay || s.Summary == "old answer" {
+		t.Fatalf("history during a resume must count as replay: kind=%s summary=%q", rs[len(rs)-2].Index.Kind, s.Summary)
+	}
+	if s.Status != AwaitingInput || s.ACPSessionID != "acp-1" || s.LastError != "" {
+		t.Fatalf("after resume: status=%s acp=%s err=%q", s.Status, s.ACPSessionID, s.LastError)
+	}
+
+	s, _ = run(t, append(append([]step{}, restart...),
+		step{"out", `{"jsonrpc":"2.0","id":"c-2","method":"session/resume","params":{"sessionId":"acp-1"}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-2","error":{"code":-32002,"message":"Resource not found"}}`},
+		step{"out", `{"jsonrpc":"2.0","id":"c-3","method":"session/load","params":{"sessionId":"acp-1"}}`},
+		step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"old answer"}}}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-3","result":{}}`},
+	))
+	if s.Status != AwaitingInput || s.LastError != "" || s.Summary == "old answer" {
+		t.Fatalf("after a failed resume and a load: status=%s err=%q summary=%q", s.Status, s.LastError, s.Summary)
+	}
+}
+
 type item struct {
 	st    string
 	since int64

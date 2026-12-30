@@ -200,12 +200,19 @@ type Harness struct {
 	// runs, for `sulky doctor` and a handoff while it is not on the PATH
 	// (Codex: sulky runs it through npx only, which puts nothing there).
 	ResumeInstall string `toml:"resume_install"`
-	// InUseReason is the data.reason of the error with which session/load
-	// refuses a session another client of the harness still holds open
-	// (Codex: thread_active_writer); InUseFix is the command that frees
-	// it. A reclaim that meets it says so instead of the raw error.
+	// InUseReason is the data.reason of the error with which session/resume
+	// or session/load refuses a session another client of the harness
+	// still holds open (Codex: thread_active_writer); InUseFix is the
+	// command that frees it. A reclaim that meets it says so instead of
+	// the raw error.
 	InUseReason string `toml:"in_use_reason"`
 	InUseFix    string `toml:"in_use_fix"`
+	// Reclaim is how a reclaim reopens the agent's session: "resume"
+	// (session/resume, no history replayed; the default, used when the
+	// agent announces it, else session/load) or "load" (always
+	// session/load). Every built-in harness resumes (docs/spikes/*.md
+	// "Resume").
+	Reclaim string `toml:"reclaim"`
 	// Login says where the harness keeps its own login, for `sulky doctor`:
 	// "keychain:<service>" or "file:<path>"; any one found counts.
 	Login []string `toml:"login"`
@@ -1066,6 +1073,9 @@ func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
 	if h.InUseReason == "" {
 		h.InUseReason, h.InUseFix = builtin.InUseReason, builtin.InUseFix
 	}
+	if h.Reclaim == "" {
+		h.Reclaim = builtin.Reclaim
+	}
 	if h.Login == nil {
 		h.Login = builtin.Login
 	}
@@ -1159,6 +1169,16 @@ func (c *Config) Validate() error {
 }
 
 // validateHarness reports the problems of one [harness.<name>] entry.
+// The ways a reclaim reopens an agent's session ([harness.*] reclaim).
+const (
+	ReclaimResume = "resume"
+	ReclaimLoad   = "load"
+)
+
+// Resumes says whether a reclaim tries session/resume before
+// session/load (when the agent announces it).
+func (h Harness) Resumes() bool { return h.Reclaim != ReclaimLoad }
+
 func validateHarness(name string, h Harness) []string {
 	var errs []string
 	if len(h.Command) == 0 {
@@ -1176,6 +1196,11 @@ func validateHarness(name string, h Harness) []string {
 	}
 	if h.WaitMax < 0 {
 		errs = append(errs, fmt.Sprintf("harness.%s: wait_max must not be negative", name))
+	}
+	switch h.Reclaim {
+	case "", ReclaimResume, ReclaimLoad:
+	default:
+		errs = append(errs, fmt.Sprintf("harness.%s: reclaim must be %q or %q, not %q", name, ReclaimResume, ReclaimLoad, h.Reclaim))
 	}
 	for stop := range h.Stops {
 		if !slices.Contains(StopIDs, stop) {

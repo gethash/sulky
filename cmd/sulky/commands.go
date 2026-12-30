@@ -996,7 +996,7 @@ func sessionReclaimCmd() *cobra.Command {
 	reclaim := &cobra.Command{
 		Use:   "reclaim <target>",
 		Short: "Take a handed-off or ended session back into sulky",
-		Long: long("Also a stopped or crashed one. The conversation comes back where the agent can load it. " +
+		Long: long("Also a stopped or crashed one. The conversation comes back where the agent can resume or load it. " +
 			"Only a workspace's newest session can be reclaimed; an earlier one can be forked (`sulky s fork`)."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1004,9 +1004,12 @@ func sessionReclaimCmd() *cobra.Command {
 			if err := call(api.MSessionReclaim, target(args[0]), &res); err != nil {
 				return err
 			}
-			how := "conversation restored via session/load"
-			if !res.Restored {
-				how = res.Note
+			how := res.Note
+			switch {
+			case res.How == supervisor.ReclaimResume:
+				how = "conversation resumed"
+			case res.Restored:
+				how = "conversation restored via session/load"
 			}
 			fmt.Printf("session %s reclaimed (%s)\n", res.Session.ID, how)
 			return nil

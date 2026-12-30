@@ -10,10 +10,10 @@ import (
 const Redacted = "[redacted]"
 
 // redactedMethods are the requests that carry the MCP servers' definitions.
-var redactedMethods = []string{MethodSessionNew, MethodSessionLoad, MethodSessionFork}
+var redactedMethods = []string{MethodSessionNew, MethodSessionLoad, MethodSessionResume, MethodSessionFork}
 
 // RedactSecrets returns frame as it may be logged: in the requests that
-// pass MCP servers (session/new, load and fork), the values of the
+// pass MCP servers (session/new, load, resume and fork), the values of the
 // servers' env and headers (tokens) become Redacted. ok is false when there
 // is nothing to hide; the frame then goes into the log as it is. Names
 // stay, and so does everything else.

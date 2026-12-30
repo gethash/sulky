@@ -85,7 +85,7 @@ Where: `internal/daemon/`
 - `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
-- `recovery_test.go` – crash, reclaim
+- `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`)
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
@@ -145,7 +145,7 @@ Where: `internal/supervisor/`
 
 - `supervisor.go` – start, handshake, `Recover`, sulky's MCP server
 - `storebatch.go` – a read loop's store writes: batches, what is written at once, the replay's skip of indexed rows
-- `lifecycle.go` – policies, stops, stalled, handoff
+- `lifecycle.go` – policies, stops, stalled, handoff, reclaim (`session/resume`, falling back to `session/load`)
 - `options.go` – also the approvals guard
 - `stops.go`
 - `fork.go`
@@ -158,6 +158,7 @@ Tests:
 
 - `*_test.go`
 - `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's; benchmarks of a live and a replayed event
+- `fork_test.go` – what a fork's copy of the log leaves behind
 - the daemon tests
 
 ## State

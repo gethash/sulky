@@ -4179,6 +4179,9 @@
     },
     "ReclaimResult": {
       "properties": {
+        "how": {
+          "type": "string"
+        },
         "note": {
           "type": "string"
         },

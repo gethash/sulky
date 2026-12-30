@@ -826,7 +826,7 @@ Take a handed-off or ended session back into sulky
 sulky s reclaim <target>
 ```
 
-Also a stopped or crashed one. The conversation comes back where the agent can load it. Only a workspace's newest session can be reclaimed; an earlier one can be forked (`sulky s fork`).
+Also a stopped or crashed one. The conversation comes back where the agent can resume or load it. Only a workspace's newest session can be reclaimed; an earlier one can be forked (`sulky s fork`).
 
 ### sulky s requeue
 

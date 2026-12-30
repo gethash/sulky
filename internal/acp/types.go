@@ -16,10 +16,13 @@ const ProtocolVersion = 1
 
 // Method names.
 const (
-	MethodInitialize        = "initialize"
-	MethodAuthenticate      = "authenticate"
-	MethodSessionNew        = "session/new"
-	MethodSessionLoad       = "session/load"
+	MethodInitialize   = "initialize"
+	MethodAuthenticate = "authenticate"
+	MethodSessionNew   = "session/new"
+	MethodSessionLoad  = "session/load"
+	// MethodSessionResume reopens a session without replaying its history
+	// (sessionCapabilities.resume; docs/spikes/*.md "Resume").
+	MethodSessionResume     = "session/resume"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
 	MethodSessionUpdate     = "session/update"
@@ -106,6 +109,7 @@ type PromptCaps struct {
 type SessionCaps struct {
 	Fork    bool // session/fork
 	Options bool // configOptions in session/fork (and session/new)
+	Resume  bool // session/resume: reopen without replaying the history
 }
 
 // Session reads agentCapabilities.sessionCapabilities.
@@ -113,7 +117,7 @@ func (c AgentCapabilities) Session() SessionCaps {
 	var raw map[string]json.RawMessage
 	_ = json.Unmarshal(c.SessionCapabilities, &raw)
 	present := func(k string) bool { v, ok := raw[k]; return ok && string(v) != "null" && string(v) != "false" }
-	return SessionCaps{Fork: present("fork"), Options: present("options")}
+	return SessionCaps{Fork: present("fork"), Options: present("options"), Resume: present("resume")}
 }
 
 // Prompt reads agentCapabilities.promptCapabilities.
@@ -213,6 +217,14 @@ type NewSessionResult struct {
 }
 
 type LoadSessionParams struct {
+	SessionID  string      `json:"sessionId"`
+	CWD        string      `json:"cwd"`
+	MCPServers []MCPServer `json:"mcpServers"`
+}
+
+// ResumeSessionParams reopen a session like LoadSessionParams, but the
+// agent sends no history first; it answers like session/load.
+type ResumeSessionParams struct {
 	SessionID  string      `json:"sessionId"`
 	CWD        string      `json:"cwd"`
 	MCPServers []MCPServer `json:"mcpServers"`

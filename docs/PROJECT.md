@@ -104,7 +104,7 @@ Archive checks active sessions, pending approvals, handoff and working-tree chan
 
 ## 11. Handoff and reclaim
 
-Handoff locks the session against new prompts, waits for an active turn to finish and returns the harness's resume command after it exits. An open approval must be answered first. While the session is external, sulky sends it nothing. Reclaim prepares a new shim and appends a process epoch to the same session log. Start, handoff, reclaim and archive are serialized per workspace. Only the newest session can be reclaimed. Earlier sessions can be forked where supported. See [handoff and rewind](guide/workspaces.md#handing-a-session-over).
+Handoff locks the session against new prompts, waits for an active turn to finish and returns the harness's resume command after it exits. An open approval must be answered first. While the session is external, sulky sends it nothing. Reclaim prepares a new shim, appends a process epoch to the same session log and reopens the agent's session with ACP `session/resume`, which replays no history; it falls back to `session/load` where the agent cannot resume or resume fails, and a harness can choose `load` with `reclaim`. Start, handoff, reclaim and archive are serialized per workspace. Only the newest session can be reclaimed. Earlier sessions can be forked where supported. See [handoff and rewind](guide/workspaces.md#handing-a-session-over).
 
 ## 12. Approvals and policies
 

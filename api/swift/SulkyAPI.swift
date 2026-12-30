@@ -4495,17 +4495,20 @@ public struct QueuedPrompt: Codable, Sendable, Equatable {
 public struct ReclaimResult: Codable, Sendable, Equatable {
     public var session: Session
     public var restored: Bool
+    public var how: String
     public var note: String
 
-    public init(session: Session = Session(), restored: Bool = false, note: String = "") {
+    public init(session: Session = Session(), restored: Bool = false, how: String = "", note: String = "") {
         self.session = session
         self.restored = restored
+        self.how = how
         self.note = note
     }
 
     enum CodingKeys: String, CodingKey {
         case session
         case restored
+        case how
         case note
     }
 
@@ -4513,6 +4516,7 @@ public struct ReclaimResult: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         session = try c.decodeIfPresent(Session.self, forKey: .session) ?? Session()
         restored = try c.decodeIfPresent(Bool.self, forKey: .restored) ?? false
+        how = try c.decodeIfPresent(String.self, forKey: .how) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }
