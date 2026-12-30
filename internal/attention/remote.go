@@ -48,10 +48,14 @@ func ContentAttachment(name string, data []byte) (Attachment, error) {
 	return Attachment{Data: data, MimeType: "text/plain", Name: name}, nil
 }
 
-// ContentCost is what an attachment costs on the wire: the length of its
-// JSON, which is roughly what the daemon measures (base64, escapes).
-// Attachment holds only plain data, so marshalling cannot fail.
+// ContentCost is what an attachment costs as the daemon measures it: an
+// image as its base64, a text as its JSON-escaped string (encoding/json
+// writes < > & as 6 bytes each), plus the block's other fields.
 func ContentCost(a Attachment) int {
-	b, _ := json.Marshal(a)
-	return len(b)
+	const overhead = 128 // type, uri, mime type and the JSON around them
+	if strings.HasPrefix(a.MimeType, "image/") {
+		return base64.StdEncoding.EncodedLen(len(a.Data)) + len(a.Name) + overhead
+	}
+	b, _ := json.Marshal(string(a.Data)) // a string cannot fail to marshal
+	return len(b) + len(a.Name) + overhead
 }

@@ -49,11 +49,16 @@ func TestRemoteContentAttachment(t *testing.T) {
 	}
 }
 
-// TestRemoteContentCost: the cost is the attachment's JSON length, what
-// the daemon measures.
-func TestRemoteContentCost(t *testing.T) {
-	a := Attachment{Data: []byte("hello\n"), MimeType: "text/plain", Name: "file"}
-	if got, want := ContentCost(a), len(`{"data":"aGVsbG8K","mime_type":"text/plain","name":"file"}`); got != want {
-		t.Errorf("ContentCost = %d, want %d", got, want)
+// TestRemoteContentCostEscapes: a text costs what the daemon measures,
+// its JSON-escaped string (not the attachment's base64); an image its
+// base64.
+func TestRemoteContentCostEscapes(t *testing.T) {
+	text := Attachment{Data: []byte("<<<>>>&&&"), MimeType: "text/plain", Name: "x"}
+	if got, want := ContentCost(text), 9*6+2+1+128; got != want {
+		t.Errorf("text cost = %d, want %d (escaped, not base64)", got, want)
+	}
+	img := Attachment{Data: make([]byte, 3), MimeType: "image/png", Name: "p.png"}
+	if got, want := ContentCost(img), 4+5+128; got != want {
+		t.Errorf("image cost = %d, want %d", got, want)
 	}
 }
