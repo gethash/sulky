@@ -130,6 +130,7 @@ struct HelpOverlayTests {
             case .main: return "Elsewhere"
             case .approvalCard: return "Approval card"
             case .planCard: return "Approve Plan card"
+            case .questionCard: return "Question card"
             case .workspace: return "Workspace"
             case .queuedLine: return "Queued prompt"
             case .composer: return "Composer"

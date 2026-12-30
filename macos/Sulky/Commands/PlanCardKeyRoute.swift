@@ -1,8 +1,8 @@
 import AppKit
 import SulkyKit
 
-/// The Approve Plan card's Space (Read Plan) and `1`–`4` in the main
-/// window (issue #75). The card never takes focus, so its keys cannot wait
+/// The Approve Plan card's Space (Read Plan) and `1`–`4`, and the question
+/// card's `1`–`9`, ↑/↓, Space, ⇥, ↩ and `x`, in the main window (issue #75). The card never takes focus, so its keys cannot wait
 /// for it: `RoutedKeys` runs them before dispatch where focus would only
 /// swallow them (the transcript, an agent's message, the sidebar's list), and
 /// `PlanCardKeyCatcher`, the main window's last responder, runs them when
@@ -14,15 +14,37 @@ enum PlanCardKeyRoute {
     /// left the key alone (the catcher); otherwise it has not seen it yet
     /// (the key monitor). True when the key was the card's.
     static func run(_ event: NSEvent, _ model: AppModel, unhandled: Bool) -> Bool {
-        guard event.type == .keyDown, let window = event.window, isMain(window),
-              model.settings.singleKeyShortcuts, model.activeScopes.contains(.planCard),
+        guard event.type == .keyDown, let window = event.window, isMain(window), model.settings.singleKeyShortcuts,
               let characters = event.charactersIgnoringModifiers else { return false }
+        let scopes = model.activeScopes
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard PlanCardKeys.action(characters, command: flags.contains(.command), option: flags.contains(.option),
-                                  control: flags.contains(.control)) != nil else { return false }
+        let command = flags.contains(.command), option = flags.contains(.option), control = flags.contains(.control)
+        // The question card (board 317): heard where the plan card's keys
+        // are; ↑/↓ only when nothing before used them.
+        var c: AppCommand?
+        // ⇥ is taken at once wherever it would not type: the window would
+        // use it to move focus before the catcher hears it.
+        var early = false
+        if scopes.contains(.questionCard), let action = QuestionKeys.action(characters, command: command, option: option, control: control) {
+            if QuestionKeys.onlyIfUnhandled(action), !unhandled { return false }
+            switch action {
+            case .pick: c = AppCommand.forKey(characters, scopes: [.questionCard])
+            case .send: c = AppCommand.command(.sendAnswer)
+            case .skip: c = AppCommand.command(.skipQuestion)
+            case .up: c = AppCommand.command(.questionRowUp)
+            case .down: c = AppCommand.command(.questionRowDown)
+            case .toggle: c = AppCommand.command(.toggleQuestionRow)
+            case .other:
+                c = AppCommand.command(.questionOtherField)
+                early = true
+            }
+        } else if scopes.contains(.planCard), PlanCardKeys.action(characters, command: command, option: option, control: control) != nil {
+            c = AppCommand.forKey(characters, scopes: [.planCard])
+        }
+        guard let c else { return false }
         let route = PlanCardKeys.route(responder(window.firstResponder, model))
-        guard unhandled ? route != .never : route == .now else { return false }
-        guard let c = AppCommand.forKey(characters, scopes: [.planCard]), c.isEnabled(model) else { return false }
+        guard unhandled || early ? route != .never : route == .now else { return false }
+        guard c.isEnabled(model) else { return false }
         c.run(model)
         return true
     }

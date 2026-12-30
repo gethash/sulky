@@ -618,6 +618,18 @@
         }
       }
     },
+    "%@ goes on when you answer. Its turn has ended; it also wrote the question in the transcript.": {
+      "comment": "Question card: a question that outlived the turn (Codex)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ macht weiter, sobald du antwortest. Sein Turn ist zu Ende; die Frage steht auch im Transkript."
+          }
+        }
+      }
+    },
     "%@ has %lld repos: opens %@-%@.code-workspace": {
       "comment": "Inspector: what Open in <editor> opens (the VS Code family)",
       "extractionState": "manual",
@@ -3955,6 +3967,60 @@
         }
       }
     },
+    "%lld questions": {
+      "comment": "Peek: a request with several questions",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Frage"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Fragen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld question"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld questions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld questions · %@": {
+      "comment": "Several questions in one request: how many and the first",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Fragen · %@"
+          }
+        }
+      }
+    },
     "%lld read": {
       "comment": "Agent lens: files the agent read in a turn",
       "extractionState": "manual",
@@ -4956,6 +5022,18 @@
         }
       }
     },
+    "**Skip ends the turn:** %@ stops when a question goes unanswered.": {
+      "comment": "Question card: OpenCode ends its turn on Skip; the bold part leads",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**Überspringen beendet den Turn:** %@ hört auf, wenn eine Frage unbeantwortet bleibt."
+          }
+        }
+      }
+    },
     "+ New Workspace in %@": {
       "comment": "Board column: below its cards",
       "extractionState": "manual",
@@ -5118,6 +5196,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 h"
+          }
+        }
+      }
+    },
+    "1–%lld pick": {
+      "comment": "Peek hint: the question's options and their keys",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1–%lld wählen"
           }
         }
       }
@@ -6400,6 +6490,18 @@
         }
       }
     },
+    "Answer…": {
+      "comment": "Row menu, Peek, Board card: open the workspace on the agent's question",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten …"
+          }
+        }
+      }
+    },
     "Antigravity CLI signs in with Google; plan windows from agy usage, polled (a week per model group, no tokens spent).": {
       "comment": "Settings › Harnesses: foot of the table when Antigravity CLI is listed, after the sentences about keys and Codex",
       "extractionState": "manual",
@@ -7454,6 +7556,18 @@
         }
       }
     },
+    "Choose": {
+      "comment": "Question card label: the agent asks a question with choices",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen"
+          }
+        }
+      }
+    },
     "Choose Place…": {
       "comment": "Menu: where a new workspace works (⌥⌘P)",
       "extractionState": "manual",
@@ -7474,6 +7588,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle im Workspace: Der Agent bietet hier eigene Optionen an"
+          }
+        }
+      }
+    },
+    "Choose: %@": {
+      "comment": "Notification: the agent's question with choices",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen: %@"
+          }
+        }
+      }
+    },
+    "Choose: %@, asked %@ ago": {
+      "comment": "Question card for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen: %@, gefragt vor %@"
+          }
+        }
+      }
+    },
+    "Chose": {
+      "comment": "Tool line: a question answered",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewählt"
           }
         }
       }
@@ -11631,6 +11781,18 @@
         }
       }
     },
+    "Next Option": {
+      "comment": "Question card: the keyboard row one down",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Option"
+          }
+        }
+      }
+    },
     "Next Prompt": {
       "comment": "Menu: View › Next Prompt, the transcript's next turn",
       "extractionState": "manual",
@@ -11684,6 +11846,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächster wartender Eintrag"
+          }
+        }
+      }
+    },
+    "No": {
+      "comment": "Question card: a yes-no question",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nein"
           }
         }
       }
@@ -12083,6 +12257,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Branch-Name, den git annimmt."
+          }
+        }
+      }
+    },
+    "Not answered": {
+      "comment": "Tool line: a question closed without an answer (a cancelled turn)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht beantwortet"
           }
         }
       }
@@ -13001,6 +13187,30 @@
         }
       }
     },
+    "Other": {
+      "comment": "Question card: the free-text field",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderes"
+          }
+        }
+      }
+    },
+    "Other Field": {
+      "comment": "Question card: ⇥ goes into the free-text field",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freitextfeld"
+          }
+        }
+      }
+    },
     "Other workspaces in %@": {
       "comment": "Prompt search section",
       "extractionState": "manual",
@@ -13295,6 +13505,18 @@
         }
       }
     },
+    "Pick Option": {
+      "comment": "Question card: Space picks (toggles) the keyboard row",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option wählen"
+          }
+        }
+      }
+    },
     "Pick Suggested Reply": {
       "comment": "Peek",
       "localizations": {
@@ -13496,6 +13718,18 @@
         }
       }
     },
+    "Preview · %@": {
+      "comment": "Question card: the picked option's preview",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau · %@"
+          }
+        }
+      }
+    },
     "Previous Ask": {
       "comment": "Peek",
       "localizations": {
@@ -13538,6 +13772,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriger Modus"
+          }
+        }
+      }
+    },
+    "Previous Option": {
+      "comment": "Question card: the keyboard row one up",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorherige Option"
           }
         }
       }
@@ -14382,6 +14628,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frage"
+          }
+        }
+      }
+    },
+    "Question %lld": {
+      "comment": "Question card: a step without a title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage %lld"
+          }
+        }
+      }
+    },
+    "Question Option %lld": {
+      "comment": "Question card: pick an option by its number",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort %lld"
           }
         }
       }
@@ -16089,6 +16359,30 @@
         }
       }
     },
+    "Send Answer": {
+      "comment": "Question card: send the answer",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort senden"
+          }
+        }
+      }
+    },
+    "Send Answers": {
+      "comment": "Question card: send the answers to several questions",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten senden"
+          }
+        }
+      }
+    },
     "Send Back": {
       "comment": "Plan window foot: reject the plan and send the reason",
       "extractionState": "manual",
@@ -17075,6 +17369,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Überspringen"
+          }
+        }
+      }
+    },
+    "Skip Question": {
+      "comment": "Row menu: skip the agent's question",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage überspringen"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "comment": "Tool line: a question skipped",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersprungen"
           }
         }
       }
@@ -18299,6 +18617,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Agent hängt vielleicht."
+          }
+        }
+      }
+    },
+    "The agent needs an answer to this question": {
+      "comment": "Question card: Send Answer waits for a pick",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent braucht eine Antwort auf diese Frage"
           }
         }
       }
@@ -20047,6 +20377,18 @@
         }
       }
     },
+    "Withdrawn": {
+      "comment": "Tool line: the agent took its question back",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurückgezogen"
+          }
+        }
+      }
+    },
     "Without one the workspace waits; your first prompt starts the agent.": {
       "comment": "Restore sheet: under the prompt",
       "extractionState": "manual",
@@ -20325,6 +20667,18 @@
         }
       }
     },
+    "Yes": {
+      "comment": "Question card: a yes-no question",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ja"
+          }
+        }
+      }
+    },
     "You": {
       "comment": "Search hit: your prompt",
       "localizations": {
@@ -20395,6 +20749,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du: %@"
+          }
+        }
+      }
+    },
+    "Your answer": {
+      "comment": "Question card: a question answered in words",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Antwort"
           }
         }
       }
@@ -20519,6 +20885,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein nächster Prompt startet %@ wieder und lädt das Gespräch."
+          }
+        }
+      }
+    },
+    "Your own answer, or a note to your choice (optional)": {
+      "comment": "Question card: the Other field's placeholder",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene Antwort oder eine Notiz zu deiner Wahl (optional)"
           }
         }
       }
@@ -21292,6 +21670,18 @@
         }
       }
     },
+    "answer needed": {
+      "comment": "Question card: a required question",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort nötig"
+          }
+        }
+      }
+    },
     "answered %@ from the notification": {
       "comment": "Result line",
       "localizations": {
@@ -21299,6 +21689,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ aus der Mitteilung beantwortet"
+          }
+        }
+      }
+    },
+    "answered in %@: %@": {
+      "comment": "Result line: a question answered",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %@ beantwortet: %@"
           }
         }
       }
@@ -22158,6 +22560,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checks laufen"
+          }
+        }
+      }
+    },
+    "choose": {
+      "comment": "Notification subtitle: the agent asks a question with choices; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auswählen"
           }
         }
       }
@@ -26868,6 +27282,18 @@
         }
       }
     },
+    "pick any": {
+      "comment": "Question card: a multiple choice",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "beliebig viele"
+          }
+        }
+      }
+    },
     "plan review": {
       "comment": "Plan window foot: Codex' plan review",
       "extractionState": "manual",
@@ -27381,6 +27807,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ wird gepusht…"
+          }
+        }
+      }
+    },
+    "question %lld of %lld, %@": {
+      "comment": "Question card step for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage %lld von %lld, %@"
+          }
+        }
+      }
+    },
+    "question.next": {
+      "comment": "Question card: the next question",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
           }
         }
       }
@@ -28678,6 +29134,18 @@
         }
       }
     },
+    "skipped the question in %@": {
+      "comment": "Result line: a question skipped",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage in %@ übersprungen"
+          }
+        }
+      }
+    },
     "snooze": {
       "comment": "Help overlay",
       "localizations": {
@@ -29911,6 +30379,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "hier greift der Test"
+          }
+        }
+      }
+    },
+    "the turn has ended": {
+      "comment": "Question card: Codex asked without holding its turn",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Turn ist zu Ende"
           }
         }
       }
@@ -31353,6 +31833,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ hat mehr als %@ Zeichen"
+          }
+        }
+      }
+    },
+    "“%@” is no number": {
+      "comment": "Question card: a number field",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist keine Zahl"
           }
         }
       }

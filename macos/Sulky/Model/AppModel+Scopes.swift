@@ -29,13 +29,14 @@ extension AppModel {
         // The card shows in the session view (SessionCard).
         if shownRuleOffer != nil { scopes.insert(.suggestedRule) }
         if planApproval != nil { scopes.insert(.planCard) }
+        if questionApproval != nil { scopes.insert(.questionCard) }
         if answerableApproval != nil { scopes.insert(.approvalCard) }
         else if !(session.session?.promptQueued ?? "").isEmpty { scopes.insert(.queuedLine) }
         else if workspaceHasFocus { scopes.insert(.workspace) }
         // Several workspaces selected: the placeholder shows, and
         // ⌘⌫ archives them; no card or composer behind it acts.
         if multi.isMultiple {
-            scopes.subtract([.composer, .lane, .transcript, .suggestedRule, .planCard, .approvalCard, .queuedLine])
+            scopes.subtract([.composer, .lane, .transcript, .suggestedRule, .planCard, .questionCard, .approvalCard, .queuedLine])
             if isOnline { scopes.insert(.workspace) }
         }
         return scopes

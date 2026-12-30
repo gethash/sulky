@@ -581,6 +581,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `UsageMeasured.swift` – the measured row of an account without plan windows, models merged by name, output speed
   - `PlanFoot.swift`
   - `PlanCardKeys.swift` – where the Approve Plan card's Space and `1`–`4` are heard: at once, if nothing else used them, or never, by what has the keys
+  - `QuestionDraft.swift` – the answers to an agent's question with choices (board 317): picks and toggles, the keyboard row, the Other text, required questions, steps, the answers `approval.answer` takes; `QuestionKeys`, the card's `1`–`9`, ↑/↓, Space, ⇥, ↩ and `x`
   - `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands
   - `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask
   - `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries
@@ -629,7 +630,7 @@ Where: `macos/Sulky/`
   - `Tokens.swift` (generated), `Palette.swift`, `StateStyle.swift`, `Words.swift`, `MCPCallText.swift` – an MCP approval in the app's words, `ApprovalSubject`
 - `Commands/`:
   - `AppCommand.swift`, `Registry.swift`, `MenuCommands.swift`, `TypingGuard.swift`
-  - `PlanCardKeyRoute.swift` – the Approve Plan card's Space and `1`–`4` from anywhere in the main window: the key monitor's early route and `PlanCardKeyCatcher`, the window's last responder
+  - `PlanCardKeyRoute.swift` – the Approve Plan card's Space and `1`–`4`, and the question card's `1`–`9`, ↩ and `x`, from anywhere in the main window: the key monitor's early route and `PlanCardKeyCatcher`, the window's last responder
   - `Resources/SpinnerWords.json`
   - `Resources/Acknowledgements.json` – from `acknowledgements.py`
 
@@ -676,6 +677,7 @@ Where: `macos/Sulky/Components/`
 - `SourceChips.swift`
 - `PlanList.swift`
 - `ApprovalBar.swift` – approval and ask cards
+- `QuestionCard.swift` – an agent's question with choices above the composer (board 317): steps, Skip and Send Answer; `QuestionForm`, the option rows, preview and Other field it shares with the peek (board 318)
 - `SuggestedRule.swift`
 - `CardReply.swift`
 - `Composer.swift`
@@ -733,6 +735,7 @@ Where: `macos/Sulky/Model/`
 - `DiffModel.swift`
 - `PlanReaderModel.swift` – the Plan window's state
 - `AppModel+Plan.swift` – Read Plan
+- `AppModel+Questions.swift` – a question's draft, Send Answer (Next), Skip, the result line
 - `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
 - `FileBrowserModel.swift`
@@ -850,6 +853,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
   - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
+  - `QuestionCardTests.swift` – a question's row, the Board card's option buttons
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
   - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
@@ -877,6 +881,7 @@ Tests:
   - `Fixtures.swift` – the boards' data
   - `*Scenes.swift` – by topic:
     - `PlanReaderScenes.swift` – the Plan window
+    - `QuestionScenes.swift` – boards 317 and 318: the question card in its states, its transcript lines, the inbox rows
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
@@ -891,6 +896,7 @@ Where: `macos/SulkyTests/Live/`
 - `RecordingCenter.swift`
 - `R*Tests.swift` – by milestone round (`R10StartManyTests.swift`: Start All N… and a new workspace in several projects)
 - `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
+- `QuestionLiveTests.swift` – a question's keys and Send Answer, several questions, Skip, the Board card's option button
 - `PerfSelectTests.swift`
 
 Tests: none.

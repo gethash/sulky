@@ -151,7 +151,7 @@ func TestValidateAnswer(t *testing.T) {
 	if err != nil || got["button_colour_note"] != "teal" {
 		t.Fatalf("got %v, %v", got, err)
 	}
-	if s := codex.AnswerText(got); s != "None of the above, teal" {
+	if s := codex.AnswerText(got); s != "None of the above · “teal”" {
 		t.Errorf("AnswerText %q", s)
 	}
 

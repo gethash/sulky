@@ -227,6 +227,8 @@ enum Ask {
         let sub = a.subagent.isEmpty ? "" : String(localized: "subagent: ", comment: "Before a subagent's approval in a row")
         // An MCP call is words, never a command or its JSON.
         if let call = a.mcpCall { return AskDetail(sub + call.words) }
+        // A question: what it asks; several say how many (board 318).
+        if a.isQuestion, let q = a.question { return AskDetail(sub + Self.questionSummary(q)) }
         // Approve plan says what approving does (board 408); the plan's
         // name is the daemon's English detail, and Read Plan shows it.
         if a.toolKind == "switch_mode" {
@@ -240,6 +242,11 @@ enum Ask {
             return AskDetail(prefix: sub + (a.detail.isEmpty ? "" : verb), code: a.detail.isEmpty ? stripGlyph(a.title) : a.detail)
         }
         return AskDetail(sub + subject)
+    }
+
+    /// “3 questions · Which regions first?”, or the question alone.
+    static func questionSummary(_ q: Question) -> String {
+        q.fields.count > 1 ? String(localized: "\(q.fields.count) questions · \(q.text)", comment: "Several questions in one request: how many and the first") : q.text
     }
 
     /// What a snoozed entry waits for: “until the limit resets”, “until

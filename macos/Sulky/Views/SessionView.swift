@@ -285,6 +285,7 @@ struct TranscriptView: View {
                 .environment(\.subagentFolds, model.session.subagentFolds)
                 .environment(\.turnFolds, model.session.turnFolds)
                 .environment(\.waitingRequests, Set(model.session.openApprovals.map(\.requestSeq)))
+                .environment(\.questionTexts, model.session.questionTexts)
                 .environment(\.openSubagent, EnvironmentAction(id: ObjectIdentifier(model)) { model.focusSubagent($0) })
                 .environment(\.subagentInLane, model.lanes.open)
                 .environment(\.subagentHeadFocus, EnvironmentAction(id: ObjectIdentifier(model)) { model.headFocused($0.id, $0.focused) })
@@ -978,7 +979,10 @@ struct SessionCard: View {
         let s = model.session
         let keys = model.settings.singleKeyShortcuts
         Group {
-            if let approval = s.openApprovals.first {
+            if let approval = s.openApprovals.first, approval.isQuestion {
+                QuestionCard(approval: approval, harness: (s.session ?? row.session)?.harness ?? "", showKeys: keys)
+                    .id(approval.id)
+            } else if let approval = s.openApprovals.first {
                 ApprovalCard(approval: approval, count: s.openApprovals.count, showKeys: keys,
                              decide: { kind, option in Task { await model.decide(approval, decision: kind, optionID: option) } },
                              denyWithReason: { NotificationCenter.default.post(name: .denyWithReason, object: nil) },

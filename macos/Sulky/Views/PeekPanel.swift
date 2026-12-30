@@ -1,3 +1,4 @@
+import AppKit
 import SulkyKit
 import SwiftUI
 
@@ -74,8 +75,10 @@ struct PeekPanel: View {
     /// An approval, a failed setup and a rate limit take a compact head
     /// that is already the ask (“checkout-v2 · run a command”), with no
     /// context line and no separate question line.
+    /// A question takes the full head and the context line (board 318).
     private func compact(_ e: InboxEntry) -> Bool {
-        e.approvals.contains(where: \.isOpen) || e.state == SessionState.setupFailed
+        if openQuestion(e) != nil { return false }
+        return e.approvals.contains(where: \.isOpen) || e.state == SessionState.setupFailed
             || (e.state == SessionState.rateLimited && e.rateLimitResetsAt > 0)
     }
 
@@ -120,6 +123,7 @@ struct PeekPanel: View {
     private func head(_ e: InboxEntry) -> some View {
         let session = model.row(for: e.workspace)?.session
         var meta = [e.projectName, "\(String(localized: StateStyle(e.state).word)) \(age(since: e.since))"]
+        if let q = openQuestion(e) { meta[1] = String(localized: "asked \(age(since: q.requestedAt)) ago", comment: "Approval card") }
         if let s = session {
             meta.append(harnessName(s.harness))
             if !s.modelName.isEmpty { meta.append(s.modelName) }
@@ -149,6 +153,7 @@ struct PeekPanel: View {
             case "execute": return String(localized: "run a command", comment: "Peek: the compact head's ask")
             case "edit": return String(localized: "edit a file", comment: "Peek: the compact head's ask")
             case "switch_mode": return String(localized: "approve plan", comment: "Peek: the compact head's ask")
+            case "question": return a.question.map { Ask.questionSummary($0) } ?? stripGlyph(a.title)
             default: return stripGlyph(a.title.isEmpty ? a.toolKind : a.title)
             }
         }
@@ -214,6 +219,12 @@ struct PeekPanel: View {
             // The head already says what it asks.
             if a.toolKind == "switch_mode", let plan = model.plan(for: e.workspace) {
                 planAsk(plan)
+            } else if a.isQuestion, let q = a.question {
+                if AppModel.peekCarriesCard(a), let f = q.fields.first {
+                    QuestionHeader(field: f, isMulti: f.kind == QuestionDraft.Kind.multi)
+                } else {
+                    questionAsk(q)
+                }
             } else {
                 ApprovalSubject(approval: a, maxValue: 120)
             }
@@ -272,12 +283,54 @@ struct PeekPanel: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Questions the peek does not carry (several, or a preview column):
+    /// “3 questions” in medium and the headers in dim, then the questions
+    /// in dim (board 318).
+    private func questionAsk(_ q: Question) -> some View {
+        let titles = q.fields.map(\.title).filter { !$0.isEmpty }
+        var head = TextRuns()
+        head.add(q.fields.count > 1 ? String(localized: "\(q.fields.count) questions", comment: "Peek: a request with several questions") : QuestionForm.text(of: q.fields.first ?? QuestionField()),
+                 Palette.ink, font: .style(.bodyMedium))
+        if q.fields.count > 1, !titles.isEmpty {
+            head.add(" · " + titles.joined(separator: " · "), Palette.dim)
+        }
+        return VStack(alignment: .leading, spacing: Space.s1) {
+            head.text.lineLimit(2)
+            if q.fields.count > 1 {
+                Text(verbatim: q.fields.map { QuestionForm.text(of: $0) }.joined(separator: " · ")).foregroundStyle(Palette.dim).lineLimit(3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("peek.question")
+    }
+
     /// The field with Send for a reply; the card's buttons for the rest.
     @ViewBuilder private func answer(_ e: InboxEntry, _ peek: PeekModel, suggestions: [String]) -> some View {
         @Bindable var peek = peek
         let keys = model.settings.singleKeyShortcuts
         if let a = e.approvals.first(where: \.isOpen) {
-            if model.canQuickDecide(a, Decision.allowOnce) {
+            if AppModel.peekCarriesCard(a) {
+                // One question: the peek carries the card (board 318).
+                let d = model.draft(for: a)
+                QuestionForm(approval: a, showKeys: keys) { Task { await peek.answer(model, open: false) } }
+                CardActions(actions: [
+                    CardAction(title: LocalizedStringResource("Skip", comment: "Card reply, question card: skip the agent's question"), key: "x", identifier: "peek.skip", leads: true) {
+                        Task { await peek.skip(model) }
+                    },
+                    QuestionForm.sendAction(d, identifier: "peek.send") { Task { await peek.answer(model, open: false) } },
+                ], showKeys: keys)
+            } else if a.isQuestion {
+                // Several questions or a preview column: Answer… opens the
+                // workspace on the card.
+                CardActions(actions: [
+                    CardAction(title: LocalizedStringResource("Skip", comment: "Card reply, question card: skip the agent's question"), key: "x", identifier: "peek.skip", leads: true) {
+                        Task { await peek.skip(model) }
+                    },
+                    CardAction(title: LocalizedStringResource("Answer…", comment: "Row menu, Peek, Board card: open the workspace on the agent's question"), key: "↩", role: .primary,
+                               identifier: "peek.answer") { openSession(e) },
+                ], showKeys: keys)
+            } else if model.canQuickDecide(a, Decision.allowOnce) {
                 CardActions(actions: [
                     CardAction(title: LocalizedStringResource("Deny", comment: "Approval card"), key: "x") { Task { await peek.decide(Decision.rejectOnce, model) } },
                     CardAction(title: LocalizedStringResource("Always Allow", comment: "Approval card"), key: "A") { Task { await peek.decide(Decision.allowAlways, model) } },
@@ -403,6 +456,11 @@ struct PeekPanel: View {
             parts.append(suggestions.count == 2 ? String(localized: "1–2 pick", comment: "Peek hint") : String(localized: "1–3 pick", comment: "Peek hint"))
         }
         if peek.canReply(e) { parts.append(String(localized: "⌘↩ send and open", comment: "Peek hint")) }
+        if let a = openQuestion(e), AppModel.peekCarriesCard(a) {
+            let n = min(model.draft(for: a).rows.count, 9)
+            if n > 1 { parts.append(String(localized: "1–\(n) pick", comment: "Peek hint: the question's options and their keys")) }
+            parts.append(String(localized: "⌘↩ send and open", comment: "Peek hint"))
+        }
         if let a = e.approvals.first(where: \.isOpen), a.toolKind == "switch_mode", let o = PlanReader.peekOptions(a.choices) {
             parts = [String(localized: "a \(o.accept.name.lowercased())", comment: "Peek hint: the plan's default option and its key")]
             if let reject = o.reject { parts.append(String(localized: "x \(reject.name.lowercased())", comment: "Peek hint: the plan's reject option and its key")) }
@@ -421,6 +479,20 @@ struct PeekPanel: View {
     private func key(_ press: KeyPress, _ e: InboxEntry) -> KeyPress.Result {
         let peek = model.peek
         let suggestions = e.state == SessionState.awaitingInput ? PeekModel.suggestions(in: peek.lastMessage ?? e.summary) : []
+        // A question the peek carries: the Other field types its own keys
+        // (↩ there sends); otherwise digits pick, ↩ sends, ⌘↩ sends and
+        // opens.
+        if let a = openQuestion(e), AppModel.peekCarriesCard(a) {
+            if (NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable == true, press.key != .escape { return .ignored }
+            if press.key == .return {
+                Task { await peek.answer(model, open: press.modifiers.contains(.command)) }
+                return .handled
+            }
+            if model.settings.singleKeyShortcuts, press.modifiers.subtracting(.shift).isEmpty, let n = Int(press.characters), (1...9).contains(n) {
+                model.editDraft(a) { _ = $0.pick(n - 1) }
+                return .handled
+            }
+        }
         switch press.key {
         case .escape: close(); return .handled
         case .downArrow: peek.move(1, model); return .handled
@@ -438,6 +510,8 @@ struct PeekPanel: View {
         case "1", "2", "3":
             guard let n = Int(press.characters), n <= suggestions.count else { return .ignored }
             peek.pick(n - 1, suggestions)
+        case "x" where e.approvals.first(where: \.isOpen)?.isQuestion == true:
+            Task { await peek.skip(model) }
         case "a" where planOptions(e) != nil: Task { await peek.decidePlan(planOptions(e)!.accept, model) }
         case "x" where planOptions(e)?.reject != nil: Task { await peek.decidePlan(planOptions(e)!.reject!, model) }
         case "a": Task { await peek.decide(Decision.allowOnce, model) }
@@ -452,6 +526,11 @@ struct PeekPanel: View {
         default: return .ignored
         }
         return .handled
+    }
+
+    /// The entry's open question, if its first open approval is one.
+    private func openQuestion(_ e: InboxEntry) -> Approval? {
+        e.approvals.first(where: \.isOpen).flatMap { $0.isQuestion ? $0 : nil }
     }
 
     /// The options an Approve Plan ask answers in the peek.

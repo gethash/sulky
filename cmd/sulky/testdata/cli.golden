@@ -245,7 +245,7 @@ $ sulky answer
   question_0_custom: Other
 
 $ sulky answer <id>:<n> 2 --other darker
-answered: Green, darker (<id>:<n>)
+answered: Green · “darker” (<id>:<n>)
 
 $ sulky s prompt web/feat hello
 

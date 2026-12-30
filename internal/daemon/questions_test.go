@@ -100,7 +100,7 @@ func TestQuestionLifecycle(t *testing.T) {
 	var got store.Approval
 	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept",
 		Answers: map[string]any{"question_0": "Green", "question_0_custom": "a dark one"}}, &got)
-	if got.Decision != attention.DecisionAnswered || got.Answer != "Green, a dark one" {
+	if got.Decision != attention.DecisionAnswered || got.Answer != "Green · “a dark one”" {
 		t.Errorf("answered: %+v", got)
 	}
 	e.waitSummary("web", `answer: {"question_0":"Green","question_0_custom":"a dark one"}`)
@@ -110,7 +110,7 @@ func TestQuestionLifecycle(t *testing.T) {
 	var asked, answered bool
 	for _, en := range tr.Entries {
 		asked = asked || en.Kind == attention.KindPermission && en.ToolKind == attention.ToolKindQuestion && strings.Contains(en.Text, "Which colour")
-		answered = answered || en.Kind == attention.KindDecision && en.Text == "answered: Green, a dark one" && en.Approval == q.ID
+		answered = answered || en.Kind == attention.KindDecision && en.ToolKind == attention.ToolKindQuestion && en.Text == "answered: Green · “a dark one”" && en.Approval == q.ID
 	}
 	if !asked || !answered {
 		t.Errorf("transcript (asked %v, answered %v): %+v", asked, answered, tr.Entries)

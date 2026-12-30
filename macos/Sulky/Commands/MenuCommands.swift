@@ -133,7 +133,7 @@ extension AppCommand {
     /// Scopes whose keys never act on the session behind an open peek,
     /// palette or new workspace. Typed lists, as the inferred literals
     /// took the type checker too long.
-    private static let sessionScopes: [CommandScope] = [.approvalCard, .planCard, .workspace, .queuedLine, .suggestedRule]
+    private static let sessionScopes: [CommandScope] = [.approvalCard, .planCard, .questionCard, .workspace, .queuedLine, .suggestedRule]
     private static let subagentSteps: [CommandID] = [.previousSubagent, .nextSubagent]
 
     /// Runs a menu item's own command, by click or by its key equivalent.

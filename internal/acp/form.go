@@ -524,7 +524,7 @@ func (f *QuestionField) label(v string) string {
 
 // AnswerText says an answer in words, field by field in the question's
 // order: the labels of the options chosen (not agy's numbers), then the
-// text given besides.
+// text given besides as a quoted note: “Per order · “keep invoice.ts””.
 func (q *Question) AnswerText(content map[string]any) string {
 	if q == nil {
 		return ""
@@ -557,13 +557,20 @@ func (q *Question) AnswerText(content map[string]any) string {
 		default:
 			words = append(words, fmt.Sprint(v))
 		}
+		said := strings.Join(words, ", ")
 		if f.Other != nil {
 			if s, ok := content[f.Other.ID].(string); ok && strings.TrimSpace(s) != "" {
-				words = append(words, strings.TrimSpace(s))
+				// Beside a pick the text is a note to it, quoted (boards
+				// 317, 931); alone it is the answer.
+				if said != "" {
+					said += " · “" + strings.TrimSpace(s) + "”"
+				} else {
+					said = strings.TrimSpace(s)
+				}
 			}
 		}
-		if len(words) > 0 {
-			parts = append(parts, strings.Join(words, ", "))
+		if said != "" {
+			parts = append(parts, said)
 		}
 	}
 	return strings.Join(parts, "; ")
