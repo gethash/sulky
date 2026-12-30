@@ -64,6 +64,8 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] Open Pull Request on a proposal with a real forge: “Opening…” and the result line's ring at once, a double click opens one pull request, a rejected push brings the card back with the reason; the same with `P` in the TUI (open-points: opening a pull request)
 - [ ] A rejected push on a proposal with a real forge (issue #49): push the branch, amend it, Open Pull Request → the card says “– the branch was rebased or amended after it was pushed” with Send to Agent; Send → the agent pulls with rebase and proposes again, the reason is gone; the same with `P` and `b` in the TUI; nothing is force-pushed
 - [ ] With a plan waiting, Space on a focused fold row in the transcript toggles the fold and opens no Plan window; then Space in an empty spot of the transcript opens it (issue #75; the VM test skips while fold clicks do not reach the row, open-points: fold clicks in the VM)
+- [ ] A question card (fake agent `QUESTION:multi`, then Claude with `--model haiku` asked to use AskUserQuestion): `1`–`9`, ↑/↓ and Space reach the card from the transcript and from the sidebar's list, while the list keeps its own ↑/↓; ⇥ goes into Other, ↩ there sends; a hovered option shows its preview; VoiceOver reads the card and its steps as board 317 says (the commands and the answers are automated: `QuestionLiveTests`) (guide/app.md)
+- [ ] The peek on a question (board 318): `1`–`3` pick, ↩ sends and moves on, ⌘↩ sends and opens the workspace, `x` skips; typing a digit into its Other field types it (guide/app.md)
 
 ## App: files sidebar and Diff window
 
@@ -86,6 +88,7 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] Codex with several model limits: they stand in its JSON key order (the fake agent reports one; `SettingsUITests` checks the main limit first)
 - [ ] Alerts for a model group ("Weekly limit for Opus reached", Resume at Reset) fire once; three accounts with Antigravity's groups together look right (open-points: not seen live)
 - [ ] Notifications from the app: Allow Once, Deny and Reply inside the banner work; an answered approval removes its banner; time-sensitive approvals break through Focus
+- [ ] A question's notification (board 318): one single choice of up to three options has them as buttons and Skip, and a button answers without opening sulky; any other question has Answer…, which opens the main window on the card, and Skip (guide/app.md)
 - [ ] With notifications denied in macOS the daemon keeps posting; with them allowed the app posts and the daemon does not double
 - [ ] Hourly summary and the "when you come back" summary appear as real banners (their text and timing are automated, with a file in place of Notification Center: `testHourlySummaryAppears`, `testComeBackSummaryAppears`) (guide/app.md)
 - [ ] ⌃⌥⌘N, with the panel up, focuses the panel (selecting the next waiting item from another app and changing or turning off the hotkey are automated: `testHotkeySelectsTheNextWaitingItemFromAnotherApp`, `testHotkeyCanBeChangedOrTurnedOff`) (guide/app.md)
@@ -98,10 +101,12 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] A start with `effort = "high"` on an account that cannot use Codex's default model: no “no effort option – ignored” warning, the composer shows High (open-points: bottom of the session)
 - [ ] Plan windows and model-specific limits (`rateLimitsByLimitId`) on an account that reports more than the main limit (open-points)
 - [ ] An `api_key` login, and a second account through `CODEX_HOME` in `[harness.*] env` (open-points)
+- [ ] A question outside plan mode (`request_user_input_async`, not taken) and an async question in plan mode: the card says the turn has ended, the answer starts Codex' own run, in the app and in the TUI (open-points: questions with choices)
 
 ## Real harnesses: OpenCode
 
 - [ ] Rate-limit detection against a real limit (`go run ./spike/ratelimits` lists the limits the fold classified and the ones it missed in the sessions' logs) (open-points)
+- [ ] A question from OpenCode's question tool: the card says Skip ends the turn, and Skip does (open-points: questions with choices)
 
 ## Real harnesses: Antigravity
 
@@ -112,6 +117,7 @@ These items moved out of the hand test; the test named after each checks them. L
 
 - [ ] Restart the Mac with running sessions: afterwards they show as stopped with the system, not as errors; a crash within 120 s before the shutdown counts as stopped too (open-points)
 - [ ] The keychain prompt for `gh auth token` under launchd and a real GitHub login, GitHub Enterprise (open-points: forges)
+- [ ] A reclaim with `session/resume` after `kill -9` of the shim with Claude (`--model haiku`): no replayed history in the log, the next prompt remembers the conversation, `sulky reclaim` says “conversation resumed” (guide/workspaces.md)
 
 - [ ] Linux on a real machine (docs/guide/linux.md): `sulky install` from an SSH login, `loginctl enable-linger`, log out, and the daemon keeps running (the unit, doctor, restarts and uninstall are automated in a container)
 - [ ] Linux: reboot with running sessions: they show as stopped with the system (wtmp's shutdown record within 120 s, `last -x shutdown`), not as errors; note the distribution and whether it still writes `/var/log/wtmp` or only wtmpdb (`wtmpdb last`)

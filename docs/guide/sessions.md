@@ -93,7 +93,7 @@ sulky answer k3v7q2m4x8ab:17 colour=Green sizes=S sizes=M --other "a darker gree
 sulky answer k3v7q2m4x8ab:17 --decline             # skip it
 ```
 
-An answer names an option by its number, label or value; `--other` fills the first question's free text (Claude's "Other", Codex' note). Skipping tells the agent you did not answer; Claude, Codex and Antigravity go on without it, while OpenCode ends its turn (sulky says so beside Skip, `skip_ends_turn`). Cancelling the turn cancels the question. Codex asks in plan mode without holding its turn: the question stays open after the turn ends, and your answer starts a short run of Codex' own that replies to it. A notification offers the options as buttons when the question is one choice of at most three options.
+An answer names an option by its number, label or value; `--other` fills the first question's free text (Claude's "Other", Codex' note). Skipping tells the agent you did not answer; Claude, Codex and Antigravity go on without it, while OpenCode ends its turn (sulky says so beside Skip, `skip_ends_turn`). Cancelling the turn cancels the question. Codex asks in plan mode without holding its turn: the question stays open after the turn ends, and your answer starts a short run of Codex' own that replies to it. A notification offers the options as buttons when the question is one choice of at most three options; in the app any other question has Answer…, which opens its card, and both have Skip.
 
 A question sulky cannot show (a page to open, nested fields) is skipped at once and named in the transcript. A question still open when the harness exits is gone: no harness asks it again after a reclaim.
 

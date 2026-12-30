@@ -22,11 +22,14 @@ enum PlanCardKeyRoute {
         // The question card (board 317): heard where the plan card's keys
         // are; ↑/↓ only when nothing before used them.
         var c: AppCommand?
+        let held = responder(window.firstResponder, model)
         // ⇥ is taken at once wherever it would not type: the window would
         // use it to move focus before the catcher hears it.
         var early = false
         if scopes.contains(.questionCard), let action = QuestionKeys.action(characters, command: command, option: option, control: control) {
-            if QuestionKeys.onlyIfUnhandled(action), !unhandled { return false }
+            // With the window itself focused nothing else hears them,
+            // and the window hands no key on to the catcher.
+            if QuestionKeys.onlyIfUnhandled(action), !unhandled, held != .nothing { return false }
             switch action {
             case .pick: c = AppCommand.forKey(characters, scopes: [.questionCard])
             case .send: c = AppCommand.command(.sendAnswer)
@@ -42,7 +45,7 @@ enum PlanCardKeyRoute {
             c = AppCommand.forKey(characters, scopes: [.planCard])
         }
         guard let c else { return false }
-        let route = PlanCardKeys.route(responder(window.firstResponder, model))
+        let route = PlanCardKeys.route(held)
         guard unhandled || early ? route != .never : route == .now else { return false }
         guard c.isEnabled(model) else { return false }
         c.run(model)

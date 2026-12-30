@@ -1,3 +1,4 @@
+import AppKit
 import SulkyKit
 import SwiftUI
 
@@ -94,7 +95,7 @@ struct QuestionCard: View {
     }
 
     private func hintLine(_ t: Text) -> some View {
-        t.font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+        t.font(.style(.meta)).foregroundStyle(Palette.dim)
             .accessibilityIdentifier("question.hint")
     }
 }
@@ -107,7 +108,6 @@ struct QuestionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: QuestionForm.text(of: field)).font(.style(.bodyMedium)).fontWeight(.semibold).foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if isMulti {
                 Text("pick any", comment: "Question card: a multiple choice").font(.style(.meta)).foregroundStyle(Palette.dim)
@@ -160,6 +160,19 @@ struct QuestionForm: View {
         .onChange(of: model.questionOtherFocus) {
             if followsFocusKey { fieldFocused = true }
         }
+        // Another question gives the keys back to the card: 1–9 pick
+        // again instead of typing into the field. SwiftUI's focus alone
+        // left the field editor in charge (the digits went nowhere, seen in
+        // the VM), so the window takes the keys itself; the card hears
+        // them at once there (`PlanCardKeys.route`). Handing them back to
+        // the sidebar's list through AppKit would leave SwiftUI thinking
+        // it unfocused, and its own ↩ would win over Send Answer.
+        .onChange(of: d.step) {
+            fieldFocused = false
+            if let w = NSApp.keyWindow, let editor = w.firstResponder as? NSTextView, editor.isFieldEditor {
+                w.makeFirstResponder(nil)
+            }
+        }
     }
 
     static func text(of f: QuestionField) -> String {
@@ -203,13 +216,16 @@ struct QuestionForm: View {
                 Image(systemName: d.isMulti ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
                     .foregroundStyle(on ? Palette.ink : Palette.dim)
                     .frame(width: 14)
+                // No fixedSize on these texts: the window's minimum size is
+                // measured at a tiny width, where a text that must keep its
+                // full height stacks word by word and pushes the window past
+                // the screen (seen in the VM; the plan card's note too).
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: label).foregroundStyle(Palette.ink)
                     if !row.description.isEmpty {
                         codeRuns(row.description, color: Palette.dim).font(.style(.meta))
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 5)
@@ -239,7 +255,6 @@ struct QuestionForm: View {
             VStack(alignment: .leading, spacing: Space.s1) {
                 Text("Preview · \(p.label)", comment: "Question card: the picked option's preview").font(.style(.meta)).foregroundStyle(Palette.dim)
                 Text(verbatim: p.preview).font(.style(.code)).foregroundStyle(Palette.ink).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, Space.s2)
