@@ -948,8 +948,8 @@ Tests: `brew style`
 
 Where: `packaging/linux/`
 
-- `systemd.Dockerfile` – Debian with systemd as PID 1 and a lingering user
-- `check.sh` – install, restarts, uninstall against the user manager
+- `systemd.Dockerfile` – Debian with systemd as PID 1, a lingering user and an sshd (key auth) for a second user
+- `check.sh` – install, restarts, uninstall against the user manager; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`
 
 Tests: `make linux-systemd`
 
