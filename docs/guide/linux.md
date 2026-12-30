@@ -18,11 +18,11 @@ curl -fLO https://github.com/gethash/sulky/releases/download/$v/sulky-$v-linux-$
 curl -fLO https://github.com/gethash/sulky/releases/download/$v/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
 tar -xzf sulky-$v-linux-$arch.tar.gz
-sudo install -m 755 sulky-$v-linux-$arch/sulky /usr/local/bin/sulky
+install -D -m 755 sulky-$v-linux-$arch/sulky ~/.local/bin/sulky
 sulky --version
 ```
 
-Put the binary on the `PATH` that a plain `ssh host <command>` sees, such as `/usr/local/bin`: the app runs `ssh -t <host> sulky ws term …`, and a non-interactive SSH command reads neither `~/.profile` nor, on most distributions, the part of `~/.bashrc` that adds `~/.local/bin`.
+No administrator is needed: `~/.local/bin` (or `/usr/local/bin`, if you prefer) is fine, since `sulky install` writes the binary's absolute path into the unit and the macOS app runs its own `sulky` on the Mac. Only your own `ssh -t host sulky ui` needs `sulky` on the `PATH` of a non-interactive SSH command, which on most distributions does not include `~/.local/bin`; write `ssh -t host '~/.local/bin/sulky ui'` there, or use the TUI on your own machine ([below](#the-cli-or-tui-on-your-own-machine)).
 
 Then, logged in over SSH (or on the console) as the user the agents should run as, from a shell where `npx`, `claude` and your other harnesses work:
 
@@ -46,7 +46,7 @@ It refuses a `sulky.service` it did not write (one without its first line, `# Wr
 systemd stops your user manager, and with it the daemon and every session, when your last login session ends: when you close the last SSH connection. Linger keeps it running:
 
 ```bash
-loginctl enable-linger            # sudo loginctl enable-linger $USER where polkit does not allow it
+loginctl enable-linger            # where polkit does not allow it, an administrator runs sudo loginctl enable-linger <you> once
 loginctl show-user $USER --property=Linger   # Linger=yes
 ```
 
@@ -114,29 +114,33 @@ ssh -t host sulky ws term shop/header shell   # a workspace's terminal; Ctrl-] d
 
 ### The CLI or TUI on your own machine
 
-The CLI or TUI on your own machine against the remote daemon, through a socket forward (the [harnesses guide](harnesses.md#remote-use) has the details). Use the absolute remote path:
+Forward the daemon's socket and point the client at the local end with `SULKY_SOCKET` or `--socket` (the [harnesses guide](harnesses.md#remote-use) says what changes when the daemon runs elsewhere). Use the absolute remote path:
 
 ```bash
-mkdir -p /tmp/skr/run
-ssh -N -L /tmp/skr/run/sulky.sock:/home/<you>/.sulky/run/sulky.sock host &
-SULKY_HOME=/tmp/skr sulky ui
+ssh -N -L /tmp/sk-devbox.sock:/home/<you>/.sulky/run/sulky.sock host &
+SULKY_SOCKET=/tmp/sk-devbox.sock sulky ui
+sulky --socket /tmp/sk-devbox.sock log -f
 ```
 
 ### The macOS app
 
-In Settings › Daemon turn on “Use an external daemon” and enter the host (anything `ssh` accepts, such as an alias from `~/.ssh/config`) and the remote socket (default `~/.sulky/run/sulky.sock`). The app then:
+In Settings › Daemon turn on “Use an external daemon” and enter the host (anything `ssh` accepts, such as an alias from `~/.ssh/config`) and the remote socket (default `~/.sulky/run/sulky.sock`). The app keeps an SSH connection of its own and talks to the daemon through it:
 
-- asks the host for `$HOME` (`ssh host 'printf %s "$HOME"'`) when the socket path starts with `~/`;
-- runs `ssh -N -L <local socket>:<remote socket> host`, with the local end at `/tmp/sulky-<uid>-<host>.sock`, and connects to it; a forward that ends is started again;
-- opens workspace terminals with `ssh -t host sulky ws term …` in Terminal.app.
+- One control master (`ssh -M -N`), run under the bundled `sulky ssh-guard`: it ends when the app quits, and also when the app is killed. It reads your `~/.ssh/config` (`HostName`, `User`, `Port`, `IdentityFile`, `IdentityAgent`, `ProxyJump`) but forwards nothing from it (`ClearAllForwardings=yes`, no agent or X11 forwarding) and never stays behind in the background (`ControlPersist=no`).
+- Keys only, from your ssh agent or a key file without a passphrase: password and keyboard-interactive login are off, and the app never asks for a passphrase, a password or a one-time code. Put a key with a passphrase into the agent once (`ssh-add --apple-use-keychain ~/.ssh/id_ed25519`). For a security key (FIDO) the app shows a panel while it waits for your touch.
+- Host keys are checked as `ssh` does. An unknown one shows ssh's own fingerprint in a sheet whose default is Cancel; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host before Trust and Connect, which adds it to `~/.ssh/known_hosts`. Where your config says `StrictHostKeyChecking yes` the app keeps that and never asks: connect once with `ssh host` in a terminal. A changed host key is a hard stop, as in ssh; there is nothing to accept in the app.
+- Through the master it adds the one socket forward (`-O forward`), with `~/` resolved by the host's `$HOME` and the local end under `/tmp/sulky-<uid>/` (mode 0700). Every other ssh call the app makes runs with `-F none` against the master.
+- A connection that drops is tried again after 1, 2, 5, 10 and 30 seconds (±20 %), then every 30 seconds; after the Mac wakes or the network changes the app checks the connection first and restarts it only when it fails. A refused key, a passphrase, a PIN or a password stops the tries until you press Reconnect. The offline pane and Settings › Daemon show ssh's last line, the next try and Reconnect.
+- Open in Terminal and Open TUI in Terminal run the app's own `sulky` on the Mac against the forward (`SULKY_SOCKET`), so the host needs no `sulky` on the `PATH` of a non-interactive SSH command. A TUI opened this way loses its socket when the app quits.
 
-What the remote side needs for that:
+An agent such as 1Password's or Secretive's is named with `IdentityAgent` in `~/.ssh/config` for that host; the app's ssh reads it. With `ProxyJump` the jump hosts are reached by an ssh of their own that reads your config but none of the options above, which hold for the last hop only.
 
-- Key or agent login: the app runs ssh with `BatchMode=yes`, so it never asks for a password or passphrase, nor to accept an unknown host key. Connect once with `ssh host` in a terminal first.
-- sshd allows socket forwarding (`AllowStreamLocalForwarding`, on by default; `DisableForwarding` off).
-- The daemon is running (`sulky install`, with linger) and its socket is at the path you entered.
-- `sulky` on the `PATH` of a non-interactive SSH command (see [Install](#install)).
-- An app and a daemon of the same API version (`sulky doctor` on both sides).
+What the host needs:
+
+- sshd with key login and your key in `~/.ssh/authorized_keys`.
+- Socket forwarding allowed: `AllowStreamLocalForwarding` (yes by default) and `DisableForwarding` off; `sudo sshd -T | grep -i -e streamlocal -e disableforwarding` shows both.
+- The daemon running (`sulky install`, with linger) with its socket at the path you entered.
+- An app and a daemon of the same API version. The app never updates or takes over a daemon on another machine: it names both versions, and Copy Update Steps copies the commands to run there.
 
 ## Restarts and shutdowns
 
@@ -148,4 +152,5 @@ Sessions survive a restart of the daemon (`systemctl --user restart sulky`, a cr
 - API keys (`auth = "api_key"`) and `sulky forge login` (no key store; Secret Service rarely runs headless).
 - Telling a logout from a crash: without linger a logout ends every session, and those show as errors.
 - Checking Antigravity's login on Linux.
+- From the Mac app: uploading files other than pictures and text, opening or previewing the host's files on the Mac, picking or cloning folders on the host, editors and port forwards against the host, and installing or updating the daemon there ([open points](../open-points.md)).
 - Other init systems: elsewhere run `sulky daemon --log` from your own service manager, and stop only the daemon's process, never its process group.

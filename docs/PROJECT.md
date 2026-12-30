@@ -150,6 +150,12 @@ The Timeline shows one file's history: the branch's commits that changed it (ren
 
 Revert, cherry-pick into a session and squashing agent commits before a pull request are planned, each behind a confirmation, and not built. Blame, bisect, interactive rebase and stash have no view of their own; Open in Editor covers them.
 
+### 16.2 A daemon on another machine
+
+One daemon on another machine, typically a headless Linux host, serves the CLI, the TUI and the app over an SSH socket forward; the daemon itself opens no port. The CLI and TUI take the forwarded socket with `--socket` or `SULKY_SOCKET`. The app keeps its own SSH connection: a control master that forwards nothing of the person's SSH configuration, signs in with keys or an SSH agent only, checks host keys as ssh does (an unknown key needs the person's trust in a sheet, a changed key stops it) and ends with the app. After a drop it reconnects on a backoff and asks the person only for what it cannot do itself (a refused key, a passphrase, a password).
+
+A client knows the daemon runs elsewhere when its socket was overridden and the daemon's app-specific machine id differs from its own; an unknown id counts as elsewhere. Then the client never hands the daemon a path of its own machine and never opens a daemon path itself. Pictures and text travel as content within the daemon's limits, other files stay on the client with their reason. Files in the transcript open in sulky's own file view or stay inert; Open in Editor and Open in Browser are off. Terminals and the TUI opened from the app run its bundled `sulky` against the tunnel. The daemon's log is read through the API (`system.log`). The app does not install, update or take over a remote daemon; it names both versions and the steps to run there. Uploads beyond pictures and text, previews of the host's files, folder pickers and clones on the host, remote editors, port forwards, a Linux key store and installing from the app are not built ([open points](open-points.md)).
+
 ## 17. Delivery status
 
 The daemon, CLI, TUI and native macOS app are implemented. Packaging exists for the app and for headless Linux. Signed public macOS releases have been published since v0.1.0, with the Homebrew tap and the Sparkle appcast in place. See [release verification](handtest.md#release).

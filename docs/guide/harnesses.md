@@ -96,12 +96,21 @@ An agent's proposal sends one as well, under the workspace of the agent that pro
 
 ## Remote use
 
-To use sulky from another machine, forward the daemon's socket over SSH. The client finds the socket under `$SULKY_HOME/run/`, so forward it there:
+To use sulky from another machine, forward the daemon's socket over SSH and point the client at its local end: `--socket <path>`, else `SULKY_SOCKET`, else `$SULKY_HOME/run/sulky.sock`.
 
 ```bash
-mkdir -p /tmp/skr/run
-ssh -N -L /tmp/skr/run/sulky.sock:/Users/<you>/.sulky/run/sulky.sock <host> &
-SULKY_HOME=/tmp/skr sulky ui
+ssh -N -L /tmp/sk-devbox.sock:/home/<you>/.sulky/run/sulky.sock <host> &
+SULKY_SOCKET=/tmp/sk-devbox.sock sulky ui
+sulky --socket /tmp/sk-devbox.sock inbox
 ```
 
-Use the absolute path on the remote side; a `$HOME` there would be expanded by your local shell. A daemon on a Linux machine, and the macOS app's own SSH forward to it: [sulky on Linux](linux.md#access-over-ssh).
+Use the absolute path on the remote side; a `$HOME` there would be expanded by your local shell. The override is for clients only: the daemon, its shims, `sulky install` and the agents' own sulky tools always use their home's socket, and `sulky path --save` refuses an override, since it would store this machine's `PATH` in a daemon that may run elsewhere.
+
+With an overridden socket the client compares the daemon's machine id (`api.version`) with its own; a daemon that reports none counts as elsewhere. When it runs on another machine:
+
+- `sulky ws open` prints the path, the line and the editor's command line on that machine instead of opening anything here.
+- `--attach` sends a file's content, never its path: pictures (PNG, JPEG, GIF, WebP) up to 5 MB as sent, text up to 1 MB, 20 MB in one prompt; any other file, or a folder, stops the command with its reason before the prompt goes out.
+- `sulky ui` names the host in its first line, `o` prints where the files are, and attachments follow the same rule ([TUI guide](tui.md#a-daemon-on-another-machine)).
+- `sulky log [-n N] [-f]` reads the daemon's log through the socket, with secrets redacted.
+
+A daemon on a Linux machine, and the macOS app's own SSH connection to it: [sulky on Linux](linux.md#access-over-ssh).
