@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/paths"
 	"github.com/gethash/sulky/internal/tui"
 )
 
@@ -45,7 +46,19 @@ func uiCmd() *cobra.Command {
 				}
 				return uiConn{c}, nil
 			}
-			p := tea.NewProgram(tui.New(dial, tui.SelfExec()), tea.WithColorProfile(profile))
+			// The TUI's children (sulky ws term, …) run this binary
+			// again; when the socket is overridden they must reach the
+			// same one, so they get SULKY_SOCKET.
+			selfExec := tui.SelfExec()
+			if socket, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv); err == nil && overridden && selfExec != nil {
+				inner := selfExec
+				selfExec = func(args ...string) *exec.Cmd {
+					cmd := inner(args...)
+					cmd.Env = append(os.Environ(), "SULKY_SOCKET="+socket)
+					return cmd
+				}
+			}
+			p := tea.NewProgram(tui.New(dial, selfExec), tea.WithColorProfile(profile))
 			_, err = p.Run()
 			return err
 		},

@@ -370,19 +370,23 @@ func logToFile(path string) error {
 }
 
 // savePath stores this shell's PATH as [daemon] path, waiting up to wait
-// for the daemon to listen.
+// for the daemon to listen. It writes this machine's PATH into this
+// machine's daemon only, so it dials the layout's socket and ignores
+// --socket and SULKY_SOCKET.
 func savePath(wait time.Duration) error {
+	var c *api.Client
+	var err error
 	for deadline := time.Now().Add(wait); ; time.Sleep(200 * time.Millisecond) {
-		c, err := client()
+		c, err = api.Dial(layout().APISocket())
 		if err == nil {
-			c.Close()
 			break
 		}
 		if time.Now().After(deadline) {
 			return err
 		}
 	}
-	return call(api.MConfigSetPath, api.ConfigSetPathParams{Path: os.Getenv("PATH")}, nil)
+	defer c.Close()
+	return callOn(c, api.MConfigSetPath, api.ConfigSetPathParams{Path: os.Getenv("PATH")}, nil)
 }
 
 func pathCmd() *cobra.Command {
@@ -396,6 +400,13 @@ func pathCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var r api.ConfigPathResult
 			if save {
+				_, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv)
+				if err != nil {
+					return err
+				}
+				if overridden {
+					return errors.New("--save stores this machine's PATH; it is refused with --socket or SULKY_SOCKET, since that daemon may run on another machine")
+				}
 				if err := call(api.MConfigSetPath, api.ConfigSetPathParams{Path: os.Getenv("PATH")}, &r); err != nil {
 					return err
 				}

@@ -64,6 +64,7 @@ func newRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.PersistentFlags().StringVar(&socketFlag, "socket", "", "the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward")
 	root.AddGroup(
 		&cobra.Group{ID: groupAttention, Title: "Inbox and overview:"},
 		&cobra.Group{ID: groupWorkspace, Title: "Workspaces:"},
@@ -354,9 +355,19 @@ func shimCmd() *cobra.Command {
 	}
 }
 
-// client connects to the daemon.
+// socketFlag is --socket: the daemon socket clients connect to. Empty means
+// $SULKY_SOCKET, else the layout's socket.
+var socketFlag string
+
+// client connects to the daemon: --socket, else $SULKY_SOCKET, else the
+// layout's socket.
 func client() (*api.Client, error) {
-	return api.Dial(layout().APISocket())
+	socket, _, err := paths.ResolveSocket(socketFlag, os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sulky:", err)
+		os.Exit(1)
+	}
+	return api.Dial(socket)
 }
 
 func call(method string, params, result any) error {
@@ -365,9 +376,14 @@ func call(method string, params, result any) error {
 		return err
 	}
 	defer c.Close()
+	return callOn(c, method, params, result)
+}
+
+// callOn calls method on an open client.
+func callOn(c *api.Client, method string, params, result any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	err = c.Call(ctx, method, params, result)
+	err := c.Call(ctx, method, params, result)
 	var ae *api.Error
 	if errors.As(err, &ae) && ae.Code == acp.CodeMethodNotFound {
 		// After an update the running daemon may still be the old binary.

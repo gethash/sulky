@@ -14,6 +14,10 @@ Arguments name things the same way in every command:
 
 Every command takes `-h`, `--help`. `sulky --version` prints the version, `sulky completion bash|zsh|fish|powershell` a shell completion script.
 
+Global flags:
+
+- `--socket string`: the daemon socket to use (default $SULKY\_SOCKET, else $SULKY\_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
+
 ## Inbox and overview
 
 - [`sulky approve`](#sulky-approve): Allow a pending permission request

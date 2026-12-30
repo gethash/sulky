@@ -172,6 +172,9 @@ func renderReference(root *cobra.Command) string {
 	writeLong(&b, root.Long)
 	b.WriteString("Every command takes `-h`, `--help`. `sulky --version` prints the version, " +
 		"`sulky completion bash|zsh|fish|powershell` a shell completion script.\n\n")
+	if flags := flagLines(root.PersistentFlags()); len(flags) > 0 {
+		fmt.Fprintf(&b, "Global flags:\n\n%s\n\n", strings.Join(flags, "\n"))
+	}
 	for _, g := range root.Groups() {
 		title := strings.TrimSuffix(g.Title, ":")
 		fmt.Fprintf(&b, "## %s\n\n", title)
@@ -227,8 +230,16 @@ func renderCommand(b *strings.Builder, c *cobra.Command) {
 		}
 		fmt.Fprintf(b, "Examples:\n\n```\n%s\n```\n\n", strings.Join(lines, "\n"))
 	}
+	if flags := flagLines(c.LocalFlags()); len(flags) > 0 {
+		fmt.Fprintf(b, "Flags:\n\n%s\n\n", strings.Join(flags, "\n"))
+	}
+}
+
+// flagLines renders fs's visible flags as Markdown list items, the way
+// --help shows them.
+func flagLines(fs *pflag.FlagSet) []string {
 	var flags []string
-	c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+	fs.VisitAll(func(f *pflag.Flag) {
 		if f.Hidden {
 			return
 		}
@@ -246,9 +257,7 @@ func renderCommand(b *strings.Builder, c *cobra.Command) {
 		}
 		flags = append(flags, "- "+head+": "+mdText(usage))
 	})
-	if len(flags) > 0 {
-		fmt.Fprintf(b, "Flags:\n\n%s\n\n", strings.Join(flags, "\n"))
-	}
+	return flags
 }
 
 // flagDefault is the default --help shows, or "" where it shows none.
