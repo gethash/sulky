@@ -596,6 +596,9 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ConnectionGrace.swift` – how long a failed dial still counts as connecting, the launch mark's blink
   - `ReconnectPolicy.swift` – the tunnel's reconnect backoff: 1, 2, 5, 10, 30 s with ±20 % jitter, pausing, the stable-connection restart
   - `SSHFailure.swift` – what ssh's stderr means: the transient failures and the ones that need the person, the last line worth showing
+  - `MachineID.swift` – the app-specific machine id (HMAC of IOPlatformUUID), the same value the daemon reports as machine_id
+  - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
+  - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
   - `PlanAccounts.swift`
