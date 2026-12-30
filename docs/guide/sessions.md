@@ -8,7 +8,7 @@ sulky derives a session's state from the messages between it and the agent. The 
 
 | TUI | Raw name | Meaning | In the inbox | What you can do |
 |---|---|---|---|---|
-| approval | `needs_approval` | the agent waits for permission to run a tool | yes | allow once, allow always, deny (`a`/`A`/`x`, `sulky approve`/`deny`) |
+| approval | `needs_approval` | the agent waits for permission to run a tool, or for the answer to a [question](#questions-with-choices) | yes | allow once, allow always, deny (`a`/`A`/`x`, `sulky approve`/`deny`); a question: choose and send, or skip (`sulky answer`) |
 | error | `error` | the harness crashed or a request failed | yes | write to it (`p` brings the agent back and sends the prompt), reclaim (`R`), or dismiss with stop (`s`) |
 | setup failed | `setup_failed` | the workspace's setup script failed (a workspace state, not a session state; `sulky status` shows it in the workspace's row and counts it in the project's line); also when the start held for a new workspace was refused (`sulky inbox` says START FAILED, the message is `start_failed`): the prompt stays held | yes | read the output (`sulky ws term <workspace> setup`), run it again (`u`, `sulky ws setup`); after START FAILED (the TUI: “agent did not start: `<error>`”) `u` and `sulky ws setup` only start the agent again with the held prompt, and a new start (`sulky s start`, a first prompt) replaces the held prompt and starts at once; `sulky ws new -p` stops with the error (the app: Agent did not start, Retry) |
 | rate limit | `rate_limited` | the turn ended with a usage or rate limit | yes | prompt again once it resets: Claude reports when, and the inbox, `sulky status` and the notification show it; `sulky s prompt <workspace> --after-reset "…"` sends the message then by itself; `--release-held` sends now anyway, after the messages held for the reset |
@@ -81,6 +81,21 @@ sulky policy test shop --kind edit --path src/app.go --stop edits
 A rule that would not load (a broken regular expression, an unknown kind or action, a tool without its server) is refused, and so is an allow rule that names no kind, command, path or tool: it would allow every request, which takes `--kind '*'` to say. Comment lines right above a rule belong to it and move with it. `set`, `rm` and `mv` refuse if `config.toml` has another rule at that position than the daemon has loaded (edited by hand since the last reload). Changed rules apply to the next request; approvals already waiting stay in the inbox.
 
 "Allow always" (`A`, `sulky approve --always`) picks the agent's own "always" option. What it covers depends on the agent: usually that kind of tool for the rest of the session. It does not write a policy. When an agent offers two options of one kind, `sulky approve --option <id>` picks one by id, for example `exit-plan-bypass` for Claude's "Approve Plan".
+
+## Questions with choices
+
+An agent can ask you to choose: Claude Code's AskUserQuestion, Codex' question in plan mode, OpenCode's and Antigravity's question tools. sulky shows such a question like an approval: the session needs you (`needs_approval`), it stands in the inbox and you get a notification. No policy and no stop answers a question.
+
+```bash
+sulky answer                                       # the open questions, with their fields and numbered options
+sulky answer k3v7q2m4x8ab:17 2                     # the second option of the first question
+sulky answer k3v7q2m4x8ab:17 colour=Green sizes=S sizes=M --other "a darker green"
+sulky answer k3v7q2m4x8ab:17 --decline             # skip it
+```
+
+An answer names an option by its number, label or value; `--other` fills the first question's free text (Claude's "Other", Codex' note). Skipping tells the agent you did not answer; Claude, Codex and Antigravity go on without it, while OpenCode ends its turn (sulky says so beside Skip, `skip_ends_turn`). Cancelling the turn cancels the question. Codex asks in plan mode without holding its turn: the question stays open after the turn ends, and your answer starts a short run of Codex' own that replies to it. A notification offers the options as buttons when the question is one choice of at most three options.
+
+A question sulky cannot show (a page to open, nested fields) is skipped at once and named in the transcript. A question still open when the harness exits is gone: no harness asks it again after a reclaim.
 
 ## Mode, model and effort
 

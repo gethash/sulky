@@ -106,6 +106,7 @@ var Methods = []Method{
 
 	{api.MApprovalList, api.ApprovalListParams{}, []store.Approval{}},
 	{api.MApprovalDecide, api.ApprovalDecideParams{}, store.Approval{}},
+	{api.MApprovalAnswer, api.ApprovalAnswerParams{}, store.Approval{}},
 
 	{api.MTerminalOpen, api.TerminalOpenParams{}, terminal.Info{}},
 	{api.MTerminalList, api.WorkspaceRef{}, []terminal.Info{}},

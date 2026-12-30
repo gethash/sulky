@@ -24,8 +24,15 @@ import (
 
 // applyPolicy answers an open approval automatically if a project rule
 // says allow/deny. It also re-sends decisions that were stored but never
-// delivered (daemon died in between).
+// delivered (daemon died in between). A question only ever gets the
+// person's answer: no rule or stop answers it.
 func (s *Supervisor) applyPolicy(l *liveSession, a *attention.OpenApproval) {
+	if a.Question != nil {
+		if stored, err := s.Store.Approval(a.ID); err == nil && stored.Decision != "" {
+			_ = l.acp.Respond(a.RPCID, storedAnswer(stored))
+		}
+		return
+	}
 	if stored, err := s.Store.Approval(a.ID); err == nil && stored.Decision != "" {
 		if stored.Decision == "cancelled" {
 			_ = l.acp.Respond(a.RPCID, acp.Cancelled())
@@ -73,6 +80,30 @@ func (s *Supervisor) applyPolicy(l *liveSession, a *attention.OpenApproval) {
 		return
 	}
 	s.Log.Info("policy decision", "approval", a.ID, "action", d.Action, "rule", d.Rule, "stop", d.Stop, "title", a.Title)
+}
+
+// storedAnswer is the answer to a question as the store holds it.
+func storedAnswer(a store.Approval) acp.ElicitationResult {
+	switch a.Decision {
+	case attention.DecisionAnswered:
+		var content map[string]any
+		_ = json.Unmarshal([]byte(a.AnswerContent), &content)
+		return acp.ElicitationResult{Action: acp.ElicitAccept, Content: content}
+	case attention.DecisionDeclined:
+		return acp.ElicitationResult{Action: acp.ElicitDecline}
+	}
+	return acp.ElicitationResult{Action: acp.ElicitCancel}
+}
+
+// respondCancelled answers an open approval as cancelled (a stopped turn,
+// a cancelled subagent): a question with action cancel, a permission
+// request with outcome cancelled.
+func respondCancelled(l *liveSession, a *attention.OpenApproval) {
+	if a.Question != nil {
+		_ = l.acp.Respond(a.RPCID, acp.ElicitationResult{Action: acp.ElicitCancel})
+		return
+	}
+	_ = l.acp.Respond(a.RPCID, acp.Cancelled())
 }
 
 // respondApproval records a decision and sends it to the agent: the

@@ -207,6 +207,8 @@ func (s *State) foldForked(e eventlog.Envelope, sys eventlog.Sys, r *Result) {
 		s.closeApproval(k, "cancelled", r)
 	}
 	s.Unanswered = map[string]json.RawMessage{}
+	s.Declines = map[string]json.RawMessage{}
+	s.afterTurn, s.codexRun = false, false
 	r.Index.Summary = "forked from session " + sys.From
 	r.InfoChanged = true
 }

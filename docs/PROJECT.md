@@ -110,6 +110,8 @@ Handoff locks the session against new prompts, waits for an active turn to finis
 
 The daemon evaluates project rules in order when the harness asks for permission. Rules can match tool kind, command, path or MCP tool. An automatic allow requires explicit permission to match compound shell commands. A stop evaluates the remaining request after the policies have had their say. Edits and Auto use one-time allowances and leave mode-switch requests for the person.
 
+A question the agent asks with choices (ACP `elicitation/create`) is an approval the person answers: it holds the session in `needs_approval`, stands in the inbox and notifies like a permission request, but no rule or stop answers it. The daemon reads every harness's form into one shape of fields and options; a form it cannot show is declined at once. A stopped turn cancels it, and the agent may withdraw it.
+
 In a project configured to ask, switching to a mode or stop that answers requests automatically requires confirmation. Starting, reclaiming or forking a session restores the asking guard. An approval records the selected option and the source of the decision. The [sessions guide](guide/sessions.md#approvals-and-policies) covers the policy tester, rule order and available stops.
 
 ## 13. Notifications

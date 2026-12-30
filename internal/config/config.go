@@ -213,6 +213,10 @@ type Harness struct {
 	// session/load). Every built-in harness resumes (docs/spikes/*.md
 	// "Resume").
 	Reclaim string `toml:"reclaim"`
+	// SkipEndsTurn: declining one of the agent's questions ends its turn
+	// (OpenCode ends it cancelled; docs/spikes/opencode.md), so a UI says so
+	// beside Skip.
+	SkipEndsTurn *bool `toml:"skip_ends_turn"`
 	// Login says where the harness keeps its own login, for `sulky doctor`:
 	// "keychain:<service>" or "file:<path>"; any one found counts.
 	Login []string `toml:"login"`
@@ -569,6 +573,8 @@ var builtinHarness = map[string]Harness{
 		// No limit up to 620 s, but nothing in the log during the call:
 		// stalled_after (10 min) is the real limit (docs/spikes/opencode.md).
 		WaitMax: 480,
+		// Declining or cancelling its question ends the turn cancelled.
+		SkipEndsTurn: new(true),
 	},
 	"codex": {
 		// ChatGPT login by default; auth = "api_key" bills OPENAI_API_KEY.
@@ -1075,6 +1081,9 @@ func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
 	}
 	if h.Reclaim == "" {
 		h.Reclaim = builtin.Reclaim
+	}
+	if h.SkipEndsTurn == nil {
+		h.SkipEndsTurn = builtin.SkipEndsTurn
 	}
 	if h.Login == nil {
 		h.Login = builtin.Login

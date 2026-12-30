@@ -86,6 +86,7 @@ Where: `internal/daemon/`
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
 - `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`)
+- `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky declines, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
@@ -194,6 +195,7 @@ Where: `internal/acp/`
 - `types.go`
 - `subagents.go`
 - `limits.go` – every harness's limit errors (`Error.IsLimit`, `Detail`, `ResetsAt`)
+- `form.go` – questions (`elicitation/create`): every harness's form read into one `Question` (`ParseQuestion`), answers checked (`ValidateAnswer`) and said in words (`AnswerText`)
 - `redact.go` – tokens out of logged frames
 
 Tests: `*_test.go`
