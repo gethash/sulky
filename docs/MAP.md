@@ -569,6 +569,8 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ActivityDisplayMotion.swift` – the activity display's scan, blink and fade
   - `ActivityLineLayout.swift` – the cached activity row's baseline geometry, right-to-left placement and visible/waiting timer cadence
   - `ConnectionGrace.swift` – how long a failed dial still counts as connecting, the launch mark's blink
+  - `ReconnectPolicy.swift` – the tunnel's reconnect backoff: 1, 2, 5, 10, 30 s with ±20 % jitter, pausing, the stable-connection restart
+  - `SSHFailure.swift` – what ssh's stderr means: the transient failures and the ones that need the person, the last line worth showing
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
   - `PlanAccounts.swift`
@@ -611,6 +613,8 @@ Where: `macos/SulkyKit/` (Swift package)
 Tests:
 
 - `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
+- `Tests/SulkyCoreTests/ReconnectPolicyTests.swift`
+- `Tests/SulkyCoreTests/SSHFailureTests.swift`
 - `Tests/SulkyKitTests/`:
   - `ClientTests.swift` – against `FakeServer.swift`
   - `DaemonTests.swift`
