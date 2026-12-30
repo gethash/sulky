@@ -312,7 +312,7 @@ struct DaemonSettings: View {
                 if settings.sshHost.isEmpty {
                     Text("An external daemon (development, a socket forward you run yourself) is only connected to: sulky does not register, restart or take it over.", comment: "Settings › Daemon")
                 } else {
-                    Text("sulky keeps its own ssh connection to \(settings.sshHost) – keys or your agent only, the host key checked as ssh does, nothing forwarded to \(settings.sshHost) – and talks to the daemon through it. Notifications come to this Mac; terminals open via ssh; Open in Editor is off.", comment: "Settings › Daemon")
+                    Text("sulky keeps its own ssh connection to \(settings.sshHost) – keys or your agent only, the host key checked as ssh does, nothing forwarded to \(settings.sshHost) – and talks to the daemon through it. Notifications come to this Mac; terminals and the TUI run this app's sulky through it; Open in Editor is off.", comment: "Settings › Daemon")
                 }
             }
             .font(.style(.meta))

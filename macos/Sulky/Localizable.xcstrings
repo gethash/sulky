@@ -224,6 +224,18 @@
         }
       }
     },
+    "%@ already has a trusted key of another type. A new type can be routine after an update – or someone between this Mac and %@. Compare before you trust it.": {
+      "comment": "Host key sheet",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat schon einen vertrauten Schlüssel eines anderen Typs. Ein neuer Typ kann nach einem Update normal sein – oder jemand sitzt zwischen diesem Mac und %@. Vergleiche, bevor du ihm vertraust."
+          }
+        }
+      }
+    },
     "%@ also changes %@, lines %@. Keep your change compatible with it, or say what has to be coordinated.": {
       "comment": "Project › Git: the prefilled prompt of Tell …, with the lines",
       "localizations": {
@@ -364,6 +376,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ fragt vor Änderungen und Befehlen (approvals = „ask“) – starte es auf seiner Karte in Plan oder Ask"
+          }
+        }
+      }
+    },
+    "%@ asks for a password": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fragt nach einem Passwort"
           }
         }
       }
@@ -876,6 +900,18 @@
         }
       }
     },
+    "%@ is not a directory of yours – remove it and reconnect": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist kein Ordner von dir – entferne ihn und verbinde neu"
+          }
+        }
+      }
+    },
     "%@ is not installed – install it, or start this one with another agent on its card": {
       "comment": "Start All sheet: the proposed harness is not installed",
       "extractionState": "manual",
@@ -1027,6 +1063,42 @@
         }
       }
     },
+    "%@ not reachable": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nicht erreichbar"
+          }
+        }
+      }
+    },
+    "%@ not reachable – Reconnect": {
+      "comment": "Sidebar foot: the ssh connection waits for the person",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nicht erreichbar – Neu verbinden"
+          }
+        }
+      }
+    },
+    "%@ not reachable – retrying": {
+      "comment": "Sidebar foot: the ssh connection retries",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nicht erreichbar – neuer Versuch läuft"
+          }
+        }
+      }
+    },
     "%@ of %@": {
       "comment": "Usage window, measured row: 35k of 262k",
       "extractionState": "manual",
@@ -1047,6 +1119,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ des Kontextfensters des Modells"
+          }
+        }
+      }
+    },
+    "%@ on %@": {
+      "comment": "Log window: the log's path on the daemon's host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ auf %@"
           }
         }
       }
@@ -1123,6 +1207,30 @@
         }
       }
     },
+    "%@ refused the key": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat den Schlüssel abgelehnt"
+          }
+        }
+      }
+    },
+    "%@ reports no usable home for %@": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ meldet kein nutzbares Home für %@"
+          }
+        }
+      }
+    },
     "%@ reruns setup · no agent yet": {
       "comment": "Board card: a failed setup",
       "extractionState": "manual",
@@ -1177,6 +1285,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "bisher %@"
+          }
+        }
+      }
+    },
+    "%@ speaks API %lld, this app needs %lld. Update sulky on %@, then reconnect – your agents keep running there.": {
+      "comment": "Empty state: remote mismatch; the first part is e.g. “sulky 0.4.0 on devbox”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ spricht API %lld, diese App braucht %lld. Aktualisiere sulky auf %@ und verbinde dann neu – deine Agenten laufen dort weiter."
+          }
+        }
+      }
+    },
+    "%@ speaks API %lld, this app needs %lld. Update the app – your agents keep running on %@.": {
+      "comment": "Empty state: remote mismatch; the first part is e.g. “sulky 0.6.0 on devbox”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ spricht API %lld, diese App braucht %lld. Aktualisiere die App – deine Agenten laufen auf %@ weiter."
           }
         }
       }
@@ -1237,6 +1369,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bleibt"
+          }
+        }
+      }
+    },
+    "%@ stays here: %@": {
+      "comment": "Composer: one file not sent to a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleibt hier: %@"
           }
         }
       }
@@ -3268,6 +3412,48 @@
         }
       }
     },
+    "%lld files stay here: %@": {
+      "comment": "Composer: several files not sent to a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei bleibt hier: %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien bleiben hier: %@"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file stays here: %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files stay here: %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld handed off": {
       "comment": "Sidebar tree: workspaces of a project handed off to your terminal",
       "extractionState": "manual",
@@ -4705,6 +4891,48 @@
         }
       }
     },
+    "%lld waiting on %@": {
+      "comment": "Notification after reconnecting: what began to wait while offline",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld wartet auf %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld warten auf %@"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld waiting on %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld waiting on %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld waits": {
       "comment": "Sidebar tree: workspaces of a project that wait for you (1 waits, 2 wait)",
       "extractionState": "manual",
@@ -4952,6 +5180,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "(weiterverwendet)"
+          }
+        }
+      }
+    },
+    "**Touch your security key** for %@": {
+      "comment": "Security key panel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**Berühre deinen Sicherheitsschlüssel** für %@"
           }
         }
       }
@@ -5320,6 +5560,18 @@
         }
       }
     },
+    "A binary file – it stays on %@": {
+      "comment": "Files preview: a binary file of a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Binärdatei – sie bleibt auf %@"
+          }
+        }
+      }
+    },
     "A binary file – no lines to show": {
       "comment": "Files preview: a binary change",
       "extractionState": "manual",
@@ -5533,6 +5785,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "API-Keys"
+          }
+        }
+      }
+    },
+    "API keys do not reach the daemon on %@ yet: sulky keeps them only in a Mac's keychain, so agents there use subscriptions.": {
+      "comment": "Settings › Harnesses: foot of the table with a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel erreichen den Daemon auf %@ noch nicht: sulky hält sie nur im Schlüsselbund eines Macs, die Agenten dort nutzen also Abos."
+          }
+        }
+      }
+    },
+    "API keys do not reach the daemon on %@ yet: sulky keeps them only in a Mac's keychain, so agents there use subscriptions. Codex signs in with ChatGPT (~/.codex/auth.json on %@); the daemon reads its plan limits from Codex.": {
+      "comment": "Settings › Harnesses: foot of the table with a daemon on another machine when Codex is listed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel erreichen den Daemon auf %@ noch nicht: sulky hält sie nur im Schlüsselbund eines Macs, die Agenten dort nutzen also Abos. Codex meldet sich mit ChatGPT an (~/.codex/auth.json auf %@); der Daemon liest die Plan-Limits aus Codex."
           }
         }
       }
@@ -8313,6 +8589,18 @@
         }
       }
     },
+    "Copy Update Steps": {
+      "comment": "Empty state: remote mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update-Schritte kopieren"
+          }
+        }
+      }
+    },
     "Cost": {
       "comment": "Context popover",
       "localizations": {
@@ -8395,6 +8683,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daemon"
+          }
+        }
+      }
+    },
+    "Daemon Log": {
+      "comment": "Window title: the log window while the daemon's host is unknown",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daemon-Log"
           }
         }
       }
@@ -9726,6 +10026,18 @@
         }
       }
     },
+    "Follow": {
+      "comment": "Log window: keep reading new lines",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitlesen"
+          }
+        }
+      }
+    },
     "For an hour": {
       "comment": "Snooze menu",
       "localizations": {
@@ -10188,6 +10500,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Befehl"
+          }
+        }
+      }
+    },
+    "If %@ was reinstalled: check its new key on %@, then remove the old one in Terminal with `ssh-keygen -R %@` and reconnect.": {
+      "comment": "Remote offline pane: changed host key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn %@ neu installiert wurde: Prüfe den neuen Schlüssel auf %@, entferne dann den alten im Terminal mit `ssh-keygen -R %@` und verbinde neu."
           }
         }
       }
@@ -10868,6 +11192,18 @@
         }
       }
     },
+    "Load the key into your ssh agent with its PIN first – `ssh-add -K` – then reconnect.": {
+      "comment": "Remote offline pane: PIN",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lade den Schlüssel zuerst mit seiner PIN in deinen ssh-Agenten – `ssh-add -K` – und verbinde dann neu."
+          }
+        }
+      }
+    },
     "Loading files…": {
       "comment": "Commit card: while the commit's files load",
       "extractionState": "manual",
@@ -10900,6 +11236,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird geladen…"
+          }
+        }
+      }
+    },
+    "Log on %@": {
+      "comment": "Window title: the log window of a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log auf %@"
           }
         }
       }
@@ -11770,6 +12118,18 @@
         }
       }
     },
+    "No daemon answers on %@": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Daemon antwortet auf %@"
+          }
+        }
+      }
+    },
     "No editor found – install one, or check PATH": {
       "comment": "Open in Editor: the daemon found no editor (also Settings › Daemon, the Editor row)",
       "extractionState": "manual",
@@ -11838,6 +12198,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Zeilen geändert"
+          }
+        }
+      }
+    },
+    "No log file on %@": {
+      "comment": "Log window",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Logdatei auf %@"
+          }
+        }
+      }
+    },
+    "No log from this daemon": {
+      "comment": "Log window",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Log von diesem Daemon"
           }
         }
       }
@@ -11944,6 +12328,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Treffer für %@; ignorierte Dateien werden übersprungen."
+          }
+        }
+      }
+    },
+    "No retry until you change something – then Reconnect.": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein neuer Versuch, bis du etwas änderst – dann Neu verbinden."
           }
         }
       }
@@ -12095,6 +12491,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht committet"
+          }
+        }
+      }
+    },
+    "Not connected to %@": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mit %@ verbunden"
           }
         }
       }
@@ -12415,6 +12823,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Älter als"
+          }
+        }
+      }
+    },
+    "On %@, `ssh-keygen -lf %@` prints its fingerprint. Trust adds the key to `~/.ssh/known_hosts`, as ssh does.": {
+      "comment": "Host key sheet: where to compare",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ zeigt `ssh-keygen -lf %@` den Fingerabdruck. Vertrauen trägt den Schlüssel in `~/.ssh/known_hosts` ein, wie ssh es tut."
           }
         }
       }
@@ -14351,6 +14771,18 @@
         }
       }
     },
+    "Put the key in your agent once – `ssh-add --apple-use-keychain %@` – and reconnect.": {
+      "comment": "Remote offline pane: passphrase",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lege den Schlüssel einmal in deinen Agenten – `ssh-add --apple-use-keychain %@` – und verbinde neu."
+          }
+        }
+      }
+    },
     "Puts the branch back as a new workspace with a fresh agent": {
       "comment": "History header: Restore…'s tooltip",
       "extractionState": "manual",
@@ -14876,6 +15308,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu verbinden"
+          }
+        }
+      }
+    },
+    "Reconnect asks again – unless `~/.ssh/config` says `StrictHostKeyChecking yes`: then connect once with `ssh %@` in Terminal.": {
+      "comment": "Remote offline pane: host key not trusted",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu verbinden fragt erneut – außer `~/.ssh/config` sagt `StrictHostKeyChecking yes`: Dann verbinde dich einmal mit `ssh %@` im Terminal."
+          }
+        }
+      }
+    },
+    "Reconnect tries again": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu verbinden versucht es erneut"
           }
         }
       }
@@ -18456,6 +18912,78 @@
         }
       }
     },
+    "The daemon on %@": {
+      "comment": "Remote mismatch: the daemon while its version is unknown",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon auf %@"
+          }
+        }
+      }
+    },
+    "The daemon on %@ did not send its log.": {
+      "comment": "Log window",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon auf %@ hat sein Log nicht geschickt."
+          }
+        }
+      }
+    },
+    "The daemon on %@ is not reachable": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon auf %@ ist nicht erreichbar"
+          }
+        }
+      }
+    },
+    "The daemon on %@ is older than this app and cannot send its log – update sulky there, or read ~/.sulky/logs/sulky.log on %@.": {
+      "comment": "Log window: a daemon without system.log",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon auf %@ ist älter als diese App und kann sein Log nicht schicken – aktualisiere sulky dort oder lies ~/.sulky/logs/sulky.log auf %@."
+          }
+        }
+      }
+    },
+    "The daemon on %@ is too new": {
+      "comment": "Empty state: remote mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon auf %@ ist zu neu"
+          }
+        }
+      }
+    },
+    "The daemon on %@ is too old": {
+      "comment": "Empty state: remote mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon auf %@ ist zu alt"
+          }
+        }
+      }
+    },
     "The daemon runs another version than the app. A restart moves it to %@; your agents keep running.": {
       "comment": "About: the note under a daemon on another version than the app",
       "extractionState": "manual",
@@ -18464,6 +18992,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Daemon läuft in einer anderen Version als die App. Ein Neustart bringt ihn auf %@; deine Agenten laufen weiter."
+          }
+        }
+      }
+    },
+    "The daemon runs on %@. `sulky install` there saved the PATH of the shell it ran in; change it there with `sulky path --save`.": {
+      "comment": "First run: PATH step with a daemon on another machine; keep the backticks",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon läuft auf %@. `sulky install` hat dort den PATH der Shell gespeichert, in der es lief; ändere ihn dort mit `sulky path --save`."
           }
         }
       }
@@ -18486,6 +19026,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Daemon läuft noch – ~/.sulky wurde behalten."
+          }
+        }
+      }
+    },
+    "The dev server runs on %@; port forwarding comes later": {
+      "comment": "Header chip popover: Open in Browser is off with a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dev-Server läuft auf %@; Port-Weiterleitung kommt später"
           }
         }
       }
@@ -18519,6 +19071,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die erste Zeile ist der Betreff; der Trailer gehört zur Nachricht, die du siehst."
+          }
+        }
+      }
+    },
+    "The host key of %@ changed": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Host-Schlüssel von %@ hat sich geändert"
+          }
+        }
+      }
+    },
+    "The host key of %@ is not trusted": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dem Host-Schlüssel von %@ wird nicht vertraut"
+          }
+        }
+      }
+    },
+    "The key needs its passphrase": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Schlüssel braucht seine Passphrase"
           }
         }
       }
@@ -18563,6 +19151,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das geladene Transkript zeigt noch keinen Turn"
+          }
+        }
+      }
+    },
+    "The log could not be read": {
+      "comment": "Log window",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Log konnte nicht gelesen werden"
           }
         }
       }
@@ -18701,6 +19301,18 @@
         }
       }
     },
+    "The security key needs its PIN": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sicherheitsschlüssel braucht seine PIN"
+          }
+        }
+      }
+    },
     "The turn left no change in this file.": {
       "comment": "Files: a turn's tab whose patch of the file is empty",
       "extractionState": "manual",
@@ -18801,6 +19413,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Daemon kann den Patch eines einzelnen Commits noch nicht zeigen."
+          }
+        }
+      }
+    },
+    "This daemon was started without --log, so it writes to its terminal. sulky install and the app start it with a log file.": {
+      "comment": "Log window: a daemon without a log file",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Daemon wurde ohne --log gestartet und schreibt deshalb in sein Terminal. sulky install und die App starten ihn mit einer Logdatei."
           }
         }
       }
@@ -19129,6 +19753,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Triage"
+          }
+        }
+      }
+    },
+    "Trust adds the key to `~/.ssh/known_hosts`, as ssh does.": {
+      "comment": "Host key sheet",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertrauen trägt den Schlüssel in `~/.ssh/known_hosts` ein, wie ssh es tut."
+          }
+        }
+      }
+    },
+    "Trust and Connect": {
+      "comment": "Host key sheet",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertrauen und verbinden"
+          }
+        }
+      }
+    },
+    "Trust another key of %@?": {
+      "comment": "Host key sheet: title when a key of another type is known",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einem weiteren Schlüssel von %@ vertrauen?"
+          }
+        }
+      }
+    },
+    "Trust the host key of %@?": {
+      "comment": "Host key sheet: title",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dem Host-Schlüssel von %@ vertrauen?"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "comment": "Log window",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
           }
         }
       }
@@ -20557,6 +21241,54 @@
         }
       }
     },
+    "a file on %@ – outside the workspace, sulky cannot open it here": {
+      "comment": "Transcript: tooltip of a path on the daemon's machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Datei auf %@ – außerhalb des Workspace, sulky kann sie hier nicht öffnen"
+          }
+        }
+      }
+    },
+    "a folder – uploads come later": {
+      "comment": "Refused attachment chip: a folder for a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Ordner – Uploads kommen später"
+          }
+        }
+      }
+    },
+    "a host cannot hold spaces": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Host darf keine Leerzeichen enthalten"
+          }
+        }
+      }
+    },
+    "a host cannot start with -": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Host darf nicht mit - beginnen"
+          }
+        }
+      }
+    },
     "a link into sulky.app, so it updates with the app": {
       "comment": "First run: CLI step",
       "extractionState": "manual",
@@ -20682,6 +21414,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adapter mit Code %@ beendet"
+          }
+        }
+      }
+    },
+    "add your key to the ssh agent, then Reconnect": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lege deinen Schlüssel in den ssh-Agenten, dann Neu verbinden"
           }
         }
       }
@@ -21276,6 +22020,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "und %lld weitere – sulky öffnen"
+          }
+        }
+      }
+    },
+    "another machine": {
+      "comment": "Transcript: the daemon's host while unknown",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "einem anderen Rechner"
           }
         }
       }
@@ -21917,6 +22673,18 @@
         }
       }
     },
+    "can't be read": {
+      "comment": "Refused attachment chip: the file could not be read on this Mac",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nicht lesbar"
+          }
+        }
+      }
+    },
     "cancel turn": {
       "comment": "Help overlay",
       "localizations": {
@@ -21939,6 +22707,18 @@
         }
       }
     },
+    "cancelled while ssh waited for the security key": {
+      "comment": "SSH tunnel: the person cancelled the touch panel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abgebrochen, während ssh auf den Sicherheitsschlüssel wartete"
+          }
+        }
+      }
+    },
     "cancelled · %@": {
       "comment": "Subagent: cancelled after a while",
       "extractionState": "manual",
@@ -21947,6 +22727,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "abgebrochen · %@"
+          }
+        }
+      }
+    },
+    "cannot make %@ private: %@": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lässt sich nicht privat machen: %@"
+          }
+        }
+      }
+    },
+    "cannot make %@: %@": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lässt sich nicht anlegen: %@"
+          }
+        }
+      }
+    },
+    "cannot write %@": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lässt sich nicht schreiben"
           }
         }
       }
@@ -22528,12 +23344,60 @@
         }
       }
     },
+    "connected, but no daemon answers on %@": {
+      "comment": "Settings › Daemon: status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verbunden, aber kein Daemon antwortet auf %@"
+          }
+        }
+      }
+    },
+    "connected, but nothing listens on %@ – start it there with sulky install, then Reconnect": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verbunden, aber auf %@ lauscht nichts – starte ihn dort mit sulky install, dann Neu verbinden"
+          }
+        }
+      }
+    },
     "connecting to the daemon…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "verbinde mit dem Daemon…"
+          }
+        }
+      }
+    },
+    "connecting – check the host key in the main window": {
+      "comment": "Settings › Daemon: status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verbinde – prüfe den Host-Schlüssel im Hauptfenster"
+          }
+        }
+      }
+    },
+    "connecting – touch your security key for %@": {
+      "comment": "Settings › Daemon: status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verbinde – berühre deinen Sicherheitsschlüssel für %@"
           }
         }
       }
@@ -22546,6 +23410,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "verbindet…"
+          }
+        }
+      }
+    },
+    "connecting… – your agents keep running on %@": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verbinde… – deine Agenten laufen auf %@ weiter"
           }
         }
       }
@@ -22822,6 +23698,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daemon nicht erreichbar – neuer Versuch läuft"
+          }
+        }
+      }
+    },
+    "daemon on %@ not reachable – retrying": {
+      "comment": "Sidebar foot: the ssh connection runs, the daemon does not answer",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daemon auf %@ nicht erreichbar – neuer Versuch läuft"
+          }
+        }
+      }
+    },
+    "daemon on %@ too new": {
+      "comment": "Sidebar foot: a daemon on another machine speaks a newer API",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daemon auf %@ zu neu"
+          }
+        }
+      }
+    },
+    "daemon on %@ too old": {
+      "comment": "Sidebar foot: a daemon on another machine speaks an older API",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daemon auf %@ zu alt"
           }
         }
       }
@@ -23486,6 +24398,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Effort %@"
+          }
+        }
+      }
+    },
+    "embedded": {
+      "comment": "Attachment chip: a file on the daemon's machine whose text goes into the prompt",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eingebettet"
           }
         }
       }
@@ -24252,6 +25176,48 @@
         }
       }
     },
+    "following · last %lld lines · secrets show as [redacted]": {
+      "comment": "Log window foot",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "liest mit · letzte %lld Zeile · Geheimnisse erscheinen als [redacted]"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "liest mit · letzte %lld Zeilen · Geheimnisse erscheinen als [redacted]"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "following · last %lld line · secrets show as [redacted]"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "following · last %lld lines · secrets show as [redacted]"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "forge %@ as %@": {
       "comment": "Project › Git: footer",
       "localizations": {
@@ -24700,6 +25666,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bild"
+          }
+        }
+      }
+    },
+    "image on %@": {
+      "comment": "Transcript: an image whose path is on the daemon's machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild auf %@"
           }
         }
       }
@@ -25518,6 +26496,30 @@
         }
       }
     },
+    "next try in %lld s": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nächster Versuch in %lld s"
+          }
+        }
+      }
+    },
+    "next try in %lld s – your agents keep running on %@": {
+      "comment": "Remote offline pane: the countdown",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nächster Versuch in %lld s – deine Agenten laufen auf %@ weiter"
+          }
+        }
+      }
+    },
     "next turn may compact": {
       "comment": "Context gauge from 90 %",
       "localizations": {
@@ -25787,6 +26789,18 @@
         }
       }
     },
+    "no host": {
+      "comment": "SSH tunnel: the host field is empty",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kein Host"
+          }
+        }
+      }
+    },
     "no key": {
       "comment": "Settings › Harnesses",
       "localizations": {
@@ -25975,6 +26989,18 @@
         }
       }
     },
+    "not a picture or text – uploads come later": {
+      "comment": "Refused attachment chip: a binary file for a daemon on another machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "weder Bild noch Text – Uploads kommen später"
+          }
+        }
+      }
+    },
     "not billed – what the use would cost": {
       "comment": "Usage window",
       "localizations": {
@@ -26017,6 +27043,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "nicht erledigt"
+          }
+        }
+      }
+    },
+    "not following · %lld lines · secrets show as [redacted]": {
+      "comment": "Log window foot",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "liest nicht mit · %lld Zeile · Geheimnisse erscheinen als [redacted]"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "liest nicht mit · %lld Zeilen · Geheimnisse erscheinen als [redacted]"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "not following · %lld line · secrets show as [redacted]"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "not following · %lld lines · secrets show as [redacted]"
+                }
+              }
+            }
           }
         }
       }
@@ -26670,6 +27738,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausgabetempo nicht gemessen"
+          }
+        }
+      }
+    },
+    "over 20 MB with the others · %@": {
+      "comment": "Refused attachment chip: the prompt's attachments would pass 20 MB",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zusammen mit den anderen über 20 MB · %@"
           }
         }
       }
@@ -27385,6 +28465,18 @@
         }
       }
     },
+    "put the key in your ssh agent, then Reconnect": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lege den Schlüssel in deinen ssh-Agenten, dann Neu verbinden"
+          }
+        }
+      }
+    },
     "queued for %@ as %lld – sends after the prompts before it": {
       "comment": "Result line: a prompt queued behind others",
       "extractionState": "manual",
@@ -27614,6 +28706,18 @@
         }
       }
     },
+    "reading…": {
+      "comment": "Log window foot",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lese…"
+          }
+        }
+      }
+    },
     "ready in %lld of %lld": {
       "comment": "New workspace in several projects: the dry run found some projects ready",
       "extractionState": "manual",
@@ -27703,6 +28807,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ zurückgeholt – der Agent kennt die Turns aus deinem Terminal"
+          }
+        }
+      }
+    },
+    "reconnecting over ssh…": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verbinde über ssh neu…"
           }
         }
       }
@@ -28028,6 +29144,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "neuer Versuch alle 2 s – deine Agenten laufen in ihren Shims weiter"
+          }
+        }
+      }
+    },
+    "retrying every 2s – your agents keep running on %@": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neuer Versuch alle 2 s – deine Agenten laufen auf %@ weiter"
           }
         }
       }
@@ -28723,26 +29851,26 @@
         }
       }
     },
-    "ssh -L to %@ did not come up: %@": {
+    "ssh ended without saying why": {
       "comment": "SSH tunnel",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ssh -L zu %@ kam nicht zustande: %@"
+            "value": "ssh endete ohne Begründung"
           }
         }
       }
     },
-    "ssh to %@ failed: %@": {
+    "ssh to %@ did not come up within 15 s": {
       "comment": "SSH tunnel",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ssh zu %@ fehlgeschlagen: %@"
+            "value": "ssh zu %@ kam nicht innerhalb von 15 s zustande"
           }
         }
       }
@@ -29135,6 +30263,18 @@
         }
       }
     },
+    "sulky %@ on %@": {
+      "comment": "Remote mismatch: the daemon, e.g. “sulky 0.4.0 on devbox”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky %@ auf %@"
+          }
+        }
+      }
+    },
     "sulky asks": {
       "comment": "Settings › Approvals: test result, the end of the rule chain without a deciding rule",
       "extractionState": "manual",
@@ -29155,6 +30295,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "sulky kann deinen nächsten Prompt halten und senden, wenn das Fenster zurückgesetzt wird."
+          }
+        }
+      }
+    },
+    "sulky connects to %@ for the first time. ssh sees this key; it is %@'s only if it matches the one on %@ itself.": {
+      "comment": "Host key sheet",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky verbindet sich zum ersten Mal mit %@. ssh sieht diesen Schlüssel; er gehört nur dann zu %@, wenn er mit dem auf %@ selbst übereinstimmt."
+          }
+        }
+      }
+    },
+    "sulky does not connect. ssh refuses a changed key, and so does sulky – there is nothing to accept here.": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky verbindet sich nicht. ssh lehnt einen geänderten Schlüssel ab, sulky ebenso – hier gibt es nichts zu bestätigen."
           }
         }
       }
@@ -29206,6 +30370,18 @@
         }
       }
     },
+    "sulky keeps its own ssh connection to %@ – keys or your agent only, the host key checked as ssh does, nothing forwarded to %@ – and talks to the daemon through it. Notifications come to this Mac; terminals and the TUI run this app's sulky through it; Open in Editor is off.": {
+      "comment": "Settings › Daemon",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky hält eine eigene ssh-Verbindung zu %@ – nur Schlüssel oder dein Agent, der Host-Schlüssel wird geprüft wie bei ssh, nichts wird an %@ weitergeleitet – und spricht darüber mit dem Daemon. Mitteilungen kommen auf diesen Mac; Terminals und die TUI nutzen darüber das sulky dieser App; In Editor öffnen ist aus."
+          }
+        }
+      }
+    },
     "sulky keeps your agents running in the background": {
       "localizations": {
         "de": {
@@ -29227,6 +30403,18 @@
         }
       }
     },
+    "sulky never asks for passphrases, passwords or one-time codes.": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky fragt nie nach Passphrasen, Passwörtern oder Einmalcodes."
+          }
+        }
+      }
+    },
     "sulky removes the token from the keychain. Push and pull requests need a new one.": {
       "comment": "Settings › Harnesses: confirmation text",
       "localizations": {
@@ -29238,18 +30426,6 @@
         }
       }
     },
-    "sulky runs ssh -N -L <local socket>:<remote socket> %@ and connects to the local end. Notifications come to this Mac; terminals open via ssh; Open in Editor is off.": {
-      "comment": "Settings › Daemon",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sulky startet ssh -N -L <lokaler Socket>:<Socket auf dem Host> %@ und verbindet sich mit dem lokalen Ende. Mitteilungen kommen auf diesen Mac; Terminals öffnen sich über ssh; Im Editor öffnen ist aus."
-          }
-        }
-      }
-    },
     "sulky sends it nothing until you reclaim it": {
       "comment": "Board card: handed off",
       "localizations": {
@@ -29257,6 +30433,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "sulky schickt ihm nichts, bis du ihn zurückholst"
+          }
+        }
+      }
+    },
+    "sulky signs in with keys from your ssh agent only. Add yours with `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`, or name an agent such as 1Password with `IdentityAgent` in `~/.ssh/config`.": {
+      "comment": "Remote offline pane: refused key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky meldet sich nur mit Schlüsseln aus deinem ssh-Agenten an. Füge deinen mit `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` hinzu oder nenne einen Agenten wie 1Password mit `IdentityAgent` in `~/.ssh/config`."
+          }
+        }
+      }
+    },
+    "sulky signs in with keys only.": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky meldet sich nur mit Schlüsseln an."
           }
         }
       }
@@ -29316,6 +30516,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "sulky wartet, bis der Turn endet, stoppt den Prozess und sperrt den Workspace, bis du ihn zurückholst."
+          }
+        }
+      }
+    },
+    "sulky · back on %@": {
+      "comment": "Notification title after a daemon on another machine is reachable again",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulky · wieder auf %@"
           }
         }
       }
@@ -29620,6 +30832,30 @@
         }
       }
     },
+    "the bundled sulky helper is missing: %@": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das mitgelieferte sulky-Hilfsprogramm fehlt: %@"
+          }
+        }
+      }
+    },
+    "the connection ended – the lines up to then stay; Follow reads again": {
+      "comment": "Log window foot",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Verbindung ist beendet – die Zeilen bis dahin bleiben; Mitlesen liest neu"
+          }
+        }
+      }
+    },
     "the daemon did not answer for it": {
       "comment": "Start All sheet: no answer for a proposal",
       "extractionState": "manual",
@@ -29628,6 +30864,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "der Daemon hat dazu nicht geantwortet"
+          }
+        }
+      }
+    },
+    "the daemon gets images up to 5 MB and text up to 1 MB from this Mac – uploads come later": {
+      "comment": "Composer: why files stay on this Mac while the daemon's host is unknown",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Daemon bekommt von diesem Mac Bilder bis 5 MB und Text bis 1 MB – Uploads kommen später"
+          }
+        }
+      }
+    },
+    "the daemon on %@ gets images up to 5 MB and text up to 1 MB from this Mac – uploads come later": {
+      "comment": "Composer: why files stay on this Mac, after “2 files stay here:”",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Daemon auf %@ bekommt von diesem Mac Bilder bis 5 MB und Text bis 1 MB – Uploads kommen später"
           }
         }
       }
@@ -29672,6 +30932,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "der Daemon spricht API %lld, diese App braucht %lld – aktualisiere die App"
+          }
+        }
+      }
+    },
+    "the daemon's machine": {
+      "comment": "Copy Update Steps: the host while unknown",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dem Rechner des Daemons"
           }
         }
       }
@@ -29732,6 +31004,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "die Ordner bleiben – nichts darin wird verworfen"
+          }
+        }
+      }
+    },
+    "the host key changed – see the main window": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Host-Schlüssel hat sich geändert – siehe Hauptfenster"
+          }
+        }
+      }
+    },
+    "the host key was not trusted – Reconnect asks again": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dem Host-Schlüssel wurde nicht vertraut – Neu verbinden fragt erneut"
           }
         }
       }
@@ -29840,6 +31136,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "die Einstellung des Projekts"
+          }
+        }
+      }
+    },
+    "the remote socket cannot hold a colon": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Socket auf dem Host darf keinen Doppelpunkt enthalten"
+          }
+        }
+      }
+    },
+    "the remote socket must start with / or ~/": {
+      "comment": "SSH tunnel",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Socket auf dem Host muss mit / oder ~/ beginnen"
           }
         }
       }
@@ -30151,6 +31471,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "zu wenige Turns ohne Tool-Aufrufe"
+          }
+        }
+      }
+    },
+    "too large for %@ · %@": {
+      "comment": "Refused attachment chip: over the daemon's image or text limit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zu groß für %@ · %@"
+          }
+        }
+      }
+    },
+    "too large to send · %@": {
+      "comment": "Refused attachment chip: over the image or text limit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zu groß zum Senden · %@"
           }
         }
       }
@@ -30573,6 +31917,18 @@
         }
       }
     },
+    "update steps copied – run them on %@, then Reconnect": {
+      "comment": "Result line after Copy Update Steps",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update-Schritte kopiert – führe sie auf %@ aus, dann Neu verbinden"
+          }
+        }
+      }
+    },
     "updated %@ ago · costs as the harnesses report them": {
       "comment": "Usage window: the header's note",
       "localizations": {
@@ -30696,6 +32052,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "wartet"
+          }
+        }
+      }
+    },
+    "waiting for the network": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "warte auf das Netzwerk"
+          }
+        }
+      }
+    },
+    "waiting for the network – your agents keep running on %@": {
+      "comment": "Remote offline pane",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "warte auf das Netzwerk – deine Agenten laufen auf %@ weiter"
           }
         }
       }
@@ -31201,6 +32581,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "· öffnet in Dateien, Ansicht Agent"
+          }
+        }
+      }
+    },
+    "· start it there with sulky install": {
+      "comment": "Settings › Daemon: status note",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· starte ihn dort mit sulky install"
           }
         }
       }
