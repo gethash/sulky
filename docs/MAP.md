@@ -613,8 +613,6 @@ Where: `macos/SulkyKit/` (Swift package)
 Tests:
 
 - `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
-- `Tests/SulkyCoreTests/ReconnectPolicyTests.swift`
-- `Tests/SulkyCoreTests/SSHFailureTests.swift`
 - `Tests/SulkyKitTests/`:
   - `ClientTests.swift` – against `FakeServer.swift`
   - `DaemonTests.swift`
