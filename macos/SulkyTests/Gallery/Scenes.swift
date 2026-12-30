@@ -473,6 +473,29 @@ enum Scenes {
                                     connection: .offline("dial unix ~/.sulky/run/sulky.sock: connection refused"))
             return mainWindow(m)
         },
+        GalleryScene(id: "115-remote-connect", source: .board, title: "Connecting to a remote daemon: host key, security key", width: 1180) {
+            let prompt = """
+            The authenticity of host 'devbox (100.64.0.7)' can't be established.
+            ED25519 key fingerprint is SHA256:Fp1x0cWl2u8m2vJxKq9b5wQ8m1t3o0b7cXz3hN6yQ0E.
+            This key is not known by any other names.
+            Are you sure you want to continue connecting (yes/no/[fingerprint])?
+            """
+            let other = """
+            The authenticity of host 'devbox (100.64.0.7)' can't be established
+            but keys of different type are already known for this host.
+            ECDSA key fingerprint is SHA256:Q3n0aZ2b9mF0vY7c1x8kq2RrT5o4uW6eH1jL0pN9sDg.
+            Are you sure you want to continue connecting (yes/no/[fingerprint])?
+            """
+            return AnyView(VStack(alignment: .leading, spacing: Space.s4) {
+                HStack(alignment: .top, spacing: Space.s4) {
+                    HostKeySheet(host: "devbox", question: .init(id: 1, keyType: "ED25519", otherTypesKnown: false, text: prompt)) { _ in }
+                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.panel))
+                    HostKeySheet(host: "devbox", question: .init(id: 2, keyType: "ECDSA", otherTypesKnown: true, text: other)) { _ in }
+                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.panel))
+                }
+                SecurityKeyPanel(host: "devbox", presence: .init(id: 3, keyType: "ED25519-SK")) {}
+            }.padding(Space.s4))
+        },
         GalleryScene(id: "114-errors", source: .board, title: "Errors and refusals in place", width: 1180, height: 640, window: true) {
             var row = Fixtures.rows.first { $0.ref == "blog/redesign" }!
             row.session = Fixtures.session("s3", state: SessionState.error, since: Fixtures.ago(180), used: 61_000, size: 200_000,

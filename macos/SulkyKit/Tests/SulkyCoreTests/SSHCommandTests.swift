@@ -66,10 +66,12 @@ struct SSHCommandTests {
         #expect(strict.contains("UserKnownHostsFile=/tmp/kh"))
     }
 
-    /// Every client ignores the config and never becomes a master.
+    /// Every client ignores the config, never becomes a master and never
+    /// dials the host itself.
     @Test func clientArguments() {
         let check = SSHCommand.clientArguments(control: "c", host: "devbox", operation: ["-O", "check"])
-        #expect(check == ["-F", "none", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-S", "c", "-O", "check", "--", "devbox"])
+        #expect(check == ["-F", "none", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ProxyCommand=/usr/bin/false",
+                          "-S", "c", "-O", "check", "--", "devbox"])
         let home = SSHCommand.clientArguments(control: "c", host: "devbox", command: "printf %s \"$HOME\"")
         #expect(Array(home.suffix(3)) == ["--", "devbox", "printf %s \"$HOME\""])
         #expect(SSHCommand.forward(local: "/tmp/a.sock", remote: "/home/b/s.sock") == ["-O", "forward", "-L", "/tmp/a.sock:/home/b/s.sock"])

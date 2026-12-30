@@ -600,6 +600,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ConnectionGrace.swift` – how long a failed dial still counts as connecting, the launch mark's blink
   - `ReconnectPolicy.swift` – the tunnel's reconnect backoff: 1, 2, 5, 10, 30 s with ±20 % jitter, pausing, the stable-connection restart
   - `SSHFailure.swift` – what ssh's stderr means: the transient failures and the ones that need the person, the last line worth showing
+  - `SSHCommand.swift` – the app's ssh connection: the literal control path and local socket under `/tmp/sulky-<uid>/`, the host and remote-socket checks, the master's options and the `-F none` client argument lists, the `-O check` pid; `StderrTail`, the drained tail of the master's stderr
   - `MachineID.swift` – the app-specific machine id (HMAC of IOPlatformUUID), the same value the daemon reports as machine_id
   - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
   - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
@@ -787,6 +788,7 @@ Tests: in the app's test sections.
 Where: `macos/Sulky/Views/`
 
 - `MainWindow.swift` – toolbar, columns, restoration
+- `RemoteConnection.swift` – the ssh connection to a remote daemon: the offline pane (board 113), the host key sheet and the security key panel (board 115), Settings › Daemon's status row (board 805)
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
 - `SessionView.swift` – the transcript and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
@@ -847,7 +849,8 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `HeadlessPoster.swift` – the entry point and `--post-notification`, the daemon's posts while the app is closed
 - `AmbientPanel.swift`
 - `Dictation.swift`
-- `SSHTunnel.swift` – a remote daemon's socket
+- `SSHTunnel.swift` – the app's own ssh connection to a remote daemon: a control master under `sulky ssh-guard`, `-O check`/`$HOME`/`-O forward` over it, the reconnect policy, wake and network probes, SIGTERM at Quit
+- `AskpassServer.swift` – the app's end of `sulky ssh-askpass`: a Unix socket in `/tmp/sulky-<uid>/` (same uid, token), one question per connection, "yes" or nothing back
 - `Perf.swift` – signposts
 - `Support/`:
   - `Info.plist`
@@ -887,6 +890,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
   - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label
   - `NewWorkspaceEmptyTests.swift` – ↩ with nothing typed in New Workspace: no name in the call, an empty send only while creating one project, the branch shown as a word
+  - `AskpassServerTests.swift` – the askpass server: the token, the answer line, a hang-up, and the real `sulky ssh-askpass` against it
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
   - `*UITests.swift`

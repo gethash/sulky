@@ -53,6 +53,7 @@ struct MainWindow: View {
         // The gallery has no split view: its toolbar hangs on the window.
         .toolbar { if flat { mainToolbar } }
         .modifier(MainSheets())
+        .modifier(RemoteConnectionHost())
         .animation(.easeOut(duration: 0.2), value: model.result)
         .overlay {
             if model.showHelp {
@@ -240,7 +241,11 @@ struct MainWindow: View {
             case .offline(let reason):
                 // The last snapshot stays in the sidebar, dimmed; sessions
                 // keep running in their shims.
-                offline(reason).frame(maxWidth: .infinity, maxHeight: .infinity)
+                if model.settings.useExternalDaemon, !model.settings.sshHost.isEmpty {
+                    RemoteOffline()
+                } else {
+                    offline(reason).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             case .mismatch(let d, let a):
                 EmptyState.mismatch(daemon: d, app: a, external: model.settings.useExternalDaemon, restart: { model.restartDaemon() },
                                     openSettings: { model.settingsTab = .daemon; model.openSettings?() }, takeOver: { model.takeOverBundled() })
@@ -515,6 +520,27 @@ private struct FilesSidebarRestore: ViewModifier {
             .onChange(of: model.filesSidebarBoard) { _, v in if !flat { savedBoard = v } }
             .onChange(of: model.filesSidebarOpen) { _, open in if open { narrow(.files) } }
             .onChange(of: columns) { _, c in if c != .detailOnly { narrow(.sidebar) } }
+    }
+}
+
+/// ssh's questions on the app's own connection to a remote daemon (board
+/// 115): the host key sheet, and the security key panel over the window.
+private struct RemoteConnectionHost: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let tunnel = model.tunnel
+        content
+            .sheet(item: Binding(get: { tunnel.hostKeyQuestion }, set: { if $0 == nil { tunnel.answerHostKey(trust: false) } })) { q in
+                HostKeySheet(host: tunnel.host, question: q) { tunnel.answerHostKey(trust: $0) }
+            }
+            .overlay(alignment: .top) {
+                if let p = tunnel.presence {
+                    SecurityKeyPanel(host: tunnel.host, presence: p) { tunnel.cancelPresence() }
+                        .padding(.top, Space.s5)
+                        .transition(.opacity)
+                }
+            }
     }
 }
 

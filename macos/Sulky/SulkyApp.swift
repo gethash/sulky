@@ -213,5 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Foundation.Notification) {
         hotKey?.unregister()
+        // The app's own ssh to a remote daemon ends with it (the guard would
+        // also end it once the lifeline closes).
+        model?.tunnel.terminateNow()
     }
 }

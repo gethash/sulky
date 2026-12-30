@@ -104,7 +104,8 @@ struct ResultAction {
     var editorConfig: EditorConfig?
     /// The daemon predates `config.editor`: it opens VS Code by the old way.
     var editorLegacy = false
-    /// The forward to an external daemon over SSH.
+    /// The app's own ssh connection to an external daemon on another
+    /// machine; observable itself (its phase, the host key question).
     @ObservationIgnored let tunnel = SSHTunnel()
     /// Registers the global hotkey again after Settings › Keyboard changed it.
     @ObservationIgnored var applyHotKey: (() -> Void)?
@@ -522,6 +523,8 @@ struct ResultAction {
     /// Brings the main window forward (set by the app scene).
     var openWindow: (() -> Void)?
     private var feedTask: Task<Void, Never>?
+    /// The socket the running feed dials.
+    @ObservationIgnored private var feedSocket: String?
     /// When the grace period began (`ConnectionGrace`): at each feed start
     /// and when a connection drops. A failed dial within it stays
     /// `.connecting`; the task turns it `.offline` once it ends.
@@ -616,7 +619,9 @@ struct ResultAction {
     // MARK: Connection
 
     /// Starts (or restarts, after a socket change) the live board feed; for
-    /// an external daemon over SSH the forward first.
+    /// an external daemon over SSH the tunnel first, and the feed only while
+    /// the tunnel is ready (`tunnelChanged`). A tunnel that already runs to
+    /// the same host and socket stays; Reconnect starts it afresh.
     func connect() {
         feedTask?.cancel()
         daemonSystem = nil
@@ -624,26 +629,77 @@ struct ResultAction {
         editorConfig = nil
         editorLegacy = false
         if settings.useExternalDaemon, !settings.sshHost.isEmpty {
-            connection = .connecting
-            let host = settings.sshHost, remote = settings.externalRemoteSocket.trimmingCharacters(in: .whitespaces)
-            feedTask = Task { [weak self] in
-                guard let self else { return }
-                if let error = await tunnel.ensure(host: host, remote: remote.isEmpty ? "~/.sulky/run/sulky.sock" : remote) {
-                    connection = .offline(error)
-                    return
-                }
-                guard !Task.isCancelled else { return }
+            tunnel.onChange = { [weak self] in self?.tunnelChanged() }
+            if tunnel.isReady, tunnel.host == settings.sshHost, tunnel.localSocket == settings.socketPath {
                 startFeed()
+                return
             }
+            stopFeed()
+            connection = .connecting
+            // A failure counts as connecting through the grace, as a dial does.
+            graceStart = AppClock.now
+            tunnel.connect(host: settings.sshHost, remote: settings.remoteSocket)
             return
         }
         tunnel.stop()
         startFeed()
     }
 
+    /// The Reconnect buttons: over SSH a fresh connection, its retries from
+    /// the first step; else the feed again.
+    func reconnect() {
+        guard settings.useExternalDaemon, !settings.sshHost.isEmpty else { return connect() }
+        feedTask?.cancel()
+        daemonSystem = nil
+        stopFeed()
+        tunnel.onChange = { [weak self] in self?.tunnelChanged() }
+        tunnel.connect(host: settings.sshHost, remote: settings.remoteSocket)
+    }
+
+    /// The tunnel's phase changed: the feed runs only while it is ready.
+    private func tunnelChanged() {
+        guard settings.useExternalDaemon, !settings.sshHost.isEmpty else { return }
+        defer { ambient.update() }
+        switch tunnel.phase {
+        case .ready:
+            if feedSocket != settings.socketPath || feedTask == nil { startFeed() }
+        case .idle:
+            break
+        case .connecting:
+            // ssh asks about a host key: its sheet is on the main window.
+            if tunnel.hostKeyQuestion != nil { openWindow?() }
+            stopFeed()
+            // A drop keeps the last snapshot dimmed through the grace; an
+            // attempt after an offline state keeps saying so.
+            if connection == .connected { disconnected(String(localized: "reconnecting over ssh…", comment: "SSH tunnel")) }
+        case .waiting(let p, _), .paused(let p):
+            stopFeed()
+            disconnected(p.line)
+        case .needsYou(let p):
+            // Waiting would not change it: offline at once.
+            stopFeed()
+            graceTask?.cancel()
+            graceTask = nil
+            lastOfflineError = p.line
+            connection = .offline(p.line)
+        }
+    }
+
+    /// Ends the feed and its connection while the tunnel is down.
+    private func stopFeed() {
+        feedTask?.cancel()
+        feedTask = nil
+        feedSocket = nil
+        files.refsLease.disconnect()
+        session.detach()
+        let old = client
+        Task { await old.close() }
+    }
+
     private func startFeed() {
         feedTask?.cancel()
         let path = settings.socketPath
+        feedSocket = path
         files.refsLease.disconnect()
         let old = client
         Task { await old.close() }
@@ -669,6 +725,7 @@ struct ResultAction {
                 case .connected(let v):
                     version = v
                     connection = .connected
+                    tunnel.noteDaemonAnswered()
                     graceTask?.cancel()
                     graceTask = nil
                     notifier.flush()

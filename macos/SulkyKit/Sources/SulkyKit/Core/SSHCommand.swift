@@ -128,9 +128,11 @@ public enum SSHCommand {
     }
 
     /// A mux client's arguments: `operation` (`-O check`, `-O forward -L …`)
-    /// before the host, `command` after it.
+    /// before the host, `command` after it. A client with a command whose
+    /// master is gone would dial the host itself; the ProxyCommand that
+    /// fails at once keeps it from that (a mux session never runs it).
     public static func clientArguments(control: String, host: String, operation: [String] = [], command: String? = nil) -> [String] {
-        ["-F", "none", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-S", control]
+        ["-F", "none", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ProxyCommand=/usr/bin/false", "-S", control]
             + operation + ["--", host] + (command.map { [$0] } ?? [])
     }
 

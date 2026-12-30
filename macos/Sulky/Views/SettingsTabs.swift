@@ -278,6 +278,10 @@ struct DaemonSettings: View {
         }
         GridRow {
             FormLabel(LocalizedStringResource("Status", comment: "Settings › Daemon"))
+            if !settings.sshHost.isEmpty, model.connection != .connected, !isMismatch {
+                // Over SSH: ssh's own line, the next try, Reconnect.
+                RemoteStatusRow().formValueWidth()
+            } else {
             HStack(spacing: 6) {
                 switch model.connection {
                 case .connected:
@@ -294,10 +298,11 @@ struct DaemonSettings: View {
                     Text(verbatim: model.daemonLine).lineLimit(2)
                 }
                 Spacer(minLength: Space.s2)
-                Button { apply() } label: { Text("Reconnect", comment: "Settings › Daemon") }
+                Button { apply(reconnect: true) } label: { Text("Reconnect", comment: "Settings › Daemon") }
             }
             // One line, Reconnect on the trailing margin.
             .formValueWidth()
+            }
         }
         editorRow
         configFileRow(reveal: false)
@@ -307,7 +312,7 @@ struct DaemonSettings: View {
                 if settings.sshHost.isEmpty {
                     Text("An external daemon (development, a socket forward you run yourself) is only connected to: sulky does not register, restart or take it over.", comment: "Settings › Daemon")
                 } else {
-                    Text("sulky runs ssh -N -L <local socket>:<remote socket> \(settings.sshHost) and connects to the local end. Notifications come to this Mac; terminals open via ssh; Open in Editor is off.", comment: "Settings › Daemon")
+                    Text("sulky keeps its own ssh connection to \(settings.sshHost) – keys or your agent only, the host key checked as ssh does, nothing forwarded to \(settings.sshHost) – and talks to the daemon through it. Notifications come to this Mac; terminals open via ssh; Open in Editor is off.", comment: "Settings › Daemon")
                 }
             }
             .font(.style(.meta))
@@ -374,6 +379,11 @@ struct DaemonSettings: View {
         }
     }
 
+    private var isMismatch: Bool {
+        if case .mismatch = model.connection { return true }
+        return false
+    }
+
     private var connectedLine: String {
         let v = model.version?.daemon ?? ""
         let sessions = String(localized: "\(model.activeSessions) agents", comment: "Daemon line: agents running")
@@ -426,7 +436,8 @@ struct DaemonSettings: View {
     }
 
     /// Host and socket as typed: over SSH the socket is the remote one.
-    private func apply() {
+    /// Reconnect starts the connection afresh even when nothing changed.
+    private func apply(reconnect: Bool = false) {
         let h = host.trimmingCharacters(in: .whitespaces)
         model.settings.externalSSHHost = h
         if h.isEmpty {
@@ -434,7 +445,7 @@ struct DaemonSettings: View {
         } else {
             model.settings.externalRemoteSocket = socket.isEmpty ? "~/.sulky/run/sulky.sock" : socket
         }
-        model.connect()
+        if reconnect { model.reconnect() } else { model.connect() }
     }
 
     private func setDaemon(_ p: DaemonPatch) {

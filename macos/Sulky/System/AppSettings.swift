@@ -116,7 +116,7 @@ final class MemoryStore: KeyValueStore {
     /// A throwaway home is an external daemon.
     var socketPath: String {
         let custom = externalSocketPath.trimmingCharacters(in: .whitespaces)
-        if useExternalDaemon, !sshHost.isEmpty { return SSHTunnel.localSocket(host: sshHost) }
+        if useExternalDaemon, !sshHost.isEmpty { return SSHTunnel.localSocket(host: sshHost, remote: remoteSocket) }
         if useExternalDaemon {
             return custom.isEmpty ? SulkyClient.defaultSocketPath() : (custom as NSString).expandingTildeInPath
         }
@@ -129,6 +129,12 @@ final class MemoryStore: KeyValueStore {
 
     /// The SSH host of an external daemon, trimmed; empty for a local one.
     var sshHost: String { externalSSHHost.trimmingCharacters(in: .whitespaces) }
+
+    /// The daemon's socket on the SSH host, trimmed; the default when empty.
+    var remoteSocket: String {
+        let r = externalRemoteSocket.trimmingCharacters(in: .whitespaces)
+        return r.isEmpty ? SSHCommand.defaultRemoteSocket : r
+    }
 
     /// The SULKY_HOME that belongs to the socket (…/run/sulky.sock).
     var sulkyHome: String {

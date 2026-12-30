@@ -43,8 +43,20 @@ extension AppModel {
             let v = version?.daemon ?? ""
             return settings.useExternalDaemon ? String(localized: "daemon \(v) · external", comment: "Sidebar foot: an external daemon")
                 : String(localized: "daemon \(v)", comment: "Sidebar foot: the daemon's version")
-        case .offline: return String(localized: "daemon not reachable – retrying")
+        case .offline: return remoteOfflineLine ?? String(localized: "daemon not reachable – retrying")
         default: return daemonLine
+        }
+    }
+
+    /// The foot's and the menu's line while a daemon over SSH is offline
+    /// (board 113), else nil.
+    var remoteOfflineLine: String? {
+        guard settings.useExternalDaemon, !settings.sshHost.isEmpty, case .offline = connection else { return nil }
+        let host = settings.sshHost
+        switch tunnel.phase {
+        case .ready: return String(localized: "daemon on \(host) not reachable – retrying", comment: "Sidebar foot: the ssh connection runs, the daemon does not answer")
+        case .needsYou: return String(localized: "\(host) not reachable – Reconnect", comment: "Sidebar foot: the ssh connection waits for the person")
+        case .idle, .connecting, .waiting, .paused: return String(localized: "\(host) not reachable – retrying", comment: "Sidebar foot: the ssh connection retries")
         }
     }
 
@@ -63,7 +75,7 @@ extension AppModel {
     /// The daemon line in the menu bar menu: who started it, or
     /// where an external one runs.
     var menuDaemonLine: String {
-        if case .offline = connection { return String(localized: "daemon not reachable – retrying") }
+        if case .offline = connection { return remoteOfflineLine ?? String(localized: "daemon not reachable – retrying") }
         guard connection == .connected else { return daemonLine }
         let v = version?.daemon ?? ""
         if settings.useExternalDaemon {
