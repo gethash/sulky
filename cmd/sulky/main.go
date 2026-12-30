@@ -331,7 +331,7 @@ func mcpCmd() *cobra.Command {
 			if maxWait < 0 {
 				return fmt.Errorf("--max-wait must not be negative")
 			}
-			s := &agentmcp.Server{Session: session, NoCommit: noCommit, NoGit: noGit, Orchestrate: orchestrate, WaitCap: maxWait, Call: call, Version: version}
+			s := &agentmcp.Server{Session: session, NoCommit: noCommit, NoGit: noGit, Orchestrate: orchestrate, WaitCap: maxWait, Call: localCall, Version: version}
 			return s.Serve(os.Stdin, os.Stdout)
 		},
 	}
@@ -372,6 +372,18 @@ func client() (*api.Client, error) {
 
 func call(method string, params, result any) error {
 	c, err := client()
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return callOn(c, method, params, result)
+}
+
+// localCall is call on the layout's socket, never --socket or
+// SULKY_SOCKET: for the hidden commands the daemon itself starts (the
+// agents' MCP server), which always talk to their own daemon.
+func localCall(method string, params, result any) error {
+	c, err := api.Dial(layout().APISocket())
 	if err != nil {
 		return err
 	}

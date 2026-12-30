@@ -95,8 +95,8 @@ func CheckSocket(p string) error {
 }
 
 // ResolveSocket is the daemon socket a client connects to: a non-empty
-// flag, else $SULKY_SOCKET, else the layout's socket; an override is
-// resolved to an absolute path. It is for clients only – the daemon, the
+// flag, else $SULKY_SOCKET, else the layout's socket; an override has a
+// leading ~ expanded and is resolved to an absolute path. It is for clients only – the daemon, the
 // shims and install always use the layout's socket.
 func ResolveSocket(flag string, getenv func(string) string) (socket string, overridden bool, err error) {
 	switch {
@@ -111,7 +111,9 @@ func ResolveSocket(flag string, getenv func(string) string) (socket string, over
 		}
 		socket = l.APISocket()
 	}
-	abs, err := filepath.Abs(socket)
+	// A ~ in SULKY_SOCKET reaches us unexpanded (shells expand it only
+	// at the start of a word).
+	abs, err := filepath.Abs(ExpandHome(socket))
 	if err != nil {
 		return "", overridden, err
 	}

@@ -63,6 +63,10 @@ func TestResolveSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name       string
 		flag       string
@@ -74,6 +78,7 @@ func TestResolveSocket(t *testing.T) {
 		{"flag wins over env", "/run/flag.sock", "/run/env.sock", "/run/flag.sock", true, false},
 		{"env wins over default", "", "/run/env.sock", "/run/env.sock", true, false},
 		{"relative flag becomes absolute", "rel.sock", "", filepath.Join(wd, "rel.sock"), true, false},
+		{"~ in env expands", "", "~/s.sock", filepath.Join(home, "s.sock"), true, false},
 		{"default when both empty", "", "", def.APISocket(), false, false},
 		{"too long errors", "/tmp/" + strings.Repeat("x", MaxSocketPath), "", "", false, true},
 	}
