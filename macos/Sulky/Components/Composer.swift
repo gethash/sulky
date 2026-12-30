@@ -133,22 +133,26 @@ struct ModeLine: View {
 
 /// An attachment as a chip that says how it goes: a thumbnail
 /// for an image, the name in `ink`, how and how big in `dim`, × removes it
-/// (also ⌫ while the chip has focus).
+/// (also ⌫ while the chip has focus). A refused chip (board 404) has a
+/// hairline instead of the fill, a red dot and everything in `dim`.
 struct AttachmentChip: View {
     let name: String
     let how: String
     var thumbnail: NSImage? = nil
+    var refused = false
     var remove: () -> Void = {}
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            if let thumbnail {
+            if refused {
+                Dot(color: Palette.red)
+            } else if let thumbnail {
                 Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill).frame(width: 18, height: 18)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .accessibilityHidden(true)
             }
-            Text(verbatim: name).font(.style(.meta)).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(verbatim: name).font(.style(.meta)).foregroundStyle(refused ? Palette.dim : Palette.ink).lineLimit(1)
             Text(verbatim: how).font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
             Button(action: remove) {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(Palette.dim)
@@ -158,8 +162,8 @@ struct AttachmentChip: View {
         }
         .padding(.horizontal, Space.s2)
         .frame(height: 22)
-        .background(Palette.fill1, in: Capsule())
-        .overlay(Capsule().strokeBorder(focused ? Palette.ink : .clear, lineWidth: 1))
+        .background(refused ? .clear : Palette.fill1, in: Capsule())
+        .overlay(Capsule().strokeBorder(focused ? Palette.ink : refused ? Palette.lineStrong : .clear, lineWidth: 1))
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -171,28 +175,54 @@ struct AttachmentChip: View {
     /// How an attachment goes to the agent, after the daemon's rules: a
     /// file in the workspace as a link (a small image as the image), an
     /// image from elsewhere or pasted as the image, any other file from
-    /// elsewhere embedded.
-    static func how(_ a: Attachment, roots: [String]) -> String {
+    /// elsewhere embedded. With the daemon's files elsewhere (`local`
+    /// false) a path is the daemon's: it is never looked up on this Mac,
+    /// so it shows no size.
+    static func how(_ a: Attachment, roots: [String], local: Bool = true) -> String {
         let size: Int
         let image: Bool
         if !a.data.isEmpty {
             size = a.data.count
             image = a.mimeType.hasPrefix("image/")
         } else {
-            size = ((try? FileManager.default.attributesOfItem(atPath: a.path))?[.size] as? NSNumber)?.intValue ?? 0
             image = ["png", "jpg", "jpeg", "gif", "webp"].contains((a.path as NSString).pathExtension.lowercased())
             let inside = roots.contains { a.path == $0 || a.path.hasPrefix($0 + "/") }
             if inside && !image { return String(localized: "link", comment: "Attachment chip: sent as a link") }
+            guard local else {
+                return image ? String(localized: "image", comment: "Attachment chip: an image on the daemon's machine, its size unknown here")
+                    : String(localized: "embedded", comment: "Attachment chip: a file on the daemon's machine whose text goes into the prompt")
+            }
+            size = ((try? FileManager.default.attributesOfItem(atPath: a.path))?[.size] as? NSNumber)?.intValue ?? 0
         }
         let bytes = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
         return image ? String(localized: "image · \(bytes)", comment: "Attachment chip: sent as an image")
             : String(localized: "embedded · \(bytes)", comment: "Attachment chip: the file's text goes into the prompt")
     }
 
-    static func thumbnail(_ a: Attachment) -> NSImage? {
+    static func thumbnail(_ a: Attachment, local: Bool = true) -> NSImage? {
         if !a.data.isEmpty { return a.mimeType.hasPrefix("image/") ? NSImage(data: a.data) : nil }
-        guard ["png", "jpg", "jpeg", "gif", "webp"].contains((a.path as NSString).pathExtension.lowercased()) else { return nil }
+        guard local, ["png", "jpg", "jpeg", "gif", "webp"].contains((a.path as NSString).pathExtension.lowercased()) else { return nil }
         return NSImage(contentsOfFile: a.path)
+    }
+
+    /// Why a file stays on this Mac, in board 404's words. `host` is the
+    /// daemon's machine; nil names no machine (a paste too large for any
+    /// daemon, or a host not known yet).
+    static func reason(_ r: RemoteRefusal, host: String?) -> String {
+        func size(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+        switch r {
+        case .tooLarge(let n):
+            return host.map { String(localized: "too large for \($0) · \(size(n))", comment: "Refused attachment chip: over the daemon's image or text limit") }
+                ?? String(localized: "too large to send · \(size(n))", comment: "Refused attachment chip: over the image or text limit")
+        case .notPictureOrText:
+            return String(localized: "not a picture or text – uploads come later", comment: "Refused attachment chip: a binary file for a daemon on another machine")
+        case .folder:
+            return String(localized: "a folder – uploads come later", comment: "Refused attachment chip: a folder for a daemon on another machine")
+        case .unreadable:
+            return String(localized: "can't be read", comment: "Refused attachment chip: the file could not be read on this Mac")
+        case .overTotal(let n):
+            return String(localized: "over 20 MB with the others · \(size(n))", comment: "Refused attachment chip: the prompt's attachments would pass 20 MB")
+        }
     }
 }
 
@@ -394,14 +424,20 @@ struct ComposerChips: View {
     @State private var editing: UUID?
 
     var body: some View {
-        if !c.attachments.isEmpty || !c.runs.isEmpty || !c.pastes.isEmpty {
+        if !c.attachments.isEmpty || !c.refused.isEmpty || !c.runs.isEmpty || !c.pastes.isEmpty {
             let roots = (model.session.row?.workspace.repos.map(\.path) ?? []) + [model.session.row?.workspace.path ?? ""].filter { !$0.isEmpty }
+            let local = model.filesAreLocal
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     ForEach(Array(c.attachments.enumerated()), id: \.offset) { i, a in
                         AttachmentChip(name: a.name.isEmpty ? (a.path as NSString).lastPathComponent : a.name,
-                                       how: AttachmentChip.how(a, roots: roots), thumbnail: AttachmentChip.thumbnail(a)) {
+                                       how: AttachmentChip.how(a, roots: roots, local: local), thumbnail: AttachmentChip.thumbnail(a, local: local)) {
                             if c.attachments.indices.contains(i) { c.attachments.remove(at: i) }
+                        }
+                    }
+                    ForEach(c.refused) { r in
+                        AttachmentChip(name: r.name, how: AttachmentChip.reason(r.reason, host: local ? nil : model.remoteHost), refused: true) {
+                            c.removeRefused([r.id])
                         }
                     }
                     ForEach(c.runs) { r in
@@ -958,24 +994,27 @@ private struct ComposerEvents: ViewModifier {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         if panel.runModal() == .OK {
-            c.attachments += panel.urls.map { Attachment(path: $0.path) }
+            let urls = panel.urls
+            Task { await c.attachFiles(urls) }
         }
     }
 }
 
 extension Composer {
-    /// Images or file URLs on the clipboard, when it holds no text.
-    static func pastedAttachments() -> [Attachment]? {
+    /// Images or file URLs on the clipboard, when it holds no text, into
+    /// `c`'s chips; false when there are none. Files follow
+    /// `ComposerModel.attachFiles`; an image goes as PNG data either way.
+    static func pasteAttachments(into c: ComposerModel) -> Bool {
         let pb = NSPasteboard.general
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-            return urls.map { Attachment(path: $0.path) }
+            Task { await c.attachFiles(urls) }
+            return true
         }
-        guard pb.string(forType: .string) == nil else { return nil }
-        if let png = pb.data(forType: .png) { return [Attachment(data: png, mimeType: "image/png", name: "pasted-image.png")] }
-        if let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
-            return [Attachment(data: png, mimeType: "image/png", name: "pasted-image.png")]
-        }
-        return nil
+        guard pb.string(forType: .string) == nil else { return false }
+        // A TIFF becomes PNG on the way (RemoteAttach.decide).
+        guard let image = pb.data(forType: .png) ?? pb.data(forType: .tiff) else { return false }
+        c.attachPasted(image, name: "pasted-image.png")
+        return true
     }
 }
 

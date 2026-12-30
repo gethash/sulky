@@ -605,6 +605,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
   - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (board 301): a file link inside a repo opens the file tab, other paths are inert, host-path images are never read
   - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
+  - `RemoteAttach.swift` – a file from this Mac or a paste as content (board 404): refused before reading (folder, unreadable, over the read cap), the MIME type, TIFF/HEIC through a converter, the refusal reasons and the chip that tips the prompt over the total
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
   - `PlanAccounts.swift`
@@ -853,6 +854,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `SSHTunnel.swift` – the app's own ssh connection to a remote daemon: a control master under `sulky ssh-guard`, `-O check`/`$HOME`/`-O forward` over it, the reconnect policy, wake and network probes, SIGTERM at Quit
 - `AskpassServer.swift` – the app's end of `sulky ssh-askpass`: a Unix socket in `/tmp/sulky-<uid>/` (same uid, token), one question per connection, "yes" or nothing back
 - `LocalMachine.swift` – this Mac's app-specific machine id from IOPlatformUUID (`SULKY_TEST_LOCAL_MACHINE_ID` in UI tests), compared with the daemon's `machine_id`
+- `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap, TIFF/HEIC to PNG with ImageIO
 - `Perf.swift` – signposts
 - `Support/`:
   - `Info.plist`

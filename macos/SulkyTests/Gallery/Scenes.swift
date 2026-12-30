@@ -1004,6 +1004,21 @@ enum Scenes {
                 }
             }.padding(16))
         },
+        GalleryScene(id: "404-attach-remote", source: .board, title: "Attachments for a daemon on another machine", width: 1100) {
+            AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("With a daemon on another machine: the bytes go along – or the file stays here")
+                ComposerFrame(hints: "/ commands · @ files · ! shell · # memory · ↑ history") {
+                    HStack(spacing: 6) {
+                        AttachmentChip(name: "checkout-mobile.png", how: "image · 412 KB")
+                        AttachmentChip(name: "rounding.txt", how: "embedded · 3 KB")
+                        AttachmentChip(name: "invoice.pdf", how: AttachmentChip.reason(.notPictureOrText, host: "devbox"), refused: true)
+                        AttachmentChip(name: "build.log", how: AttachmentChip.reason(.tooLarge(bytes: 7_200_000), host: "devbox"), refused: true)
+                    }
+                } field: {
+                    Text(verbatim: "Compare the invoice with the cart").foregroundStyle(Palette.ink)
+                }
+            }.padding(16))
+        },
         GalleryScene(id: "405-dictation", source: .board, title: "Dictate a prompt", width: 700) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 Caption("Listening")

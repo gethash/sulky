@@ -89,17 +89,18 @@ struct SessionView: View {
         // Inside the safe area: the toolbar's glass shows above.
         .background(Palette.window, ignoresSafeAreaEdges: [])
         // Drop files anywhere on the session: they join the composer's
-        // attachments, with a visible target while you drag.
+        // attachments, with a visible target while you drag. They are this
+        // Mac's files: `attachFiles` sends their content to a daemon on
+        // another machine.
         .dropDestination(for: URL.self) { urls, _ in
             // While creating, the files join the new workspace's composer.
             if let draft = model.creating {
-                for url in urls where url.isFileURL { draft.composer.prefill(text: "", attach: url.path) }
+                Task { await draft.composer.attachFiles(urls) }
                 return true
             }
-            guard model.session.row != nil else { return false }
-            for url in urls where url.isFileURL {
-                NotificationCenter.default.post(name: .prefillComposer, object: nil, userInfo: ["attach": url.path])
-            }
+            guard let ref = model.session.row?.ref else { return false }
+            let composer = model.composer(for: ref)
+            Task { await composer.attachFiles(urls) }
             return true
         } isTargeted: { dropping = $0 && (model.creating != nil || model.session.row != nil) }
         .overlay {
