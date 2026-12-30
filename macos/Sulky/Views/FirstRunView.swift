@@ -463,6 +463,23 @@ private struct PathStep: View {
     }
 
     var body: some View {
+        if model.filesAreLocal { local } else { elsewhere }
+    }
+
+    /// A daemon on another machine runs with the PATH `sulky install` saved
+    /// there: this Mac's shell has nothing to give it.
+    private var elsewhere: some View {
+        let host = model.remoteHost ?? String(localized: "another machine", comment: "First run: PATH step, the daemon's host while unknown")
+        return StepPage(title: Text("Your shell's PATH, for the daemon", comment: "First run: PATH step"), back: back) {
+            Paragraph(codeRuns(String(localized: "The daemon runs on \(host). `sulky install` there saved the PATH of the shell it ran in; change it there with `sulky path --save`.", comment: "First run: PATH step with a daemon on another machine; keep the backticks")))
+        } buttons: {
+            Button(action: next) { Text("Continue", comment: "First run") }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private var local: some View {
         StepPage(title: Text("Your shell's PATH, for the daemon", comment: "First run: PATH step"), back: back) {
             Paragraph(Text("A login item starts without your shell, so it would not find node, npx or claude. sulky read the PATH of your login shell once:", comment: "First run: PATH step"))
             if let shellPath {

@@ -51,7 +51,7 @@ struct HarnessSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s3) {
                 table
-                Text(verbatim: Self.foot(harnesses))
+                Text(verbatim: Self.foot(harnesses, remoteHost: model.remoteHost))
                     .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
                 if !updates.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
@@ -284,9 +284,15 @@ struct HarnessSettings: View {
     /// The table's foot: where keys live; with Codex or
     /// Antigravity CLI on a subscription how they sign in and where their
     /// plan windows come from.
-    static func foot(_ harnesses: [HarnessInfo]) -> String {
+    /// With a daemon on another machine (`remoteHost`) keys do not reach
+    /// it: sulky keeps them in a Mac's keychain only.
+    static func foot(_ harnesses: [HarnessInfo], remoteHost: String? = nil) -> String {
         func listed(_ name: String) -> Bool { harnesses.contains { $0.name == name && $0.auth == "subscription" } }
-        var parts = [listed("codex")
+        var parts = remoteHost.map { host in [listed("codex")
+            ? String(localized: "API keys do not reach the daemon on \(host) yet: sulky keeps them only in a Mac's keychain, so agents there use subscriptions. Codex signs in with ChatGPT (~/.codex/auth.json on \(host)); the daemon reads its plan limits from Codex.",
+                     comment: "Settings › Harnesses: foot of the table with a daemon on another machine when Codex is listed")
+            : String(localized: "API keys do not reach the daemon on \(host) yet: sulky keeps them only in a Mac's keychain, so agents there use subscriptions.",
+                     comment: "Settings › Harnesses: foot of the table with a daemon on another machine")] } ?? [listed("codex")
             ? String(localized: "API keys live only in the keychain of the Mac the daemon runs on. An agent on a subscription never receives ANTHROPIC_API_KEY. Codex signs in with ChatGPT (~/.codex/auth.json); the daemon reads its plan limits from Codex.",
                      comment: "Settings › Harnesses: foot of the table when Codex is listed")
             : String(localized: "API keys live only in the keychain of the Mac the daemon runs on. An agent on a subscription never receives ANTHROPIC_API_KEY.",

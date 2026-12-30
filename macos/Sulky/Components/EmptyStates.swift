@@ -18,8 +18,10 @@ struct EmptyState: View {
                     ForEach(actions) { a in
                         if a.role == .primary {
                             Button(action: a.perform) { Text(a.title) }.buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier(a.identifier)
                         } else {
                             Button(action: a.perform) { Text(a.title) }.buttonStyle(.bordered)
+                                .accessibilityIdentifier(a.identifier)
                         }
                     }
                 }
@@ -71,6 +73,28 @@ extension EmptyState {
                             ? (external ? String(localized: "the daemon speaks API \(daemon), this app needs \(app) – the bundled daemon is newer: Take Over, or update the one you run", comment: "Empty state")
                                         : String(localized: "the daemon speaks API \(daemon), this app needs \(app) – restart it to run the bundled one", comment: "Empty state"))
                             : String(localized: "the daemon speaks API \(daemon), this app needs \(app) – update the app", comment: "Empty state"),
+                          actions: actions)
+    }
+
+    /// A daemon on another machine speaks another API (board 113): never
+    /// Take Over, which would leave its agents behind; Copy Update Steps
+    /// puts this app's sulky there. `version` is the daemon's sulky once
+    /// asked.
+    static func remoteMismatch(daemon: Int, app: Int, host: String, version: String?, openSettings: @escaping () -> Void,
+                               copySteps: @escaping () -> Void, reconnect: @escaping () -> Void) -> EmptyState {
+        let older = daemon < app
+        let who = version.map { String(localized: "sulky \($0) on \(host)", comment: "Remote mismatch: the daemon, e.g. “sulky 0.4.0 on devbox”") }
+            ?? String(localized: "The daemon on \(host)", comment: "Remote mismatch: the daemon while its version is unknown")
+        var actions = [CardAction(title: LocalizedStringResource("Open Settings", comment: "Empty state"), perform: openSettings)]
+        if older {
+            actions.append(CardAction(title: LocalizedStringResource("Copy Update Steps", comment: "Empty state: remote mismatch"), identifier: "remote.copyUpdateSteps", perform: copySteps))
+        }
+        actions.append(CardAction(title: LocalizedStringResource("Reconnect", comment: "Empty state: remote mismatch"), role: .primary, identifier: "remote.reconnect", perform: reconnect))
+        return EmptyState(title: older ? LocalizedStringResource("The daemon on \(host) is too old", comment: "Empty state: remote mismatch")
+                                       : LocalizedStringResource("The daemon on \(host) is too new", comment: "Empty state: remote mismatch"),
+                          message: older
+                            ? String(localized: "\(who) speaks API \(daemon), this app needs \(app). Update sulky on \(host), then reconnect – your agents keep running there.", comment: "Empty state: remote mismatch; the first part is e.g. “sulky 0.4.0 on devbox”")
+                            : String(localized: "\(who) speaks API \(daemon), this app needs \(app). Update the app – your agents keep running on \(host).", comment: "Empty state: remote mismatch; the first part is e.g. “sulky 0.6.0 on devbox”"),
                           actions: actions)
     }
 

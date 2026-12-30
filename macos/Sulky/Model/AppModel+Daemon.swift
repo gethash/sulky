@@ -29,6 +29,10 @@ extension AppModel {
         case .connecting: return String(localized: "connecting to the daemon…")
         // The sidebar's foot; the menu says it retries.
         case .offline: return String(localized: "daemon not reachable", comment: "Sidebar foot")
+        case .mismatch(let d, let a) where daemonElsewhere:
+            let host = remoteHost ?? settings.sshHost
+            return d < a ? String(localized: "daemon on \(host) too old", comment: "Sidebar foot: a daemon on another machine speaks an older API")
+                : String(localized: "daemon on \(host) too new", comment: "Sidebar foot: a daemon on another machine speaks a newer API")
         case .mismatch(let d, let a): return String(localized: "the daemon speaks API \(d), this app needs \(a)")
         }
     }
@@ -144,6 +148,53 @@ extension AppModel {
         files.openTab(.file(repo: root, path: path), keep: false)
     }
 
+    /// Whether the daemon runs on another machine as far as the app knows:
+    /// over its own ssh connection always, otherwise once its machine says
+    /// so. Unknown here counts as this Mac, unlike `filesAreLocal`: this
+    /// decides what the app offers (Take Over, Console), never what it opens.
+    var daemonElsewhere: Bool { settings.tunnel || remoteHost != nil }
+
+    /// Open TUI in Terminal: `sulky ui` against the daemon the app talks to,
+    /// over ssh through the app's forward with this bundle's sulky.
+    func openTUI() {
+        DaemonService.openTUI(reach: settings.daemonReach, external: settings.useExternalDaemon)
+    }
+
+    /// Open Log: a daemon on this Mac in Console, one on another machine in
+    /// the log window, read over the API (board 116).
+    func openLog() {
+        if !daemonElsewhere, let home = settings.sulkyHome {
+            DaemonService.openLog(sulkyHome: home)
+        } else {
+            openLogWindow?()
+        }
+    }
+
+    /// Copy Update Steps (board 113): the shell lines that put this app's
+    /// sulky on the daemon's machine.
+    func copyUpdateSteps() {
+        let known = remoteHost ?? settings.sshHost
+        let host = known.isEmpty ? String(localized: "the daemon's machine", comment: "Copy Update Steps: the host while unknown") : known
+        let steps = UpdateSteps.text(host: host, version: DaemonService.bundledHelperVersion)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(steps, forType: .string)
+        show(ok: true, String(localized: "update steps copied – run them on \(host), then Reconnect", comment: "Result line after Copy Update Steps"))
+    }
+
+    /// The version of the daemon that speaks another API (board 113), asked
+    /// once after the mismatch on a connection of its own: `api.version`
+    /// answers whatever the version.
+    func lookUpMismatchedDaemon() {
+        let path = settings.socketPath
+        Task { [weak self] in
+            let c = SulkyClient(socketPath: path)
+            let v = try? await c.call(SulkyMethods.apiVersion)
+            await c.close()
+            guard let self, case .mismatch = connection else { return }
+            mismatchedDaemon = v?.daemon
+        }
+    }
+
     /// Install Command Line Tool…: links /usr/local/bin/sulky to the helper.
     /// The administrator prompt may wait for the person: the app stays
     /// usable meanwhile, and the result line appears when it ends.
@@ -161,6 +212,9 @@ extension AppModel {
     /// Take Over from the version conflict: leave the external
     /// daemon, register and start the bundled one.
     func takeOverBundled() {
+        // The bundled daemon would leave the agents of a daemon on another
+        // machine behind: never from here (board 113).
+        guard !daemonElsewhere else { return }
         settings.useExternalDaemon = false
         do {
             if DaemonService.installAgentLoaded() { try DaemonService.takeOver() } else if DaemonService.agentState != .enabled { try DaemonService.register() }

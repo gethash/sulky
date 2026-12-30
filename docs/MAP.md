@@ -606,6 +606,10 @@ Where: `macos/SulkyKit/` (Swift package)
   - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (board 301): a file link inside a repo opens the file tab, other paths are inert, host-path images are never read
   - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
   - `RemoteAttach.swift` – a file from this Mac or a paste as content (board 404): refused before reading (folder, unreadable, over the read cap), the MIME type, TIFF/HEIC through a converter, the refusal reasons and the chip that tips the prompt over the total
+  - `DaemonReach.swift` – how Terminal.app commands reach the daemon (`SULKY_HOME`, or `SULKY_SOCKET` over the app's ssh forward), the `.command` script, `SulkyHome` (a socket's home; the folders Uninstall never deletes), `ShellWords.quote`
+  - `UpdateSteps.swift` – Copy Update Steps (board 113): the checked release archive into `~/.local/bin` without sudo, then `sulky install`
+  - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error
+  - `ReconnectSummary.swift` – "N waiting on <host>" after more than a minute offline: what began to wait meanwhile, by key, never by the other machine's clock
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
   - `PlanAccounts.swift`
@@ -767,6 +771,7 @@ Where: `macos/Sulky/Model/`
 - `CommitModel.swift`
 - `DiffModel.swift`
 - `PlanReaderModel.swift` – the Plan window's state
+- `LogWindowModel.swift` – the log window of a daemon on another machine: its own connection, system.log with follow, Follow off (system.log.stop), closing
 - `AppModel+Plan.swift` – Read Plan
 - `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
@@ -832,6 +837,7 @@ Where: `macos/Sulky/Views/`
 - `PurgeManySheet.swift` – Purge N Histories…
 - `MenuBarContent.swift`
 - `UsageWindow.swift` – ⌘5: the account list, the range in the toolbar, the 30 local days
+- `LogWindow.swift` – Open Log for a daemon on another machine (board 116): Follow, the path, Copy, the lines in a read-only text view, the foot
 - `AboutWindow.swift`
 - `*Sheet.swift`
 - `FirstRunView.swift`

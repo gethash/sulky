@@ -59,6 +59,18 @@ struct SulkyApp: App {
         .defaultSize(width: 1100, height: 760)
         .commandsRemoved()
 
+        // Open Log with a daemon on another machine (board 116): its log
+        // over the API, on a connection of its own. Not restored: it opens
+        // only when asked for.
+        Window(Text("Daemon Log", comment: "Window title"), id: "log") {
+            if !AppRuntime.isTesting {
+                LogWindow().environment(model)
+            }
+        }
+        .defaultSize(width: 1000, height: 560)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         MenuBarExtra(isInserted: .constant(!AppRuntime.isTesting)) {
             MenuBarContent().environment(model)
         } label: {
@@ -119,6 +131,10 @@ struct SulkyApp: App {
         model.openAboutWindow = { [openWindow] in
             NSApp.activate()
             openWindow(id: "about")
+        }
+        model.openLogWindow = { [openWindow] in
+            NSApp.activate()
+            openWindow(id: "log")
         }
         model.openSettings = { [openSettings] in
             NSApp.activate()

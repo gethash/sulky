@@ -476,9 +476,9 @@ extension AppCommand {
     // MARK: Help
     private static let helpMenu: [AppCommand] = [
         AppCommand(id: .openTUI, title: LocalizedStringResource("Open TUI in Terminal", comment: "Menu"), symbol: "terminal", menu: .help,
-                   perform: { DaemonService.openTUI(sulkyHome: $0.settings.sulkyHome, external: $0.settings.useExternalDaemon) }),
+                   perform: { $0.openTUI() }),
         AppCommand(id: .openLog, title: LocalizedStringResource("Open Log", comment: "Menu"), symbol: "doc.text", menu: .help,
-                   perform: { DaemonService.openLog(sulkyHome: $0.settings.sulkyHome) }),
+                   perform: { $0.openLog() }),
     ]
 
     // MARK: Diff window

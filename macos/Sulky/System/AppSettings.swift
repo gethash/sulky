@@ -136,8 +136,16 @@ final class MemoryStore: KeyValueStore {
         return r.isEmpty ? SSHCommand.defaultRemoteSocket : r
     }
 
-    /// The SULKY_HOME that belongs to the socket (…/run/sulky.sock).
-    var sulkyHome: String {
-        ((socketPath as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent
+    /// Whether the app reaches its daemon over its own ssh connection.
+    var tunnel: Bool { useExternalDaemon && !sshHost.isEmpty }
+
+    /// The SULKY_HOME on this Mac that belongs to the socket
+    /// (…/run/sulky.sock); nil over ssh, whose home is on another machine
+    /// (the forward's socket lies in /tmp), and for a socket of no home.
+    var sulkyHome: String? {
+        tunnel ? nil : SulkyHome.of(socket: socketPath)
     }
+
+    /// How Terminal.app commands reach the daemon (`DaemonReach`).
+    var daemonReach: DaemonReach { .of(socket: socketPath, tunnel: tunnel) }
 }

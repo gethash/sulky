@@ -248,6 +248,11 @@ struct MainWindow: View {
                 } else {
                     offline(reason).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            case .mismatch(let d, let a) where model.daemonElsewhere:
+                EmptyState.remoteMismatch(daemon: d, app: a, host: model.remoteHost ?? model.settings.sshHost, version: model.mismatchedDaemon,
+                                          openSettings: { model.settingsTab = .daemon; model.openSettings?() },
+                                          copySteps: { model.copyUpdateSteps() }, reconnect: { model.reconnect() })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .mismatch(let d, let a):
                 EmptyState.mismatch(daemon: d, app: a, external: model.settings.useExternalDaemon, restart: { model.restartDaemon() },
                                     openSettings: { model.settingsTab = .daemon; model.openSettings?() }, takeOver: { model.takeOverBundled() })

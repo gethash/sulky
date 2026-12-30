@@ -95,7 +95,9 @@ struct ResultAction {
     let settings: AppSettings
     let session: SessionModel
 
-    private(set) var connection: Connection = .connecting
+    private(set) var connection: Connection = .connecting {
+        didSet { if oldValue == .connected, connection != .connected { connectionLost() } }
+    }
     private(set) var version: VersionResult?
     /// `system.check` of an external daemon: its host, OS and owner.
     private(set) var daemonSystem: SystemCheckResult?
@@ -162,6 +164,15 @@ struct ResultAction {
     var openUsageWindow: (() -> Void)?
     /// Opens sulky › About sulky (set by the app scene).
     var openAboutWindow: (() -> Void)?
+    /// The sulky version of a daemon that speaks another API ("0.4.0"),
+    /// once asked (`lookUpMismatchedDaemon`); nil otherwise.
+    var mismatchedDaemon: String?
+    /// The waits when a daemon on another machine went out of reach, for
+    /// the summary when it comes back (`ReconnectSummary`).
+    @ObservationIgnored var reconnectSummary: ReconnectSummary?
+    /// Opens the log window of a daemon on another machine (board 116; set
+    /// by the app scene).
+    var openLogWindow: (() -> Void)?
     /// The gallery's Activity and Usage data: Activity's answers per
     /// project (a project without one did nothing in the range).
     var stagedActivity: [ProjectActivityResult]?
@@ -743,6 +754,7 @@ struct ResultAction {
                     apply(st)
                     files.refsLease.connect(to: client)
                     await refreshInbox()
+                    summarizeReconnect()
                     // A resync or reconnect may have missed file or ref changes.
                     await refreshDiff()
                     for diff in diffModels.values where files.refsLease.hasHolder(diff.watchHolder) {
@@ -758,6 +770,10 @@ struct ResultAction {
                 case .disconnected(let error, _):
                     defer { ambient.update() }
                     if case .apiMismatch(let d, let a) = error {
+                        if connection != .mismatch(daemon: d, app: a) {
+                            mismatchedDaemon = nil
+                            lookUpMismatchedDaemon()
+                        }
                         connection = .mismatch(daemon: d, app: a)
                     } else {
                         disconnected(error.description)
@@ -792,6 +808,27 @@ struct ResultAction {
             connection = .offline(lastOfflineError)
             ambient.update()
         }
+    }
+
+    /// A daemon on another machine went out of reach: what waited then,
+    /// for the summary when it is back. Over ssh only: such a daemon
+    /// reaches this Mac through the app's claim alone.
+    private func connectionLost() {
+        guard settings.tunnel, reconnectSummary == nil else { return }
+        reconnectSummary = ReconnectSummary(since: AppClock.now, before: Set(needsYou.map(Self.waitKey)))
+    }
+
+    /// Back after more than a minute: one notification for what began to
+    /// wait meanwhile, "3 waiting on devbox"; nothing when nothing did.
+    private func summarizeReconnect() {
+        guard let summary = reconnectSummary else { return }
+        reconnectSummary = nil
+        guard settings.tunnel, let n = summary.waiting(now: needsYou.map(Self.waitKey), at: AppClock.now) else { return }
+        notifier.reconnected(host: remoteHost ?? settings.sshHost, waiting: n)
+    }
+
+    static func waitKey(_ e: InboxEntry) -> String {
+        ReconnectSummary.key(id: e.id, state: e.state, since: e.since)
     }
 
     /// Stops the feeds and closes the connection (tests).

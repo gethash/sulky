@@ -170,6 +170,23 @@ enum Fixtures {
     static let shellPath = "/Users/you/.nvm/versions/node/v22.11.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     static let effectivePath = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
+    /// The log of the daemon on devbox as `system.log` sends it, secrets
+    /// already redacted (board 116).
+    static let remoteLog = [
+        #"time=2026-12-31T09:14:02.118Z level=INFO msg="daemon started" version=0.5.0 api=1 pid=48211 owner=install"#,
+        #"time=2026-12-31T09:14:02.164Z level=INFO msg="sessions reattached" count=4 took=41ms"#,
+        #"time=2026-12-31T09:14:03.007Z level=INFO msg="forge poll" project=shop prs=2 took=412ms"#,
+        #"time=2026-12-31T09:15:41.552Z level=INFO msg="workspace created" ref=shop/cart-tax port_base=10040"#,
+        #"time=2026-12-31T09:15:42.930Z level=INFO msg="session started" ref=shop/cart-tax harness=claude model=opus"#,
+        #"time=2026-12-31T09:16:10.004Z level=WARN msg="harness stderr" session=q6hbvkj6pmph line="token=[redacted] refresh failed, retrying in 2s""#,
+        #"time=2026-12-31T09:16:12.210Z level=INFO msg="approval" ref=shop/cart-tax kind=execute rule=ask"#,
+        #"time=2026-12-31T09:18:55.871Z level=INFO msg="git fetch" repo=shop took=1.2s moved=origin/main"#,
+        #"time=2026-12-31T09:21:30.115Z level=INFO msg="api client" peer=uid:1000 via=socket"#,
+        #"time=2026-12-31T09:21:30.402Z level=WARN msg="mcp server env" session=q6hbvkj6pmph name=LINEAR_API_KEY value=[redacted]"#,
+        #"time=2026-12-31T09:22:04.660Z level=INFO msg="turn ended" ref=shop/cart-tax files=3 tools=11 cost=0.21"#,
+        #"time=2026-12-31T09:22:05.012Z level=INFO msg="notify ntfy" topic=[redacted] title="cart-tax waits""#,
+    ]
+
     static let doctor = SystemCheckResult(daemon: "0.9.0", api: 2, owner: "app", host: "mac", os: "darwin", arch: "arm64", items: [
         CheckItem(id: "daemon", title: "daemon", status: CheckStatus.ok, detail: "started by sulky.app (io.sulky.daemon)"),
         CheckItem(id: "path", title: "path", status: CheckStatus.ok, detail: "[daemon] path is set"),

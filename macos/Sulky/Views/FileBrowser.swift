@@ -144,7 +144,8 @@ struct FilePreviewPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let c = p.content {
             if c.binary {
-                Text("A binary file – Space in the tree opens it in Quick Look", comment: "Files preview: a binary file")
+                Text(model.filesAreLocal ? String(localized: "A binary file – Space in the tree opens it in Quick Look", comment: "Files preview: a binary file")
+                                         : String(localized: "A binary file – it stays on \(model.remoteHost ?? String(localized: "the daemon's machine", comment: "Files preview: the host while unknown"))", comment: "Files preview: a binary file of a daemon on another machine"))
                     .font(.style(.meta)).foregroundStyle(Palette.dim)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !c.link.isEmpty {

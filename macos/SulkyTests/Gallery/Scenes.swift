@@ -116,6 +116,17 @@ enum Scenes {
             .fixedSize()
     }
 
+    /// The app connected over ssh to a daemon on devbox (Linux, home
+    /// /home/berk).
+    @MainActor static func devboxModel() -> AppModel {
+        var devbox = Fixtures.doctor
+        (devbox.host, devbox.os, devbox.owner, devbox.home) = ("devbox", "linux", "install", "/home/berk")
+        let m = AppModel.staged(status: Fixtures.status, inbox: [], system: devbox)
+        m.settings.useExternalDaemon = true
+        m.settings.externalSSHHost = "devbox"
+        return m
+    }
+
     /// The main window as the boards draw it: 1328 × 740 pt.
     static func mainWindow(_ model: AppModel, sidebar: Bool = true) -> AnyView {
         // The sidebar's foot shows the plan meter as the boards draw it.
@@ -473,7 +484,22 @@ enum Scenes {
                                     connection: .offline("dial unix ~/.sulky/run/sulky.sock: connection refused"))
             return mainWindow(m)
         },
-        GalleryScene(id: "115-remote-connect", source: .board, title: "Connecting to a remote daemon: host key, security key", width: 1180) {
+        GalleryScene(id: "113-remote-mismatch", source: .board, title: "API mismatch with a daemon on another machine: no Take Over", width: 1100, height: 600, window: true) {
+            let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, connection: .mismatch(daemon: 1, app: 2))
+            m.settings.useExternalDaemon = true
+            m.settings.externalSSHHost = "devbox"
+            m.mismatchedDaemon = "0.4.0"
+            return mainWindow(m)
+        },
+        GalleryScene(id: "116-remote-log", source: .board, title: "The daemon's log in a window, for a daemon on another machine", width: 1100, height: 520, window: true) {
+            AnyView(LogWindow(staged: LogWindowModel(staged: Fixtures.remoteLog, path: "/home/berk/.sulky/logs/sulky.log", state: .following))
+                .environment(devboxModel()))
+        },
+        GalleryScene(id: "116-remote-log-none", source: .board, title: "A daemon without a log file", width: 760, height: 300, window: true) {
+            AnyView(LogWindow(staged: LogWindowModel(staged: [], path: "", state: .noLogFile))
+                .environment(devboxModel()))
+        },
+        GalleryScene(id: "115-remote-connect",source: .board, title: "Connecting to a remote daemon: host key, security key", width: 1180) {
             let prompt = """
             The authenticity of host 'devbox (100.64.0.7)' can't be established.
             ED25519 key fingerprint is SHA256:Fp1x0cWl2u8m2vJxKq9b5wQ8m1t3o0b7cXz3hN6yQ0E.

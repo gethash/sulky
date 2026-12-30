@@ -135,8 +135,7 @@ extension AppModel {
 
     /// Terminal.app on one of the workspace's daemon terminals.
     func openTerminal(ref: String, name: String = "shell") {
-        DaemonService.openWorkspaceTerminal(ref: ref, name: name, sulkyHome: settings.sulkyHome,
-                                            external: settings.useExternalDaemon, sshHost: settings.useExternalDaemon ? settings.sshHost : "")
+        DaemonService.openWorkspaceTerminal(ref: ref, name: name, reach: settings.daemonReach, external: settings.useExternalDaemon)
     }
 
     /// r / ⌃⌘R: starts the dev server, or stops it while it runs.

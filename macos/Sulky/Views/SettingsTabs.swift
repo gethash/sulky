@@ -168,7 +168,7 @@ struct DaemonSettings: View {
                     }
                     Button { showCheck = true } label: { Text("Check…", comment: "Settings › Daemon") }
                         .accessibilityIdentifier("daemon.check")
-                    Button { DaemonService.openLog(sulkyHome: model.settings.sulkyHome) } label: { Text("Open Log", comment: "Settings › Daemon") }
+                    Button { model.openLog() } label: { Text("Open Log", comment: "Settings › Daemon") }
                     Button { model.restartDaemon() } label: { Text("Restart", comment: "Settings › Daemon: restart the daemon") }
                 }
             }
