@@ -19,6 +19,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/harness"
+	"github.com/gethash/sulky/internal/hostid"
 	"github.com/gethash/sulky/internal/service"
 )
 
@@ -41,7 +42,7 @@ func (d *Daemon) registerSystem() {
 		items = append(items, d.checkHarnesses(cfg)...)
 		items = append(items, checkCLI(owner), d.checkShims(), d.checkLeftovers(cfg))
 		host, _ := os.Hostname()
-		machineID, home := hostIdentity()
+		machineID, home := hostid.Identity()
 		return api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, Items: items}, nil
 	})
 }

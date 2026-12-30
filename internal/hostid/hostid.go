@@ -1,4 +1,6 @@
-package daemon
+// Package hostid derives the app-specific machine id sulky reports and
+// compares, and the home directory of its user.
+package hostid
 
 import (
 	"context"
@@ -13,7 +15,7 @@ import (
 	"time"
 )
 
-// machineIDAppKey is the message appMachineID hashes under the machine id
+// machineIDAppKey is the message AppMachineID hashes under the machine id
 // as the HMAC key; it names the derivation, so the value cannot be matched
 // with other apps' ids. The app computes the same value from IOKit
 // (SulkyKit's MachineID), so both must stay byte for byte the same.
@@ -37,10 +39,10 @@ func normalizeMachineID(raw string) []byte {
 	return nil
 }
 
-// appMachineID derives an app-specific id from the machine's raw id, like
+// AppMachineID derives an app-specific id from the machine's raw id, like
 // systemd's sd_id128_get_machine_app_specific: the raw id never leaves the
 // machine and the value cannot be matched with other apps' ids.
-func appMachineID(raw string) string {
+func AppMachineID(raw string) string {
 	b := normalizeMachineID(raw)
 	if b == nil {
 		return ""
@@ -50,10 +52,10 @@ func appMachineID(raw string) string {
 	return hex.EncodeToString(mac.Sum(nil)[:16])
 }
 
-// readMachineID returns the machine's raw id: /etc/machine-id on Linux
+// ReadMachineID returns the machine's raw id: /etc/machine-id on Linux
 // (falling back to /var/lib/dbus/machine-id), the IOPlatformUUID of ioreg
 // on macOS. "" on any error.
-func readMachineID(ctx context.Context, goos string) string {
+func ReadMachineID(ctx context.Context, goos string) string {
 	switch goos {
 	case "linux":
 		for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
@@ -87,11 +89,11 @@ var (
 	identity     struct{ machineID, home string }
 )
 
-// hostIdentity returns the daemon's app-specific machine id and the home
+// Identity returns the machine's app-specific machine id and the home
 // directory of its user, computed once and kept.
-func hostIdentity() (machineID, home string) {
+func Identity() (machineID, home string) {
 	identityOnce.Do(func() {
-		identity.machineID = appMachineID(readMachineID(context.Background(), runtime.GOOS))
+		identity.machineID = AppMachineID(ReadMachineID(context.Background(), runtime.GOOS))
 		identity.home, _ = os.UserHomeDir()
 	})
 	return identity.machineID, identity.home

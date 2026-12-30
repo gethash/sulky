@@ -22,6 +22,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/hostid"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/notify"
@@ -211,7 +212,7 @@ func Run(ctx context.Context, opts Options) error {
 	// ~30 ms on macOS (up to its 5 s timeout), which overlaps the rest of
 	// the start-up instead of delaying it; the first api.version waits for
 	// it only if it is still running.
-	go hostIdentity()
+	go hostid.Identity()
 
 	// The system-end read (syslog on macOS, ~22 ms, up to 5 s) starts here
 	// and overlaps the rest of the start-up, the project sync above all;
@@ -481,7 +482,7 @@ func (d *Daemon) register() {
 func (d *Daemon) registerClients() {
 	h := d.api.Handle
 	h(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
-		machineID, home := hostIdentity()
+		machineID, home := hostid.Identity()
 		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
 	})
 	h(api.MStatus, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {

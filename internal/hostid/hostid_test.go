@@ -1,4 +1,4 @@
-package daemon
+package hostid
 
 import "testing"
 
@@ -14,8 +14,8 @@ func TestMachineID(t *testing.T) {
 		{"00000000000000000000000000000000", ""},
 		{"xyz", ""},
 	} {
-		if got := appMachineID(c.raw); got != c.want {
-			t.Errorf("appMachineID(%q) = %q, want %q", c.raw, got, c.want)
+		if got := AppMachineID(c.raw); got != c.want {
+			t.Errorf("AppMachineID(%q) = %q, want %q", c.raw, got, c.want)
 		}
 	}
 }

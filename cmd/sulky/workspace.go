@@ -221,13 +221,20 @@ func wsOpenCmd() *cobra.Command {
 			if err := call(api.MWorkspaceOpen, q, &res); err != nil {
 				return err
 			}
-			if printOnly {
+			remote, err := daemonRemote()
+			if err != nil {
+				return err
+			}
+			if printOnly || remote {
 				fmt.Println(res.Target)
 				if res.File != "" {
 					fmt.Println(gotoArg(res))
 				}
 				if len(res.Argv) > 0 {
 					fmt.Println(shellLine(res.Argv))
+				}
+				if remote {
+					fmt.Fprintln(os.Stderr, "the daemon runs on another machine: open it there (remote editors come later)")
 				}
 				return nil
 			}
