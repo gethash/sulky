@@ -6682,6 +6682,94 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct SystemLogLines: Codable, Sendable, Equatable {
+    public var followId: String
+    public var lines: [String]
+
+    public init(followId: String = "", lines: [String] = []) {
+        self.followId = followId
+        self.lines = lines
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case followId = "follow_id"
+        case lines
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        followId = try c.decodeIfPresent(String.self, forKey: .followId) ?? ""
+        lines = try c.decodeIfPresent([String].self, forKey: .lines) ?? []
+    }
+}
+
+public struct SystemLogParams: Codable, Sendable, Equatable {
+    public var lines: Int
+    public var follow: Bool
+
+    public init(lines: Int = 0, follow: Bool = false) {
+        self.lines = lines
+        self.follow = follow
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case lines
+        case follow
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lines = try c.decodeIfPresent(Int.self, forKey: .lines) ?? 0
+        follow = try c.decodeIfPresent(Bool.self, forKey: .follow) ?? false
+    }
+}
+
+public struct SystemLogResult: Codable, Sendable, Equatable {
+    public var path: String
+    public var lines: [String]
+    public var truncated: Bool
+    public var followId: String
+
+    public init(path: String = "", lines: [String] = [], truncated: Bool = false, followId: String = "") {
+        self.path = path
+        self.lines = lines
+        self.truncated = truncated
+        self.followId = followId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case lines
+        case truncated
+        case followId = "follow_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        lines = try c.decodeIfPresent([String].self, forKey: .lines) ?? []
+        truncated = try c.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
+        followId = try c.decodeIfPresent(String.self, forKey: .followId) ?? ""
+    }
+}
+
+public struct SystemLogStopParams: Codable, Sendable, Equatable {
+    public var followId: String
+
+    public init(followId: String = "") {
+        self.followId = followId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case followId = "follow_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        followId = try c.decodeIfPresent(String.self, forKey: .followId) ?? ""
+    }
+}
+
 public struct Target: Codable, Sendable, Equatable {
     public var session: String
     public var workspace: String
@@ -9270,6 +9358,8 @@ public enum SulkyMethods {
     public static let digest = SulkyMethod<DigestParams, DigestResult>("digest")
     public static let accountUsage = SulkyMethod<Empty, AccountUsageResult>("account.usage")
     public static let systemCheck = SulkyMethod<Empty, SystemCheckResult>("system.check")
+    public static let systemLog = SulkyMethod<SystemLogParams, SystemLogResult>("system.log")
+    public static let systemLogStop = SulkyMethod<SystemLogStopParams, Empty>("system.log.stop")
     public static let configPath = SulkyMethod<Empty, ConfigPathResult>("config.path")
     public static let configSetPath = SulkyMethod<ConfigSetPathParams, ConfigPathResult>("config.set_path")
     public static let configReload = SulkyMethod<Empty, Empty>("config.reload")
@@ -9383,6 +9473,7 @@ public enum SulkyNotification {
     public static let event = "event" // Event
     public static let terminalOutput = "terminal.output" // TerminalOutput
     public static let terminalExit = "terminal.exit" // TerminalExit
+    public static let systemLogLines = "system.log.lines" // SystemLogLines
 }
 
 /// Event.type values. Decode Event.data with `decodeData(as:)` into the type named here.

@@ -1514,6 +1514,7 @@ Flags:
 - [`sulky daemon`](#sulky-daemon): Run the daemon in the foreground
 - [`sulky doctor`](#sulky-doctor): Check what sulky needs and say how to fix what is missing
 - [`sulky install`](#sulky-install): Install and start the daemon as a launchd or systemd service
+- [`sulky log`](#sulky-log): Show the daemon's log, also from another machine
 - [`sulky notify`](#sulky-notify): Try the notifications set up in config.toml
 - [`sulky path`](#sulky-path): Show the PATH the daemon gives harnesses and scripts
 - [`sulky uninstall`](#sulky-uninstall): Stop and remove the launchd or systemd service
@@ -1556,6 +1557,31 @@ sulky install
 Writes a launchd user agent (macOS) or a systemd user unit (Linux) for this binary, starts it and saves this shell's PATH as \[daemon] path in config.toml. Refused while the sulky app runs the daemon, and on Linux when a sulky.service exists that install did not write.
 
 On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out.
+
+### sulky log
+
+Show the daemon's log, also from another machine
+
+```
+sulky log [flags]
+```
+
+Prints the last lines of the daemon's log ($SULKY\_HOME/logs/sulky.log on the machine the daemon runs on), read through the daemon, so it works over a forwarded socket too. When the file holds fewer lines, the one before the last rotation fills up. Lines that look like a key or token are redacted, long lines are cut.
+
+The daemon writes the file only when it was started with --log, as `sulky install` and the app start it. -f keeps printing new lines until Ctrl-C.
+
+Examples:
+
+```
+sulky log
+sulky log -n 1000
+sulky log -f
+```
+
+Flags:
+
+- `-f`, `--follow`: keep printing lines as the daemon writes them
+- `-n`, `--lines int`: how many of the last lines to show (default 200, at most 5000)
 
 ### sulky notify
 

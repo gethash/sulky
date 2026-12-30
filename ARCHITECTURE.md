@@ -347,7 +347,7 @@ The daemon must never wait on an agent, and slow parts must not stall fast ones.
 | approvals | `approval.list`, `approval.decide`; rules: `policy.list`, `.add`, `.update`, `.remove`, `.move`, `.test` |
 | terminals | `terminal.open`, `.attach`, `.detach`, `.write`, `.resize`, `.read`, `.list`, `.kill`, `.rename` |
 | harnesses, forge | `harness.list`, `harness.update`, `account.usage`, `harness.set_key`, `harness.delete_key`, `forge.status`, `forge.set_token`, `forge.logout` |
-| setup | `system.check` (requirements and where the daemon runs, for `sulky doctor` and the app), `config.path`, `config.set_path`, `config.daemon`, `config.set_daemon`, `config.editor`, `config.set_editor` |
+| setup | `system.check` (requirements and where the daemon runs, for `sulky doctor` and the app), `system.log`, `.log.stop` (the last lines of the `--log` file, filled from `sulky.log.1`, redacted and capped; with `follow` a goroutine per follow tails the file and sends `system.log.lines` notifications every 250 ms until stop or the connection ends; `sulky log`), `config.path`, `config.set_path`, `config.daemon`, `config.set_daemon`, `config.editor`, `config.set_editor` |
 | notifications | `notify.claim` (a client shows them instead of Notification Center), `config.notify`, `config.set_notify`, `notify.test` |
 | live updates | `subscribe`, `unsubscribe`; `cancel` (a notification from the client: ends its in-flight request with that `id`; an older daemon ignores it) |
 

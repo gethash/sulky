@@ -93,7 +93,7 @@ func newRoot() *cobra.Command {
 	add(groupSession, sessionCmd(), searchCmd())
 	add(groupProject, projectCmd(), policyCmd())
 	add(groupAccounts, harnessCmd(), forgeCmd())
-	add(groupSetup, installCmd(), uninstallCmd(), doctorCmd(), pathCmd(), notifyCmd(), daemonCmd())
+	add(groupSetup, installCmd(), uninstallCmd(), doctorCmd(), logCmd(), pathCmd(), notifyCmd(), daemonCmd())
 	root.AddCommand(shimCmd(), tshimCmd(), mcpCmd()) // hidden: the daemon starts them
 	root.AddCommand(sshGuardCmd(), sshAskpassCmd())  // hidden: the Mac app runs them
 	refuseUnknownSubcommands(root)
@@ -275,6 +275,7 @@ func daemonCmd() *cobra.Command {
 			"`sulky install` runs the daemon as a launchd agent (macOS) or systemd user unit (Linux) instead."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts := daemon.Options{Layout: layout()}
 			if logFile {
 				l := layout()
 				if err := l.Ensure(); err != nil {
@@ -283,6 +284,7 @@ func daemonCmd() *cobra.Command {
 				if err := logToFile(l.DaemonLog()); err != nil {
 					return err
 				}
+				opts.LogFile = l.DaemonLog()
 			}
 			lvl := slog.LevelInfo
 			if debug {
@@ -291,7 +293,8 @@ func daemonCmd() *cobra.Command {
 			log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return daemon.Run(ctx, daemon.Options{Layout: layout(), Log: log})
+			opts.Log = log
+			return daemon.Run(ctx, opts)
 		},
 	}
 	c.Flags().BoolVar(&debug, "debug", false, "log at debug level")
@@ -396,10 +399,14 @@ func localCall(method string, params, result any) error {
 func callOn(c *api.Client, method string, params, result any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	err := c.Call(ctx, method, params, result)
+	return olderDaemon(method, c.Call(ctx, method, params, result))
+}
+
+// olderDaemon says what "method not found" means: after an update the
+// running daemon may still be the old binary.
+func olderDaemon(method string, err error) error {
 	var ae *api.Error
 	if errors.As(err, &ae) && ae.Code == acp.CodeMethodNotFound {
-		// After an update the running daemon may still be the old binary.
 		return fmt.Errorf("the daemon does not know %s: it is older than this sulky – restart it (sulky install, or quit and reopen the app)", method)
 	}
 	return err

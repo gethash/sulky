@@ -166,6 +166,52 @@ type CheckItem struct {
 	Fix    string `json:"fix,omitempty"`
 }
 
+// Daemon log: the lines of the file the daemon writes with --log
+// ($SULKY_HOME/logs/sulky.log), for a client that cannot open it (one
+// connected to a daemon on another machine). Every line is redacted (token
+// shapes, values named for a key, token, secret or password) and cut at
+// 4 KiB, marked with "…". A daemon started without --log answers with an
+// error.
+const (
+	MSystemLog = "system.log" // params SystemLogParams; result SystemLogResult
+	// MSystemLogStop ends a follow. One that already ended (its
+	// connection closed, the daemon stopping) answers CodeNotFound.
+	MSystemLogStop = "system.log.stop" // params SystemLogStopParams; result {}
+)
+
+type SystemLogParams struct {
+	Lines int `json:"lines,omitempty"` // the last lines; 0: 200, at most 5000
+	// Follow: send the lines appended after these as system.log.lines
+	// notifications until system.log.stop or the connection ends.
+	Follow bool `json:"follow,omitempty"`
+}
+
+type SystemLogResult struct {
+	Path string `json:"path"` // the log on the daemon's machine
+	// Lines, oldest first. When the file holds fewer than asked, the
+	// generation before the last rotation (path + ".1") fills up.
+	Lines []string `json:"lines"`
+	// Truncated: older lines were left out to keep the answer under
+	// 1 MiB.
+	Truncated bool `json:"truncated,omitempty"`
+	// FollowID names the follow (with follow) in its notifications and
+	// for system.log.stop. The first notification can, rarely, arrive
+	// before this answer.
+	FollowID string `json:"follow_id,omitempty"`
+}
+
+type SystemLogStopParams struct {
+	FollowID string `json:"follow_id"`
+}
+
+// SystemLogLines is a system.log.lines notification: lines appended to
+// the log, oldest first, at most about 256 KiB together. A log that was
+// truncated or replaced is followed again from its start.
+type SystemLogLines struct {
+	FollowID string   `json:"follow_id"`
+	Lines    []string `json:"lines"`
+}
+
 // CheckItem statuses, in increasing severity.
 const (
 	CheckOK    = "ok"
@@ -433,9 +479,10 @@ type ForgeAccount struct {
 
 // Notification methods.
 const (
-	NEvent          = "event"           // bus.Event
-	NTerminalOutput = "terminal.output" // TerminalOutput
-	NTerminalExit   = "terminal.exit"   // TerminalExit
+	NEvent          = "event"            // bus.Event
+	NTerminalOutput = "terminal.output"  // TerminalOutput
+	NTerminalExit   = "terminal.exit"    // TerminalExit
+	NSystemLogLines = "system.log.lines" // SystemLogLines
 )
 
 // WorkspaceRef addresses a workspace ("project/name" or "project" for main).

@@ -18,6 +18,7 @@ Where: `cmd/sulky/`
 - `options.go`
 - `inbox.go` – also `inbox send-back`
 - `harness.go` – also doctor
+- `log.go` – `sulky log`, `-f` follows until Ctrl-C
 - `policy.go`
 - `projectorder.go` – `project move`, `project group`
 - `search.go`
@@ -52,6 +53,8 @@ Where: `internal/daemon/`
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
 - `system.go`
+- `systemlog.go` – the system.log method: the `--log` file's last lines (read backwards, filled from `sulky.log.1`), a follow goroutine per client tailing the file
+- `logredact.go` – what system.log blanks in each line: token shapes and values named for a key, token, secret or password
 - `settings.go`
 - `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order
 - `policy.go`
@@ -100,6 +103,8 @@ Where: `internal/daemon/`
 - `preview_test.go` – also cost
 - `turns_test.go` – reviews, digest
 - `search_internal_test.go` – index passes cut anywhere record the same turns
+- `systemlog_test.go` – system.log against a daemon with `--log`: tail, `.1`, caps, redaction, follow, stop, connection close, no `--log`
+- `systemlog_internal_test.go`, `logredact_internal_test.go` – the backward tail, the follower, the redaction and its false positives
 - `service_test.go` – logs, binary update
 - `agentws_test.go` – agent workspaces, starting all of a planner's proposals
 - `createmany_test.go` – one workspace in a sidebar group: taken names, repos without commits, the dry run

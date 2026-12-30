@@ -6197,6 +6197,77 @@
       ],
       "type": "object"
     },
+    "SystemLogLines": {
+      "properties": {
+        "follow_id": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "follow_id",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "SystemLogParams": {
+      "properties": {
+        "follow": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SystemLogResult": {
+      "properties": {
+        "follow_id": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "SystemLogStopParams": {
+      "properties": {
+        "follow_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "follow_id"
+      ],
+      "type": "object"
+    },
     "Target": {
       "properties": {
         "session": {
@@ -9208,6 +9279,22 @@
         "$ref": "#/$defs/SystemCheckResult"
       }
     },
+    "system.log": {
+      "params": {
+        "$ref": "#/$defs/SystemLogParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SystemLogResult"
+      }
+    },
+    "system.log.stop": {
+      "params": {
+        "$ref": "#/$defs/SystemLogStopParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
     "terminal.attach": {
       "params": {
         "$ref": "#/$defs/TerminalAttachParams"
@@ -9568,6 +9655,9 @@
   "notifications": {
     "event": {
       "$ref": "#/$defs/Event"
+    },
+    "system.log.lines": {
+      "$ref": "#/$defs/SystemLogLines"
     },
     "terminal.exit": {
       "$ref": "#/$defs/TerminalExit"

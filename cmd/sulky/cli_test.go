@@ -122,6 +122,7 @@ path = %q
 		transcript.WriteString("\n")
 	}
 	sulky("status")
+	sulky("log")             // this daemon runs without --log: nothing to read
 	sulky("forge", "status") // no token: where one comes from and how to add one
 	sulky("project", "ls")
 	sulky("project", "fetch", "web") // its repo has no origin: skipped, nothing fetched

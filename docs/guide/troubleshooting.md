@@ -26,6 +26,7 @@ Start with `sulky doctor`: it checks the daemon, its `PATH`, git, Node.js and ev
 |---|---|
 | `sulky status` cannot reach the daemon | Check the service that starts the daemon. For a CLI installation, use `systemctl --user status sulky.service` on Linux or `launchctl print gui/$(id -u)/local.sulky.daemon` on macOS. For an app-managed daemon, open Settings › Daemon. Check `~/.sulky/logs/sulky.log`. |
 | a harness is "not installed" or `npx` is not found | `sulky path` shows the daemon's `PATH`; run `sulky path --save` from a shell where `npx`/`opencode` work; `sulky harness ls` shows what it finds |
+| you need the daemon's log, also from another machine | `sulky log` prints its last lines through the daemon (secrets redacted); `sulky log -f` follows it until Ctrl-C. It needs a daemon started with `--log`, as `sulky install` and the app start it. |
 | the daemon refuses to start because of the socket path | `SULKY_HOME` is too long; use a short path such as `/tmp/sk` |
 | `make app-uitest` fails at once, the app never opens | macOS asks once to let the test runner control the computer; allow it under System Settings › Privacy & Security › Automation (and Accessibility) for Terminal or Xcode, then run it again |
 | a warning about `ANTHROPIC_API_KEY` | it is set in the daemon's environment but not passed to subscription sessions; remove it, or set `auth = "api_key"` if you want API billing |

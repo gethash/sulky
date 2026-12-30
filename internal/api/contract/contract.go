@@ -44,6 +44,8 @@ var Methods = []Method{
 	{api.MDigest, api.DigestParams{}, api.DigestResult{}},
 	{api.MAccountUsage, nil, api.AccountUsageResult{}},
 	{api.MSystemCheck, nil, api.SystemCheckResult{}},
+	{api.MSystemLog, api.SystemLogParams{}, api.SystemLogResult{}},
+	{api.MSystemLogStop, api.SystemLogStopParams{}, Empty{}},
 	{api.MConfigPath, nil, api.ConfigPathResult{}},
 	{api.MConfigSetPath, api.ConfigSetPathParams{}, api.ConfigPathResult{}},
 	{api.MConfigReload, nil, Empty{}},
@@ -169,6 +171,7 @@ var Notifications = []Notification{
 	{api.NEvent, api.Event{}},
 	{api.NTerminalOutput, api.TerminalOutput{}},
 	{api.NTerminalExit, api.TerminalExit{}},
+	{api.NSystemLogLines, api.SystemLogLines{}},
 }
 
 // EventType is one bus event type and what its data holds. Data nil: none.

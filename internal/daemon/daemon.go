@@ -43,6 +43,9 @@ type Options struct {
 	Log         *slog.Logger
 	// Ready, if set, is closed once the API socket accepts connections.
 	Ready chan struct{}
+	// LogFile is the file the daemon's own output goes to (sulky daemon
+	// --log), which system.log reads; "" when it writes to its terminal.
+	LogFile string
 }
 
 type Daemon struct {
@@ -150,6 +153,8 @@ type Daemon struct {
 
 	attachMu sync.Mutex
 	attached map[*api.Conn]map[string]*attachment // terminal streams per client
+	// logFollows: system.log follows by follow_id (systemlog.go).
+	logFollows logFollows
 
 	cfgMu    sync.RWMutex
 	cfg      *config.Config

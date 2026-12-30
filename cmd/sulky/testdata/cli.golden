@@ -5,6 +5,10 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
 ■ web · Web shop  
   main  -  
 
+$ sulky log
+sulky: this daemon writes no log file: it was started without --log (sulky install and the app start it with --log)
+[exit 1]
+
 $ sulky forge status
 github  api https://api.github.com  hosts github.com
   no token for GitHub – run `sulky forge login github`

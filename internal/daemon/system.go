@@ -45,6 +45,7 @@ func (d *Daemon) registerSystem() {
 		machineID, home := hostid.Identity()
 		return api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, Items: items}, nil
 	})
+	d.registerLog()
 }
 
 var (
