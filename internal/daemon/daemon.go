@@ -194,6 +194,11 @@ type Daemon struct {
 	refs *refWatch // the clients that want a workspace's refs watched (refwatch.go)
 
 	editors editorCache // the editors installed on this machine (editor.go)
+
+	// clones: the project.clone runs in progress (clone.go); cloneTimeout
+	// bounds one (0: workspace.CloneTimeout).
+	clones       cloneRuns
+	cloneTimeout time.Duration
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. Shims are left
@@ -270,6 +275,9 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	// tests: how long an attach's replay may read nothing, and a pause
 	// before each replayed envelope, for a replay that outlasts that limit
+	if t, err := time.ParseDuration(os.Getenv("SULKY_TEST_CLONE_TIMEOUT")); err == nil && t > 0 {
+		d.cloneTimeout = t // tests: a clone that hangs ends soon
+	}
 	for k, v := range map[string]*time.Duration{"SULKY_TEST_REPLAY_IDLE": &d.sup.ReplayIdle, "SULKY_TEST_REPLAY_PACE": &d.sup.ReplayPace} {
 		if t, err := time.ParseDuration(os.Getenv(k)); err == nil && t > 0 {
 			*v = t
@@ -373,7 +381,8 @@ func Run(ctx context.Context, opts Options) error {
 	d.api.Close()
 	d.sup.Close()
 	d.waitSnapshots(snapshotWait)
-	stopNotify() // the loops end with nctx
+	stopNotify() // the loops end with nctx; so do the clones, which remove what they wrote
+	d.waitClones(snapshotWait)
 	// Wait for the loops, bounded like waitSnapshots: a stopping daemon
 	// never hangs on one.
 	done := make(chan struct{})
@@ -460,6 +469,7 @@ func lock(path string) (func(), error) {
 func (d *Daemon) register() {
 	d.registerClients()
 	d.registerConfig()
+	d.registerHostRepos()
 	d.registerWorkspaces()
 	d.registerRuntime()
 	d.registerWorkspaceViews()
@@ -995,8 +1005,13 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
+	return d.addProject(q)
+}
+
+// addProject is project.add: also what a finished project.clone does.
+func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
 	if !ids.ValidProjectID(q.ID) {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
+		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
 	}
 	proj := config.Project{Name: q.Name, Harness: q.Harness, Model: q.Model, Mode: q.Mode, Effort: q.Effort, Stop: q.Stop, Approvals: q.Approvals,
 		Branching: q.Branching, CommitTrailer: q.CommitTrailer}
@@ -1009,34 +1024,34 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	switch proj.Branching {
 	case "", config.BranchingNew, config.BranchingPick, config.BranchingDirect:
 	default:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
+		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
 	}
 	// The guards of project.update: approvals = "ask" only where the
 	// harness can be made to ask, then neither a mode nor a stop that
 	// stops asking as the default.
 	if h, ok := d.config().Harness[proj.Harness]; ok {
 		if proj.Approvals == "ask" && h.AskMode == "" && len(h.AskEnv) == 0 {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
+			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
 		}
 		if config.ModeGuarded(proj, h) && proj.Mode != "" && !h.Asks(proj.Mode) {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))}
+			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))}
 		}
 		if err := stopRefusal(q.ID, proj, h); err != nil {
-			return nil, err
+			return store.Project{}, err
 		}
 	}
 	for _, r := range q.Repos {
 		abs, err := filepath.Abs(paths.ExpandHome(r.Path))
 		if err != nil {
-			return nil, err
+			return store.Project{}, err
 		}
 		proj.Repo = append(proj.Repo, config.Repo{Name: r.Name, Path: abs, DefaultBranch: r.DefaultBranch})
 	}
 	if err := config.AppendProject(d.opts.Layout.Config(), q.ID, proj); err != nil {
-		return nil, err
+		return store.Project{}, err
 	}
 	if err := d.reload(); err != nil {
-		return nil, err
+		return store.Project{}, err
 	}
 	return d.store.Project(q.ID)
 }

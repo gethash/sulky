@@ -15,6 +15,7 @@ stalled_after = "10m"           # running without any event this long → "stall
 port_range    = [20000, 29999]
 port_block    = 10              # ports per workspace: $PORT … $PORT+9
 conflict_check = "5m"           # how often the git check runs: overlapping changes, ahead/behind, change size ("0" turns it off)
+clone_dir     = "~/src"         # where `sulky project clone` clones into when no folder is named
 
 [editor]
 name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
@@ -134,6 +135,7 @@ Durations use Go syntax (`90s`, `10m`, `1h30m`).
 | `port_range` | `[20000, 29999]` | ports handed out to workspaces |
 | `port_block` | `10` | ports per workspace |
 | `conflict_check` | `"5m"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace at once when a turn there ends, after a commit, push or fetch, on pull request progress and when its refs change; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
+| `clone_dir` | `"~/src"` | the folder `project.clone` (`sulky project clone <url>`) clones into when the caller names no target: `<clone_dir>/<repository name>`. A leading `~` is the daemon user's home; a relative path is refused. The clone must not exist or be an empty folder. It runs no hooks, no filters and no submodules of the repository, and fails or is cancelled without leaving a partial folder |
 
 ## `[editor]`
 

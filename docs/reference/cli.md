@@ -1119,8 +1119,10 @@ Commands:
 - [`sulky project add`](#sulky-project-add): Add a project to config.toml and load it
 - [`sulky project branches`](#sulky-project-branches): List each repo's branches and where they are checked out
 - [`sulky project check`](#sulky-project-check): Check that a project's instructions suit every harness
+- [`sulky project clone`](#sulky-project-clone): Clone a repository and add it as a project
 - [`sulky project fetch`](#sulky-project-fetch): Fetch origin in a project's git repos
 - [`sulky project group`](#sulky-project-group): Rename and remove project groups
+- [`sulky project inspect`](#sulky-project-inspect): Say what a folder is, git facts included
 - [`sulky project ls`](#sulky-project-ls): List projects in their order, with their groups
 - [`sulky project move`](#sulky-project-move): Move a project in the list, or into a group
 - [`sulky project reload`](#sulky-project-reload): Reload config.toml
@@ -1199,6 +1201,30 @@ sulky project check <project>
 
 AGENTS.md should be the single source of instructions, so every harness reads the same. The check also warns where a harness would run MCP tools without asking, and about a repo without commits, where only a direct workspace works until the first commit.
 
+### sulky project clone
+
+Clone a repository and add it as a project
+
+```
+sulky project clone <url> [dir] [flags]
+```
+
+&lt;url&gt; is an https://, ssh://, git:// or file:// URL, an scp-like user@host:path, or a path to a local repository. \[dir] is where to clone to; by default \[daemon] clone\_dir (~/src) plus the repository's name. It must not exist or be an empty folder. The project is added as `sulky project add` does, with the clone as its one repo; --id and --name choose its id and display name (default: made from the repository's name).
+
+git runs as it does for you on the daemon's machine, with its ssh agent and credential helpers, but without a prompt. It runs no code of the repository: no hooks, no filters (Git LFS files arrive as pointer files), no submodules. A clone that fails or is cancelled (Ctrl-C) leaves nothing behind.
+
+Examples:
+
+```
+sulky project clone git@github.com:gethash/sulky.git
+sulky project clone https://example.org/team/shop.git ~/work/shop --id shop --name Shop
+```
+
+Flags:
+
+- `--id string`: the project's id (default: from the repository's name)
+- `--name string`: the display name (default: the id)
+
 ### sulky project fetch
 
 Fetch origin in a project's git repos
@@ -1248,6 +1274,27 @@ sulky project group rm <name>
 ```
 
 The group's projects go to the end of the ungrouped ones, in their order.
+
+### sulky project inspect
+
+Say what a folder is, git facts included
+
+```
+sulky project inspect <path> [flags]
+```
+
+For a folder that is not a project yet: whether it exists, whether it is a git repo, its default and current branch, its local branches and remotes, whether it has commits, and which project has it already. The daemon reads this with its own git runner (no hooks, no filters). ~ is the daemon's home.
+
+Examples:
+
+```
+sulky project inspect ~/src/web
+sulky project inspect ~/src/web --json
+```
+
+Flags:
+
+- `--json`: print the API result as JSON
 
 ### sulky project ls
 

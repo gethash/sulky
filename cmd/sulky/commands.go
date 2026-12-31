@@ -248,7 +248,7 @@ func projectCmd() *cobra.Command {
 			return call(api.MConfigReload, nil, nil)
 		},
 	}
-	c.AddCommand(add, ls, rm, reload, projectMoveCmd(), projectGroupCmd(), projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
+	c.AddCommand(add, ls, rm, reload, projectMoveCmd(), projectGroupCmd(), projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectCloneCmd(), projectInspectCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
 	return c
 }
 

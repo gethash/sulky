@@ -60,6 +60,28 @@ type Daemon struct {
 	// ConflictCheck is how often overlapping changes between workspaces
 	// are computed (default 5m, "0" disables).
 	ConflictCheck string `toml:"conflict_check"`
+	// CloneDir is the folder project.clone clones into when the caller
+	// names no target: <CloneDir>/<repo name>. A leading ~ is the daemon
+	// user's home. Empty: ~/src.
+	CloneDir string `toml:"clone_dir"`
+}
+
+// DefaultCloneDir is [daemon] clone_dir without a setting.
+const DefaultCloneDir = "~/src"
+
+// CloneDirOrDefault is the absolute folder project.clone clones into by
+// default (a relative clone_dir is refused: it would depend on where the
+// daemon was started).
+func (d Daemon) CloneDirOrDefault() (string, error) {
+	dir := strings.TrimSpace(d.CloneDir)
+	if dir == "" {
+		dir = DefaultCloneDir
+	}
+	dir = paths.ExpandHome(dir)
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("%q must be an absolute path or start with ~", d.CloneDir)
+	}
+	return filepath.Clean(dir), nil
 }
 
 // Editor is [editor]: the program that "open in editor" starts. The daemon
@@ -1147,6 +1169,9 @@ func (f Forges) validate() []string {
 // Validate checks references and required fields.
 func (c *Config) Validate() error {
 	var errs []string
+	if _, err := c.Daemon.CloneDirOrDefault(); err != nil {
+		errs = append(errs, "daemon.clone_dir: "+err.Error())
+	}
 	if !editor.Valid(c.Editor.Name) {
 		errs = append(errs, fmt.Sprintf("editor.name: unknown editor %q (%s)", c.Editor.Name, strings.Join(editor.IDs(), ", ")))
 	}

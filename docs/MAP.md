@@ -22,6 +22,7 @@ Where: `cmd/sulky/`
 - `log.go` – `sulky log`, `-f` follows until Ctrl-C
 - `policy.go`
 - `projectorder.go` – `project move`, `project group`
+- `projectclone.go` – `project clone` (follows the clone's events, Ctrl-C cancels it), `project inspect`
 - `search.go`
 - `term.go` – terminal attach
 - `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
@@ -68,6 +69,8 @@ Where: `internal/daemon/`
 - `snapshots.go`
 - `files.go`
 - `blob.go` – `workspace.blob` (a file in chunks with the whole file's hash, from disk, a commit or an archived snapshot) and `session.image` (an image a message names: source check, magic bytes, size); tests in `blob_test.go`
+- `hostrepos.go` – `fs.dirs`, `project.inspect_path`: what a client reads of the daemon's disk to add a project
+- `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
 - `termsize.go`
 - `readterminal.go`
@@ -112,6 +115,7 @@ Where: `internal/daemon/`
 - `agentws_test.go` – agent workspaces, starting all of a planner's proposals
 - `createmany_test.go` – one workspace in a sidebar group: taken names, repos without commits, the dry run
 - `archivestop_test.go` – archive and prune stopping the agent, archiving main
+- `hostrepos_test.go` – `fs.dirs`, `project.inspect_path`, `project.clone` from a local bare repo: progress, hooks and filters of the person's global git config never run, refused URLs and targets, cancel and timeout remove the partial folder
 - `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
 - `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
@@ -126,6 +130,7 @@ Where: `internal/api/`
 - `types.go` – methods, params, results
 - `types_*.go` – the same by topic
 - `types_history.go` – git history, a file's timeline, ref watch, `cancel`
+- `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
 - `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
@@ -259,7 +264,7 @@ Where: `internal/editor/`
 - `editor.go` – the editors sulky opens a workspace in (VS Code family, Zed, Sublime, JetBrains, Nova, BBEdit, Xcode), detection along PATH and in the app folders, the argv per editor
 - `remote.go` – opening files on another machine over SSH from an editor installed where the client runs: which editors have a remote form (VS Code family `--remote ssh-remote+<host>`, Zed `ssh://`), `[editor] remote` (`ResolveRemote`), the argv (`RemoteArgv`, `OpenRemote`)
 
-Tests: `editor_test.go`
+Tests: `editor_test.go`, `remote_test.go`
 
 ## Service
 
@@ -303,6 +308,8 @@ Where: `internal/workspace/`
 - `history.go` – archived workspaces, branch status and history notes
 - `gitlog.go` – the commit log with its lane graph, a file's log
 - `gitwatch.go` – the ref files a watcher stats, the commits a base gained
+- `inspect.go` – what a folder's `.git` says (`ReadHead`, files only) and a repo's branches, remotes and default branch read with the safe git runner (`Inspect`)
+- `clone.go` – `ParseCloneURL` (the schemes a clone accepts), `Clone` (`git clone` without hooks, filters or submodules, progress parsed, a partial clone removed)
 
 Tests:
 

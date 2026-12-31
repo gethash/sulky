@@ -296,6 +296,16 @@ path = %q
 	sulky("ws", "archiv", "web/feat") // a typo in a group's command fails, as at the top
 	sulky("status", "extra")
 	sulky("ws", "archive", "web/feat", "-y") // -y answers questions; overriding a check stays --force
+	// Folders on the daemon's machine: what one is, and a clone that adds a project.
+	sulky("project", "inspect", repo)
+	sulky("project", "inspect", empty)
+	sulky("project", "inspect", filepath.Join(home, "missing"))
+	sulky("project", "clone", "ftp://example.org/x.git")
+	sulky("project", "clone", repo, filepath.Join(home, "clones", "site"), "--name", "Site clone")
+	sulky("project", "clone", repo, filepath.Join(home, "clones", "again"), "--id", "site")
+	sulky("project", "inspect", filepath.Join(home, "clones", "site"))
+	sulky("project", "ls")
+	sulky("project", "rm", "site", "--yes")
 	// The help of the commands the transcript had not covered: pure, no
 	// daemon, no network, no keychain.
 	sulky("ws", "push", "--help")

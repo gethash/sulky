@@ -1112,6 +1112,63 @@ $ sulky ws archive web/feat -y
 sulky: unknown shorthand flag: 'y' in -y
 [exit 1]
 
+$ sulky project inspect $REPO
+path  $REPO
+exists  yes
+folder  yes
+git repo  yes
+commits  yes
+default  main
+current  main
+branches  main, sulky/check-the-build, sulky/fix-the-login-form, sulky/linden, sulky/odd-model, sulky/pick-a-model, sulky/rowan, sulky/run-more-checks, sulky/run-the-checks, sulky/vpn, sulky/wire-the-footer
+project  web (already a project)
+
+$ sulky project inspect $EMPTY
+path  $EMPTY
+exists  yes
+folder  yes
+git repo  yes
+commits  no
+default  main
+current  main
+
+$ sulky project inspect $SULKY_HOME/missing
+path  $SULKY_HOME/missing
+exists  no
+
+$ sulky project clone ftp://example.org/x.git
+sulky: cannot clone from "ftp://example.org/x.git": only https, ssh, git and file URLs, user@host:path and local paths are allowed
+[exit 1]
+
+$ sulky project clone $REPO $SULKY_HOME/clones/site --name Site clone
+cloning $REPO into $SULKY_HOME/clones/site
+project site added; main workspace: site/main
+
+$ sulky project clone $REPO $SULKY_HOME/clones/again --id site
+sulky: project site exists already (or is being cloned); choose another id
+[exit 1]
+
+$ sulky project inspect $SULKY_HOME/clones/site
+path  $SULKY_HOME/clones/site
+exists  yes
+folder  yes
+git repo  yes
+commits  yes
+default  main
+current  main
+branches  main
+remote origin  $REPO
+project  site (already a project)
+
+$ sulky project ls
+ID  NAME  GROUP  HARNESS  MODEL  MODE
+site  Site clone  claude  
+web  Web shop  fake  
+
+$ sulky project rm site --yes
+project site removed from config.toml
+its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
+
 $ sulky ws push --help
 Push a workspace's branches to origin
 

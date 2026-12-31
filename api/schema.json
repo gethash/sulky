@@ -532,6 +532,52 @@
       ],
       "type": "object"
     },
+    "CloneDone": {
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        },
+        "clone_id": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id",
+        "dir"
+      ],
+      "type": "object"
+    },
+    "CloneProgress": {
+      "properties": {
+        "clone_id": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "percent": {
+          "type": "integer"
+        },
+        "phase": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id",
+        "phase",
+        "percent"
+      ],
+      "type": "object"
+    },
     "CommitInfo": {
       "properties": {
         "repo": {
@@ -1169,6 +1215,72 @@
         "seq",
         "ts",
         "direction"
+      ],
+      "type": "object"
+    },
+    "FSDir": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "detached": {
+          "type": "boolean"
+        },
+        "git": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FSDirsParams": {
+      "properties": {
+        "hidden": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "FSDirsResult": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "dirs": {
+          "items": {
+            "$ref": "#/$defs/FSDir"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dir",
+        "prefix",
+        "dirs"
       ],
       "type": "object"
     },
@@ -2217,6 +2329,21 @@
       "required": [
         "entry",
         "until"
+      ],
+      "type": "object"
+    },
+    "InspectRemote": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
       ],
       "type": "object"
     },
@@ -3420,6 +3547,56 @@
       ],
       "type": "object"
     },
+    "ProjectCloneParams": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "ProjectCloneRef": {
+      "properties": {
+        "clone_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id"
+      ],
+      "type": "object"
+    },
+    "ProjectCloneResult": {
+      "properties": {
+        "clone_id": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id",
+        "dir",
+        "id"
+      ],
+      "type": "object"
+    },
     "ProjectConfig": {
       "properties": {
         "agent_prs": {
@@ -3613,6 +3790,76 @@
       "required": [
         "name",
         "projects"
+      ],
+      "type": "object"
+    },
+    "ProjectInspectParams": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "ProjectInspectResult": {
+      "properties": {
+        "branches": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "current_branch": {
+          "type": "string"
+        },
+        "default_branch": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "has_commits": {
+          "type": "boolean"
+        },
+        "is_dir": {
+          "type": "boolean"
+        },
+        "is_git": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "remotes": {
+          "items": {
+            "$ref": "#/$defs/InspectRemote"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "exists",
+        "is_dir",
+        "is_git",
+        "has_commits",
+        "branches",
+        "remotes"
       ],
       "type": "object"
     },
@@ -8713,6 +8960,18 @@
       "data": null,
       "description": "config.toml was reloaded – refetch"
     },
+    "project.clone_done": {
+      "data": {
+        "$ref": "#/$defs/CloneDone"
+      },
+      "description": "a project.clone ended: the project was added, it failed or it was cancelled (the partial folder is removed); topic all"
+    },
+    "project.clone_progress": {
+      "data": {
+        "$ref": "#/$defs/CloneProgress"
+      },
+      "description": "a project.clone is at this phase and percentage; topic all"
+    },
     "resync": {
       "data": null,
       "description": "this client lost events – take a fresh snapshot"
@@ -8973,6 +9232,14 @@
         "$ref": "#/$defs/ForgeStatusResult"
       }
     },
+    "fs.dirs": {
+      "params": {
+        "$ref": "#/$defs/FSDirsParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FSDirsResult"
+      }
+    },
     "harness.delete_key": {
       "params": {
         "$ref": "#/$defs/HarnessKeyParams"
@@ -9157,6 +9424,22 @@
         ]
       }
     },
+    "project.clone": {
+      "params": {
+        "$ref": "#/$defs/ProjectCloneParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectCloneResult"
+      }
+    },
+    "project.clone_cancel": {
+      "params": {
+        "$ref": "#/$defs/ProjectCloneRef"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
     "project.config": {
       "params": {
         "$ref": "#/$defs/ProjectRef"
@@ -9171,6 +9454,14 @@
       },
       "result": {
         "$ref": "#/$defs/ProjectFetchResult"
+      }
+    },
+    "project.inspect_path": {
+      "params": {
+        "$ref": "#/$defs/ProjectInspectParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectInspectResult"
       }
     },
     "project.layout": {

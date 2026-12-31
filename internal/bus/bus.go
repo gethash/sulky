@@ -52,6 +52,10 @@ const (
 	// WorkspaceGitChecked makes a new pass visible when its counts and conflicts stayed the same.
 	WorkspaceGitChecked = "workspace.git_checked"
 	ProjectChanged      = "project.changed"
+	// ProjectCloneProgress and ProjectCloneDone report a project.clone
+	// (data api.CloneProgress, api.CloneDone); topic all.
+	ProjectCloneProgress = "project.clone_progress"
+	ProjectCloneDone     = "project.clone_done"
 	// AccountUsage: a harness reported new plan windows (account.usage);
 	// clients fetch them again.
 	AccountUsage = "account.usage"

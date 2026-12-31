@@ -214,6 +214,22 @@ func TestValidateErrors(t *testing.T) {
 	}
 }
 
+func TestCloneDir(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder")
+	}
+	for in, want := range map[string]string{"": filepath.Join(home, "src"), "~/code": filepath.Join(home, "code"), "/srv/git/": "/srv/git", " ~/x ": filepath.Join(home, "x")} {
+		if got, err := (Daemon{CloneDir: in}).CloneDirOrDefault(); err != nil || got != want {
+			t.Errorf("clone_dir %q: %q, %v; want %q", in, got, err, want)
+		}
+	}
+	// A relative folder would depend on where the daemon was started.
+	if _, err := Parse([]byte("[daemon]\nclone_dir = \"code\"\n")); err == nil || !strings.Contains(err.Error(), "daemon.clone_dir") {
+		t.Fatalf("a relative clone_dir: %v", err)
+	}
+}
+
 func TestDurations(t *testing.T) {
 	for in, want := range map[string]time.Duration{"": 5 * time.Minute, "5s": 5 * time.Second, "0": 0, "bad": 5 * time.Minute, "-1s": 5 * time.Minute} {
 		if got := (Daemon{ConflictCheck: in}).ConflictCheckInterval(); got != want {
