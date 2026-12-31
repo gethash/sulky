@@ -43,7 +43,7 @@ var Methods = []Method{
 	{api.MInboxSendBack, api.InboxSendBackParams{}, api.InboxResult{}},
 	{api.MDigest, api.DigestParams{}, api.DigestResult{}},
 	{api.MAccountUsage, nil, api.AccountUsageResult{}},
-	{api.MSystemCheck, nil, api.SystemCheckResult{}},
+	{api.MSystemCheck, api.SystemCheckParams{}, api.SystemCheckResult{}},
 	{api.MSystemLog, api.SystemLogParams{}, api.SystemLogResult{}},
 	{api.MSystemLogStop, api.SystemLogStopParams{}, Empty{}},
 	{api.MConfigPath, nil, api.ConfigPathResult{}},

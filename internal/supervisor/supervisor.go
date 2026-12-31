@@ -18,6 +18,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -33,6 +34,7 @@ import (
 	"github.com/gethash/sulky/internal/eventlog"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/paths"
 	"github.com/gethash/sulky/internal/service"
@@ -53,7 +55,8 @@ type Supervisor struct {
 	Environ     func() []string
 	Log         *slog.Logger
 
-	// Keychain holds API keys (nil: the OS keychain).
+	// Keychain holds API keys: the daemon passes its key store (nil: the
+	// system keychain, for tools that run a supervisor without a daemon).
 	Keychain harness.Keychain
 
 	// HandshakeTimeout bounds initialize+session/new (npx may download).
@@ -568,7 +571,7 @@ func (s *Supervisor) keychain() harness.Keychain {
 	if s.Keychain != nil {
 		return s.Keychain
 	}
-	return harness.OSKeychain
+	return keystore.SystemKeychain(runtime.GOOS)
 }
 
 // launch writes the spec, starts the shim with an explicit environment and

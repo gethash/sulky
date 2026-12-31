@@ -835,21 +835,56 @@ public struct ConflictsResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct CredentialCheck: Codable, Sendable, Equatable {
+    public var project: String
+    public var repo: String
+    public var remote: String
+    public var state: String
+    public var detail: String
+
+    public init(project: String = "", repo: String = "", remote: String = "", state: String = "", detail: String = "") {
+        self.project = project
+        self.repo = repo
+        self.remote = remote
+        self.state = state
+        self.detail = detail
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case project
+        case repo
+        case remote
+        case state
+        case detail
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        remote = try c.decodeIfPresent(String.self, forKey: .remote) ?? ""
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+    }
+}
+
 public struct DaemonConfig: Codable, Sendable, Equatable {
     public var path: String
     public var stalledAfter: String
     public var conflictCheck: String
     public var portRange: [Int]
     public var portBlock: Int
+    public var keyStore: String
     public var note: String
     public var configFile: String
 
-    public init(path: String = "", stalledAfter: String = "", conflictCheck: String = "", portRange: [Int] = [], portBlock: Int = 0, note: String = "", configFile: String = "") {
+    public init(path: String = "", stalledAfter: String = "", conflictCheck: String = "", portRange: [Int] = [], portBlock: Int = 0, keyStore: String = "", note: String = "", configFile: String = "") {
         self.path = path
         self.stalledAfter = stalledAfter
         self.conflictCheck = conflictCheck
         self.portRange = portRange
         self.portBlock = portBlock
+        self.keyStore = keyStore
         self.note = note
         self.configFile = configFile
     }
@@ -860,6 +895,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         case conflictCheck = "conflict_check"
         case portRange = "port_range"
         case portBlock = "port_block"
+        case keyStore = "key_store"
         case note
         case configFile = "config_file"
     }
@@ -871,6 +907,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         conflictCheck = try c.decodeIfPresent(String.self, forKey: .conflictCheck) ?? ""
         portRange = try c.decodeIfPresent([Int].self, forKey: .portRange) ?? []
         portBlock = try c.decodeIfPresent(Int.self, forKey: .portBlock) ?? 0
+        keyStore = try c.decodeIfPresent(String.self, forKey: .keyStore) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         configFile = try c.decodeIfPresent(String.self, forKey: .configFile) ?? ""
     }
@@ -881,12 +918,14 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
     public var conflictCheck: String?
     public var portRange: [Int]?
     public var portBlock: Int?
+    public var keyStore: String?
 
-    public init(stalledAfter: String? = nil, conflictCheck: String? = nil, portRange: [Int]? = nil, portBlock: Int? = nil) {
+    public init(stalledAfter: String? = nil, conflictCheck: String? = nil, portRange: [Int]? = nil, portBlock: Int? = nil, keyStore: String? = nil) {
         self.stalledAfter = stalledAfter
         self.conflictCheck = conflictCheck
         self.portRange = portRange
         self.portBlock = portBlock
+        self.keyStore = keyStore
     }
 
     enum CodingKeys: String, CodingKey {
@@ -894,6 +933,7 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
         case conflictCheck = "conflict_check"
         case portRange = "port_range"
         case portBlock = "port_block"
+        case keyStore = "key_store"
     }
 
     public init(from decoder: Decoder) throws {
@@ -902,6 +942,7 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
         conflictCheck = try c.decodeIfPresent(String.self, forKey: .conflictCheck)
         portRange = try c.decodeIfPresent([Int].self, forKey: .portRange)
         portBlock = try c.decodeIfPresent(Int.self, forKey: .portBlock)
+        keyStore = try c.decodeIfPresent(String.self, forKey: .keyStore)
     }
 }
 
@@ -2073,12 +2114,13 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
     public var error: String
     public var login: String
     public var loginChecked: Bool
+    public var loginCommand: [String]
     public var loginProvider: String
     public var cliVersion: String
     public var keyInEnv: Bool
     public var options: [SessionOption]
 
-    public init(name: String = "", command: [String] = [], auth: String = "", keyEnv: String = "", keyStored: Bool = false, ask: String = "", askSkipsMcp: Bool = false, installed: Bool = false, path: String = "", version: String = "", error: String = "", login: String = "", loginChecked: Bool = false, loginProvider: String = "", cliVersion: String = "", keyInEnv: Bool = false, options: [SessionOption] = []) {
+    public init(name: String = "", command: [String] = [], auth: String = "", keyEnv: String = "", keyStored: Bool = false, ask: String = "", askSkipsMcp: Bool = false, installed: Bool = false, path: String = "", version: String = "", error: String = "", login: String = "", loginChecked: Bool = false, loginCommand: [String] = [], loginProvider: String = "", cliVersion: String = "", keyInEnv: Bool = false, options: [SessionOption] = []) {
         self.name = name
         self.command = command
         self.auth = auth
@@ -2092,6 +2134,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         self.error = error
         self.login = login
         self.loginChecked = loginChecked
+        self.loginCommand = loginCommand
         self.loginProvider = loginProvider
         self.cliVersion = cliVersion
         self.keyInEnv = keyInEnv
@@ -2112,6 +2155,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         case error
         case login
         case loginChecked = "login_checked"
+        case loginCommand = "login_command"
         case loginProvider = "login_provider"
         case cliVersion = "cli_version"
         case keyInEnv = "key_in_env"
@@ -2133,6 +2177,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
         login = try c.decodeIfPresent(String.self, forKey: .login) ?? ""
         loginChecked = try c.decodeIfPresent(Bool.self, forKey: .loginChecked) ?? false
+        loginCommand = try c.decodeIfPresent([String].self, forKey: .loginCommand) ?? []
         loginProvider = try c.decodeIfPresent(String.self, forKey: .loginProvider) ?? ""
         cliVersion = try c.decodeIfPresent(String.self, forKey: .cliVersion) ?? ""
         keyInEnv = try c.decodeIfPresent(Bool.self, forKey: .keyInEnv) ?? false
@@ -2692,6 +2737,39 @@ public struct InstructionFinding: Codable, Sendable, Equatable {
         level = try c.decodeIfPresent(String.self, forKey: .level) ?? ""
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
         msg = try c.decodeIfPresent(Message.self, forKey: .msg)
+    }
+}
+
+public struct KeyStoreInfo: Codable, Sendable, Equatable {
+    public var kind: String
+    public var setting: String
+    public var path: String
+    public var detail: String
+    public var error: String
+
+    public init(kind: String = "", setting: String = "", path: String = "", detail: String = "", error: String = "") {
+        self.kind = kind
+        self.setting = setting
+        self.path = path
+        self.detail = detail
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case setting
+        case path
+        case detail
+        case error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        setting = try c.decodeIfPresent(String.self, forKey: .setting) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
     }
 }
 
@@ -7014,6 +7092,23 @@ public struct SulkyInput: Codable, Sendable, Equatable {
     }
 }
 
+public struct SystemCheckParams: Codable, Sendable, Equatable {
+    public var credentials: Bool
+
+    public init(credentials: Bool = false) {
+        self.credentials = credentials
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case credentials
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        credentials = try c.decodeIfPresent(Bool.self, forKey: .credentials) ?? false
+    }
+}
+
 public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var daemon: String
     public var api: Int
@@ -7023,9 +7118,11 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var arch: String
     public var machineId: String
     public var home: String
+    public var keyStore: KeyStoreInfo?
+    public var credentials: [CredentialCheck]
     public var items: [CheckItem]
 
-    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", items: [CheckItem] = []) {
+    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", keyStore: KeyStoreInfo? = nil, credentials: [CredentialCheck] = [], items: [CheckItem] = []) {
         self.daemon = daemon
         self.api = api
         self.owner = owner
@@ -7034,6 +7131,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         self.arch = arch
         self.machineId = machineId
         self.home = home
+        self.keyStore = keyStore
+        self.credentials = credentials
         self.items = items
     }
 
@@ -7046,6 +7145,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         case arch
         case machineId = "machine_id"
         case home
+        case keyStore = "key_store"
+        case credentials
         case items
     }
 
@@ -7059,6 +7160,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         arch = try c.decodeIfPresent(String.self, forKey: .arch) ?? ""
         machineId = try c.decodeIfPresent(String.self, forKey: .machineId) ?? ""
         home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
+        keyStore = try c.decodeIfPresent(KeyStoreInfo.self, forKey: .keyStore)
+        credentials = try c.decodeIfPresent([CredentialCheck].self, forKey: .credentials) ?? []
         items = try c.decodeIfPresent([CheckItem].self, forKey: .items) ?? []
     }
 }
@@ -10003,7 +10106,7 @@ public enum SulkyMethods {
     public static let inboxSendBack = SulkyMethod<InboxSendBackParams, InboxResult>("inbox.send_back")
     public static let digest = SulkyMethod<DigestParams, DigestResult>("digest")
     public static let accountUsage = SulkyMethod<Empty, AccountUsageResult>("account.usage")
-    public static let systemCheck = SulkyMethod<Empty, SystemCheckResult>("system.check")
+    public static let systemCheck = SulkyMethod<SystemCheckParams, SystemCheckResult>("system.check")
     public static let systemLog = SulkyMethod<SystemLogParams, SystemLogResult>("system.log")
     public static let systemLogStop = SulkyMethod<SystemLogStopParams, Empty>("system.log.stop")
     public static let configPath = SulkyMethod<Empty, ConfigPathResult>("config.path")

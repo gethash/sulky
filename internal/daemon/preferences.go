@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,7 +13,9 @@ import (
 
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/keystore"
 )
 
 // registerPreferences serves the daemon-wide settings: [notify] with each
@@ -106,7 +109,7 @@ func (d *Daemon) daemonConfig() api.DaemonConfig {
 	cfg := d.config()
 	return api.DaemonConfig{
 		Path: cfg.Daemon.Path, StalledAfter: fmtDuration(cfg.StalledAfterDuration()), ConflictCheck: fmtDuration(cfg.Daemon.ConflictCheckInterval()),
-		PortRange: append([]int{}, cfg.Daemon.PortRange...), PortBlock: cfg.Daemon.PortBlock,
+		PortRange: append([]int{}, cfg.Daemon.PortRange...), PortBlock: cfg.Daemon.PortBlock, KeyStore: cmp.Or(cfg.Daemon.KeyStore, keystore.Auto),
 		ConfigFile: d.opts.Layout.Config(),
 	}
 }
@@ -128,6 +131,9 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 		if v, err := time.ParseDuration(*q.ConflictCheck); err != nil || v < 0 || (v > 0 && v < minConflictCheck) {
 			return nil, invalid("conflict_check %q must be 0 (only after turns) or a duration of at least %s, like 30s", *q.ConflictCheck, fmtDuration(minConflictCheck))
 		}
+	}
+	if q.KeyStore != nil && *q.KeyStore != "" && !slices.Contains(keystore.Settings, *q.KeyStore) {
+		return nil, invalid("key_store %q is not one of %s", *q.KeyStore, strings.Join(keystore.Settings, ", "))
 	}
 	// The range and the block are checked together, as they will be.
 	cur := d.config().Daemon
@@ -179,11 +185,19 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 		if q.PortBlock != nil {
 			e.setOrDelete("daemon", "port_block", *q.PortBlock, *q.PortBlock == 0)
 		}
+		if q.KeyStore != nil {
+			e.setOrDelete("daemon", "key_store", *q.KeyStore, *q.KeyStore == "")
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
 	reloadErr := d.reload()
+	if q.KeyStore != nil { // keys of the other store are not these
+		d.keychainSeen.clear()
+		forgeTokens.clear()
+		d.bus.Publish(bus.Event{Type: bus.ProjectChanged})
+	}
 	out := d.daemonConfig()
 	if q.PortRange != nil || q.PortBlock != nil {
 		out.Note = "new workspaces get ports from the new range; existing ones keep their base port, with the new block size"

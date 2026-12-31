@@ -1453,23 +1453,23 @@ Flags:
 
 Log in to GitHub, GitLab or Forgejo for pull requests
 
-sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's pull\_request tool). Tokens live in the keychain of the daemon's machine. Without one there, the daemon takes GH\_TOKEN or GITHUB\_TOKEN, GITLAB\_TOKEN or FORGEJO\_TOKEN from its environment, and for GitHub last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from.
+sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's pull\_request tool). Tokens live in the key store of the daemon's machine (the macOS keychain, systemd-creds or a 0600 file; see `sulky doctor`). Without one there, the daemon takes GH\_TOKEN or GITHUB\_TOKEN, GITLAB\_TOKEN or FORGEJO\_TOKEN from its environment, and for GitHub last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from.
 
 Commands:
 
-- [`sulky forge login`](#sulky-forge-login): Store a forge token in the keychain
-- [`sulky forge logout`](#sulky-forge-logout): Remove a forge token from the keychain
+- [`sulky forge login`](#sulky-forge-login): Store a forge token in the key store
+- [`sulky forge logout`](#sulky-forge-logout): Remove a forge token from the key store
 - [`sulky forge status`](#sulky-forge-status): Show the configured forges and whether their tokens work
 
 ### sulky forge login
 
-Store a forge token in the keychain
+Store a forge token in the key store
 
 ```
 sulky forge login github|gitlab|forgejo [flags]
 ```
 
-Reads the token from stdin without echoing it, stores it in the keychain of the daemon's machine and checks it. A GitLab or Forgejo instance is named with --host (gitlab.com and codeberg.org without); a host the config does not list yet is added to \[forge.gitlab] or \[forge.forgejo] hosts.
+Reads the token from stdin without echoing it, stores it in the key store of the daemon's machine and checks it. A GitLab or Forgejo instance is named with --host (gitlab.com and codeberg.org without); a host the config does not list yet is added to \[forge.gitlab] or \[forge.forgejo] hosts.
 
 Examples:
 
@@ -1484,7 +1484,7 @@ Flags:
 
 ### sulky forge logout
 
-Remove a forge token from the keychain
+Remove a forge token from the key store
 
 ```
 sulky forge logout github|gitlab|forgejo [flags]
@@ -1519,16 +1519,16 @@ Commands:
 
 Store or remove a harness's API key
 
-For harnesses with auth = "api\_key". The key goes through the daemon, which must be running, into the keychain of the machine it runs on.
+For harnesses with auth = "api\_key". The key goes through the daemon, which must be running, into the key store of the machine it runs on: the macOS keychain, systemd-creds or a 0600 file (`key_store` under \[daemon] in config.toml; `sulky doctor` says which).
 
 Commands:
 
-- [`sulky harness key rm`](#sulky-harness-key-rm): Remove a harness's API key from the keychain
-- [`sulky harness key set`](#sulky-harness-key-set): Store a harness's API key in the keychain
+- [`sulky harness key rm`](#sulky-harness-key-rm): Remove a harness's API key from the key store
+- [`sulky harness key set`](#sulky-harness-key-set): Store a harness's API key in the key store
 
 ### sulky harness key rm
 
-Remove a harness's API key from the keychain
+Remove a harness's API key from the key store
 
 ```
 sulky harness key rm <harness>
@@ -1536,7 +1536,7 @@ sulky harness key rm <harness>
 
 ### sulky harness key set
 
-Store a harness's API key in the keychain
+Store a harness's API key in the key store
 
 ```
 sulky harness key set <harness>
@@ -1610,10 +1610,16 @@ Flags:
 Check what sulky needs and say how to fix what is missing
 
 ```
-sulky doctor
+sulky doctor [flags]
 ```
 
-Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), the sulky command, sessions still on an older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
+Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), where API keys and forge tokens are kept, the sulky command, sessions still on an older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
+
+--credentials also asks each project's origin, with `git ls-remote` and every prompt off, whether a push would find its credentials: ok, missing, passphrase (an ssh key no agent holds) or unreachable. It talks to the network, so it runs only when asked; it never changes anything.
+
+Flags:
+
+- `--credentials`: also check that each project's origin can be reached with the credentials at hand (talks to the network)
 
 ### sulky install
 
@@ -1625,7 +1631,7 @@ sulky install
 
 Writes a launchd user agent (macOS) or a systemd user unit (Linux) for this binary, starts it and saves this shell's PATH as \[daemon] path in config.toml. Refused while the sulky app runs the daemon, and on Linux when a sulky.service exists that install did not write.
 
-On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out.
+On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out, and the unit gets the user's ssh-agent socket (SSH\_AUTH\_SOCK) when one is running, so pushes over ssh find the keys in it; install says what to start when there is none.
 
 ### sulky log
 

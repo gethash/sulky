@@ -18,14 +18,13 @@ import (
 	// tz and leave the Usage window empty.
 	_ "time/tzdata"
 
-	"github.com/zalando/go-keyring"
-
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/paths"
 	"github.com/gethash/sulky/internal/store"
 )
@@ -490,10 +489,10 @@ func (d *Daemon) harnessKey(p json.RawMessage, store bool) (api.HarnessInfo, err
 		if key == "" || strings.ContainsAny(key, "\r\n") {
 			return api.HarnessInfo{}, &api.Error{Code: acp.CodeInvalidParams, Message: "the key must be one non-empty line"}
 		}
-		if err := harness.OSKeychain.Set(harness.KeychainService, q.Name, key); err != nil {
+		if err := d.keys.Set(harness.KeychainService, q.Name, key); err != nil {
 			return api.HarnessInfo{}, err
 		}
-	} else if err := harness.OSKeychain.Delete(harness.KeychainService, q.Name); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+	} else if err := d.keys.Delete(harness.KeychainService, q.Name); err != nil && !errors.Is(err, keystore.ErrNotFound) {
 		return api.HarnessInfo{}, fmt.Errorf("remove the key of %s: %v", q.Name, err)
 	}
 	d.keychainSeen.forget(keyStoredKey(q.Name))
@@ -525,10 +524,10 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 		return api.ForgeStatusResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
 	}
 	if store {
-		if err := harness.OSKeychain.Set(harness.KeychainService, acct.keychainAccount(), tok); err != nil {
+		if err := d.keys.Set(harness.KeychainService, acct.keychainAccount(), tok); err != nil {
 			return api.ForgeStatusResult{}, err
 		}
-	} else if err := harness.OSKeychain.Delete(harness.KeychainService, acct.keychainAccount()); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+	} else if err := d.keys.Delete(harness.KeychainService, acct.keychainAccount()); err != nil && !errors.Is(err, keystore.ErrNotFound) {
 		return api.ForgeStatusResult{}, err
 	}
 	// The token cache holds the account's last answer: a login or logout

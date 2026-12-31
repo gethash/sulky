@@ -702,12 +702,40 @@
       ],
       "type": "object"
     },
+    "CredentialCheck": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "repo",
+        "state"
+      ],
+      "type": "object"
+    },
     "DaemonConfig": {
       "properties": {
         "config_file": {
           "type": "string"
         },
         "conflict_check": {
+          "type": "string"
+        },
+        "key_store": {
           "type": "string"
         },
         "note": {
@@ -744,6 +772,16 @@
     "DaemonPatch": {
       "properties": {
         "conflict_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key_store": {
           "anyOf": [
             {
               "type": "string"
@@ -1856,6 +1894,15 @@
         "login_checked": {
           "type": "boolean"
         },
+        "login_command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "login_provider": {
           "type": "string"
         },
@@ -2373,6 +2420,30 @@
         "repo",
         "level",
         "message"
+      ],
+      "type": "object"
+    },
+    "KeyStoreInfo": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "setting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "setting"
       ],
       "type": "object"
     },
@@ -6459,6 +6530,15 @@
       "required": [],
       "type": "object"
     },
+    "SystemCheckParams": {
+      "properties": {
+        "credentials": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
     "SystemCheckResult": {
       "properties": {
         "api": {
@@ -6466,6 +6546,15 @@
         },
         "arch": {
           "type": "string"
+        },
+        "credentials": {
+          "items": {
+            "$ref": "#/$defs/CredentialCheck"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "daemon": {
           "type": "string"
@@ -6483,6 +6572,16 @@
           "type": [
             "array",
             "null"
+          ]
+        },
+        "key_store": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyStoreInfo"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "machine_id": {
@@ -9843,7 +9942,9 @@
       }
     },
     "system.check": {
-      "params": null,
+      "params": {
+        "$ref": "#/$defs/SystemCheckParams"
+      },
       "result": {
         "$ref": "#/$defs/SystemCheckResult"
       }

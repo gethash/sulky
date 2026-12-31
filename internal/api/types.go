@@ -137,7 +137,16 @@ const ActionReply = "reply"
 
 // Requirements check: what a fresh machine still needs, for `sulky
 // doctor` and the app's first start.
-const MSystemCheck = "system.check" // no params; result SystemCheckResult
+const MSystemCheck = "system.check" // params SystemCheckParams (optional); result SystemCheckResult
+
+// SystemCheckParams: what the check does besides its usual items. Params
+// are optional; an older client sends none.
+type SystemCheckParams struct {
+	// Credentials also asks each project's origin whether git can reach it
+	// without a prompt (CredentialCheck). It talks to the network, so it
+	// runs only when asked, never on a client's refresh.
+	Credentials bool `json:"credentials,omitempty"`
+}
 
 type SystemCheckResult struct {
 	Daemon string `json:"daemon"` // version
@@ -152,8 +161,53 @@ type SystemCheckResult struct {
 	// when unknown.
 	MachineID string `json:"machine_id,omitempty"`
 	// Home is the daemon user's home directory on its machine.
-	Home  string      `json:"home,omitempty"`
-	Items []CheckItem `json:"items"`
+	Home string `json:"home,omitempty"`
+	// KeyStore says where this daemon keeps API keys and forge tokens;
+	// absent from older daemons.
+	KeyStore *KeyStoreInfo `json:"key_store,omitempty"`
+	// Credentials is the answer to SystemCheckParams.Credentials, one entry
+	// per git repository of each project; absent when not asked.
+	Credentials []CredentialCheck `json:"credentials,omitempty"`
+	Items       []CheckItem       `json:"items"`
+}
+
+// KeyStoreInfo is the store `[daemon] key_store` resolved to.
+type KeyStoreInfo struct {
+	// Kind is the store in use: keychain, systemd-creds or file.
+	Kind string `json:"kind"`
+	// Setting is `[daemon] key_store` as configured (auto when unset).
+	Setting string `json:"setting"`
+	// Path is the folder of the encrypted or plain files on the daemon's
+	// machine; absent for the keychain.
+	Path string `json:"path,omitempty"`
+	// Detail says why auto chose as it did, or why the configured store
+	// cannot be used (Error).
+	Detail string `json:"detail,omitempty"`
+	// Error is set when the configured store cannot be used here; no key
+	// can be stored or read until it is fixed.
+	Error string `json:"error,omitempty"`
+}
+
+// Push access states of a CredentialCheck.
+const (
+	CredentialOK          = "ok"
+	CredentialMissing     = "missing"     // no key, token or login for the remote
+	CredentialPassphrase  = "passphrase"  // an ssh key that needs a passphrase no agent holds
+	CredentialUnreachable = "unreachable" // no answer from the remote (or no such repository)
+	CredentialNoOrigin    = "no_origin"   // the repository has no remote "origin"
+)
+
+// CredentialCheck is the result of reading one repository's origin with
+// every prompt off (`git ls-remote`): whether a push would find its
+// credentials, found without sending anything.
+type CredentialCheck struct {
+	Project string `json:"project"`
+	Repo    string `json:"repo"`
+	// Remote is origin's URL without credentials; empty without an origin.
+	Remote string `json:"remote,omitempty"`
+	State  string `json:"state"`
+	// Detail is the line of git's error that says why, for a person.
+	Detail string `json:"detail,omitempty"`
 }
 
 // CheckItem is one requirement. Fix is a command to run or, failing that,
@@ -248,6 +302,10 @@ type HarnessInfo struct {
 	// a file); LoginChecked says whether the harness names a place to look.
 	Login        string `json:"login,omitempty"`
 	LoginChecked bool   `json:"login_checked,omitempty"`
+	// LoginCommand is the command that logs the harness in, to run in a
+	// terminal on the daemon's machine (`ssh -t host <command>`); empty
+	// when sulky knows none for it.
+	LoginCommand []string `json:"login_command,omitempty"`
 	// LoginProvider names whom the harness's own login belongs to
 	// ("Claude", "ChatGPT"; config login_provider); empty when it can hold
 	// several providers' keys (OpenCode).
@@ -1457,7 +1515,10 @@ type DaemonConfig struct {
 	ConflictCheck string `json:"conflict_check"` // how often the git check runs; "0": only after turns
 	PortRange     []int  `json:"port_range"`     // [from, to], inclusive
 	PortBlock     int    `json:"port_block"`     // ports per workspace
-	Note          string `json:"note,omitempty"`
+	// KeyStore is `[daemon] key_store`: auto, keychain, systemd-creds or
+	// file. Where it resolves to is in system.check's key_store.
+	KeyStore string `json:"key_store,omitempty"`
+	Note     string `json:"note,omitempty"`
 	// ConfigFile is the daemon's config.toml (on the daemon's machine), to
 	// open in an editor.
 	ConfigFile string `json:"config_file"`
@@ -1470,6 +1531,7 @@ type DaemonPatch struct {
 	ConflictCheck *string `json:"conflict_check,omitempty"`
 	PortRange     *[]int  `json:"port_range,omitempty"` // two numbers; empty: default
 	PortBlock     *int    `json:"port_block,omitempty"` // 0: default
+	KeyStore      *string `json:"key_store,omitempty"`  // auto, keychain, systemd-creds, file; "": auto
 }
 
 // ---- the editor ([editor]) ----

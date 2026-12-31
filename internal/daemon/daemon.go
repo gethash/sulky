@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,6 +25,7 @@ import (
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/hostid"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/notify"
 	"github.com/gethash/sulky/internal/paths"
@@ -136,6 +138,9 @@ type Daemon struct {
 	// keychainSeen: whether keychain items exist, for keychainTTL, so
 	// harness.list does not run /usr/bin/security per harness each time.
 	keychainSeen presenceCache
+	// keys is where API keys and forge tokens are kept (internal/keystore):
+	// the store `[daemon] key_store` names, chosen at each use.
+	keys *keystore.Manager
 	// probes: the options of harnesses that never ran a session, read by
 	// starting them once without a prompt (probe.go).
 	probes probes
@@ -249,6 +254,7 @@ func Run(ctx context.Context, opts Options) error {
 
 	d := &Daemon{opts: opts, log: opts.Log, store: st, bus: bus.New(), basePath: os.Getenv("PATH"), gitKick: make(chan struct{}, 1), queueKick: make(chan struct{}, 1),
 		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), sweepKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch(), uploads: newUploads()}
+	d.keys = &keystore.Manager{Setting: func() string { return d.config().Daemon.KeyStore }, Dir: keystore.DirFor(l.Home), GOOS: runtime.GOOS}
 	d.ws = &workspace.Manager{Layout: l, Store: st}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -264,7 +270,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	supervisor.Version = Version
 	d.sup = &supervisor.Supervisor{
-		Layout: l, Store: st, Bus: d.bus, Config: d.config, ShimCommand: opts.ShimCommand, Log: opts.Log,
+		Layout: l, Store: st, Bus: d.bus, Config: d.config, ShimCommand: opts.ShimCommand, Log: opts.Log, Keychain: d.keys,
 		BeforePrompt: func(wsID, sessionID string) { d.snapshot(wsID, sessionID, store.SnapshotStart, 0) },
 		OnTurnEnd: func(wsID, sessionID string, seq int64) {
 			d.dropFileIndex(wsID)

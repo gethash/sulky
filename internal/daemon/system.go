@@ -18,9 +18,13 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/hostid"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/service"
+	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/workspace"
 )
 
 // checkTimeout bounds each external command of the requirements check.
@@ -28,6 +32,10 @@ const checkTimeout = 5 * time.Second
 
 func (d *Daemon) registerSystem() {
 	d.api.Handle(api.MSystemCheck, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		var q api.SystemCheckParams
+		if err := api.Decode(p, &q); err != nil {
+			return nil, err
+		}
 		owner := service.Current()
 		cfg := d.config()
 		items := []api.CheckItem{checkOwner(owner)}
@@ -39,11 +47,17 @@ func (d *Daemon) registerSystem() {
 			items = append(items, it)
 		}
 		items = append(items, checkNode(ctx, cfg)...)
+		ks := d.keyStoreInfo()
 		items = append(items, d.checkHarnesses(cfg)...)
+		items = append(items, checkKeyStore(ks))
 		items = append(items, checkCLI(owner), d.checkShims(), d.checkLeftovers(cfg))
 		host, _ := os.Hostname()
 		machineID, home := hostid.Identity()
-		return api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, Items: items}, nil
+		res := api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, KeyStore: &ks, Items: items}
+		if q.Credentials {
+			res.Credentials = d.checkCredentials(ctx)
+		}
+		return res, nil
 	})
 	d.registerLog()
 }
@@ -200,6 +214,82 @@ func checkGit(ctx context.Context) api.CheckItem {
 	return it
 }
 
+// keyStoreInfo says which store holds the keys and tokens.
+func (d *Daemon) keyStoreInfo() api.KeyStoreInfo {
+	info, err := d.keys.Info()
+	out := api.KeyStoreInfo{Kind: info.Kind, Setting: info.Setting, Path: info.Path, Detail: info.Detail}
+	if err != nil {
+		out.Error = err.Error()
+	}
+	return out
+}
+
+// checkKeyStore is the key store as a line of the check: what holds API
+// keys and forge tokens here, and what that protects against.
+func checkKeyStore(ks api.KeyStoreInfo) api.CheckItem {
+	it := api.CheckItem{ID: "keystore", Title: "key store", Status: api.CheckOK}
+	switch {
+	case ks.Error != "":
+		it.Status, it.Detail = api.CheckWarn, ks.Error
+		it.Fix = "set key_store under [daemon] in config.toml to auto, keychain, systemd-creds or file"
+		return it
+	case ks.Kind == keystore.Keychain:
+		it.Detail = "the macOS keychain"
+	case ks.Kind == keystore.SystemdCreds:
+		it.Detail = "systemd-creds (encrypted files in " + ks.Path + ")"
+	default:
+		it.Detail = "files in " + ks.Path + " (mode 0600; protected by Unix permissions only)"
+	}
+	if ks.Detail != "" {
+		it.Status = api.CheckInfo
+		it.Detail += ": " + ks.Detail
+		if ks.Kind == keystore.File {
+			it.Fix = "systemd-creds --user needs systemd 256 or later and a running user manager; until then the files are used (key_store = \"file\" silences this)"
+		}
+	}
+	return it
+}
+
+// checkCredentials reads each project's origin with every prompt off, one
+// entry per git repository, a few at a time. Only a system.check with
+// credentials asks for it: it talks to the network.
+func (d *Daemon) checkCredentials(ctx context.Context) []api.CredentialCheck {
+	cfg := d.config()
+	var jobs []api.CredentialCheck
+	dirs := map[int]string{}
+	for _, id := range cfg.ProjectIDs() {
+		repos, err := d.store.Repos(id)
+		if err != nil {
+			continue
+		}
+		for _, r := range repos {
+			if !r.IsGit {
+				continue
+			}
+			dirs[len(jobs)] = r.Path
+			jobs = append(jobs, api.CredentialCheck{Project: id, Repo: r.Name})
+		}
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i := range jobs {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			j := &jobs[i]
+			j.State, j.Detail = workspace.RemoteAccess(ctx, dirs[i])
+			if j.State != workspace.AccessNoOrigin {
+				if u, err := workspace.RemoteURL(store.WorkspaceRepo{RepoID: j.Project + "/" + j.Repo, Path: dirs[i]}); err == nil {
+					j.Remote = forge.Redact(u)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return jobs
+}
+
 // checkNode looks for node and npx when a harness runs through npx (the
 // Claude adapter does by default). Missing is an error when a project uses
 // such a harness.
@@ -257,10 +347,10 @@ func (d *Daemon) checkHarnesses(cfg *config.Config) []api.CheckItem {
 		}
 		switch h.Auth {
 		case "api_key":
-			if _, err := harness.APIKey(harness.OSKeychain, name); errors.Is(err, harness.ErrNoKeychain) {
-				it.Status, it.Detail, it.Fix = bad, it.Detail+": sulky keeps API keys only in the macOS keychain", "auth = \"subscription\" under [harness."+name+"] in config.toml, and log in with the harness's own command line tool"
+			if _, err := d.keys.Get(harness.KeychainService, name); errors.Is(err, keystore.ErrNotFound) {
+				it.Status, it.Detail, it.Fix = bad, it.Detail+": no API key in the key store", "sulky harness key set "+name
 			} else if err != nil {
-				it.Status, it.Detail, it.Fix = bad, it.Detail+": no API key in the keychain", "sulky harness key set "+name
+				it.Status, it.Detail, it.Fix = bad, it.Detail+": the key store does not answer: "+err.Error(), "see the key store line below; `key_store` under [daemon] in config.toml picks it"
 			}
 		case "subscription":
 			// Only a warning even when used: the places are a guess at the

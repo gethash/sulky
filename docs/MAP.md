@@ -30,7 +30,7 @@ Where: `cmd/sulky/`
 - `editor.go` – the hidden `editor argv` the Mac app asks which command opens a path in an editor on the Mac (JSON; `--remote <ssh-host>` for files on the daemon's machine), `ws open` for a daemon on another machine (`SULKY_SSH_HOST`), the `ssh -t` line of `s handoff`
 - `remote.go` – whether the daemon the CLI talks to runs on another machine (the rule is `hostid.Remote`)
 - `ui.go` – the TUI
-- `install.go` – launchd agent or systemd user unit
+- `install.go` – launchd agent or systemd user unit; on Linux the user's ssh-agent socket (`SSH_AUTH_SOCK=%t/…`) and the hint when there is none
 
 Tests:
 
@@ -56,7 +56,7 @@ Where: `internal/daemon/`
 - `editor.go` – the installed editors (cached 30 s), `config.editor` (with `[editor] remote`, which only clients on another machine read), `config.set_editor`, what `workspace.open` runs (with `remote` it names folders and the `.code-workspace` file and no editor)
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
-- `system.go`
+- `system.go` – `system.check`: the requirements, the key store line, and with `credentials` the push access of each project's origin
 - `systemlog.go` – the system.log method: the `--log` file's last lines (read backwards, filled from `sulky.log.1`), a follow goroutine per client tailing the file
 - `logredact.go` – what system.log blanks in each line: token shapes and values named for a key, token, secret or password
 - `settings.go`
@@ -104,7 +104,8 @@ Where: `internal/daemon/`
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
-- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the keychain read once per TTL, a login drops it) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
+- `keystore_test.go` – `[daemon] key_store`: the file store end to end (modes, a session gets the key, forge tokens, a loose file refused), `config.set_daemon`, `system.check` with `credentials`
+- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the key store read once per TTL, a login drops it) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
 - `options_test.go` – also the approvals guard
 - `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache, `BenchmarkHarnessOptions*`
 - `facts_test.go` – subagents, status facts, attachments, tool output and titles
@@ -288,8 +289,19 @@ Tests: `*_test.go`
 Where: `internal/harness/`
 
 - `harness.go` – environment whitelist, pins
-- `inspect.go` – version, keychain, warnings
+- `inspect.go` – version, API keys (`Keychain` is the key store of `internal/keystore`), the harness's own login, warnings
 - `limits.go` – plan windows from Codex and `agy`
+
+Tests: `*_test.go`
+
+## Key store
+
+Where: `internal/keystore/`
+
+- `keystore.go` – `Store`, `Manager` (the store `[daemon] key_store` names, chosen at each call; `auto` on Linux reads the file store too), the cached systemd-creds probe
+- `file.go` – the file store (0700 folder, 0600 files, atomic writes, loose modes refused) and `FileName`, the account to file name escape
+- `creds.go` – the systemd-creds store (`systemd-creds --user`, secret on stdin) and its probe
+- `keychain.go` – the macOS keychain, and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured under a temp dir only)
 
 Tests: `*_test.go`
 
@@ -306,6 +318,7 @@ Where: `internal/workspace/`
 - `files.go`
 - `filesearch.go` – index, grep
 - `blob.go` – `OpenBlob` (`ReadFile`'s rules for a download: a repo or the workspace's `.sulky/uploads`, no link, no hard link), `ReadBlob`/`SnapshotBlob` (a chunk and the whole file's hash, cached by `HashCache`)
+- `credcheck.go` – `RemoteAccess`: `git ls-remote origin` with every prompt off, classified ok, missing, passphrase, unreachable (`doctor --credentials`)
 - `vcs.go` – commit, push (`PushRejected`), `RemoteOnly` (what origin has after a rejected push), fetch, conflicts, landed
 - `snapshot.go` – turn snapshots and archived file reads
 - `treestate.go` – a folder's picture around a shell call
@@ -994,7 +1007,7 @@ Tests: `brew style`
 Where: `packaging/linux/`
 
 - `systemd.Dockerfile` – Debian with systemd as PID 1, a lingering user and an sshd (key auth) for a second user
-- `check.sh` – install, restarts, uninstall against the user manager; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`
+- `check.sh` – install, restarts, uninstall against the user manager; the ssh-agent socket in the unit, the key in systemd-creds and as a file, `doctor --credentials` against its sshd; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`
 
 Tests: `make linux-systemd`
 

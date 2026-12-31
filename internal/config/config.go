@@ -23,6 +23,7 @@ import (
 
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/paths"
 )
 
@@ -73,6 +74,11 @@ type Daemon struct {
 	UploadMax   string `toml:"upload_max"`
 	UploadQuota string `toml:"upload_quota"`
 	UploadKeep  string `toml:"upload_keep"`
+	// KeyStore is where API keys and forge tokens are kept: auto (the
+	// default: the macOS keychain; on Linux systemd-creds where it works,
+	// else a 0600 file store), keychain, systemd-creds or file
+	// (internal/keystore).
+	KeyStore string `toml:"key_store"`
 }
 
 // DefaultCloneDir is [daemon] clone_dir without a setting.
@@ -288,6 +294,11 @@ type Harness struct {
 	// LoginFix tells a person how to log in when sulky doctor finds no
 	// login; empty: a generic hint.
 	LoginFix string `toml:"login_fix"`
+	// LoginCommand is the command that logs the harness in, run in a
+	// terminal on the machine the daemon runs on (a client offers it as
+	// "Log in on <host>" over ssh -t); empty when the harness has none
+	// that sulky knows.
+	LoginCommand []string `toml:"login_command"`
 	// ProcessDir is where the harness process starts: "workspace" (default)
 	// or "session" (its directory under ~/.sulky/sessions). The agent works
 	// in the workspace either way (the cwd of session/new). "session" keeps
@@ -602,6 +613,7 @@ var builtinHarness = map[string]Harness{
 		Login:         []string{"keychain:Claude Code-credentials", "file:~/.claude/.credentials.json"},
 		LoginProvider: "Claude",
 		LoginFix:      "run `claude` in a terminal and log in (/login)",
+		LoginCommand:  []string{"claude", "/login"},
 		// The adapter works in the cwd of session/new (docs/spikes/claude-code.md).
 		ProcessDir: ProcessDirSession,
 		CLIVersion: "@anthropic-ai/claude-agent-sdk/package.json:claudeCodeVersion",
@@ -627,6 +639,7 @@ var builtinHarness = map[string]Harness{
 		Resume:        "cd {cwd} && opencode --session {id}",
 		ResumeInstall: "npm install -g opencode-ai",
 		Login:         []string{"file:~/.local/share/opencode/auth.json"},
+		LoginCommand:  []string{"opencode", "auth", "login"},
 		// Its tool ids (docs/spikes/opencode.md); it asks for MCP tools only with
 		// a permission config that covers them.
 		MCPToolName: "{server}_{tool}",
@@ -660,6 +673,9 @@ var builtinHarness = map[string]Harness{
 		// command line tool resumed without the flag above for one.
 		InUseReason: "thread_active_writer", InUseFix: "codex app-server daemon stop",
 		Login: []string{"file:~/.codex/auth.json"},
+		// The command line tool's, which sulky's npx run does not put on
+		// the PATH (see ResumeInstall).
+		LoginCommand: []string{"codex", "login"},
 		// The login is a ChatGPT account (docs/spikes/codex.md).
 		LoginProvider: "ChatGPT",
 		// Like Claude's adapter it works in the cwd of session/new.
@@ -1149,6 +1165,9 @@ func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
 	if h.LoginFix == "" {
 		h.LoginFix = builtin.LoginFix
 	}
+	if h.LoginCommand == nil {
+		h.LoginCommand = builtin.LoginCommand
+	}
 	if h.ProcessDir == "" {
 		h.ProcessDir = builtin.ProcessDir
 	}
@@ -1217,6 +1236,9 @@ func (c *Config) Validate() error {
 	}
 	if !editor.Valid(c.Editor.Name) {
 		errs = append(errs, fmt.Sprintf("editor.name: unknown editor %q (%s)", c.Editor.Name, strings.Join(editor.IDs(), ", ")))
+	}
+	if k := c.Daemon.KeyStore; k != "" && !slices.Contains(keystore.Settings, k) {
+		errs = append(errs, fmt.Sprintf("daemon.key_store: unknown key store %q (%s)", k, strings.Join(keystore.Settings, ", ")))
 	}
 	if c.Editor.Command != "" && (c.Editor.Name == "" || c.Editor.Name == editor.Auto) {
 		errs = append(errs, "editor.command needs an editor.name: the editor decides how a folder and a line are passed")

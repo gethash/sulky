@@ -80,7 +80,9 @@ func installCmd() *cobra.Command {
 		Long: long("Writes a launchd user agent (macOS) or a systemd user unit (Linux) for this binary, starts it "+
 			"and saves this shell's PATH as [daemon] path in config.toml. Refused while the sulky app runs the "+
 			"daemon, and on Linux when a sulky.service exists that install did not write.",
-			"On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out."),
+			"On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out, and the "+
+				"unit gets the user's ssh-agent socket (SSH_AUTH_SOCK) when one is running, so pushes over ssh find the "+
+				"keys in it; install says what to start when there is none."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := newInstaller()
@@ -152,8 +154,34 @@ func (in installer) installLaunchd(exe string, l paths.Layout, env map[string]st
 	return nil
 }
 
+// agentSockets are where a user's ssh-agent listens on a Linux machine,
+// relative to $XDG_RUNTIME_DIR (systemd's %t): the systemd ssh-agent unit,
+// GNOME's gcr, GNOME Keyring's, GnuPG's ssh emulation, and last
+// openssh_agent, where the socket-activated unit of OpenSSH 9.4 and later
+// (Debian 13, Fedora, Ubuntu) listens. In this order.
+var agentSockets = []string{"ssh-agent.socket", "gcr/ssh", "keyring/ssh", "gnupg/S.gpg-agent.ssh", "openssh_agent"}
+
+// findAgentSocket returns the first of agentSockets that exists as a
+// socket in the user's runtime directory ("" if none). The shell's own
+// SSH_AUTH_SOCK is not used: over ssh it is a forwarded agent that ends
+// with the connection, and sulky never takes agents forwarded from
+// another machine.
+func (in installer) findAgentSocket() string {
+	rt := in.getenv("XDG_RUNTIME_DIR")
+	if !filepath.IsAbs(rt) {
+		rt = fmt.Sprintf("/run/user/%d", os.Getuid())
+	}
+	for _, rel := range agentSockets {
+		if st, err := os.Stat(filepath.Join(rt, rel)); err == nil && st.Mode()&os.ModeSocket != 0 {
+			return rel
+		}
+	}
+	return ""
+}
+
 func (in installer) installSystemd(exe string, l paths.Layout, env map[string]string) error {
-	unit, err := renderUnit(exe, env)
+	agent := in.findAgentSocket()
+	unit, err := renderUnit(exe, env, agent)
 	if err != nil {
 		return err
 	}
@@ -189,6 +217,17 @@ func (in installer) installSystemd(exe string, l paths.Layout, env map[string]st
 	if err == nil && service.ParseLinger(string(out)) == "no" {
 		fmt.Fprintln(in.out, "  linger: off – the daemon and its sessions stop when your last login session ends; `loginctl enable-linger` keeps them running")
 	}
+	if agent != "" {
+		fmt.Fprintf(in.out, "  ssh-agent: the unit uses $XDG_RUNTIME_DIR/%s for pushes over ssh\n", agent)
+		return nil
+	}
+	fmt.Fprintln(in.out, "  ssh-agent: none of "+strings.Join(agentSockets, ", ")+" in $XDG_RUNTIME_DIR – a push over ssh needs a key without a passphrase or an agent that holds it:")
+	if _, err := in.systemctl("cat", "ssh-agent.service"); err == nil {
+		fmt.Fprintln(in.out, "    systemctl --user enable --now ssh-agent")
+	} else {
+		fmt.Fprintln(in.out, "    start an ssh agent for your user at login (your distribution's ssh-agent unit, gcr or GnuPG's)")
+	}
+	fmt.Fprintln(in.out, "    ssh-add          # your key, once per boot; then run `sulky install` again")
 	return nil
 }
 
@@ -260,7 +299,13 @@ func (in installer) uninstall() error {
 // stays stopped. KillMode=process: stopping or restarting the unit ends
 // the daemon only, never the shims it started (docs/model.md, "Sessions
 // outlive the daemon").
-func renderUnit(exe string, env map[string]string) ([]byte, error) {
+//
+// agent, when set, is the user's ssh-agent socket relative to the runtime
+// directory; it is written as SSH_AUTH_SOCK=%t/<agent> (%t is systemd's
+// specifier for that directory, so the unit holds no uid), because a
+// systemd user service does not get the agent of a login shell, and the
+// daemon pushes over ssh.
+func renderUnit(exe string, env map[string]string, agent string) ([]byte, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, `%s
 [Unit]
@@ -281,6 +326,9 @@ Type=exec
 			return nil, err
 		}
 		fmt.Fprintf(&b, "Environment=%s\n", q)
+	}
+	if agent != "" {
+		fmt.Fprintf(&b, "Environment=SSH_AUTH_SOCK=%%t/%s\n", agent)
 	}
 	b.WriteString(`Restart=on-failure
 RestartSec=5

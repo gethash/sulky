@@ -44,6 +44,8 @@ type forgeAccount struct {
 	// goes to an instance it was not made for.
 	envOK bool
 	f     forge.Forge
+	// keys holds the account's token (the daemon's key store).
+	keys harness.Keychain
 }
 
 // label names the account for people: GitHub, GitLab (git.example.org).
@@ -117,6 +119,13 @@ func (c *forgeTokenCache) drop(key string) {
 	delete(c.m, key)
 }
 
+// clear forgets every answer (another key store was chosen).
+func (c *forgeTokenCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.m)
+}
+
 // forgeTokens caches the tokens of the daemon's forge accounts.
 var forgeTokens = &forgeTokenCache{ttl: forgeTokenTTL, m: map[string]forgeTokenAnswer{}}
 
@@ -136,8 +145,12 @@ func (a forgeAccount) token() (token, source string, err error) {
 
 // resolveToken finds the account's token without the cache.
 func (a forgeAccount) resolveToken() (token, source string, err error) {
-	if t, err := harness.OSKeychain.Get(harness.KeychainService, a.keychainAccount()); err == nil && t != "" {
-		return t, "keychain", nil
+	// "keychain" names the OS key store, whichever one it is (the app
+	// keys its logout button on it).
+	if a.keys != nil {
+		if t, err := a.keys.Get(harness.KeychainService, a.keychainAccount()); err == nil && t != "" {
+			return t, "keychain", nil
+		}
 	}
 	if a.envOK {
 		for _, env := range tokenEnv[a.kind] {
@@ -167,13 +180,13 @@ func (a forgeAccount) noToken(err error) error {
 // and Forgejo host.
 func (d *Daemon) forgeAccounts() []forgeAccount {
 	fc := d.config().Forge
-	gh := forgeAccount{kind: config.ForgeGitHub, api: fc.GitHub.APIURL, hosts: fc.GitHub.Hosts, envOK: true}
+	gh := forgeAccount{kind: config.ForgeGitHub, api: fc.GitHub.APIURL, hosts: fc.GitHub.Hosts, envOK: true, keys: d.keys}
 	gh.f = &forge.GitHub{APIURL: gh.api, Hosts: gh.hosts, Token: gh.tokenOnly}
 	out := []forgeAccount{gh}
 	for _, kind := range []string{config.ForgeGitLab, config.ForgeForgejo} {
 		hf, _ := fc.Hosted(kind)
 		for _, h := range hf.Hosts {
-			a := forgeAccount{kind: kind, host: strings.ToLower(h), api: hf.API(kind, h), hosts: []string{h}, envOK: len(hf.Hosts) == 1}
+			a := forgeAccount{kind: kind, host: strings.ToLower(h), api: hf.API(kind, h), hosts: []string{h}, envOK: len(hf.Hosts) == 1, keys: d.keys}
 			if kind == config.ForgeGitLab {
 				a.f = &forge.GitLab{Host: a.host, APIURL: a.api, Token: a.tokenOnly}
 			} else {

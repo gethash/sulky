@@ -14,9 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zalando/go-keyring"
-
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/paths"
 )
@@ -150,163 +149,21 @@ func jsonField(path, key string) string {
 	return v
 }
 
-// ---- keychain (§9: API keys only in the macOS keychain) ----
+// ---- API keys (docs/model.md: only from the OS key store) ----
 
 // KeychainService is the keychain service name for sulky's API keys.
-const KeychainService = "sulky"
+const KeychainService = keystore.Service
 
-// Keychain abstracts the OS keychain (tests use keyring.MockInit()).
-type Keychain interface {
-	Get(service, user string) (string, error)
-	Set(service, user, secret string) error
-	Delete(service, user string) error
-}
-
-// ErrNoKeychain is what the system keychain answers outside macOS. Linux's
-// first tier uses the harnesses' subscription login only; a key store
-// there (Secret Service is rarely running on a headless machine) comes
-// when it is needed (docs/PROJECT.md §19).
-var ErrNoKeychain = errors.New("no keychain: sulky keeps API keys and forge tokens only in the macOS keychain – on Linux use the harness's subscription login (auth = \"subscription\") and a forge's token from its environment variable or the gh login")
-
-// osKeychain is the macOS keychain; on any other goos it refuses.
-type osKeychain struct{ goos string }
-
-func (k osKeychain) Get(s, u string) (string, error) {
-	if k.goos != "darwin" {
-		return "", ErrNoKeychain
-	}
-	return keyring.Get(s, u)
-}
-
-func (k osKeychain) Set(s, u, p string) error {
-	if k.goos != "darwin" {
-		return ErrNoKeychain
-	}
-	return keyring.Set(s, u, p)
-}
-
-func (k osKeychain) Delete(s, u string) error {
-	if k.goos != "darwin" {
-		return ErrNoKeychain
-	}
-	return keyring.Delete(s, u)
-}
-
-// OSKeychain is the system keychain. For tests only, SULKY_TEST_KEYFILE
-// points to a JSON file {"<harness>": "<key>"} used instead — but only when
-// the file lies under a temp dir (testKeyFile), so a stray variable in a
-// release environment can never move API keys out of the keychain.
-var OSKeychain Keychain = osKeychain{goos: runtime.GOOS}
-
-func init() {
-	if p, ok := testKeyFile(os.Getenv("SULKY_TEST_KEYFILE")); ok {
-		OSKeychain = fileKeychain(p)
-	}
-}
-
-// testKeyFile reports the key file SULKY_TEST_KEYFILE names and whether the
-// hook is active. The hook exists so tests never touch the real keychain
-// (docs/testing.md); a release binary must not honour it, so the file is
-// used only when it lies under a temp dir: os.TempDir(), where t.TempDir()
-// puts test files, or /tmp, where testenv.Home puts the test SULKY_HOMEs
-// (on macOS both are symlinks — /var → /private/var, /tmp → /private/tmp —
-// so both sides are resolved before comparing). A path anywhere else is
-// ignored and the keychain stays the only store. The value comes in as an
-// argument so the check can be tested without touching the environment.
-func testKeyFile(v string) (string, bool) {
-	if v == "" {
-		return "", false
-	}
-	v = filepath.Clean(v)
-	// The file usually does not exist yet (the first `key set` creates it),
-	// so EvalSymlinks falls back to its directory; a key file that is itself
-	// a symlink is resolved to where it points, which is what the gate must
-	// judge.
-	p, err := filepath.EvalSymlinks(v)
-	if err != nil {
-		d, derr := filepath.EvalSymlinks(filepath.Dir(v))
-		if derr != nil {
-			return "", false
-		}
-		p = filepath.Join(d, filepath.Base(v))
-	}
-	for _, r := range [2]string{os.TempDir(), "/tmp"} {
-		root, rerr := filepath.EvalSymlinks(r)
-		if rerr != nil {
-			continue
-		}
-		if rel, relErr := filepath.Rel(root, p); relErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-type fileKeychain string
-
-// load reads the key file. A missing file is empty (the first Set creates
-// it); a file that exists but cannot be read or parsed is an error, never
-// an empty keychain: silently dropping keys would hide corruption.
-func (f fileKeychain) load() (map[string]string, error) {
-	m := map[string]string{}
-	b, err := os.ReadFile(string(f))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return m, nil
-		}
-		return nil, err
-	}
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("key file %s: %w", string(f), err)
-	}
-	return m, nil
-}
-
-func (f fileKeychain) Get(_, u string) (string, error) {
-	m, err := f.load()
-	if err != nil {
-		return "", err
-	}
-	if k, ok := m[u]; ok {
-		return k, nil
-	}
-	return "", keyring.ErrNotFound
-}
-
-func (f fileKeychain) Set(_, u, p string) error {
-	m, err := f.load()
-	if err != nil {
-		return err
-	}
-	m[u] = p
-	b, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(string(f), b, 0o600)
-}
-
-func (f fileKeychain) Delete(_, u string) error {
-	m, err := f.load()
-	if err != nil {
-		return err
-	}
-	delete(m, u)
-	b, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(string(f), b, 0o600)
-}
+// Keychain is where API keys are kept: the OS key store of
+// internal/keystore (the macOS keychain, systemd-creds or a file store);
+// tests use a stand-in.
+type Keychain = keystore.Store
 
 // APIKey returns the stored key for a harness.
 func APIKey(kc Keychain, harnessName string) (string, error) {
 	k, err := kc.Get(KeychainService, harnessName)
-	if errors.Is(err, keyring.ErrNotFound) {
-		return "", fmt.Errorf("no API key for harness %s in the keychain – run `sulky harness key set %s`", harnessName, harnessName)
-	}
-	if errors.Is(err, ErrNoKeychain) {
-		return "", fmt.Errorf("harness %s has auth = \"api_key\", but sulky keeps API keys only in the macOS keychain – on %s set auth = \"subscription\" for it and log in with its own command line tool: %w", harnessName, runtime.GOOS, err)
+	if errors.Is(err, keystore.ErrNotFound) {
+		return "", fmt.Errorf("no API key for harness %s in the key store – run `sulky harness key set %s`", harnessName, harnessName)
 	}
 	return k, err
 }
@@ -317,12 +174,7 @@ func APIKey(kc Keychain, harnessName string) (string, error) {
 // reads only the item's attributes (no secret, no prompt). With
 // SULKY_TEST_KEYFILE (tests), the file's keys are the services.
 var KeychainHas = func(service string) bool {
-	if p, ok := testKeyFile(os.Getenv("SULKY_TEST_KEYFILE")); ok {
-		m, err := fileKeychain(p).load()
-		if err != nil {
-			return false // a broken file proves no login; the key commands report the error
-		}
-		_, has := m[service]
+	if has, ok := keystore.HookHas(service); ok {
 		return has
 	}
 	if runtime.GOOS != "darwin" {
@@ -368,7 +220,7 @@ func LoginWith(h config.Harness, has func(service string) bool) (found string, c
 // keychainReadable: KeychainHas can look only on macOS, or when the test
 // key file hook is active.
 var keychainReadable = func() bool {
-	_, ok := testKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
+	_, ok := keystore.HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
 	return runtime.GOOS == "darwin" || ok
 }
 

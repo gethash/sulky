@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gethash/sulky/internal/config"
-	"github.com/gethash/sulky/internal/harness"
 )
 
 // countingKeychain is a harness.Keychain that counts its reads and never
@@ -117,16 +116,13 @@ func TestForgeTokenCache(t *testing.T) {
 // forge login/logout) resolves again at once.
 func TestForgeAccountTokenCached(t *testing.T) {
 	kc := &countingKeychain{token: "tok-1"}
-	oldKC := harness.OSKeychain
-	harness.OSKeychain = kc
 	oldCache := forgeTokens
 	forgeTokens = &forgeTokenCache{ttl: forgeTokenTTL, m: map[string]forgeTokenAnswer{}}
 	t.Cleanup(func() {
-		harness.OSKeychain = oldKC
 		forgeTokens = oldCache
 	})
 
-	a := forgeAccount{kind: config.ForgeGitHub, api: "https://api.github.com", hosts: []string{"github.com"}, envOK: true}
+	a := forgeAccount{kind: config.ForgeGitHub, api: "https://api.github.com", hosts: []string{"github.com"}, envOK: true, keys: kc}
 	for i := 0; i < 5; i++ {
 		if tok, src, err := a.token(); err != nil || tok != "tok-1" || src != "keychain" {
 			t.Fatalf("token: %q %q %v", tok, src, err)

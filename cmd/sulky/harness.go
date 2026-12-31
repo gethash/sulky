@@ -82,18 +82,19 @@ func harnessCmd() *cobra.Command {
 		Use:   "key",
 		Short: "Store or remove a harness's API key",
 		Long: long("For harnesses with auth = \"api_key\". The key goes through the daemon, which must be " +
-			"running, into the keychain of the machine it runs on."),
+			"running, into the key store of the machine it runs on: the macOS keychain, systemd-creds or a 0600 file " +
+			"(`key_store` under [daemon] in config.toml; `sulky doctor` says which)."),
 	}
 	keySet := &cobra.Command{
 		Use:   "set <harness>",
-		Short: "Store a harness's API key in the keychain",
+		Short: "Store a harness's API key in the key store",
 		Long:  long("Reads the key from stdin without echoing it."),
 		Args:  cobra.ExactArgs(1),
 		RunE:  runHarnessKeySet,
 	}
 	keyRm := &cobra.Command{
 		Use:   "rm <harness>",
-		Short: "Remove a harness's API key from the keychain",
+		Short: "Remove a harness's API key from the key store",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := call(api.MHarnessDeleteKey, api.HarnessKeyParams{Name: args[0]}, nil); err != nil {
@@ -130,7 +131,7 @@ func harnessCmd() *cobra.Command {
 }
 
 // runHarnessKeySet reads an API key without echoing it and stores it in the
-// keychain of the machine the daemon runs on.
+// key store of the machine the daemon runs on.
 func runHarnessKeySet(cmd *cobra.Command, args []string) error {
 	var secret string
 	if term.IsTerminal(int(os.Stdin.Fd())) {
@@ -152,13 +153,13 @@ func runHarnessKeySet(cmd *cobra.Command, args []string) error {
 	if secret == "" {
 		return fmt.Errorf("empty key")
 	}
-	// Through the daemon: the key belongs in the keychain of the
+	// Through the daemon: the key belongs in the key store of the
 	// machine the daemon runs on (also over an SSH socket forward).
 	var info api.HarnessInfo
 	if err := call(api.MHarnessSetKey, api.HarnessKeyParams{Name: args[0], Key: secret}, &info); err != nil {
 		return err
 	}
-	fmt.Printf("stored in the keychain of the daemon's machine (service %q, account %q)\n", harness.KeychainService, args[0])
+	fmt.Printf("stored in the key store of the daemon's machine (account %q)\n", args[0])
 	if info.Auth != "api_key" {
 		fmt.Printf("note: harness %s uses auth %q; the key is used once it is set to api_key\n", args[0], info.Auth)
 	}
@@ -213,17 +214,22 @@ func projectCheckCmd() *cobra.Command {
 }
 
 func doctorCmd() *cobra.Command {
-	return &cobra.Command{
+	var credentials bool
+	c := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check what sulky needs and say how to fix what is missing",
-		Long: long("Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, " +
-			"logged in, API key), the sulky command, sessions still on an older version and sessions of projects " +
-			"no longer in config.toml (with the stop that ends them); on Linux also " +
-			"linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs."),
+		Long: long("Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, "+
+			"logged in, API key), where API keys and forge tokens are kept, the sulky command, sessions still on an "+
+			"older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux "+
+			"also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something "+
+			"it needs.",
+			"--credentials also asks each project's origin, with `git ls-remote` and every prompt off, whether a push "+
+				"would find its credentials: ok, missing, passphrase (an ssh key no agent holds) or unreachable. It talks "+
+				"to the network, so it runs only when asked; it never changes anything."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var r api.SystemCheckResult
-			if err := call(api.MSystemCheck, nil, &r); err != nil {
+			if err := call(api.MSystemCheck, api.SystemCheckParams{Credentials: credentials}, &r); err != nil {
 				return err
 			}
 			by := map[string]string{"install": "launchd (sulky install)", "app": "the sulky app", "manual": "hand"}[r.Owner]
@@ -250,10 +256,51 @@ func doctorCmd() *cobra.Command {
 			if err := tw.Flush(); err != nil {
 				return err
 			}
+			if credentials {
+				printCredentials(os.Stdout, r.Credentials)
+			}
 			if errs > 0 {
 				return fmt.Errorf("%d requirement(s) missing", errs)
 			}
 			return nil
 		},
 	}
+	c.Flags().BoolVar(&credentials, "credentials", false, "also check that each project's origin can be reached with the credentials at hand (talks to the network)")
+	return c
+}
+
+// printCredentials is the section `sulky doctor --credentials` adds: one
+// line per repository, and for each that fails what to do.
+func printCredentials(out io.Writer, cs []api.CredentialCheck) {
+	fmt.Fprintln(out)
+	if len(cs) == 0 {
+		fmt.Fprintln(out, "push credentials: no git repository in any project")
+		return
+	}
+	fmt.Fprintln(out, "push credentials (git ls-remote origin, no prompts):")
+	mark := map[string]string{api.CredentialOK: "✓", api.CredentialNoOrigin: "·"}
+	fix := map[string]string{
+		api.CredentialMissing:     "log in or add the key on that machine: `ssh-add` for ssh remotes, a credential helper or `gh auth login` for https",
+		api.CredentialPassphrase:  "put the key into an ssh agent on that machine: `ssh-add` (`sulky install` passes the agent's socket to the daemon)",
+		api.CredentialUnreachable: "",
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, c := range cs {
+		m := mark[c.State]
+		if m == "" {
+			m = "✗"
+		}
+		detail := c.State
+		if c.Remote != "" {
+			detail += "  " + c.Remote
+		}
+		fmt.Fprintf(tw, "%s\t%s/%s\t%s\n", m, c.Project, c.Repo, detail)
+		if c.Detail != "" && c.State != api.CredentialOK {
+			fmt.Fprintf(tw, "\t\t%s\n", c.Detail)
+		}
+		if f := fix[c.State]; f != "" {
+			fmt.Fprintf(tw, "\t\t→ %s\n", f)
+		}
+	}
+	tw.Flush()
 }

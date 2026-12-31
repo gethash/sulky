@@ -3,8 +3,11 @@
 # `make linux-systemd` as root inside the container of
 # packaging/linux/systemd.Dockerfile: sulky from the `make dist` archive in /check,
 # the fake agent as harness, everything as user sk under its systemd user
-# manager. The last steps reach that daemon as a second user, client, only
-# through an ssh -L forward of its socket (SULKY_SOCKET, --socket) and check
+# manager. It also checks the Linux key store (systemd-creds where systemd
+# supports it, the 0600 file store), the ssh-agent socket the unit passes to
+# the daemon and `sulky doctor --credentials` against the host's sshd. The
+# last steps reach that daemon as a second user, client, only through an
+# ssh -L forward of its socket (SULKY_SOCKET, --socket) and check
 # `sulky ssh-guard`. Exits non-zero at the first step that does not hold.
 #
 #   /check/sulky        the binary from the dist archive
@@ -54,10 +57,12 @@ step "the user manager runs from boot (linger)"
 wait_for "no user manager for $U" test -S "/run/user/$UID_/bus"
 
 step "sulky from the dist archive, a project with the fake agent"
-install -d -o "$U" -g "$U" "$HOMEDIR/bin" "$HOMEDIR/.sulky" "$HOMEDIR/repo"
+install -d -o "$U" -g "$U" "$HOMEDIR/bin" "$HOMEDIR/.sulky" "$HOMEDIR/repo" "$HOMEDIR/repo2"
 install -o "$U" -g "$U" -m 0755 /check/sulky /check/fakeagent "$HOMEDIR/bin/"
-as git -C "$HOMEDIR/repo" init -q -b main
-as git -C "$HOMEDIR/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+for r in repo repo2; do
+	as git -C "$HOMEDIR/$r" init -q -b main
+	as git -C "$HOMEDIR/$r" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+done
 cat >"$HOMEDIR/.sulky/config.toml" <<EOF
 [harness.fake]
 command = ["$HOMEDIR/bin/fakeagent"]
@@ -70,6 +75,18 @@ run = "sleep 3600"
 [[project.p.repo]]
 name = "app"
 path = "$HOMEDIR/repo"
+
+[harness.keyed]
+command = ["$HOMEDIR/bin/fakeagent"]
+auth = "api_key"
+key_env = "FAKE_KEY"
+
+[project.k]
+harness = "keyed"
+
+[[project.k.repo]]
+name = "app"
+path = "$HOMEDIR/repo2"
 EOF
 chown "$U:$U" "$HOMEDIR/.sulky/config.toml"
 
@@ -85,6 +102,19 @@ wait_for "the unit is not active" as systemctl --user is-active sulky
 wait_for "the daemon does not answer" daemon_up
 doc=$(as sulky doctor 2>&1 || true)
 grep -q "started by systemd" <<<"$doc" || fail "doctor: $doc"
+
+step "the unit passes the user's ssh-agent socket (OpenSSH's socket-activated one) to the daemon"
+grep -qx 'Environment=SSH_AUTH_SOCK=%t/openssh_agent' "$UNIT" || fail "the unit sets no SSH_AUTH_SOCK: $(cat "$UNIT")"
+tr '\0' '\n' <"/proc/$(main_pid)/environ" | grep -qx "SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent" || fail "the daemon has no SSH_AUTH_SOCK"
+
+step "an API key goes into systemd-creds (systemd $(systemctl --version | head -1 | cut -d' ' -f2)): an encrypted 0600 file, never plain text"
+grep -q "key store .*systemd-creds" <<<"$doc" || fail "doctor names no systemd-creds key store: $doc"
+KEYS=$HOMEDIR/.sulky/keys
+echo "sk-linux-key" | as sulky harness key set keyed >/dev/null || fail "harness key set"
+[ "$(stat -c %a "$KEYS")" = 700 ] || fail "the key folder is not 0700: $(stat -c %a "$KEYS")"
+[ "$(stat -c %a "$KEYS/keyed.cred")" = 600 ] || fail "the credential is not 0600"
+! grep -rq "sk-linux-key" "$KEYS" || fail "the key is in the key folder as plain text"
+as sulky harness ls | grep -q "keyed" || fail "harness ls"
 
 step "a session waiting for an approval and a terminal"
 as sulky s start p PERMIT >/dev/null
@@ -157,6 +187,52 @@ for _ in $(seq 1 40); do linger_warned && break; sleep 0.2; done
 linger_warned || fail "doctor does not warn about linger: $(as sulky doctor 2>&1)"
 out=$(loginctl enable-linger "$U" 2>&1) || fail "loginctl enable-linger: $out"
 kill "$login" 2>/dev/null || true
+
+step "a session of the api_key harness runs with the key from systemd-creds"
+as sulky ws new k one "ENV:FAKE_KEY" >/dev/null || fail "ws new k"
+key_seen() { grep -rqs --include=events.jsonl "FAKE_KEY=$1" "$HOMEDIR/.sulky"; }
+wait_for "the session did not get the key" key_seen sk-linux-key
+
+step "key_store = \"file\": the key is a 0600 file in the same folder"
+# sulky install saved [daemon] path: the key goes into that table.
+grep -q '^\[daemon\]' "$HOMEDIR/.sulky/config.toml" || fail "no [daemon] table in config.toml"
+sed -i 's/^\[daemon\]$/[daemon]\nkey_store = "file"/' "$HOMEDIR/.sulky/config.toml"
+kill -HUP "$(main_pid)"
+files_store() { grep -q "key store  *files in" <<<"$(as sulky doctor 2>&1 || true)"; } # doctor exits 1 while a key is missing
+for _ in $(seq 1 100); do files_store && break; sleep 0.2; done
+files_store || fail "doctor does not name the file store: $(as sulky doctor 2>&1) $(cat "$HOMEDIR/.sulky/config.toml") $(tail -5 "$HOMEDIR/.sulky/logs/sulky.log")"
+echo "sk-file-key" | as sulky harness key set keyed >/dev/null || fail "harness key set (file store)"
+[ "$(stat -c %a "$KEYS/keyed")" = 600 ] || fail "the key file is not 0600"
+[ "$(cat "$KEYS/keyed")" = "sk-file-key" ] || fail "the key file holds $(cat "$KEYS/keyed")"
+as sulky ws new k two "ENV:FAKE_KEY" >/dev/null || fail "ws new k two"
+wait_for "the session did not get the key from the file store" key_seen sk-file-key
+# Like ssh with a private key: a key file others can read is refused, with the fix.
+chmod 644 "$KEYS/keyed"
+doc=$(as sulky doctor 2>&1 || true)
+grep -q "chmod 600" <<<"$doc" || fail "doctor does not refuse a key file that others can read: $doc"
+chmod 600 "$KEYS/keyed"
+
+step "doctor --credentials: an ssh origin works once its key is in the agent"
+# sk's own key is a passphrase-protected copy of client's, which sshd
+# accepts for sk; sk's ssh trusts the host key; origin is a bare repository
+# reached over ssh, as a forge would be.
+install -d -o "$U" -g "$U" -m 0700 "$HOMEDIR/.ssh"
+install -o "$U" -g "$U" -m 0600 /home/client/.ssh/id_ed25519 "$HOMEDIR/.ssh/id_ed25519"
+as ssh-keygen -q -p -N secretpass -f "$HOMEDIR/.ssh/id_ed25519" >/dev/null
+printf 'localhost %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" >"$HOMEDIR/.ssh/known_hosts"
+chown "$U:$U" "$HOMEDIR/.ssh/known_hosts"
+as git init -q --bare -b main "$HOMEDIR/origin.git"
+as git -C "$HOMEDIR/repo2" remote add origin "ssh://$U@localhost$HOMEDIR/origin.git"
+cred() { as sulky doctor --credentials 2>&1 | grep -E "k/app" | head -1 || true; }
+line=$(cred)
+grep -q "^✗ *k/app *\(missing\|passphrase\)" <<<"$line" || fail "without the key in an agent the check should fail: $line"
+printf '#!/bin/sh\necho secretpass\n' >"$HOMEDIR/askpass.sh"
+chown "$U:$U" "$HOMEDIR/askpass.sh"
+chmod 0755 "$HOMEDIR/askpass.sh"
+as env SSH_AUTH_SOCK="/run/user/$UID_/openssh_agent" SSH_ASKPASS="$HOMEDIR/askpass.sh" SSH_ASKPASS_REQUIRE=force \
+	ssh-add "$HOMEDIR/.ssh/id_ed25519" </dev/null >/dev/null 2>&1 || fail "ssh-add"
+line=$(cred)
+grep -q "^✓ *k/app *ok" <<<"$line" || fail "with the key in the agent the check should pass: $line (agent: $(as env SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent ssh-add -l 2>&1))"
 
 # The remote path: a second user, client, reaches sk's daemon only through
 # an ssh -L forward of its Unix socket, as a Mac reaches a daemon on a

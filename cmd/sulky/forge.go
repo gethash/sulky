@@ -249,15 +249,16 @@ func forgeCmd() *cobra.Command {
 		Use:   "forge",
 		Short: "Log in to GitHub, GitLab or Forgejo for pull requests",
 		Long: long("sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's " +
-			"pull_request tool). Tokens live in the keychain of the daemon's machine. Without one there, the daemon " +
+			"pull_request tool). Tokens live in the key store of the daemon's machine (the macOS keychain, systemd-creds " +
+			"or a 0600 file; see `sulky doctor`). Without one there, the daemon " +
 			"takes GH_TOKEN or GITHUB_TOKEN, GITLAB_TOKEN or FORGEJO_TOKEN from its environment, and for GitHub " +
 			"last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from."),
 	}
 	var host string
 	login := &cobra.Command{
 		Use:   "login github|gitlab|forgejo",
-		Short: "Store a forge token in the keychain",
-		Long: long("Reads the token from stdin without echoing it, stores it in the keychain of the daemon's " +
+		Short: "Store a forge token in the key store",
+		Long: long("Reads the token from stdin without echoing it, stores it in the key store of the daemon's " +
 			"machine and checks it. A GitLab or Forgejo instance is named with --host (gitlab.com and codeberg.org " +
 			"without); a host the config does not list yet is added to [forge.gitlab] or [forge.forgejo] hosts."),
 		Example: examples(
@@ -295,13 +296,13 @@ func forgeCmd() *cobra.Command {
 			a := findAccount(st, kind, host)
 			switch {
 			case a == nil:
-				fmt.Println("stored in the keychain of the daemon's machine")
+				fmt.Println("stored in the key store of the daemon's machine")
 			case a.User != "":
 				fmt.Printf("stored; signed in to %s as %s\n", accountName(*a), a.User)
 			case a.Error != "":
 				return fmt.Errorf("stored, but %s rejects it: %s", accountName(*a), a.Error)
 			default:
-				fmt.Println("stored in the keychain of the daemon's machine")
+				fmt.Println("stored in the key store of the daemon's machine")
 			}
 			return nil
 		},
@@ -309,7 +310,7 @@ func forgeCmd() *cobra.Command {
 	hostFlag(login, &host)
 	logout := &cobra.Command{
 		Use:   "logout github|gitlab|forgejo",
-		Short: "Remove a forge token from the keychain",
+		Short: "Remove a forge token from the key store",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, err := forgeArg(args)

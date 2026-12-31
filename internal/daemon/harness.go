@@ -109,6 +109,7 @@ func (d *Daemon) harnessInfo(n string) api.HarnessInfo {
 	}
 	info.Login, info.LoginChecked = harness.LoginWith(hc, d.keychainHas)
 	info.LoginProvider = hc.LoginProvider
+	info.LoginCommand = hc.LoginCommand
 	return info
 }
 
@@ -389,6 +390,13 @@ func (c *presenceCache) forget(key string) {
 	delete(c.m, key)
 }
 
+// clear drops every answer (another key store was chosen).
+func (c *presenceCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.m)
+}
+
 // keyStoredKey and loginItemKey are presenceCache keys: sulky's API key
 // for a harness (service KeychainService, account the harness), and a
 // keychain item a harness's own login keeps (by service).
@@ -399,7 +407,7 @@ func loginItemKey(service string) string     { return "login\x00" + service }
 // harness. The key itself is read and dropped at once, never kept.
 func (d *Daemon) keyStored(harnessName string) bool {
 	return d.keychainSeen.has(keyStoredKey(harnessName), func() bool {
-		_, err := harness.APIKey(harness.OSKeychain, harnessName)
+		_, err := harness.APIKey(d.keys, harnessName)
 		return err == nil
 	})
 }
