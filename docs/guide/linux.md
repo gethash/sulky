@@ -35,6 +35,7 @@ sulky install
 - writes `~/.config/systemd/user/sulky.service` (under `$XDG_CONFIG_HOME` if set), which runs `sulky daemon --log` with `Restart=on-failure` and `KillMode=process`;
 - runs `systemctl --user daemon-reload`, `enable` and `restart` for it;
 - saves this shell's `PATH` as `[daemon] path` in `~/.sulky/config.toml`, so the daemon finds `npx`, `node` and the harnesses (systemd's own `PATH` is minimal);
+- puts your ssh agent's socket into the unit when one is running, so pushes over ssh find your keys ([below](#push-credentials));
 - says when linger is off (see below).
 
 It refuses a `sulky.service` it did not write (one without its first line, `# Written by sulky install…`); `sulky uninstall` leaves such a unit alone too. A `SULKY_HOME` set in the shell goes into the unit.
@@ -78,12 +79,45 @@ The first Linux tier uses each harness's subscription login, done once in that h
 - **OpenCode:** `opencode auth login`, kept in `~/.local/share/opencode/auth.json`.
 - **Antigravity CLI:** `agy acp --login`. Where `agy` keeps its login on Linux is not known yet, so `sulky doctor` does not check it there.
 
-`auth = "api_key"` does not work on Linux yet: sulky keeps API keys only in the macOS keychain, and a session of such a harness fails with a message that says so. Forge tokens likewise cannot be stored with `sulky forge login`: for GitHub log in with GitHub CLI (`gh auth login`, which sulky asks with `gh auth token`), or give the daemon the forge's environment variable (`GH_TOKEN`, `GITLAB_TOKEN`, `FORGEJO_TOKEN`) through a drop-in, `systemctl --user edit sulky`:
+The Mac app can run the login on the host for you (`ssh -t host <command>`): `harness.list` names each harness's login command (`login_command`, [configuration](../reference/configuration.md#harnessname)). Antigravity has none yet.
+
+## API keys and forge tokens
+
+`auth = "api_key"` (`sulky harness key set <harness>`) and `sulky forge login` work on Linux. The daemon keeps the secrets in a key store on the host, chosen by `[daemon] key_store` (default `auto`):
+
+- **systemd-creds**, when `systemd-creds --user` really works on the host (systemd 256 or later, and a user manager: sulky tries it once with a dummy value). Each secret is one file, `~/.sulky/keys/<account>.cred`, encrypted by systemd for your user, so a copy of the folder (a backup, a stolen disk) gives nothing away.
+- **a plain file** otherwise: `~/.sulky/keys/<account>`, the folder mode 0700 and the files 0600, written atomically. Where group or others can read the folder or a file, sulky refuses to use it and prints the `chmod` to run, as ssh does for a private key.
+
+`sulky doctor` shows which one is in use. Both protect against other users of the machine, and a copy of the folder for systemd-creds. Neither protects against a process of your own user, which can read the files or run `systemd-creds` itself. That is no less than the macOS keychain gives against processes of the same user. Anyone who can read your home as you has your keys.
+
+Set `key_store = "file"` under `[daemon]` to stay on files even where systemd-creds works, or `"systemd-creds"` to insist on it (an error, not a silent fallback, where it does not work). Existing keys do not move when the store changes; set them again. With `auto`, a key already in a file stays readable after systemd-creds starts to work, and setting it again moves it. Secret Service (GNOME Keyring, KWallet) is not used: it rarely runs on a headless host.
+
+Forge tokens have more places to come from, in this order: the key store, the forge's environment variable (`GH_TOKEN` or `GITHUB_TOKEN`, `GITLAB_TOKEN`, `FORGEJO_TOKEN`) in the daemon's environment, and for GitHub the GitHub CLI's login (`gh auth login`, which sulky asks with `gh auth token`). An environment variable goes into the daemon through a drop-in, `systemctl --user edit sulky`:
 
 ```ini
 [Service]
 Environment=GITLAB_TOKEN=glpat-…
 ```
+
+## Push credentials
+
+Pushes and fetches run in the daemon, as you, with your `~/.ssh/config` and git's credential helpers. Over ssh the daemon needs a key without a passphrase or an agent that holds the key, and a systemd user service does not get your login shell's agent. `sulky install` therefore looks for your user agent's socket in `$XDG_RUNTIME_DIR`, in this order, and writes the first that exists into the unit as `Environment=SSH_AUTH_SOCK=%t/<socket>`:
+
+1. `ssh-agent.socket`
+2. `gcr/ssh` (GNOME)
+3. `keyring/ssh` (GNOME Keyring)
+4. `gnupg/S.gpg-agent.ssh` (GnuPG's ssh emulation)
+5. `openssh_agent` (OpenSSH 9.4 and later: `systemctl --user enable --now ssh-agent`, or already socket-activated on Debian 13)
+
+When there is none, install says what to start: `systemctl --user enable --now ssh-agent` where the distribution ships that unit, and `ssh-add` for your key, once per boot; then run `sulky install` again. sulky never takes an agent forwarded from another machine (`ssh -A`), and the Mac app does not forward yours: the keys the daemon pushes with live on the host.
+
+To see whether a push would find its credentials, without pushing:
+
+```bash
+sulky doctor --credentials
+```
+
+For each git repository of each project it runs `git ls-remote origin` with every prompt switched off (`GIT_TERMINAL_PROMPT=0`, `ssh -o BatchMode=yes` besides whatever ssh command you configured, no askpass program) and a 20 second limit, and reports `ok`, `missing` (no key, token or login), `passphrase` (ssh named a key that needs one), `unreachable` (no answer, an unknown host key, no such repository) or `no_origin`, with git's own line. ssh says `Permission denied (publickey)` both for a missing key and for one with a passphrase that no agent holds, so check `ssh-add -l` when `missing` surprises you. It talks to the network, so it runs only when you ask.
 
 ## Notifications: ntfy
 
@@ -149,8 +183,8 @@ Sessions survive a restart of the daemon (`systemctl --user restart sulky`, a cr
 ## Not supported yet
 
 - A Linux GUI; desktop notifications over D-Bus.
-- API keys (`auth = "api_key"`) and `sulky forge login` (no key store; Secret Service rarely runs headless).
+- Secret Service (GNOME Keyring, KWallet) as a key store.
 - Telling a logout from a crash: without linger a logout ends every session, and those show as errors.
-- Checking Antigravity's login on Linux.
+- Checking Antigravity's login on Linux, and a login command for it.
 - From the Mac app: uploading files other than pictures and text, opening or previewing the host's files on the Mac, picking or cloning folders on the host, editors and port forwards against the host, and installing or updating the daemon there ([open points](../open-points.md)).
 - Other init systems: elsewhere run `sulky daemon --log` from your own service manager, and stop only the daemon's process, never its process group.

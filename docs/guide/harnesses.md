@@ -37,7 +37,7 @@ Its mode `auto` also ran a deletion without asking; like every `auto` stop it ne
 Every session records and shows its billing mode:
 
 - `subscription`: your Claude (or ChatGPT, or Google) login. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and the harness's `key_env` (`OPENAI_API_KEY` for Codex, `GEMINI_API_KEY` for Antigravity) are never passed to such a session, and sulky warns if they are set.
-- `api_key`: sulky reads the key from the macOS keychain (`sulky harness key set <harness>`, from stdin) and passes it in `key_env` (default `ANTHROPIC_API_KEY`). A key set or removed with the command, or a login made in a harness's own tool, shows in Settings within 30 seconds; one set in Settings shows at once.
+- `api_key`: sulky reads the key from its key store, the macOS keychain or on Linux systemd-creds or a 0600 file ([`key_store`](../reference/configuration.md#daemon); `sulky harness key set <harness>`, from stdin) and passes it in `key_env` (default `ANTHROPIC_API_KEY`). A key set or removed with the command, or a login made in a harness's own tool, shows in Settings within 30 seconds; one set in Settings shows at once.
 - `provider`: the harness uses the providers configured in its own settings (OpenCode).
 
 Claude models in OpenCode need an API key; sulky warns otherwise.
@@ -89,7 +89,7 @@ An agent's proposal sends one as well, under the workspace of the agent that pro
   - `ws new`, `ws commit` and `ws push` run your repository's hooks and filters like plain git would.
 - **No silent API billing.** `ANTHROPIC_API_KEY` is never passed to a subscription session, and sulky warns if it is set. Without that rule, usage could be billed to the API without you noticing.
 - Claude models in OpenCode need an API key; sulky warns otherwise.
-- **Secrets.** API keys and forge tokens live only in the macOS keychain.
+- **Secrets.** API keys and forge tokens live only in the OS key store: the macOS keychain, or on Linux systemd-creds or a 0600 file ([sulky on Linux](linux.md#api-keys-and-forge-tokens)).
   - The values of an MCP server's `env` and `headers` (tokens) are replaced with `[redacted]` in the session's `events.jsonl` (`acp.RedactSecrets`, applied by the supervisor to `session/new` and `session/load` before the frame goes to the shim); the harness still gets the real values. Names stay, and so does everything else in the frame. A shim from before protocol 2 that is still running logs the frame as sent, so its log keeps the tokens in plain text; the log is readable only by your user.
   - `[harness.*] env` values are expanded with the daemon's environment, so do not copy secrets through them.
 - **Network.** sulky opens no network port. The API socket is guarded by its directory's permissions (only your user).

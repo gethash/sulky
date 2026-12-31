@@ -19,6 +19,7 @@ clone_dir     = "~/src"         # where `sulky project clone` clones into when n
 upload_max    = "200MB"         # the most one uploaded file may be
 upload_quota  = "1GB"           # the most a workspace holds in .sulky/uploads
 upload_keep   = "14d"           # how long an upload stays in a main or direct workspace
+key_store     = "auto"          # where API keys and forge tokens are kept: auto, keychain, systemd-creds or file
 
 [editor]
 name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
@@ -137,6 +138,7 @@ Durations use Go syntax (`90s`, `10m`, `1h30m`).
 | `stalled_after` | `"10m"` | a running session without any message for this long counts as stalled; a planner's `wait` stays 120 s below it (see `wait_max`) |
 | `port_range` | `[20000, 29999]` | ports handed out to workspaces |
 | `port_block` | `10` | ports per workspace |
+| `key_store` | `"auto"` | where API keys (`sulky harness key set`) and forge tokens (`sulky forge login`) are kept on the daemon's machine. `auto`: the macOS keychain on macOS; on Linux `systemd-creds` where `systemd-creds --user` really encrypts and decrypts here (a probe, systemd 256 or later with a user manager), else the file store. `keychain`: macOS only. `systemd-creds`: one credential per account in `$SULKY_HOME/keys/<account>.cred`, encrypted by systemd for your user (`systemd-creds --user encrypt`); a copy of the folder is useless without the host's credential key. `file`: one file per account in `$SULKY_HOME/keys/<account>`, folder mode 0700, files 0600, written atomically; a folder or file that group or others can access is refused with the `chmod` to run, as ssh does for a private key. Account names are percent-escaped into file names (`forge:github` is `forge%3Agithub`). The file store and systemd-creds protect against other users of the machine, not against a process of your own user, which is also all the macOS keychain does. An explicit value is never replaced by another store: if it cannot work here, `sulky doctor` says so and keys cannot be stored. With `auto` on Linux, a key already in the file store stays readable once systemd-creds works, and setting it again moves it. Changing the value does not move existing keys; set them again. Takes effect at once |
 | `conflict_check` | `"5m"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace at once when a turn there ends, after a commit, push or fetch, on pull request progress and when its refs change; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
 | `clone_dir` | `"~/src"` | the folder `project.clone` (`sulky project clone <url>`) clones into when the caller names no target: `<clone_dir>/<repository name>`. A leading `~` is the daemon user's home; a relative path is refused. The clone must not exist or be an empty folder. It runs no hooks, no filters and no submodules of the repository, and fails or is cancelled without leaving a partial folder |
 | `upload_max` | `"200MB"` | the most one file may be that a client uploads to a workspace (`upload.begin` refuses a bigger one before any byte is sent). A size is digits with an optional unit: `512KB`, `200MB`, `1GB` (powers of 1024), or plain bytes. A value above `upload_quota` is limited by it |
@@ -175,7 +177,7 @@ How an editor is told what to open: the VS Code family takes `--goto file:line`,
 | `api_url` | `"https://api.github.com"` | REST API base URL |
 | `hosts` | `["github.com"]` | remote hosts this API serves; a workspace repo's `origin` must be on one of them |
 
-The token comes from the keychain (`sulky forge login github`), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
+The token comes from the key store (`sulky forge login github`; [`[daemon] key_store`](#daemon)), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
 
 ## `[forge.gitlab]` and `[forge.forgejo]`
 
@@ -270,7 +272,7 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 |---|---|---|
 | `command` | see [Harnesses](../guide/harnesses.md#harnesses) / required for a new one | the ACP agent's command line |
 | `auth` | `subscription` / `provider` / `subscription` | `subscription`, `api_key` or `provider` |
-| `key_env` | `ANTHROPIC_API_KEY` (Codex: `OPENAI_API_KEY`, Antigravity: `GEMINI_API_KEY`) | variable that gets the keychain key when `auth = "api_key"` |
+| `key_env` | `ANTHROPIC_API_KEY` (Codex: `OPENAI_API_KEY`, Antigravity: `GEMINI_API_KEY`) | variable that gets the key from the key store when `auth = "api_key"` |
 | `ask_mode` | `default` / – / – (Codex: `read-only`, Antigravity: `default`) | ACP mode that makes the agent ask (`approvals = "ask"`) |
 | `ask_env` | – / permission config / – | extra environment that makes the agent ask |
 | `resume` | see [Harnesses](../guide/harnesses.md#harnesses) / – | command shown on handoff; `{cwd}` and `{id}` are replaced |
@@ -281,6 +283,7 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 | `env` | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, `CLAUDE_CODE_ENABLE_TASKS=1` (the checklist as plan entries), `CLAUDE_CODE_ARTIFACT=1` (the claude.ai artifact tools) / – / – | extra environment for the harness (your keys win over the built-in ones); values are expanded with the daemon's environment, except that with `auth = "subscription"` a variable that looks like a secret (`ANTHROPIC_*`, `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`) expands to nothing, with a warning |
 | `login` | Claude Code's keychain item and `~/.claude/.credentials.json` / `~/.local/share/opencode/auth.json` / – (Antigravity: `keychain:gemini`) | where the harness keeps its own login, for `sulky doctor`: `keychain:<service>` or `file:<path>`; any one found counts |
 | `login_provider` | `Claude` / – / – (Codex: `ChatGPT`, Antigravity: `Google`) | whom that login belongs to, shown with it (`harness.list`); empty for a login that holds keys of several providers |
+| `login_command` | `claude /login` / `opencode auth login` / – (Codex: `codex login`; Antigravity: none) | the command that logs the harness in, run in a terminal on the daemon's machine; shown in `harness.list` (`login_command`) so a client can offer "Log in on <host>" (`ssh -t host <command>`) for a daemon on another machine. Antigravity's is empty: where `agy` keeps its login on Linux is not known |
 | `login_fix` | how to log in with `claude` / – / – (Antigravity: `agy acp --login`) | what `sulky doctor` tells you to do when it finds no login; empty: a generic hint |
 | `cli_version` | the SDK's `claudeCodeVersion` / – / – | where an npx adapter's installation names the agent it bundles, `<file under node_modules>:<JSON key>`; shown by `harness.list` |
 | `stops` | see [stops](../guide/sessions.md#mode-model-and-effort) / – | what each stop sets: `{ plan = ["plan"], ask = ["default"], … }`, each entry a value of the mode option or `option=value` (an option's id or category), applied in order; a stop left out is not available |
