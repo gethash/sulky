@@ -724,7 +724,7 @@ private struct CheckStep: View {
     }
 
     private func load() async {
-        check = try? await model.client.call(SulkyMethods.systemCheck)
+        check = try? await model.client.call(SulkyMethods.systemCheck, SystemCheckParams())
         needsLook = Self.toLookAt(check) > 0
     }
 }

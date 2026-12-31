@@ -415,7 +415,7 @@ struct DaemonSettings: View {
             if let check { CheckList(items: check.items) } else { ProgressView().controlSize(.small) }
             HStack {
                 Spacer()
-                Button { Task { check = await model.perform(SulkyMethods.systemCheck, Empty()) } } label: { Text("Recheck", comment: "Settings › Daemon") }
+                Button { Task { check = await model.perform(SulkyMethods.systemCheck, SystemCheckParams()) } } label: { Text("Recheck", comment: "Settings › Daemon") }
                     .keyboardShortcut("r", modifiers: .command)
                 Button { showCheck = false } label: { Text("Done", comment: "Settings › Daemon") }
                     .keyboardShortcut(.defaultAction)
@@ -425,7 +425,7 @@ struct DaemonSettings: View {
         .frame(width: 760)
         .task {
             guard !staged else { return }
-            check = await model.perform(SulkyMethods.systemCheck, Empty())
+            check = await model.perform(SulkyMethods.systemCheck, SystemCheckParams())
         }
     }
 

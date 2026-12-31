@@ -745,7 +745,7 @@ struct ResultAction {
                     // must not wait for the checks.
                     let c = client
                     Task { [weak self] in
-                        let system = try? await c.call(SulkyMethods.systemCheck)
+                        let system = try? await c.call(SulkyMethods.systemCheck, SystemCheckParams())
                         self?.daemonSystem = system
                         self?.checkDaemonVersion(system)
                     }

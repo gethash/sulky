@@ -19,7 +19,7 @@ import Testing
             #expect(st.projects.map(\.id) == ["web"])
             #expect(st.rows.map(\.ref) == ["web/main"] || st.rows.count == 1)
 
-            let check = try await client.call(SulkyMethods.systemCheck)
+            let check = try await client.call(SulkyMethods.systemCheck, SystemCheckParams())
             #expect(check.api == SulkyAPI.version)
             #expect(!check.items.isEmpty)
 
