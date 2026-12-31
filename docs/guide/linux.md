@@ -132,6 +132,10 @@ ntfy_url = "https://ntfy.sh/sulky-<a long random string>"
 
 Anyone who knows a topic's name on ntfy.sh can read it, so make it long and random, or run your own ntfy server. Without `ntfy_details` only the state ("needs approval") leaves the machine. `sulky notify test` sends a test notification and says what happened. The rules for when sulky notifies are in [the harnesses guide](harnesses.md#notifications). The macOS app connected over SSH (below) shows notifications on the Mac as well.
 
+A private ntfy server wants a token. `config.set_notify` takes it as the write-only `ntfy_token` (an empty string removes it); the daemon keeps it in its key store, under the account `notify:ntfy`, never in `config.toml`, and sends `Authorization: Bearer <token>`. It wins over user info in `ntfy_url`, which keeps working for servers that take basic auth. `config.notify` says only `ntfy_token_set`. The app's Settings › Notifications does all of it for a daemon on another machine: a generated topic (128 bits of randomness, base32, after `sulky-`), its QR code for the ntfy app, the token and a test.
+
+Keys for harnesses and the tokens of forge accounts go to the host's key store the same way; in the app, Set Key… and Replace Key… name which store it is, and Log in on `<host>`… runs a harness's own login in a Terminal on the Mac through `ssh -t`.
+
 ## Access over SSH
 
 The daemon opens no network port; everything goes through its socket `~/.sulky/run/sulky.sock`, and SSH brings you to it.

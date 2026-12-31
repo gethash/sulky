@@ -48,6 +48,7 @@ enum Scenes {
         + planReaderScenes
         + editorScenes
         + fetchScenes
+        + remoteKeysScenes
 
     /// More chips than a narrow column holds (Branch, PR, Run, Subagents),
     /// for the header's clipping.

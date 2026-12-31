@@ -167,7 +167,7 @@ How an editor is told what to open: the VS Code family takes `--goto file:line`,
 |---|---|---|
 | `macos` | `true` | macOS Notification Center: through the app while it runs, through the app's executable (as sulky) while it is closed, through `osascript` (as Script Editor) for a daemon from `sulky install` |
 | `ntfy_url` | – | full ntfy topic URL; empty means no ntfy |
-| `ntfy_details` | `false` | also send agent text and commands to ntfy |
+| `ntfy_details` | `false` | also send agent text and commands to ntfy (a private server's token is no key here: `config.set_notify`'s `ntfy_token` stores it in the key store, account `notify:ntfy`) |
 | `min_interval` | `"60s"` | at most one notification per session in this interval (approvals on this machine excepted) |
 
 ## `[forge.github]`

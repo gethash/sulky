@@ -62,7 +62,7 @@ Where: `internal/daemon/`
 - `settings.go`
 - `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order
 - `policy.go`
-- `preferences.go`
+- `preferences.go` – `config.notify`/`config.set_notify` (the write-only `ntfy_token` goes to the key store under `notify:ntfy`, `ntfy_token_set` says one is there), `notify.test`, `config.daemon`, `config.editor`
 - `search.go` – the index pass
 - `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`, `session.outline`)
 - `outline_test.go` – `session.outline` against `session.context_history`: numbers, headings, a running and a cancelled turn
@@ -104,6 +104,7 @@ Where: `internal/daemon/`
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
+- `ntfytoken_test.go` – the ntfy token: stored in the file key store, never in a result or `config.toml`, sent as a bearer token (winning over user info in the URL), removed by an empty string
 - `keystore_test.go` – `[daemon] key_store`: the file store end to end (modes, a session gets the key, forge tokens, a loose file refused), `config.set_daemon`, `system.check` with `credentials`
 - `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the key store read once per TTL, a login drops it) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
 - `options_test.go` – also the approvals guard
@@ -386,7 +387,7 @@ Tests: `*_test.go` (the test binary runs itself as either helper)
 
 Where: `internal/notify/`
 
-- `notify.go` – macOS (through the app's poster or osascript) and ntfy, debounce
+- `notify.go` – macOS (through the app's poster or osascript) and ntfy (`Authorization: Bearer` from the key store's token when set, else the URL's user info), debounce
 
 Tests: `*_test.go`
 
@@ -649,6 +650,9 @@ Where: `macos/SulkyKit/` (Swift package)
   - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (board 301): a file link inside a repo opens the file tab, other paths are inert, host-path images are never read
   - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
   - `RemoteAttach.swift` – a file from this Mac or a paste as content (board 404): refused before reading (folder, unreadable, over the read cap), the MIME type, TIFF/HEIC through a converter, the refusal reasons and the chip that tips the prompt over the total
+  - `RemoteKeys.swift` – boards 802 with a daemon on another machine: where its keys live (`KeyPlace` from `system.check`'s `key_store`, the folder as `~/.sulky/keys`) and Log in on devbox… (`RemoteLogin`: the login command as one quoted argument of `ssh -t <alias>`, the `.command` script)
+  - `NtfySetup.swift` – board 804: `ntfy_url` as server and topic, the generated topic (`NtfyTopic`: 128 bits, base32, after `sulky-`, the randomness given), the token field's rules (dots once set, ↩ on an empty field removes), what Send Test answered (`NtfyTestOutcome`), which host gets the phone tab
+  - `QRMatrix.swift` – a QR code's modules from CoreImage's `CIQRCodeGenerator`, cut to the dark pixels' bounding box
   - `DaemonReach.swift` – how Terminal.app commands reach the daemon (`SULKY_HOME`, or `SULKY_SOCKET` over the app's ssh forward), the `.command` script, `SulkyHome` (a socket's home; the folders Uninstall never deletes), `ShellWords.quote`
   - `UpdateSteps.swift` – Copy Update Steps (board 113): the checked release archive into `~/.local/bin` without sudo, then `sulky install`
   - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error
@@ -885,6 +889,7 @@ Where: `macos/Sulky/Views/`
 - `*Sheet.swift`
 - `FirstRunView.swift`
 - `Settings*.swift`, `HarnessSettings.swift`, `PolicySettings.swift`
+- `NtfySettings.swift` – Settings › Notifications with a daemon on another machine (board 804): server, generated topic with Regenerate (asks first) and Copy, token, Send Test and its line, the QR code drawn module by module on pixel boundaries
 
 Tests: in the app's test sections.
 
@@ -892,7 +897,7 @@ Tests: in the app's test sections.
 
 Where: `macos/Sulky/System/`, `macos/Support/`
 
-- `DaemonService.swift` – SMAppService, takeover, CLI link
+- `DaemonService.swift` – SMAppService, takeover, CLI link, `openRemoteLogin` (a harness's login in Terminal through ssh)
 - `AppUpdater.swift` – Sparkle
 - `AppSettings.swift`
 - `GlobalHotKey.swift`
@@ -944,6 +949,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label
   - `NewWorkspaceEmptyTests.swift` – ↩ with nothing typed in New Workspace: no name in the call, an empty send only while creating one project, the branch shown as a word
   - `AskpassServerTests.swift` – the askpass server: the token, the answer line, a hang-up, and the real `sulky ssh-askpass` against it
+  - `RemoteKeysAppTests.swift` – boards 802 and 804 with a daemon on another machine: the keys foot and the sheet notes per key store, the login example, Send Test's words, which host gets the phone tab
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
@@ -969,6 +975,7 @@ Tests:
     - `PlanReaderScenes.swift` – the Plan window
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
+    - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
     - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines
 

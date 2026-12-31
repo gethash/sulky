@@ -589,38 +589,82 @@ struct NotificationSettings: View {
     @State private var config: NotifyConfig?
     @State private var ntfy = ""
     @State private var testResult = ""
+    private var staged = false
+    private var stagedOutcome: NtfyTestOutcome?
+
+    init() {}
+
+    /// The gallery's tab with a daemon's config given instead of asked.
+    init(staged config: NotifyConfig, outcome: NtfyTestOutcome? = nil) {
+        _config = State(initialValue: config)
+        _ntfy = State(initialValue: config.ntfyUrl)
+        staged = true
+        stagedOutcome = outcome
+    }
+
+    /// The daemon's host while it runs on another machine without a
+    /// Notification Center (a Linux host): ntfy is the way out while sulky
+    /// is closed, and the tab says so (board 804). A remote Mac keeps the
+    /// tab as it is.
+    private var phoneHost: String? {
+        NtfySetup.phoneHost(remoteHost: model.remoteHost, os: model.daemonSystem?.os)
+    }
 
     var body: some View {
         @Bindable var settings = model.settings
         SettingsForm {
-            GridRow {
-                FormLabel(LocalizedStringResource("macOS", comment: "Settings › Notifications"))
-                VStack(alignment: .leading, spacing: 8) {
-                    NoteToggle(isOn: Binding(get: { config?.macos ?? true }, set: { v in patch(NotifyPatch(macos: v)) }),
-                               title: Text("Notification Center", comment: "Settings › Notifications"),
-                               note: Text("while sulky is closed the daemon posts them, as sulky, without buttons", comment: "Settings › Notifications"))
-                    NoteToggle(isOn: $settings.notificationsInApp.onSet { model.connect() },
-                               title: Text("Through sulky.app, while it runs", comment: "Settings › Notifications"),
-                               note: Text("with buttons; otherwise the daemon posts plain notifications", comment: "Settings › Notifications"))
-                    if model.notifier.deniedByMacOS {
-                        // A no in macOS is a no: the app keeps its claim, so nothing posts
-                        // around it.
-                        HStack(spacing: 6) {
-                            Dot(color: Palette.yellow)
-                            Text("Off for sulky in macOS – turn them on in System Settings › Notifications", comment: "Settings › Notifications: macOS denied notifications")
-                                .font(.style(.meta)).foregroundStyle(Palette.dim)
-                            Button {
-                                if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
-                            } label: { Text("Open System Settings", comment: "Settings › Notifications") }
-                                .controlSize(.small)
-                        }
+            if let host = phoneHost {
+                GridRow {
+                    FormLabel(LocalizedStringResource("This Mac", comment: "Settings › Notifications: the app's own notifications with a daemon on another machine"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        NoteToggle(isOn: $settings.notificationsInApp.onSet { model.connect() },
+                                   title: Text("Through sulky.app, while it runs", comment: "Settings › Notifications"),
+                                   note: Text("\(host)'s agents notify you here, with buttons", comment: "Settings › Notifications: with a daemon on another machine"))
+                        Toggle(isOn: $settings.quietForShownSession) { Text("Not for the workspace on screen", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.groupNotificationsByProject) { Text("Group by project", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.soundForApprovals) { Text("Sound for approvals only", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
                     }
-                    Toggle(isOn: $settings.quietForShownSession) { Text("Not for the workspace on screen", comment: "Settings › Notifications") }
-                        .toggleStyle(.checkbox)
-                    Toggle(isOn: $settings.groupNotificationsByProject) { Text("Group by project", comment: "Settings › Notifications") }
-                        .toggleStyle(.checkbox)
-                    Toggle(isOn: $settings.soundForApprovals) { Text("Sound for approvals only", comment: "Settings › Notifications") }
-                        .toggleStyle(.checkbox)
+                }
+                GridRow {
+                    FormLabel(LocalizedStringResource("Phone", comment: "Settings › Notifications: ntfy with a daemon on another machine"))
+                    NtfyPhoneSettings(host: host, config: config, outcome: stagedOutcome,
+                                      apply: { p in await applyPatch(p) },
+                                      test: { await model.perform(SulkyMethods.notifyTest, NotifyTestParams(sender: "ntfy")) })
+                        .id(config?.ntfyUrl ?? "")
+                }
+            } else {
+                GridRow {
+                    FormLabel(LocalizedStringResource("macOS", comment: "Settings › Notifications"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        NoteToggle(isOn: Binding(get: { config?.macos ?? true }, set: { v in patch(NotifyPatch(macos: v)) }),
+                                   title: Text("Notification Center", comment: "Settings › Notifications"),
+                                   note: Text("while sulky is closed the daemon posts them, as sulky, without buttons", comment: "Settings › Notifications"))
+                        NoteToggle(isOn: $settings.notificationsInApp.onSet { model.connect() },
+                                   title: Text("Through sulky.app, while it runs", comment: "Settings › Notifications"),
+                                   note: Text("with buttons; otherwise the daemon posts plain notifications", comment: "Settings › Notifications"))
+                        if model.notifier.deniedByMacOS {
+                            // A no in macOS is a no: the app keeps its claim, so nothing posts
+                            // around it.
+                            HStack(spacing: 6) {
+                                Dot(color: Palette.yellow)
+                                Text("Off for sulky in macOS – turn them on in System Settings › Notifications", comment: "Settings › Notifications: macOS denied notifications")
+                                    .font(.style(.meta)).foregroundStyle(Palette.dim)
+                                Button {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+                                } label: { Text("Open System Settings", comment: "Settings › Notifications") }
+                                    .controlSize(.small)
+                            }
+                        }
+                        Toggle(isOn: $settings.quietForShownSession) { Text("Not for the workspace on screen", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.groupNotificationsByProject) { Text("Group by project", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.soundForApprovals) { Text("Sound for approvals only", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                    }
                 }
             }
             GridRow {
@@ -649,20 +693,22 @@ struct NotificationSettings: View {
                     }
                 }
             }
-            GridRow {
-                FormLabel(LocalizedStringResource("ntfy", comment: "Settings › Notifications"))
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        TextField(text: $ntfy, prompt: Text(verbatim: "https://ntfy.sh/your-topic")) { EmptyView() }
-                            .font(.style(.code))
-                            .frame(maxWidth: 420)
-                            .onSubmit { patch(NotifyPatch(ntfyUrl: ntfy)) }
-                        Button { Task { await test() } } label: { Text("Send Test", comment: "Settings › Notifications") }
+            if phoneHost == nil {
+                GridRow {
+                    FormLabel(LocalizedStringResource("ntfy", comment: "Settings › Notifications"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            TextField(text: $ntfy, prompt: Text(verbatim: "https://ntfy.sh/your-topic")) { EmptyView() }
+                                .font(.style(.code))
+                                .frame(maxWidth: 420)
+                                .onSubmit { patch(NotifyPatch(ntfyUrl: ntfy)) }
+                            Button { Task { await test() } } label: { Text("Send Test", comment: "Settings › Notifications") }
+                        }
+                        NoteToggle(isOn: Binding(get: { config?.ntfyDetails ?? false }, set: { v in patch(NotifyPatch(ntfyDetails: v)) }),
+                                   title: Text("Include agent text and commands", comment: "Settings › Notifications"),
+                                   note: Text("– the topic may be on someone else's server", comment: "Settings › Notifications"))
+                        if !testResult.isEmpty { Text(verbatim: testResult).font(.style(.meta)).foregroundStyle(Palette.dim) }
                     }
-                    NoteToggle(isOn: Binding(get: { config?.ntfyDetails ?? false }, set: { v in patch(NotifyPatch(ntfyDetails: v)) }),
-                               title: Text("Include agent text and commands", comment: "Settings › Notifications"),
-                               note: Text("– the topic may be on someone else's server", comment: "Settings › Notifications"))
-                    if !testResult.isEmpty { Text(verbatim: testResult).font(.style(.meta)).foregroundStyle(Palette.dim) }
                 }
             }
             GridRow {
@@ -680,8 +726,15 @@ struct NotificationSettings: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let host = phoneHost {
+                GridRow {
+                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                    Text("There is no Notification Center switch: \(host) has none.", comment: "Settings › Notifications: foot with a daemon on another machine")
+                        .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
-        .task { await load() }
+        .task { if !staged { await load() } }
     }
 
     private var timing: String {
@@ -697,10 +750,19 @@ struct NotificationSettings: View {
     }
 
     private func patch(_ p: NotifyPatch) {
-        Task {
-            if let c = await model.perform(SulkyMethods.configSetNotify, p) {
-                config = c
-            }
+        Task { await applyPatch(p) }
+    }
+
+    private func applyPatch(_ p: NotifyPatch) async {
+        if staged {
+            // The gallery has no daemon: what the person did shows as the daemon would.
+            config?.ntfyDetails = p.ntfyDetails ?? config?.ntfyDetails ?? false
+            if let url = p.ntfyUrl { config?.ntfyUrl = url }
+            if let t = p.ntfyToken { config?.ntfyTokenSet = !t.isEmpty }
+            return
+        }
+        if let c = await model.perform(SulkyMethods.configSetNotify, p) {
+            config = c
         }
     }
 

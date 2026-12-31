@@ -374,6 +374,16 @@ enum DaemonService {
         openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ws", "term", ref, name]), name: "sulky-term")
     }
 
+    /// Log in on devbox… (board 802): the harness's own login command
+    /// (`HarnessInfo.login_command`) run on the daemon's machine, in
+    /// Terminal.app here, through `ssh -t` to the alias the app connects to.
+    /// The person's ssh config and agent apply; nothing of it passes through
+    /// the app.
+    static func openRemoteLogin(host: String, command: [String]) {
+        guard let script = RemoteLogin.script(host: host, command: command) else { return }
+        openCommandFile(script, name: "sulky-login")
+    }
+
     /// The sulky a Terminal.app command runs: this bundle's, for the bundled
     /// daemon and over the app's ssh forward (it speaks this app's API and
     /// knows `SULKY_SOCKET`); for an external daemon on this Mac the one on
