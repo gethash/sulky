@@ -966,15 +966,17 @@ public struct DigestWorkspace: Codable, Sendable, Equatable {
 public struct EditorConfig: Codable, Sendable, Equatable {
     public var name: String
     public var command: String
+    public var remote: String
     public var nameLabel: String
     public var resolved: EditorInfo?
     public var available: Bool
     public var found: [EditorInfo]
     public var known: [EditorInfo]
 
-    public init(name: String = "", command: String = "", nameLabel: String = "", resolved: EditorInfo? = nil, available: Bool = false, found: [EditorInfo] = [], known: [EditorInfo] = []) {
+    public init(name: String = "", command: String = "", remote: String = "", nameLabel: String = "", resolved: EditorInfo? = nil, available: Bool = false, found: [EditorInfo] = [], known: [EditorInfo] = []) {
         self.name = name
         self.command = command
+        self.remote = remote
         self.nameLabel = nameLabel
         self.resolved = resolved
         self.available = available
@@ -985,6 +987,7 @@ public struct EditorConfig: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case name
         case command
+        case remote
         case nameLabel = "name_label"
         case resolved
         case available
@@ -996,6 +999,7 @@ public struct EditorConfig: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         command = try c.decodeIfPresent(String.self, forKey: .command) ?? ""
+        remote = try c.decodeIfPresent(String.self, forKey: .remote) ?? ""
         nameLabel = try c.decodeIfPresent(String.self, forKey: .nameLabel) ?? ""
         resolved = try c.decodeIfPresent(EditorInfo.self, forKey: .resolved)
         available = try c.decodeIfPresent(Bool.self, forKey: .available) ?? false
@@ -1008,17 +1012,20 @@ public struct EditorInfo: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var path: String
+    public var remote: Bool
 
-    public init(id: String = "", name: String = "", path: String = "") {
+    public init(id: String = "", name: String = "", path: String = "", remote: Bool = false) {
         self.id = id
         self.name = name
         self.path = path
+        self.remote = remote
     }
 
     enum CodingKeys: String, CodingKey {
         case id
         case name
         case path
+        case remote
     }
 
     public init(from decoder: Decoder) throws {
@@ -1026,27 +1033,32 @@ public struct EditorInfo: Codable, Sendable, Equatable {
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        remote = try c.decodeIfPresent(Bool.self, forKey: .remote) ?? false
     }
 }
 
 public struct EditorPatch: Codable, Sendable, Equatable {
     public var name: String?
     public var command: String?
+    public var remote: String?
 
-    public init(name: String? = nil, command: String? = nil) {
+    public init(name: String? = nil, command: String? = nil, remote: String? = nil) {
         self.name = name
         self.command = command
+        self.remote = remote
     }
 
     enum CodingKeys: String, CodingKey {
         case name
         case command
+        case remote
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name)
         command = try c.decodeIfPresent(String.self, forKey: .command)
+        remote = try c.decodeIfPresent(String.self, forKey: .remote)
     }
 }
 
@@ -8648,13 +8660,15 @@ public struct WorkspaceOpenParams: Codable, Sendable, Equatable {
     public var path: String
     public var line: Int
     public var editor: String
+    public var remote: Bool
 
-    public init(workspace: String = "", repo: String = "", path: String = "", line: Int = 0, editor: String = "") {
+    public init(workspace: String = "", repo: String = "", path: String = "", line: Int = 0, editor: String = "", remote: Bool = false) {
         self.workspace = workspace
         self.repo = repo
         self.path = path
         self.line = line
         self.editor = editor
+        self.remote = remote
     }
 
     enum CodingKeys: String, CodingKey {
@@ -8663,6 +8677,7 @@ public struct WorkspaceOpenParams: Codable, Sendable, Equatable {
         case path
         case line
         case editor
+        case remote
     }
 
     public init(from decoder: Decoder) throws {
@@ -8672,11 +8687,14 @@ public struct WorkspaceOpenParams: Codable, Sendable, Equatable {
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
         line = try c.decodeIfPresent(Int.self, forKey: .line) ?? 0
         editor = try c.decodeIfPresent(String.self, forKey: .editor) ?? ""
+        remote = try c.decodeIfPresent(Bool.self, forKey: .remote) ?? false
     }
 }
 
 public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
     public var target: String
+    public var folders: [String]
+    public var codeWorkspace: String
     public var file: String
     public var line: Int
     public var argv: [String]
@@ -8684,8 +8702,10 @@ public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
     public var note: String
     public var msg: Message?
 
-    public init(target: String = "", file: String = "", line: Int = 0, argv: [String] = [], editor: String = "", note: String = "", msg: Message? = nil) {
+    public init(target: String = "", folders: [String] = [], codeWorkspace: String = "", file: String = "", line: Int = 0, argv: [String] = [], editor: String = "", note: String = "", msg: Message? = nil) {
         self.target = target
+        self.folders = folders
+        self.codeWorkspace = codeWorkspace
         self.file = file
         self.line = line
         self.argv = argv
@@ -8696,6 +8716,8 @@ public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case target
+        case folders
+        case codeWorkspace = "code_workspace"
         case file
         case line
         case argv
@@ -8707,6 +8729,8 @@ public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
+        folders = try c.decodeIfPresent([String].self, forKey: .folders) ?? []
+        codeWorkspace = try c.decodeIfPresent(String.self, forKey: .codeWorkspace) ?? ""
         file = try c.decodeIfPresent(String.self, forKey: .file) ?? ""
         line = try c.decodeIfPresent(Int.self, forKey: .line) ?? 0
         argv = try c.decodeIfPresent([String].self, forKey: .argv) ?? []

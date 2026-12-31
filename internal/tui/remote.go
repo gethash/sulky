@@ -11,6 +11,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/hostid"
 )
 
@@ -133,16 +134,41 @@ func (m *Model) updateMachine(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// openThere is o for a remote daemon: an editor here cannot open files
-// on the daemon's machine, so the foot names their path there (remote
-// editors come later).
-func (m *Model) openThere(ref string) tea.Cmd {
+// SSHHost tells the model which SSH host reaches its remote daemon
+// ($SULKY_SSH_HOST, which the app sets in the TUIs and terminals it opens
+// through its tunnel). With it o starts an editor of this machine that
+// opens the files over SSH; without it, or when none can, the foot names
+// their path.
+func SSHHost(host string) Option { return func(m *Model) { m.sshHost = host } }
+
+// openThere is o for a remote daemon: a local editor cannot open files
+// on the daemon's machine by their path, so with the SSH host known the
+// first editor here with a remote form opens them over SSH (`sulky ws open`
+// starts it, as for a local daemon); else the foot names their path there.
+func (m *Model) openThere(ref, title string) tea.Cmd {
+	host, env := m.sshHost, m.editorEnv
+	pref := editor.RemoteAuto
+	if m.editor != nil && m.editor.Remote != "" {
+		pref = m.editor.Remote
+	}
 	return func() tea.Msg {
 		var res api.WorkspaceOpenResult
-		if err := m.call(api.MWorkspaceOpen, api.WorkspaceRef{Workspace: ref}, &res); err != nil {
+		if err := m.call(api.MWorkspaceOpen, api.WorkspaceOpenParams{Workspace: ref, Remote: true}, &res); err != nil {
 			return flashMsg{err.Error(), true}
 		}
-		return openThereMsg{res.Target}
+		if host == "" || m.exec == nil {
+			return openThereMsg{res.Target}
+		}
+		path, appDirs := env()
+		t := editor.Target{Dir: res.Target, Folders: res.Folders, CodeWorkspace: res.CodeWorkspace}
+		f, _, err := editor.OpenRemote(pref, "", host, t, res.File, res.Line, path, appDirs)
+		if err != nil {
+			return openThereMsg{res.Target}
+		}
+		if err := m.exec("ws", "open", ref).Run(); err != nil {
+			return flashMsg{err.Error(), true}
+		}
+		return flashMsg{"opened " + title + " in " + f.Name + " on " + host, false}
 	}
 }
 

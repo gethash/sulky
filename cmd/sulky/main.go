@@ -94,8 +94,8 @@ func newRoot() *cobra.Command {
 	add(groupProject, projectCmd(), policyCmd())
 	add(groupAccounts, harnessCmd(), forgeCmd())
 	add(groupSetup, installCmd(), uninstallCmd(), doctorCmd(), logCmd(), pathCmd(), notifyCmd(), daemonCmd())
-	root.AddCommand(shimCmd(), tshimCmd(), mcpCmd()) // hidden: the daemon starts them
-	root.AddCommand(sshGuardCmd(), sshAskpassCmd())  // hidden: the Mac app runs them
+	root.AddCommand(shimCmd(), tshimCmd(), mcpCmd())             // hidden: the daemon starts them
+	root.AddCommand(sshGuardCmd(), sshAskpassCmd(), editorCmd()) // hidden: the Mac app runs them
 	refuseUnknownSubcommands(root)
 	// A group runs only to show its help (refuseUnknownSubcommands), so
 	// its usage leaves out the line that would offer it as a command.

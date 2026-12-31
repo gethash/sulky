@@ -504,6 +504,11 @@ type WorkspaceOpenParams struct {
 	Path      string `json:"path,omitempty"` // relative to the repo
 	Line      int    `json:"line,omitempty"`
 	Editor    string `json:"editor,omitempty"` // an editor id (config.editor's found list) instead of the configured one
+	// Remote: the client opens the files itself with an editor of its own
+	// machine, over SSH (the daemon is on another machine). The daemon
+	// resolves no editor then (no Argv, no "no editor" answer) and writes
+	// the .code-workspace file of several repos, whatever its own editor.
+	Remote bool `json:"remote,omitempty"`
 }
 
 // WorkspaceOpenResult says what to open and, since the daemon knows which
@@ -516,8 +521,15 @@ type WorkspaceOpenResult struct {
 	// workspace with several repos (also written when no editor is
 	// found, for clients that open it themselves).
 	Target string `json:"target"`
-	File   string `json:"file,omitempty"` // absolute path of Path, when given
-	Line   int    `json:"line,omitempty"`
+	// Folders are the repos' worktrees (the workspace's folder for a
+	// single repo) and CodeWorkspace the generated .code-workspace file
+	// of several repos, empty when none was written (always written with
+	// Remote and several repos): what a client on another machine
+	// composes Target from, for the editor it opens with.
+	Folders       []string `json:"folders,omitempty"`
+	CodeWorkspace string   `json:"code_workspace,omitempty"`
+	File          string   `json:"file,omitempty"` // absolute path of Path, when given
+	Line          int      `json:"line,omitempty"`
 	// Argv is the whole command line, its first element the program.
 	Argv []string `json:"argv,omitempty"`
 	// Editor is the opened editor's name as a person reads it (VS Code).
@@ -1467,6 +1479,9 @@ type EditorInfo struct {
 	ID   string `json:"id"`             // what [editor] name says: vscode, zed, …
 	Name string `json:"name"`           // VS Code, Zed, …
 	Path string `json:"path,omitempty"` // its command, or its app when it has none here
+	// Remote: it can open files on another machine over SSH (a value of
+	// [editor] remote); set in Known only.
+	Remote bool `json:"remote,omitempty"`
 }
 
 // EditorConfig is [editor] with what the daemon found. Editors are looked
@@ -1475,6 +1490,10 @@ type EditorInfo struct {
 type EditorConfig struct {
 	Name    string `json:"name"`              // auto, or an editor id
 	Command string `json:"command,omitempty"` // replaces the editor's own command
+	// Remote is [editor] remote: auto, off, or the id of the editor that
+	// opens files of a daemon on another machine. Clients on that other
+	// machine read it and look for the editor there; the daemon never uses it.
+	Remote string `json:"remote"`
 	// NameLabel is the name of the configured editor as a person reads it;
 	// empty for auto.
 	NameLabel string `json:"name_label,omitempty"`
@@ -1494,6 +1513,7 @@ type EditorConfig struct {
 type EditorPatch struct {
 	Name    *string `json:"name,omitempty"`
 	Command *string `json:"command,omitempty"`
+	Remote  *string `json:"remote,omitempty"`
 }
 
 // ---- previews and sums (priority 3 of the app's gap list) ----

@@ -1004,7 +1004,8 @@ func sessionHandoffCmd() *cobra.Command {
 		Use:   "handoff <target>",
 		Short: "Hand a session over to continue it outside sulky",
 		Long: long("Waits for the current turn to end, then prints the command that resumes the session in a " +
-			"terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back."),
+			"terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back. For a daemon on another " +
+			"machine the command runs there; where SULKY_SSH_HOST names its SSH host, the line that runs it from here is printed too."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := client()
@@ -1022,6 +1023,9 @@ func sessionHandoffCmd() *cobra.Command {
 			fmt.Printf("session %s handed off – sulky will not touch it until `sulky s reclaim %s`\ncontinue with:\n  %s\n", res.Session.ID, args[0], res.ResumeHint)
 			if res.Note != "" {
 				fmt.Println("note: " + res.Note)
+			}
+			if remote, err := daemonRemote(); err == nil && remote {
+				fmt.Println(handoffFromHere(os.Getenv(sshHostEnv), res.ResumeHint))
 			}
 			return nil
 		},

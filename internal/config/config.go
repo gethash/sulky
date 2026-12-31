@@ -72,6 +72,12 @@ type Editor struct {
 	// vscode: a name looked up along PATH, or a path. It needs a Name,
 	// since the editor decides how a folder and a line are passed.
 	Command string `toml:"command"`
+	// Remote is the editor that opens a workspace of a daemon on another
+	// machine, from the machine the person sits at: "auto" (the default:
+	// the first installed editor that can), "off", or an editor id with a
+	// remote form (internal/editor). Read by clients, not the daemon: the
+	// editors are the ones installed where the client runs.
+	Remote string `toml:"remote"`
 }
 
 // SearchPath is Path with a leading ~ expanded in every entry ("" if unset).
@@ -968,6 +974,9 @@ func (c *Config) applyDefaults() {
 	if c.Editor.Name == "" {
 		c.Editor.Name = editor.Auto
 	}
+	if c.Editor.Remote == "" {
+		c.Editor.Remote = editor.RemoteAuto
+	}
 	for name, b := range builtinHarness {
 		h, ok := c.Harness[name]
 		c.Harness[name] = mergeBuiltin(h, ok, b)
@@ -1143,6 +1152,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Editor.Command != "" && (c.Editor.Name == "" || c.Editor.Name == editor.Auto) {
 		errs = append(errs, "editor.command needs an editor.name: the editor decides how a folder and a line are passed")
+	}
+	if !editor.ValidRemote(c.Editor.Remote) {
+		errs = append(errs, fmt.Sprintf("editor.remote: %q is neither an editor that can open files on another machine nor auto or off (%s)", c.Editor.Remote, strings.Join(editor.RemoteIDs(), ", ")))
 	}
 	for name, h := range c.Harness {
 		errs = append(errs, validateHarness(name, h)...)

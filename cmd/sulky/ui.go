@@ -54,7 +54,7 @@ func uiCmd() *cobra.Command {
 			selfExec := tui.SelfExec()
 			var opts []tui.Option
 			if socket, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv); err == nil && overridden {
-				opts = append(opts, tui.OtherSocket())
+				opts = append(opts, tui.OtherSocket(), tui.SSHHost(os.Getenv(sshHostEnv)))
 				if selfExec != nil {
 					inner := selfExec
 					selfExec = func(args ...string) *exec.Cmd {

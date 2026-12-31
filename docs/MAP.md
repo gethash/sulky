@@ -25,6 +25,7 @@ Where: `cmd/sulky/`
 - `search.go`
 - `term.go` – terminal attach
 - `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
+- `editor.go` – the hidden `editor argv` the Mac app asks which command opens a path in an editor on the Mac (JSON; `--remote <ssh-host>` for files on the daemon's machine), `ws open` for a daemon on another machine (`SULKY_SSH_HOST`), the `ssh -t` line of `s handoff`
 - `remote.go` – whether the daemon the CLI talks to runs on another machine (the rule is `hostid.Remote`)
 - `ui.go` – the TUI
 - `install.go` – launchd agent or systemd user unit
@@ -50,7 +51,7 @@ Where: `internal/daemon/`
 - `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, PR poll with the forge's base tips and pull request heads, digest
 - `forge.go` – forge accounts, commit, push (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
 - `ghtoken.go` – the token from `gh`
-- `editor.go` – the installed editors (cached 30 s), `config.editor`, `config.set_editor`, what `workspace.open` runs
+- `editor.go` – the installed editors (cached 30 s), `config.editor` (with `[editor] remote`, which only clients on another machine read), `config.set_editor`, what `workspace.open` runs (with `remote` it names folders and the `.code-workspace` file and no editor)
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
 - `system.go`
@@ -256,6 +257,7 @@ Tests: `*_test.go`
 Where: `internal/editor/`
 
 - `editor.go` – the editors sulky opens a workspace in (VS Code family, Zed, Sublime, JetBrains, Nova, BBEdit, Xcode), detection along PATH and in the app folders, the argv per editor
+- `remote.go` – opening files on another machine over SSH from an editor installed where the client runs: which editors have a remote form (VS Code family `--remote ssh-remote+<host>`, Zed `ssh://`), `[editor] remote` (`ResolveRemote`), the argv (`RemoteArgv`, `OpenRemote`)
 
 Tests: `editor_test.go`
 
@@ -419,7 +421,7 @@ Where: `internal/tui/`
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
-- `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` printing the host path, attachments as content or staying here with their reason
+- `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` starting a local editor over SSH when the app set `SULKY_SSH_HOST` (`SSHHost`) and else printing the host path, attachments as content or staying here with their reason
 
 Tests:
 

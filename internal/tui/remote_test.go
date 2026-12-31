@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -212,5 +213,64 @@ func TestSizeWords(t *testing.T) {
 		if got := sizeWords(n); got != want {
 			t.Errorf("sizeWords(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+// With the SSH host known (the app sets SULKY_SSH_HOST), o on a remote
+// daemon's workspace starts an editor of this machine that can open files
+// over SSH, through `sulky ws open` as for a local daemon; without a host,
+// or without such an editor, or with [editor] remote = "off", the foot
+// still names the path there.
+func TestRemoteOpenEditor(t *testing.T) {
+	const there = "/home/berk/.sulky/worktrees/shop/feat"
+	pathOnly := "o: the files are on devbox – open them there: " + there
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "zed"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, host, remote string
+		editors            string // the folder editors are looked up in
+		want               string // the foot
+		ran                bool   // `sulky ws open` ran
+	}{
+		{"auto with an editor", "devbox", "auto", bin, "opened Add the header in Zed on devbox", true},
+		{"named", "devbox", "zed", bin, "opened Add the header in Zed on devbox", true},
+		{"no host known", "", "auto", bin, pathOnly, false},
+		{"off", "devbox", "off", bin, pathOnly, false},
+		{"named editor with no remote form", "devbox", "sublime", bin, pathOnly, false},
+		{"no editor here", "devbox", "auto", t.TempDir(), pathOnly, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := fixture()
+			f.data[api.MVersion] = api.VersionResult{API: api.Version, MachineID: "there", Home: "/home/berk"}
+			f.data[api.MSystemCheck] = api.SystemCheckResult{Host: "devbox", MachineID: "there"}
+			f.data[api.MConfigEditor] = api.EditorConfig{Name: "auto", Remote: c.remote, Known: knownEds}
+			f.data[api.MWorkspaceOpen] = api.WorkspaceOpenResult{Target: there, Folders: []string{there}}
+			m := New(func() (Conn, error) { return f, nil }, nil, OtherSocket(), SSHHost(c.host))
+			m.after = testAfter
+			m.now = func() time.Time { return galleryNow }
+			m.machine.localID = func() string { return "here" }
+			m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+			drive(t, m, m.Init(), 0)
+			m.editorEnv = func() (string, []string) { return c.editors, nil }
+			var ran [][]string
+			m.exec = func(args ...string) *exec.Cmd {
+				ran = append(ran, args)
+				return exec.Command("true")
+			}
+			key(t, m, "g")
+			selectRef(t, m, "shop/feat")
+			key(t, m, "o")
+			if m.flash != c.want || m.flashErr {
+				t.Fatalf("flash %q (error %v), want %q", m.flash, m.flashErr, c.want)
+			}
+			if c.ran != (len(ran) == 1) || (c.ran && !slices.Equal(ran[0], []string{"ws", "open", "shop/feat"})) {
+				t.Fatalf("ran %v, want ws open: %v", ran, c.ran)
+			}
+			if got := f.find(api.MWorkspaceOpen); len(got) != 1 || !strings.Contains(got[0], `"remote":true`) {
+				t.Fatalf("workspace.open: %v (the daemon must resolve no editor)", got)
+			}
+		})
 	}
 }

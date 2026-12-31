@@ -1,7 +1,8 @@
 // Package editor knows which code editors sulky can open a workspace in
 // and how each one is told to: which command it ships, where its app
 // bundle keeps that command, how it takes several folders and a file at a
-// line. The daemon detects what is installed (it runs on the machine whose
+// line, and (remote.go) whether it opens a folder on another machine over
+// SSH. The daemon detects what is installed (it runs on the machine whose
 // files are opened), picks the editor the person configured or the first
 // found, and hands clients a ready argv; clients only execute it.
 //
@@ -14,6 +15,7 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -76,6 +78,9 @@ type Editor struct {
 	// opens inside the project (JetBrains). Without it the file alone is
 	// passed (Xcode, BBEdit, Nova open a file, not a folder, in its window).
 	FileWithDir bool
+	// Remote is how the editor opens a folder on another machine over
+	// SSH (remote.go); RemoteNone: it cannot.
+	Remote RemoteForm
 }
 
 // vscodeFamily is the bundle layout shared by VS Code and its forks: the
@@ -100,19 +105,19 @@ func jetbrains(id, name, launcher string, apps ...Bundle) Editor {
 // comments): Nova's bundle identifier and command path; the rest was read
 // from each editor's documentation or install.
 var Editors = []Editor{
-	{ID: "vscode", Name: "VS Code", Bins: []string{"code"}, Roots: CodeWorkspace, Goto: GotoFlag,
+	{ID: "vscode", Name: "VS Code", Bins: []string{"code"}, Roots: CodeWorkspace, Goto: GotoFlag, Remote: RemoteVSCode,
 		Bundles: vscodeFamily("com.microsoft.VSCode", "Visual Studio Code.app", "code")},
 	// Grok Build is Cursor renamed (30 Nov 2026). The bundle kept Cursor's
 	// identifier, the random one its Electron toolchain made, and still
 	// ships a cursor command beside grok-build (read from 3.34.14).
 	// Installs from before the rename are a Cursor.app with only cursor.
-	{ID: "grokbuild", Name: "Grok Build", Bins: []string{"grok-build", "cursor"}, Roots: CodeWorkspace, Goto: GotoFlag,
+	{ID: "grokbuild", Name: "Grok Build", Bins: []string{"grok-build", "cursor"}, Roots: CodeWorkspace, Goto: GotoFlag, Remote: RemoteVSCode,
 		Bundles: append(vscodeFamily("com.todesktop.230313mzl4w4u92", "Grok Build.app", "grok-build"),
 			vscodeFamily("com.todesktop.230313mzl4w4u92", "Cursor.app", "cursor")...)},
-	{ID: "windsurf", Name: "Windsurf", Bins: []string{"windsurf"}, Roots: CodeWorkspace, Goto: GotoFlag,
+	{ID: "windsurf", Name: "Windsurf", Bins: []string{"windsurf"}, Roots: CodeWorkspace, Goto: GotoFlag, Remote: RemoteVSCode,
 		Bundles: vscodeFamily("com.exafunction.windsurf", "Windsurf.app", "windsurf")},
 	// Zed's command opens several folders in one window and takes file:line.
-	{ID: "zed", Name: "Zed", Bins: []string{"zed"}, Roots: Folders, Goto: GotoColon,
+	{ID: "zed", Name: "Zed", Bins: []string{"zed"}, Roots: Folders, Goto: GotoColon, Remote: RemoteZed,
 		Bundles: []Bundle{{ID: "dev.zed.Zed", App: "Zed.app", CLI: "Contents/MacOS/cli"}}},
 	{ID: "vscodium", Name: "VSCodium", Bins: []string{"codium", "vscodium"}, Roots: CodeWorkspace, Goto: GotoFlag,
 		Bundles: vscodeFamily("com.vscodium", "VSCodium.app", "codium")},
@@ -186,6 +191,22 @@ type Found struct {
 	// App is the bundle's folder, "" for an editor found along PATH
 	// without one.
 	App string
+}
+
+// AppDirs are the folders that hold macOS apps (nil on other systems).
+// SULKY_TEST_EDITOR_APPS is for tests only: a list of folders instead
+// ("-": none), so a test never finds the editors of the machine it runs on.
+func AppDirs() []string {
+	if v, ok := os.LookupEnv("SULKY_TEST_EDITOR_APPS"); ok {
+		if v == "-" || v == "" {
+			return nil
+		}
+		return filepath.SplitList(v)
+	}
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	return []string{"/Applications", paths.ExpandHome("~/Applications")}
 }
 
 // Detect finds the installed editors, in the order of Editors. path is a

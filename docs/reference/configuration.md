@@ -19,6 +19,7 @@ conflict_check = "5m"           # how often the git check runs: overlapping chan
 [editor]
 name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
 command = ""                    # replaces the named editor's command, e.g. "code-insiders" with name = "vscode"
+remote  = "auto"                # the editor for a daemon on another machine: "auto", "off", or vscode, grokbuild, windsurf, zed
 
 [notify]
 macos        = true
@@ -136,14 +137,15 @@ Durations use Go syntax (`90s`, `10m`, `1h30m`).
 
 ## `[editor]`
 
-The editor that Open in Editor (the app's ⌘O, `o` in `sulky ui`, `sulky ws open`) starts. The daemon looks for editors on its own machine, along `[daemon] path` and in `/Applications` and `~/Applications`, and hands clients a ready command line; a client runs it where the daemon runs, so with a daemon on another machine there is no editor to open (the app turns Open in Editor off then). Detection runs no code from a repo.
+The editor that Open in Editor (the app's ⌘O, `o` in `sulky ui`, `sulky ws open`) starts. The daemon looks for editors on its own machine, along `[daemon] path` and in `/Applications` and `~/Applications`, and hands clients a ready command line; a client runs it where the daemon runs, so with a daemon on another machine that command is of no use: `remote` says which editor of the client's own machine opens the files there instead. Detection runs no code from a repo.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `name` | `"auto"` | `"auto"` takes the first editor found, in this order: VS Code, Grok Build, Windsurf, Zed, VSCodium, Sublime Text, JetBrains, Nova, BBEdit, Xcode. Or an editor id: `vscode`, `grokbuild`, `windsurf`, `vscodium`, `zed`, `sublime`, `idea`, `webstorm`, `pycharm`, `goland`, `rustrover`, `phpstorm`, `clion`, `rubymine`, `datagrip`, `nova`, `bbedit`, `xcode`. An unknown name is refused when the file loads, `cursor` too: Cursor is now Grok Build, write `grokbuild`. A named editor that is not installed counts as none found: Open in Editor is off, it does not fall back to another |
 | `command` | – | the command to run instead of the editor's own, a name looked up along `path` or a path (`code-insiders`, `/opt/bin/zed`). It needs a `name`, since the editor decides how a folder and a line are passed |
+| `remote` | `"auto"` | the editor that opens the workspace of a daemon on another machine, looked up on the machine the client runs on (not the daemon's), over SSH to the host the person configured in the app. `"auto"` takes the first installed editor that can, in the order above: VS Code, Grok Build, Windsurf or Zed. `"off"` never opens files on another machine. Or one of `vscode`, `grokbuild`, `windsurf`, `zed`; any other editor is refused when the file loads, since it cannot open files on another machine (VSCodium and Sublime Text have no remote form, a JetBrains IDE needs Gateway, whose link wants more than an SSH alias). A named editor that is not installed there counts as none. Clients read it from `config.editor`; the daemon does not use it |
 
-How an editor is told what to open: the VS Code family takes `--goto file:line`, and a workspace with several repos opens through a generated `.code-workspace` file; Zed and Sublime Text take each repo's folder (`file:line` for the line) and show them in one window; the JetBrains IDEs, Nova, BBEdit and Xcode take the workspace folder, or only the file (`--line N`, `-l N`, `+N`, as each one writes it). An app that ships no command opens through `open -a`, without the line. `sulky ws open --editor <id>` overrides the setting for one call. The app's Settings › Daemon edits the same keys; an editor installed meanwhile is found within 30 seconds.
+How an editor is told what to open: the VS Code family takes `--goto file:line`, and a workspace with several repos opens through a generated `.code-workspace` file; Zed and Sublime Text take each repo's folder (`file:line` for the line) and show them in one window; the JetBrains IDEs, Nova, BBEdit and Xcode take the workspace folder, or only the file (`--line N`, `-l N`, `+N`, as each one writes it). An app that ships no command opens through `open -a`, without the line. `sulky ws open --editor <id>` overrides the setting for one call. Over SSH, VS Code, Grok Build and Windsurf take `--remote ssh-remote+<host>` before the same folder and `--goto file:line`, with the generated `.code-workspace` file for several repos; Zed takes `ssh://<host>/<path>` for each folder and `ssh://<host>/<file>:<line>` for the file. `sulky ws open` and `o` in `sulky ui` use it when the app set `SULKY_SSH_HOST` in their terminal, else they print the path on the daemon's machine. The app's Settings › Daemon edits the same keys; an editor installed meanwhile is found within 30 seconds.
 
 ## `[notify]`
 

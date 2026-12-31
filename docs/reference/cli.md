@@ -456,7 +456,7 @@ Open a workspace in your editor
 sulky ws open <workspace> [<path>[:<line>]] [flags]
 ```
 
-Opens it in the editor the daemon found on this machine or \[editor] in config.toml names: VS Code, Grok Build, Windsurf, VSCodium, Zed, Sublime Text, the JetBrains IDEs, Nova, BBEdit or Xcode. A workspace with several repos opens as one window where the editor can. With a path it opens that file too, with :&lt;line&gt; at that line. --editor takes one of them for this call.
+Opens it in the editor the daemon found on this machine or \[editor] in config.toml names: VS Code, Grok Build, Windsurf, VSCodium, Zed, Sublime Text, the JetBrains IDEs, Nova, BBEdit or Xcode. A workspace with several repos opens as one window where the editor can. With a path it opens that file too, with :&lt;line&gt; at that line. --editor takes one of them for this call. For a daemon on another machine the editor is one installed here that can open files over SSH (VS Code, Grok Build, Windsurf, Zed; \[editor] remote picks one), told the SSH host by SULKY\_SSH\_HOST, which the app sets in the terminals it opens for that daemon; without it, or without such an editor, the paths there are printed.
 
 Flags:
 
@@ -786,7 +786,7 @@ Hand a session over to continue it outside sulky
 sulky s handoff <target> [flags]
 ```
 
-Waits for the current turn to end, then prints the command that resumes the session in a terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back.
+Waits for the current turn to end, then prints the command that resumes the session in a terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back. For a daemon on another machine the command runs there; where SULKY\_SSH\_HOST names its SSH host, the line that runs it from here is printed too.
 
 Flags:
 

@@ -889,6 +889,9 @@
         "name_label": {
           "type": "string"
         },
+        "remote": {
+          "type": "string"
+        },
         "resolved": {
           "anyOf": [
             {
@@ -902,6 +905,7 @@
       },
       "required": [
         "name",
+        "remote",
         "available",
         "found",
         "known"
@@ -918,6 +922,9 @@
         },
         "path": {
           "type": "string"
+        },
+        "remote": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -939,6 +946,16 @@
           ]
         },
         "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remote": {
           "anyOf": [
             {
               "type": "string"
@@ -7806,6 +7823,9 @@
         "path": {
           "type": "string"
         },
+        "remote": {
+          "type": "boolean"
+        },
         "repo": {
           "type": "string"
         },
@@ -7829,11 +7849,23 @@
             "null"
           ]
         },
+        "code_workspace": {
+          "type": "string"
+        },
         "editor": {
           "type": "string"
         },
         "file": {
           "type": "string"
+        },
+        "folders": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "line": {
           "type": "integer"

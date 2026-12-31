@@ -28,6 +28,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
+	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/terminal"
@@ -226,7 +227,12 @@ type Model struct {
 	// (remote.go), read when one is added; nil for a local daemon.
 	attPlan []remoteAtt
 	machine machine // where the daemon runs (board 932)
-	picker  *picker
+	// sshHost is the SSH host that reaches a remote daemon (SULKY_SSH_HOST,
+	// set by the app); "" when none is known. editorEnv is where editors
+	// are looked up on this machine.
+	sshHost   string
+	editorEnv func() (path string, appDirs []string)
+	picker    *picker
 	// harnesses: harness.list, for what a workspace proposal would start
 	// (its agent's billing and model names); asked once one is in the inbox.
 	harnesses      []api.HarnessInfo
@@ -371,7 +377,8 @@ func New(dial Dialer, execFn ExecFunc, opts ...Option) *Model {
 		folded:        map[string]bool{}, plannerOpen: map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
 		turns:    map[string]*turnFacts{},
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
-		machine: machine{localID: localID},
+		machine:   machine{localID: localID},
+		editorEnv: func() (string, []string) { return editor.LocalPath(), editor.AppDirs() },
 	}
 	for _, o := range opts {
 		o(m)
@@ -2302,7 +2309,7 @@ func (m *Model) workspaceKey(key string, it item) tea.Cmd {
 		return m.execAttach("ws", "run", it.ref)
 	case "o":
 		if m.remote() {
-			return m.openThere(it.ref)
+			return m.openThere(it.ref, wsTitle(it.ws))
 		}
 		if !m.editorAvailable() {
 			return flash("no editor found – set [editor] in config.toml", true)
