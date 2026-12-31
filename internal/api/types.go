@@ -1470,10 +1470,13 @@ type NotifyConfig struct {
 	// NtfyURL is shown without user info and query values, which may hold
 	// a token; the topic in the path is the secret ntfy relies on, and the
 	// person needs to see it. Send a whole new URL to change it.
-	NtfyURL     string          `json:"ntfy_url,omitempty"`
-	NtfyDetails bool            `json:"ntfy_details,omitempty"` // agent text and commands to ntfy too
-	MinInterval string          `json:"min_interval"`           // between two notifications of one session
-	Projects    map[string]bool `json:"projects"`               // project id → notify
+	NtfyURL     string `json:"ntfy_url,omitempty"`
+	NtfyDetails bool   `json:"ntfy_details,omitempty"` // agent text and commands to ntfy too
+	// NtfyTokenSet: the key store holds a bearer token for the ntfy server
+	// (NotifyPatch.NtfyToken). The token itself never comes back.
+	NtfyTokenSet bool            `json:"ntfy_token_set,omitempty"`
+	MinInterval  string          `json:"min_interval"` // between two notifications of one session
+	Projects     map[string]bool `json:"projects"`     // project id → notify
 	// Claimed: a client holds notify.claim, so Notification Center is left
 	// to it (ntfy is not).
 	Claimed bool `json:"claimed,omitempty"`
@@ -1482,9 +1485,13 @@ type NotifyConfig struct {
 // NotifyPatch changes what it names: nil stays, an empty string removes
 // the key (back to its default). Projects changes only the projects given.
 type NotifyPatch struct {
-	MacOS       *bool           `json:"macos,omitempty"`
-	NtfyURL     *string         `json:"ntfy_url,omitempty"`
-	NtfyDetails *bool           `json:"ntfy_details,omitempty"`
+	MacOS       *bool   `json:"macos,omitempty"`
+	NtfyURL     *string `json:"ntfy_url,omitempty"`
+	NtfyDetails *bool   `json:"ntfy_details,omitempty"`
+	// NtfyToken is write-only: a bearer token for a private ntfy server,
+	// stored in the daemon's key store (never config.toml) and sent as
+	// `Authorization: Bearer`. An empty string removes it.
+	NtfyToken   *string         `json:"ntfy_token,omitempty"`
 	MinInterval *string         `json:"min_interval,omitempty"`
 	Projects    map[string]bool `json:"projects,omitempty"`
 }

@@ -80,6 +80,10 @@ type Notifier struct {
 	// App is sulky.app's executable when the daemon runs from inside the
 	// app, else "": Notification Center posts then go through it (MacOS).
 	App string
+	// NtfyToken returns the bearer token for the ntfy server from the key
+	// store, "" for none. Asked each time senders are built, so a token set
+	// or removed applies to the next notification. nil: none.
+	NtfyToken func() string
 
 	mu       sync.Mutex
 	pending  map[string]bool
@@ -444,7 +448,15 @@ func (n *Notifier) senders(cfg *config.Config) []Sender {
 	if n.Senders != nil {
 		return n.Senders(cfg)
 	}
-	return DefaultSenders(cfg, n.App, n.Log)
+	out := DefaultSenders(cfg, n.App, n.Log)
+	if n.NtfyToken != nil {
+		for _, s := range out {
+			if t, ok := s.(*Ntfy); ok {
+				t.Token = n.NtfyToken()
+			}
+		}
+	}
+	return out
 }
 
 // Test sends a test notification the way a real one goes: an event on the
@@ -737,10 +749,13 @@ func appleQuote(s string) string {
 	return `"` + s + `"`
 }
 
-// Ntfy publishes to an ntfy topic URL.
+// Ntfy publishes to an ntfy topic URL. A Token is sent as a bearer token
+// and wins over user info in the URL (which Go's client would send as
+// Basic auth when no Authorization header is set).
 type Ntfy struct {
 	URL     string
 	Details bool
+	Token   string
 	Client  *http.Client
 }
 
@@ -759,6 +774,9 @@ func (t *Ntfy) Send(ctx context.Context, n Notification) error {
 	req.Header.Set("Priority", n.Priority)
 	if len(n.Tags) > 0 {
 		req.Header.Set("Tags", strings.Join(n.Tags, ","))
+	}
+	if t.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+t.Token)
 	}
 	c := t.Client
 	if c == nil {

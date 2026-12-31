@@ -2694,6 +2694,9 @@
         "ntfy_details": {
           "type": "boolean"
         },
+        "ntfy_token_set": {
+          "type": "boolean"
+        },
         "ntfy_url": {
           "type": "string"
         },
@@ -2740,6 +2743,16 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ntfy_token": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"

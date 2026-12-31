@@ -3025,14 +3025,16 @@ public struct NotifyConfig: Codable, Sendable, Equatable {
     public var macos: Bool
     public var ntfyUrl: String
     public var ntfyDetails: Bool
+    public var ntfyTokenSet: Bool
     public var minInterval: String
     public var projects: [String: Bool]
     public var claimed: Bool
 
-    public init(macos: Bool = false, ntfyUrl: String = "", ntfyDetails: Bool = false, minInterval: String = "", projects: [String: Bool] = [:], claimed: Bool = false) {
+    public init(macos: Bool = false, ntfyUrl: String = "", ntfyDetails: Bool = false, ntfyTokenSet: Bool = false, minInterval: String = "", projects: [String: Bool] = [:], claimed: Bool = false) {
         self.macos = macos
         self.ntfyUrl = ntfyUrl
         self.ntfyDetails = ntfyDetails
+        self.ntfyTokenSet = ntfyTokenSet
         self.minInterval = minInterval
         self.projects = projects
         self.claimed = claimed
@@ -3042,6 +3044,7 @@ public struct NotifyConfig: Codable, Sendable, Equatable {
         case macos
         case ntfyUrl = "ntfy_url"
         case ntfyDetails = "ntfy_details"
+        case ntfyTokenSet = "ntfy_token_set"
         case minInterval = "min_interval"
         case projects
         case claimed
@@ -3052,6 +3055,7 @@ public struct NotifyConfig: Codable, Sendable, Equatable {
         macos = try c.decodeIfPresent(Bool.self, forKey: .macos) ?? false
         ntfyUrl = try c.decodeIfPresent(String.self, forKey: .ntfyUrl) ?? ""
         ntfyDetails = try c.decodeIfPresent(Bool.self, forKey: .ntfyDetails) ?? false
+        ntfyTokenSet = try c.decodeIfPresent(Bool.self, forKey: .ntfyTokenSet) ?? false
         minInterval = try c.decodeIfPresent(String.self, forKey: .minInterval) ?? ""
         projects = try c.decodeIfPresent([String: Bool].self, forKey: .projects) ?? [:]
         claimed = try c.decodeIfPresent(Bool.self, forKey: .claimed) ?? false
@@ -3062,13 +3066,15 @@ public struct NotifyPatch: Codable, Sendable, Equatable {
     public var macos: Bool?
     public var ntfyUrl: String?
     public var ntfyDetails: Bool?
+    public var ntfyToken: String?
     public var minInterval: String?
     public var projects: [String: Bool]
 
-    public init(macos: Bool? = nil, ntfyUrl: String? = nil, ntfyDetails: Bool? = nil, minInterval: String? = nil, projects: [String: Bool] = [:]) {
+    public init(macos: Bool? = nil, ntfyUrl: String? = nil, ntfyDetails: Bool? = nil, ntfyToken: String? = nil, minInterval: String? = nil, projects: [String: Bool] = [:]) {
         self.macos = macos
         self.ntfyUrl = ntfyUrl
         self.ntfyDetails = ntfyDetails
+        self.ntfyToken = ntfyToken
         self.minInterval = minInterval
         self.projects = projects
     }
@@ -3077,6 +3083,7 @@ public struct NotifyPatch: Codable, Sendable, Equatable {
         case macos
         case ntfyUrl = "ntfy_url"
         case ntfyDetails = "ntfy_details"
+        case ntfyToken = "ntfy_token"
         case minInterval = "min_interval"
         case projects
     }
@@ -3086,6 +3093,7 @@ public struct NotifyPatch: Codable, Sendable, Equatable {
         macos = try c.decodeIfPresent(Bool.self, forKey: .macos)
         ntfyUrl = try c.decodeIfPresent(String.self, forKey: .ntfyUrl)
         ntfyDetails = try c.decodeIfPresent(Bool.self, forKey: .ntfyDetails)
+        ntfyToken = try c.decodeIfPresent(String.self, forKey: .ntfyToken)
         minInterval = try c.decodeIfPresent(String.self, forKey: .minInterval)
         projects = try c.decodeIfPresent([String: Bool].self, forKey: .projects) ?? [:]
     }
