@@ -209,19 +209,22 @@ struct AttachmentChip: View {
     /// daemon's machine; nil names no machine (a paste too large for any
     /// daemon, or a host not known yet).
     static func reason(_ r: RemoteRefusal, host: String?) -> String {
-        func size(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+        func size(_ n: Int) -> String { UploadSizeWords.size(n) }
         switch r {
-        case .tooLarge(let n):
-            return host.map { String(localized: "too large for \($0) · \(size(n))", comment: "Refused attachment chip: over the daemon's image or text limit") }
-                ?? String(localized: "too large to send · \(size(n))", comment: "Refused attachment chip: over the image or text limit")
-        case .notPictureOrText:
-            return String(localized: "not a picture or text – uploads come later", comment: "Refused attachment chip: a binary file for a daemon on another machine")
-        case .folder:
-            return String(localized: "a folder – uploads come later", comment: "Refused attachment chip: a folder for a daemon on another machine")
         case .unreadable:
             return String(localized: "can't be read", comment: "Refused attachment chip: the file could not be read on this Mac")
-        case .overTotal(let n):
-            return String(localized: "over 20 MB with the others · \(size(n))", comment: "Refused attachment chip: the prompt's attachments would pass 20 MB")
+        case .overLimit(let n, let limit):
+            if let host, limit > 0 {
+                return String(localized: "over \(host)’s \(size(limit)) limit · \(size(n))", comment: "Refused attachment chip: over the most one file may be on the daemon's machine; the machine, the limit, the file's size")
+            }
+            return String(localized: "too large to send · \(size(n))", comment: "Refused attachment chip: over the image or text limit")
+        case .overQuota(let n, let limit, let used):
+            guard let used else {
+                return String(localized: "over this workspace’s \(size(limit)) · \(size(n))", comment: "Refused attachment chip: a folder over what the workspace's upload quota holds; the quota, the folder's size")
+            }
+            return String(localized: "over this workspace’s \(size(limit)) · \(size(used)) used, \(size(n)) more", comment: "Refused attachment chip: over what the workspace's upload quota still holds; the quota, what it holds, the file's size")
+        case .noWorkspace:
+            return String(localized: "attach it once the workspace exists", comment: "Refused attachment chip: files for a daemon on another machine upload to the workspace, which a new workspace does not have yet")
         }
     }
 }
@@ -424,21 +427,20 @@ struct ComposerChips: View {
     @State private var editing: UUID?
 
     var body: some View {
-        if !c.attachments.isEmpty || !c.refused.isEmpty || !c.runs.isEmpty || !c.pastes.isEmpty {
+        if !c.attachments.isEmpty || !c.uploads.isEmpty || !c.runs.isEmpty || !c.pastes.isEmpty {
             let roots = (model.session.row?.workspace.repos.map(\.path) ?? []) + [model.session.row?.workspace.path ?? ""].filter { !$0.isEmpty }
             let local = model.filesAreLocal
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                // Wraps: uploads and refusals bring long words with them.
+                ChipFlow(spacing: 6, itemWidth: 720) {
                     ForEach(Array(c.attachments.enumerated()), id: \.offset) { i, a in
                         AttachmentChip(name: a.name.isEmpty ? (a.path as NSString).lastPathComponent : a.name,
                                        how: AttachmentChip.how(a, roots: roots, local: local), thumbnail: AttachmentChip.thumbnail(a, local: local)) {
                             if c.attachments.indices.contains(i) { c.attachments.remove(at: i) }
                         }
                     }
-                    ForEach(c.refused) { r in
-                        AttachmentChip(name: r.name, how: AttachmentChip.reason(r.reason, host: local ? nil : model.remoteHost), refused: true) {
-                            c.removeRefused([r.id])
-                        }
+                    ForEach(c.uploads.items) { item in
+                        UploadChip(item: item, host: local ? nil : model.remoteHost, retry: { c.uploads.retry(item.id) }, remove: { c.uploads.remove(item.id) })
                     }
                     ForEach(c.runs) { r in
                         ComposerChip(symbol: "terminal", name: r.command, how: Self.how(r), mono: true) { c.removeRun(r.id) }
@@ -667,6 +669,9 @@ private struct ComposerStatusLine: View {
             Text("Listening · \(c.dictation.language) · ⇧⌘D stops · Esc discards", comment: "Composer hints while dictating").lineLimit(1)
         } else if f.handedOff {
             EmptyView()
+        } else if c.sendsWhenUploadsFinish {
+            // Not a key hint: it says where the message is, so it never drops.
+            UploadQueuedNote(fraction: c.uploads.fraction)
         } else if f.resets > 0 {
             Text("sends at \(clockTime(unixSeconds: f.resets)), when the limit resets · Esc cancels", comment: "Composer hint while rate limited").lineLimit(1)
         } else if f.stalled, c.mode != .shell, c.mode != .memory, c.editingQueued == nil {

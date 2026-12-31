@@ -474,10 +474,12 @@ extension AppModel {
 
 extension ComposerModel {
     /// The draft as it goes out: while the chip names a subagent, a line
-    /// about it first (text only, no API).
+    /// about it first (text only, no API); a folder uploaded as a tar adds
+    /// the note on unpacking it (board 404).
     var sentText: String {
-        guard create == nil, let app, app.session.ref == ref, let task = app.laneMention else { return promptText }
-        return Self.mentioning(task, promptText)
+        var text = promptText
+        if create == nil, let app, app.session.ref == ref, let task = app.laneMention { text = Self.mentioning(task, promptText) }
+        return UploadPlan.text(text, notes: uploads.notes)
     }
 
     static func mentioning(_ task: String, _ prompt: String) -> String {

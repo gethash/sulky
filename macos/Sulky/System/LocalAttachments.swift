@@ -7,17 +7,39 @@ import UniformTypeIdentifiers
 /// (board 404; the rule: `RemoteAttach`). Runs off the main thread: a file
 /// is stat'ed first and never read past `RemoteAttach.readCap`.
 nonisolated enum LocalAttachments {
-    /// The file at `url` as an attachment with its content, or why it stays here.
-    static func read(_ url: URL) -> RemoteOutcome {
-        let name = url.lastPathComponent
+    /// How a file from this Mac goes.
+    enum Read: Equatable, Sendable {
+        /// Within the prompt: a picture or text that fits.
+        case content(Attachment)
+        /// To the workspace first, as it is; its size.
+        case upload(bytes: Int)
+        /// To the workspace first, as one tar.
+        case folder
+        case refused(RemoteRefusal)
+    }
+
+    /// The file at `url` as content, an upload or a refusal. Only a file
+    /// small enough to be a picture or text is read.
+    static func read(_ url: URL) -> Read {
         let probe = probe(url)
-        if let refusal = RemoteAttach.refusal(before: probe) { return .refused(refusal) }
+        switch RemoteAttach.route(before: probe) {
+        case .refused(let reason): return .refused(reason)
+        case .folder: return .folder
+        case .upload:
+            guard case .file(let bytes) = probe else { return .refused(.unreadable) }
+            return .upload(bytes: bytes)
+        case .read: break
+        }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return .refused(.unreadable) }
         defer { try? handle.close() }
         // One byte past the cap tells a file that grew since the stat.
         guard let data = try? handle.read(upToCount: RemoteAttach.readCap + 1) ?? Data() else { return .refused(.unreadable) }
-        if data.count > RemoteAttach.readCap { return .refused(.tooLarge(bytes: data.count)) }
-        return RemoteAttach.decide(name: name, data: data, convert: png)
+        if data.count > RemoteAttach.readCap { return .upload(bytes: data.count) }
+        switch RemoteAttach.decide(name: url.lastPathComponent, data: data, convert: png) {
+        case .accepted(let a): return .content(a)
+        case .upload: return .upload(bytes: data.count)
+        case .refused(let reason): return .refused(reason)
+        }
     }
 
     /// What `url` is after symlinks, without opening it: a FIFO or a
@@ -28,6 +50,12 @@ nonisolated enum LocalAttachments {
         if v.isDirectory == true { return .folder }
         guard v.isRegularFile == true else { return .other }
         return .file(bytes: v.fileSize ?? 0)
+    }
+
+    /// A file's size in bytes (0 when it cannot be stat'ed).
+    static func size(_ url: URL) -> Int {
+        if case .file(let bytes) = probe(url) { return bytes }
+        return 0
     }
 
     /// TIFF or HEIC as PNG, the first image only; nil when ImageIO cannot read it.

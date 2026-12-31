@@ -1,0 +1,274 @@
+import Foundation
+import SulkyKit
+import Testing
+@testable import Sulky
+
+/// Files from this Mac uploaded for a daemon on another machine (board 404),
+/// against a stand-in for the daemon's four calls: what goes as content
+/// and what uploads, the chips' phases, Retry where the daemon holds the
+/// file, what a refusal looks like, and ↩ while uploads run. The rules are
+/// in SulkyCoreTests (RemoteAttachTests, UploadPlanTests, TarArchiveTests).
+@MainActor
+struct UploadsTests {
+    private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01])
+
+    /// The composer holds its model weakly: the tests keep it here.
+    private let app: AppModel
+
+    init() {
+        var devbox = Fixtures.doctor
+        (devbox.host, devbox.machineId) = ("devbox.lan", "0123456789abcdef0123456789abcdef")
+        app = AppModel.staged(status: Fixtures.status, inbox: [], selected: "shop/checkout-v2", system: devbox)
+        app.settings.useExternalDaemon = true
+    }
+
+    private func composer(_ fake: FakeUploadDaemon) -> ComposerModel {
+        let c = ComposerModel(ref: "shop/checkout-v2", app: app)
+        c.uploads.transport = { fake }
+        return c
+    }
+
+    private func scratch() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "uploads-test-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// A file just over what a picture may be: it uploads without being read as content.
+    private func big(_ dir: URL, _ name: String = "build.log", bytes: Int = 6 << 20) throws -> URL {
+        let url = dir.appending(path: name)
+        try Data(repeating: 0x61, count: bytes).write(to: url)
+        return url
+    }
+
+    private func allReady(_ c: ComposerModel) -> Bool {
+        !c.uploads.isEmpty && c.uploads.items.allSatisfy { $0.phase == .ready }
+    }
+
+    /// Pictures and text go as content, as before; a PDF, a log over 1 MB
+    /// and a folder upload while you type, and what the prompt then holds
+    /// is their paths on the daemon's machine and a note for the folder.
+    @Test func contentGoesAlongAndTheRestUploads() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let named: [(String, Data)] = [
+            ("rounding.txt", Data("19.99 + 3.80 = 23.79\n".utf8)),
+            ("checkout-mobile.png", Self.png),
+            ("invoice.pdf", Data("%PDF-1.7\n\u{0}\u{1}".utf8)),
+            ("build.log", Data(repeating: 0x61, count: AttachmentRule.maxText + 1)),
+        ]
+        for (name, data) in named { try data.write(to: dir.appending(path: name)) }
+        try FileManager.default.createDirectory(at: dir.appending(path: "assets"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: dir.appending(path: "assets/a.txt"))
+
+        let fake = FakeUploadDaemon()
+        let c = composer(fake)
+        await c.attachFiles(named.map { dir.appending(path: $0.0) } + [dir.appending(path: "assets")])
+
+        #expect(c.attachments.map(\.name) == ["rounding.txt", "checkout-mobile.png"])
+        #expect(c.uploads.items.map(\.name) == ["invoice.pdf", "build.log", "assets/"])
+        #expect(c.uploads.items.map(\.kind) == [.file, .file, .folder])
+        try await waitUntil("all uploads ready") { allReady(c) }
+
+        let held = await fake.committed.values.map(\.name).sorted()
+        #expect(held == ["assets.tar", "build.log", "invoice.pdf"])
+        #expect(await fake.openCount() == 0)
+        let paths = c.promptAttachments.map(\.path)
+        #expect(paths.count == 5 && paths.filter { $0.isEmpty }.count == 2)
+        #expect(paths.contains { $0.hasSuffix("-invoice.pdf") } && paths.contains { $0.hasSuffix("-assets.tar") })
+        #expect(c.uploads.gate == .clear && c.uploads.strip == .none)
+
+        c.setDraft("Compare the invoice")
+        #expect(c.canSend)
+        #expect(c.sentText.hasPrefix("Compare the invoice\n\nThe folder assets is attached as the tar archive .sulky/uploads/"))
+        #expect(c.sentText.contains("tar -xf .sulky/uploads/") && c.sentText.hasSuffix("-C .sulky/uploads`; the files are then in .sulky/uploads/assets/."))
+    }
+
+    /// A lost connection leaves a failed chip that blocks sending; Retry
+    /// continues where the daemon holds the file instead of beginning again.
+    @Test func retryContinuesWhereTheDaemonHoldsTheFile() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = try big(dir)
+        let fake = FakeUploadDaemon()
+        await fake.configure(failPutAt: 1)
+        let c = composer(fake)
+        c.setDraft("Run the log through it")
+        await c.attachFiles([file])
+
+        try await waitUntil("the upload failed") { c.uploads.items.first?.phase == .failed }
+        let item = try #require(c.uploads.items.first)
+        #expect(item.failure == .lost && item.sent == 2 << 20 && item.total == 6 << 20)
+        #expect(c.uploads.gate == .blocked && !c.canSend)
+        #expect(c.uploads.strip == .blocked(failed: 1, refused: 0))
+        #expect(UploadWords.how(item) == "upload failed · connection lost")
+
+        c.uploads.retry(item.id)
+        try await waitUntil("the upload is ready") { allReady(c) }
+        #expect(await fake.beginCount() == 1)
+        #expect(await fake.putOffsets == [0, 2 << 20, 2 << 20, 4 << 20])
+        #expect(c.canSend && c.promptAttachments.count == 1)
+    }
+
+    /// When the daemon dropped the upload meanwhile, Retry begins it again.
+    @Test func retryBeginsAgainWhenTheDaemonForgot() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        await fake.configure(failPutAt: 1, forgetOnFail: true)
+        let c = composer(fake)
+        await c.attachFiles([try big(dir)])
+        try await waitUntil("the upload failed") { c.uploads.items.first?.phase == .failed }
+        c.uploads.retry(c.uploads.items[0].id)
+        try await waitUntil("the upload is ready") { allReady(c) }
+        #expect(await fake.beginCount() == 2)
+        #expect(await fake.committed.values.first?.data.count == 6 << 20)
+    }
+
+    /// A file over the daemon's limit, or over what the workspace's quota
+    /// holds, stays as a refused chip with its reason; it blocks sending
+    /// until × removes it.
+    @Test func theDaemonRefusesWhatIsTooLarge() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        await fake.configure(max: 5 << 20)
+        let c = composer(fake)
+        c.setDraft("Run the migration")
+        await c.attachFiles([try big(dir, "dump.sql", bytes: 6 << 20)])
+        try await waitUntil("refused") { c.uploads.items.first?.phase == .refused }
+        let limit = try #require(c.uploads.items.first)
+        #expect(limit.refusal == .overLimit(bytes: 6 << 20, limit: 5 << 20))
+        #expect(UploadWords.how(limit, host: "devbox") == "over devbox’s 5 MB limit · 6 MB")
+
+        await fake.configure(max: 200 << 20, quota: 1 << 30, used: (1 << 30) - (4 << 20))
+        await c.attachFiles([try big(dir, "export.zip", bytes: 6 << 20)])
+        try await waitUntil("refused by quota") { c.uploads.items.count == 2 && c.uploads.items[1].phase == .refused }
+        let quota = c.uploads.items[1]
+        #expect(quota.refusal == .overQuota(bytes: 6 << 20, limit: 1 << 30, used: (1 << 30) - (4 << 20)))
+        #expect(UploadWords.how(quota, host: "devbox") == "over this workspace’s 1 GB · 1020 MB used, 6 MB more")
+
+        #expect(c.uploads.strip == .blocked(failed: 0, refused: 2) && !c.canSend)
+        #expect(UploadWords.blocked(failed: 1, refused: 2, host: "devbox") == "1 upload failed and 2 files are too large for devbox – Retry, or remove them to send")
+        c.uploads.remove(limit.id)
+        c.uploads.remove(quota.id)
+        #expect(c.uploads.isEmpty && c.canSend)
+    }
+
+    /// × on a running upload cancels it and tells the daemon.
+    @Test func removingARunningUploadAbortsIt() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        await fake.pause()
+        let c = composer(fake)
+        await c.attachFiles([try big(dir)])
+        try await waitUntil("begun") { await fake.beginCount() == 1 }
+        c.uploads.remove(c.uploads.items[0].id)
+        #expect(c.uploads.isEmpty)
+        await fake.resume()
+        try await waitUntil("aborted") { await fake.aborted == ["up1"] }
+        let open = await fake.openCount()
+        let committed = await fake.committed
+        #expect(open == 0 && committed.isEmpty)
+    }
+
+    /// ↩ while an upload runs: the message waits, Esc takes it back, and
+    /// what waits goes out by itself with the last commit.
+    @Test func returnWaitsForTheLastUpload() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        await fake.pause()
+        let c = composer(fake)
+        c.setDraft("Run the log through it")
+        await c.attachFiles([try big(dir)])
+        try await waitUntil("begun") { await fake.beginCount() == 1 }
+        #expect(c.uploads.gate == .wait && c.canSend)
+
+        #expect(await c.send() == false)
+        #expect(c.sendsWhenUploadsFinish)
+        #expect(c.escape() && !c.sendsWhenUploadsFinish)
+
+        _ = await c.send()
+        var sent = false
+        c.queuedSend = { sent = true }
+        await fake.resume()
+        try await waitUntil("the queued message goes out") { sent }
+        #expect(!c.sendsWhenUploadsFinish && allReady(c))
+    }
+
+    /// A paste over the image limit uploads for a daemon elsewhere; for one
+    /// here it stays a refused chip, as before.
+    @Test func aLargePasteUploads() async throws {
+        let fake = FakeUploadDaemon()
+        let c = composer(fake)
+        let paste = Self.png + Data(repeating: 0, count: AttachmentRule.maxImage)
+        c.attachPasted(paste, name: "pasted-image.png")
+        #expect(c.uploads.items.first?.kind == .paste)
+        try await waitUntil("ready") { allReady(c) }
+        #expect(await fake.committed.values.first?.data == paste)
+
+        let local = AppModel.staged(status: Fixtures.status, inbox: [])
+        let here = ComposerModel(ref: "shop/checkout-v2", app: local)
+        here.attachPasted(paste, name: "pasted-image.png")
+        #expect(here.uploads.items.first?.refusal == .overLimit(bytes: paste.count, limit: 0))
+        #expect(here.uploads.items.first.map { UploadWords.how($0) } == "too large to send · 5 MB")
+    }
+
+    /// A new workspace has no folder to upload to: its file chip says so.
+    @Test func aNewWorkspaceHasNothingToUploadTo() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        let c = composer(fake)
+        c.create = { _, _ in true }
+        await c.attachFiles([try big(dir)])
+        #expect(c.uploads.items.map(\.refusal) == [.noWorkspace])
+        #expect(await fake.beginCount() == 0)
+    }
+
+    /// A folder over the quota is refused before it is packed.
+    @Test func aFolderOverTheQuotaIsRefusedBeforePacking() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let folder = dir.appending(path: "node_modules")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Sparse: no space is used, the size is.
+        let handle = try { () -> FileHandle in
+            FileManager.default.createFile(atPath: folder.appending(path: "big.bin").path, contents: nil)
+            return try FileHandle(forWritingTo: folder.appending(path: "big.bin"))
+        }()
+        try handle.truncate(atOffset: UInt64(ComposerUploads.folderLimit) + 1)
+        try handle.close()
+
+        let c = composer(FakeUploadDaemon())
+        await c.attachFiles([folder])
+        try await waitUntil("refused") { c.uploads.items.first?.phase == .refused }
+        let item = try #require(c.uploads.items.first)
+        #expect(item.kind == .folder && item.refusal == .overQuota(bytes: ComposerUploads.folderLimit + 1, limit: ComposerUploads.folderLimit, used: nil))
+        #expect(UploadWords.how(item, host: "devbox") == "folder · over this workspace’s 1 GB · 1 GB")
+    }
+
+    /// The words of board 404's strip.
+    @Test func theStripSaysWhatRuns() {
+        let mb = 1 << 20
+        let strip = UploadStrip.uploading(files: 3, sent: Int(12.8 * Double(mb)), total: Int(27.6 * Double(mb)))
+        #expect(UploadWords.strip(strip, host: "devbox") == "Uploading 3 files to devbox · 12.8 of 27.6 MB")
+        #expect(UploadWords.strip(.uploading(files: 1, sent: 0, total: mb), host: "devbox") == "Uploading 1 file to devbox · 0 of 1 MB")
+        #expect(UploadWords.strip(.none, host: "devbox") == nil)
+        #expect(UploadWords.blocked(failed: 2, refused: 0, host: "devbox") == "2 uploads failed – Retry, or remove them to send")
+        #expect(UploadWords.blocked(failed: 0, refused: 1, host: nil) == "1 file is too large for the daemon – remove them to send")
+    }
+
+    /// A local daemon behaves as before: files go as paths and nothing uploads.
+    @Test func aLocalDaemonUploadsNothing() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let local = AppModel.staged(status: Fixtures.status, inbox: [])
+        let c = ComposerModel(ref: "shop/checkout-v2", app: local)
+        let file = try big(dir)
+        await c.attachFiles([file])
+        #expect(c.attachments.map(\.path) == [file.path] && c.uploads.isEmpty)
+    }
+}

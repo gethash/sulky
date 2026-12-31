@@ -2,21 +2,22 @@ import Foundation
 import SulkyKit
 import Testing
 
-/// A file from this Mac as content (board 404): what is refused before
-/// reading, images and text with their MIME type, TIFF and HEIC through
-/// the converter, the reasons a chip shows, and the prompt's total.
+/// How a file from this Mac goes to a daemon on another machine (board
+/// 404): content, upload or refusal. What is decided from the stat alone,
+/// images and text with their MIME type, TIFF and HEIC through the
+/// converter, what falls to an upload, and the prompt's total.
 struct RemoteAttachTests {
     private let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01])
     private let tiff = Data([0x49, 0x49, 0x2A, 0x00, 0x01])
 
-    /// Folders, unreadable things and files over the read cap are refused
-    /// from the stat alone; a file at the cap is read.
-    @Test func refusedBeforeReading() {
-        #expect(RemoteAttach.refusal(before: .folder) == .folder)
-        #expect(RemoteAttach.refusal(before: .other) == .unreadable)
-        #expect(RemoteAttach.refusal(before: .file(bytes: RemoteAttach.readCap)) == nil)
-        let big = 4 << 30
-        #expect(RemoteAttach.refusal(before: .file(bytes: big)) == .tooLarge(bytes: big))
+    /// Folders and unreadable things are told from the stat alone; a file
+    /// over the image limit is uploaded unread, one at it is read.
+    @Test func decidedBeforeReading() {
+        #expect(RemoteAttach.route(before: .folder) == .folder)
+        #expect(RemoteAttach.route(before: .other) == .refused(.unreadable))
+        #expect(RemoteAttach.route(before: .file(bytes: RemoteAttach.readCap)) == .read)
+        #expect(RemoteAttach.route(before: .file(bytes: RemoteAttach.readCap + 1)) == .upload)
+        #expect(RemoteAttach.route(before: .file(bytes: 4 << 30)) == .upload)
     }
 
     /// An image keeps its type, text goes as text/plain, the name stays.
@@ -29,24 +30,24 @@ struct RemoteAttachTests {
             == .accepted(SulkyKit.Attachment(data: text, mimeType: "text/plain", name: "rounding.txt")))
     }
 
-    /// TIFF becomes PNG with a .png name; a failed conversion is not a
-    /// picture; a converted PNG over the image limit is too large.
+    /// TIFF becomes PNG with a .png name; one that cannot be converted, or
+    /// whose PNG is over the image limit, is uploaded as it is.
     @Test func tiffAndHeicGoAsPNG() {
         #expect(RemoteAttach.decide(name: "shot.tiff", data: tiff) { _ in png }
             == .accepted(SulkyKit.Attachment(data: png, mimeType: "image/png", name: "shot.png")))
-        #expect(RemoteAttach.decide(name: "shot.heic", data: tiff) { _ in nil } == .refused(.notPictureOrText))
+        #expect(RemoteAttach.decide(name: "shot.heic", data: tiff) { _ in nil } == .upload)
         let huge = png + Data(repeating: 0, count: AttachmentRule.maxImage)
-        #expect(RemoteAttach.decide(name: "shot.heic", data: tiff) { _ in huge } == .refused(.tooLarge(bytes: huge.count)))
+        #expect(RemoteAttach.decide(name: "shot.heic", data: tiff) { _ in huge } == .upload)
     }
 
-    /// Binary is not a picture or text; over a limit it is too large with
-    /// the file's own size.
-    @Test func reasons() {
-        #expect(RemoteAttach.decide(name: "invoice.pdf", data: Data([0x25, 0x50, 0x00]), convert: { _ in nil }) == .refused(.notPictureOrText))
-        let log = Data(repeating: 0x61, count: AttachmentRule.maxText + 1)
-        #expect(RemoteAttach.decide(name: "build.log", data: log, convert: { _ in nil }) == .refused(.tooLarge(bytes: log.count)))
-        let photo = png + Data(repeating: 0, count: 4 << 20)
-        #expect(RemoteAttach.decide(name: "photo.png", data: photo, convert: { _ in nil }) == .refused(.tooLarge(bytes: photo.count)))
+    /// What is no picture and no text the prompt can carry is uploaded:
+    /// a PDF, text over 1 MB, an image over the limit as sent.
+    @Test func everythingElseIsUploaded() {
+        let never: (Data) -> Data? = { _ in nil }
+        #expect(RemoteAttach.decide(name: "invoice.pdf", data: Data([0x25, 0x50, 0x00]), convert: never) == .upload)
+        #expect(RemoteAttach.decide(name: "build.log", data: Data(repeating: 0x61, count: AttachmentRule.maxText + 1), convert: never) == .upload)
+        #expect(RemoteAttach.decide(name: "photo.png", data: png + Data(repeating: 0, count: 4 << 20), convert: never) == .upload)
+        #expect(RemoteAttach.decide(name: "bad.txt", data: Data([0xFF, 0xFE, 0x41]), convert: never) == .upload)
     }
 
     /// The cost follows the JSON as sent; a path costs nothing here.
@@ -58,21 +59,22 @@ struct RemoteAttachTests {
         #expect(RemoteAttach.cost(SulkyKit.Attachment(path: "/home/berk/a.png")) == 0)
     }
 
-    /// The chip that tips the prompt over 20 MB is refused; the ones before
-    /// it still go, and refusals pass through unchanged.
-    @Test func theOneThatTipsOverIsRefused() {
+    /// The content that tips the prompt over 20 MB is uploaded; the ones
+    /// before it still go as content, and other outcomes pass through.
+    @Test func theOneThatTipsOverIsUploaded() {
         let image = png + Data(repeating: 0, count: 3_500_000)
         let one = SulkyKit.Attachment(data: image, mimeType: "image/png", name: "a.png")
         var accepted: [SulkyKit.Attachment] = []
-        var refused: [RemoteRefusal] = []
+        var uploads = 0
         for _ in 0..<5 {
             switch RemoteAttach.admit(.accepted(one), after: accepted) {
             case .accepted(let a): accepted.append(a)
-            case .refused(let r): refused.append(r)
+            case .upload: uploads += 1
+            case .refused: Issue.record("never refused")
             }
         }
-        #expect(accepted.count == 4)
-        #expect(refused == [.overTotal(bytes: image.count)])
-        #expect(RemoteAttach.admit(.refused(.folder), after: accepted) == .refused(.folder))
+        #expect(accepted.count == 4 && uploads == 1)
+        #expect(RemoteAttach.admit(.refused(.unreadable), after: accepted) == .refused(.unreadable))
+        #expect(RemoteAttach.admit(.upload, after: accepted) == .upload)
     }
 }

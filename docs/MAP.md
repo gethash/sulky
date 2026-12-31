@@ -654,8 +654,11 @@ Where: `macos/SulkyKit/` (Swift package)
   - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (boards 301, 611): a file link inside a repo opens the file tab, an image link outside the repos offers Download…, other paths are inert, host-path images are never read here (`imageSource`: inside a repo `workspace.blob`, else `session.image`), an `http://localhost:<port>` link is a port of the daemon's machine (`forward`)
   - `RemoteBlobCache.swift` – the copies of a daemon's files on this Mac (board 611): `RemoteBlobPlan` (where a copy lives, safe names, which copies the cap evicts) and `RemoteBlobCache` (0400 files in 0700 folders under `<Caches>/<bundle id>/remote/<host>/<sha prefix>/`, least recently used out past 500 MB, cleared per machine, `purgeAll` at start)
   - `BlobAssembly.swift` – a file read in `workspace.blob` pieces: the next offset, a file that changed meanwhile read again once, the hash at the end; `TransferSize` (“2.1 of 8 MB”)
-  - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
-  - `RemoteAttach.swift` – a file from this Mac or a paste as content (board 404): refused before reading (folder, unreadable, over the read cap), the MIME type, TIFF/HEIC through a converter, the refusal reasons and the chip that tips the prompt over the total
+  - `AttachmentRule.swift` – how a local file can go as content to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
+  - `RemoteAttach.swift` – a file from this Mac or a paste for a remote daemon (board 404): what the stat decides (read, upload, folder, unreadable), content or upload after reading, TIFF/HEIC through a converter, the chip that tips the prompt over the total goes as an upload, `RemoteRefusal` (unreadable, over the daemon's limit, over the quota, no workspace yet)
+  - `UploadPlan.swift` – an upload in chunks (`UploadPlan`: steps from what the daemon holds, the folder note for the agent), `UploadFailure` (the daemon's `upload_*` ids, a held offset, a lost connection) with what to do about each, `UploadStrip` and `UploadGate` (the line above the composer and what ↩ does)
+  - `UploadSizeWords.swift` – sizes as the upload chips say them (binary units, “2.1 of 8.4 MB”)
+  - `TarArchive.swift` – a folder as one .tar (`TarPacker`, own ustar/pax writer: regular files and folders, symlinks left out), its hash, and `FileDigest`
   - `RemoteKeys.swift` – boards 802 with a daemon on another machine: where its keys live (`KeyPlace` from `system.check`'s `key_store`, the folder as `~/.sulky/keys`) and Log in on devbox… (`RemoteLogin`: the login command as one quoted argument of `ssh -t <alias>`, the `.command` script)
   - `NtfySetup.swift` – board 804: `ntfy_url` as server and topic, the generated topic (`NtfyTopic`: 128 bits, base32, after `sulky-`, the randomness given), the token field's rules (dots once set, ↩ on an empty field removes), what Send Test answered (`NtfyTestOutcome`), which host gets the phone tab
   - `QRMatrix.swift` – a QR code's modules from CoreImage's `CIQRCodeGenerator`, cut to the dark pixels' bounding box
@@ -778,6 +781,7 @@ Where: `macos/Sulky/Components/`
 - `SuggestedRule.swift`
 - `CardReply.swift`
 - `Composer.swift`
+- `UploadChip.swift` – the upload chip (thin bar, Retry, refused look), the strip line above the composer, the queue note and `UploadWords`
 - `ComposerTextView.swift`
 - `ReferencePopover.swift`
 - `QueueList.swift` – queued prompts, scrollable within the composer when long
@@ -816,6 +820,8 @@ Where: `macos/Sulky/Model/`
 - `StartAllModel.swift` – the Start All N… sheet's state: rows from the inbox, ticks, the one `accept_proposals` call, the result and its line
 - `TranscriptSearch.swift` – ⌘F
 - `ComposerModel.swift`
+- `ComposerModel+Attach.swift` – Attach…, a drop and a paste: content, upload or refusal for a daemon on another machine, ↩ queued behind uploads and Esc taking it back
+- `ComposerUploads.swift` – a composer's upload chips (board 404): packing a folder, running, Retry, ×, what the prompt takes (paths, folder notes)
 - `PromptHistory.swift`
 - `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
 - `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
@@ -940,7 +946,8 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `LocalMachine.swift` – this Mac's app-specific machine id from IOPlatformUUID (`SULKY_TEST_LOCAL_MACHINE_ID` in UI tests), compared with the daemon's `machine_id`
 - `RemotePresenter.swift` – a file of another machine shown here (board 611): the fetch panel (Space or Esc stops the transfer, shown after 250 ms), Quick Look on the cached copy titled “name · host · read-only”, Save a Copy…, the Download… popover
 - `RemoteFilePromise.swift` – the drag out of the tree when the files are elsewhere: an `NSFilePromiseProvider` whose fetch starts at the drop, with a published `Progress`
-- `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap, TIFF/HEIC to PNG with ImageIO
+- `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap (a larger file uploads unread), content, upload, folder or refusal, TIFF/HEIC to PNG with ImageIO
+- `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (the app's client; a stand-in in tests) and `UploadSource`
 - `Perf.swift` – signposts
 - `Support/`:
   - `Info.plist`
@@ -985,6 +992,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `RemoteRuntimeAppTests.swift` – port forwards through a stand-in for ssh (the block at once, a question for another port, declined, reconnect, refusal) and what the model offers: Open in Browser, the editor on the host
   - `HostSetupRunnerTests.swift` – the host setup runner against a fake ssh and release (steps, failures, Retry, the checksum gate, Cancel, linger), the real `tar` unpack, the remembered path; the host rows' words
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
+  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals, × aborting, ↩ waiting for the last upload, a paste, a new workspace
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
   - `*UITests.swift`
@@ -1013,6 +1021,7 @@ Tests:
     - `RemoteRuntimeScenes.swift` – board 523: the dev server's chip and popover through a forward, the question for a port, “Editor on devbox” and its pop-up, the repo head, Hand Off
     - `RemoteFilesScenes.swift` – board 611: the fetch panel and the read-only preview, Save a Copy… in the menu, a transcript image from another machine, the Download… card
     - `HostSetupScenes.swift` – board 117's states, board 113's "no sulky is running" pane and board 805's host rows
+    - `UploadScenes.swift` – board 404's upload states: uploading, ↩ waiting, a failed upload with files too large
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
     - `CloneScenes.swift` – board 522 (a new project on another machine: the path list, Clone from URL, cloning, the credentials and target-exists errors, the result lines)
     - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines

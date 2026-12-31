@@ -77,9 +77,14 @@ enum ComposerHints {
     /// Changes when the field should take focus.
     private(set) var focusToken = 0
     var attachments: [Attachment] = []
-    /// Files that stay on this Mac, each a chip that says why (board 404);
-    /// sending leaves them out.
-    private(set) var refused: [RefusedAttachment] = []
+    /// Files for a daemon on another machine that go to the workspace
+    /// first, each an upload chip (board 404): uploading, ready, failed, or
+    /// refused with its reason.
+    let uploads = ComposerUploads()
+    /// ↩ pressed while uploads run: the message waits and goes out with the
+    /// last commit; Esc takes it back.
+    var sendsWhenUploadsFinish = false
+    @ObservationIgnored var queuedSend: (() async -> Void)?
     private(set) var pastes: [FoldedPaste] = []
     private(set) var runs: [ShellRun] = []
 
@@ -108,8 +113,6 @@ enum ComposerHints {
     @ObservationIgnored var spoken = SpokenSpan()
 
     @ObservationIgnored private var lastEscape = Date.distantPast
-    /// The refused chips' line as last shown, to take it down with them.
-    @ObservationIgnored private var refusalHint: String?
     @ObservationIgnored private var referenceTask: Task<Void, Never>?
     @ObservationIgnored private var runTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var editorWatch: DispatchSourceFileSystemObject?
@@ -135,6 +138,11 @@ enum ComposerHints {
     init(ref: String, app: AppModel?) {
         self.ref = ref
         self.app = app
+        uploads.workspace = { [ref] in ref }
+        uploads.transport = { [weak self] in
+            self?.app.map { app in DaemonUploads { await MainActor.run { app.client } } }
+        }
+        uploads.changed = { [weak self] in self?.uploadsChanged() }
     }
 
     // MARK: Reading the draft
@@ -168,7 +176,7 @@ enum ComposerHints {
     var promptAttachments: [Attachment] {
         var seen = Set<String>()
         var out: [Attachment] = []
-        for a in attachments + tokens.map(\.attachment) + runs.compactMap(\.attachment) {
+        for a in attachments + uploads.attachments + tokens.map(\.attachment) + runs.compactMap(\.attachment) {
             let key = "\(a.path)#\(a.range?.from ?? 0)-\(a.range?.to ?? 0)|\(a.terminal?.id ?? "")|\(a.name)|\(a.data.count)"
             if seen.insert(key).inserted { out.append(a) }
         }
@@ -177,6 +185,9 @@ enum ComposerHints {
 
     var canSend: Bool {
         guard editorApp == nil else { return false }
+        // A failed upload or a file the daemon refuses holds the message
+        // back until Retry or × (board 404).
+        if uploads.gate == .blocked { return false }
         if !promptText.isEmpty { return true }
         // Only the new-workspace composer may send an empty field; a
         // session's stays a no-op. Attachments need words: the daemon
@@ -243,7 +254,9 @@ enum ComposerHints {
 
     func clear() {
         attachments = []
-        if !refused.isEmpty { removeRefused(refused.map(\.id)) }
+        queuedSend = nil
+        sendsWhenUploadsFinish = false
+        uploads.removeAll()
         pastes = []
         runs.removeAll { !$0.running }
         editingQueued = nil
@@ -283,7 +296,6 @@ enum ComposerHints {
             setDraft(lead + other.text, tokens: (lead.isEmpty ? [] : tokens) + other.tokens)
         }
         attachments += other.attachments
-        refused += other.refused
         pastes += other.pastes
     }
 
@@ -303,69 +315,6 @@ enum ComposerHints {
         popover = nil
         referenceRange = nil
         setDraft(t, tokens: next, caret: lo + (inserted as NSString).length)
-    }
-
-    /// Files from this Mac – Attach…, a drop, a pasted file. With the
-    /// daemon's files here they go as paths; with a daemon on another
-    /// machine each file's content goes instead, read off the main thread,
-    /// or its chip stays and says why (board 404).
-    func attachFiles(_ urls: [URL]) async {
-        defer { focus() }
-        let urls = urls.filter(\.isFileURL)
-        guard app?.filesAreLocal == false else {
-            for url in urls where !attachments.contains(where: { $0.path == url.path }) {
-                attachments.append(Attachment(path: url.path))
-            }
-            return
-        }
-        var refusedAny = false
-        for url in urls {
-            let outcome = await Task.detached(priority: .userInitiated) { LocalAttachments.read(url) }.value
-            refusedAny = add(outcome, name: url.lastPathComponent) || refusedAny
-        }
-        if refusedAny { showRefusalHint() }
-    }
-
-    /// A pasted image: its bytes go in every case, within the daemon's
-    /// limits; one over them stays as a refused chip.
-    func attachPasted(_ data: Data, name: String) {
-        let refusedIt = add(RemoteAttach.decide(name: name, data: data, convert: LocalAttachments.png), name: name)
-        if refusedIt, app?.filesAreLocal == false { showRefusalHint() }
-    }
-
-    /// × on refused chips; the line under the transcript leaves with the
-    /// last one.
-    func removeRefused(_ ids: [UUID]) {
-        refused.removeAll { ids.contains($0.id) }
-        guard refused.isEmpty else { return }
-        if let hint = refusalHint, app?.result?.text == hint { app?.result = nil }
-        refusalHint = nil
-    }
-
-    /// Adds an accepted attachment, or a refused chip when it is refused
-    /// or would tip the prompt over the total; true for a refused one.
-    private func add(_ outcome: RemoteOutcome, name: String) -> Bool {
-        switch RemoteAttach.admit(outcome, after: attachments) {
-        case .accepted(let a):
-            if !attachments.contains(a) { attachments.append(a) }
-            return false
-        case .refused(let reason):
-            refused.append(RefusedAttachment(name: name, reason: reason))
-            return true
-        }
-    }
-
-    /// The line between transcript and composer while files stay here
-    /// (board 404); it leaves with the last refused chip.
-    private func showRefusalHint() {
-        guard let first = refused.first else { return }
-        let tail = app?.remoteHost.map { String(localized: "the daemon on \($0) gets images up to 5 MB and text up to 1 MB from this Mac – uploads come later", comment: "Composer: why files stay on this Mac, after “2 files stay here:”") }
-            ?? String(localized: "the daemon gets images up to 5 MB and text up to 1 MB from this Mac – uploads come later", comment: "Composer: why files stay on this Mac while the daemon's host is unknown")
-        let text = refused.count == 1
-            ? String(localized: "\(first.name) stays here: \(tail)", comment: "Composer: one file not sent to a daemon on another machine")
-            : String(localized: "\(refused.count) files stay here: \(tail)", comment: "Composer: several files not sent to a daemon on another machine")
-        refusalHint = text
-        app?.showHint(text)
     }
 
     /// Add to Prompt, Ask About Lines…, Tell another workspace…:
@@ -808,6 +757,11 @@ enum ComposerHints {
         }
         // Only the shown workspace's composer sends (the session model is its).
         guard let app, app.session.ref == ref, canSend, !sending else { return false }
+        // Uploads run: the message waits and goes out with the last commit.
+        if uploads.gate == .wait {
+            sendWhenUploadsFinish { [self] in await send(start: start, holdOff: holdOff) }
+            return false
+        }
         sending = true
         defer { sending = false }
         if let id = editingQueued, let s = session {
@@ -841,6 +795,10 @@ enum ComposerHints {
             await submit()
             return
         }
+        if uploads.gate == .wait {
+            sendWhenUploadsFinish { [self] in await sendNow() }
+            return
+        }
         sending = true
         defer { sending = false }
         if await s.sendNow(sentText, attachments: promptAttachments) { clear() }
@@ -858,6 +816,10 @@ enum ComposerHints {
         lastEscape = .distantPast
         if popover != nil {
             closePopover()
+            return true
+        }
+        if sendsWhenUploadsFinish {
+            takeBackQueuedSend()
             return true
         }
         if dictation.listening {
@@ -1007,13 +969,12 @@ enum ComposerHints {
 
     /// The gallery's composer: chips, a list at the caret, ⌃R hits, shown
     /// without a daemon (the text view then opens no popover).
-    func stage(text: String = "", tokens: [ComposerToken] = [], runs: [ShellRun] = [], pastes: [FoldedPaste] = [], attachments: [Attachment] = [], refused: [RefusedAttachment] = [],
+    func stage(text: String = "", tokens: [ComposerToken] = [], runs: [ShellRun] = [], pastes: [FoldedPaste] = [], attachments: [Attachment] = [],
                popover: ComposerPopover? = nil, references: [ReferenceRow] = [], hits: [PromptHit] = [], query: String = "", editingQueued: String? = nil) {
         staged = staged ?? ([], [])
         self.runs = runs
         self.pastes = pastes
         self.attachments = attachments
-        self.refused = refused
         self.references = references
         self.editingQueued = editingQueued
         search.stage(hits: hits, query: query)

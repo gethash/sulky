@@ -1220,6 +1220,10 @@ struct ResultSlot: View {
                 ResultLine(message: result)
                     .transition(.opacity)
             }
+            // Files uploading for a daemon on another machine, or one that blocks sending (board 404).
+            if shown {
+                UploadStripLine(strip: model.composer(for: ref).uploads.strip, host: model.filesAreLocal ? nil : model.remoteHost)
+            }
         }
         .padding(.horizontal, Space.s2)
     }

@@ -1042,13 +1042,31 @@ enum Scenes {
                     HStack(spacing: 6) {
                         AttachmentChip(name: "checkout-mobile.png", how: "image · 412 KB")
                         AttachmentChip(name: "rounding.txt", how: "embedded · 3 KB")
-                        AttachmentChip(name: "invoice.pdf", how: AttachmentChip.reason(.notPictureOrText, host: "devbox"), refused: true)
-                        AttachmentChip(name: "build.log", how: AttachmentChip.reason(.tooLarge(bytes: 7_200_000), host: "devbox"), refused: true)
+                        UploadChip(item: UploadScenes.item("invoice.pdf", .ready, 8_808_038), host: "devbox")
+                        UploadChip(item: UploadScenes.item("dump.sql", .refused, 0, refusal: .overLimit(bytes: 431_000_000, limit: 200 << 20)), host: "devbox")
                     }
                 } field: {
                     Text(verbatim: "Compare the invoice with the cart").foregroundStyle(Palette.ink)
                 }
             }.padding(16))
+        },
+        GalleryScene(id: "404-attach-uploading", source: .board, title: "Uploading for a daemon on another machine: a thin bar and a ×", width: 1100) {
+            AnyView(UploadScenes.frame(
+                caption: "Uploading: image and text still go as content, everything else shows a thin bar and a ×; ↩ is allowed",
+                strip: .uploading(files: 3, sent: 13_421_773, total: 28_940_698),
+                items: UploadScenes.uploading))
+        },
+        GalleryScene(id: "404-attach-queued", source: .board, title: "↩ while uploads run: the message waits", width: 1100) {
+            AnyView(UploadScenes.frame(
+                caption: "↩ pressed while uploads run: the message waits, and goes out by itself when the last upload commits",
+                strip: .uploading(files: 3, sent: 26_109_542, total: 28_940_698),
+                items: UploadScenes.nearlyDone, queued: 0.97))
+        },
+        GalleryScene(id: "404-attach-failed", source: .board, title: "A failed upload and files too large: Send waits", width: 1100) {
+            AnyView(UploadScenes.frame(
+                caption: "Failed and too large: a failed upload keeps its place and offers Retry; the refused chip is only for what really cannot go",
+                strip: .blocked(failed: 1, refused: 2),
+                items: UploadScenes.failed, canSend: false))
         },
         GalleryScene(id: "405-dictation", source: .board, title: "Dictate a prompt", width: 700) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
