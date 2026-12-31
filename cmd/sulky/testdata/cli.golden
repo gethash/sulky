@@ -353,6 +353,17 @@ $ sulky ws cat web/feat ../outside
 sulky: path ../outside leaves the repo
 [exit 1]
 
+$ sulky ws get web/feat page.html -o -
+<h1>hi</h1>
+
+$ sulky ws get web/feat ../outside -o -
+sulky: path ../outside leaves the repo
+[exit 1]
+
+$ sulky ws get web/feat .git/HEAD -o -
+sulky: .git/HEAD: not a directory
+[exit 1]
+
 $ sulky project usage web
 HARNESS  BILLING  SESSIONS  COST  TOKENS  OUT/S  CONTEXT
 fake  provider  1  0.25 USD  200 in, 100 out, 2020 cache  –  1200/200000

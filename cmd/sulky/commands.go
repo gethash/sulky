@@ -651,7 +651,7 @@ func wsCmd() *cobra.Command {
 	ls.Flags().BoolVar(&archived, "archived", false, "list the archived workspaces instead")
 	ls.Flags().Int64Var(&before, "before", 0, "with --archived: only those archived before this `time` (unix ms, as the hint under a full page prints it)")
 	ls.Flags().IntVar(&limit, "limit", 0, "with --archived: at most this many (default 50)")
-	c.AddCommand(ls, wsRenameCmd(), wsSessionsCmd(), wsSetupCmd(), wsRunCmd(), wsTermCmd(), wsOpenCmd(), wsFilesCmd(), wsCatCmd(), wsDiffCmd(), wsArchiveCmd(),
+	c.AddCommand(ls, wsRenameCmd(), wsSessionsCmd(), wsSetupCmd(), wsRunCmd(), wsTermCmd(), wsOpenCmd(), wsFilesCmd(), wsCatCmd(), wsGetCmd(), wsDiffCmd(), wsArchiveCmd(),
 		wsRestoreCmd(), wsPurgeCmd(), wsCommitCmd(), wsPushCmd(), wsPRCmd(), wsPruneCmd())
 	return c
 }

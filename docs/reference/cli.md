@@ -218,6 +218,7 @@ Commands:
 - [`sulky ws commit`](#sulky-ws-commit): Commit all changes in a workspace's repos
 - [`sulky ws diff`](#sulky-ws-diff): Show a workspace's changes per repo
 - [`sulky ws files`](#sulky-ws-files): List a directory of a workspace with git's status
+- [`sulky ws get`](#sulky-ws-get): Download a file of a workspace, byte for byte
 - [`sulky ws ls`](#sulky-ws-ls): List workspaces
 - [`sulky ws new`](#sulky-ws-new): Create a workspace and start a session in it
 - [`sulky ws open`](#sulky-ws-open): Open a workspace in your editor
@@ -351,6 +352,27 @@ One level of one repo, each entry with its git status and size. In an archived w
 Flags:
 
 - `--ignored`: also list ignored files (active workspace only)
+- `--repo repo`: the repo meant, when the workspace has several
+- `--session string`: session of the archived turn (default: newest for --turn)
+- `--turn int`: read the archived turn ending at this sequence
+
+### sulky ws get
+
+Download a file of a workspace, byte for byte
+
+```
+sulky ws get <workspace> <path> [flags]
+```
+
+Copies a file from the workspace, which may be on another machine: in chunks of up to 4 MiB, the hash of the whole file checked at the end, written to a temporary file that replaces the target only once it is whole. The target is the file's name in the current directory, or -o; `-o -` writes to standard output. An existing target is not replaced without --force.
+
+Only what `sulky ws cat` may read: a file of a repo of the workspace or of its .sulky/uploads folder, never the repo's .git folder, a link or a file with other names. With --commit, or in an archived workspace, the file comes from that tree as it is stored.
+
+Flags:
+
+- `--commit commit`: read the file from this commit of the repo
+- `-f`, `--force`: replace an existing target
+- `-o`, `--output file`: write to this file (default: the file's name here; - for standard output)
 - `--repo repo`: the repo meant, when the workspace has several
 - `--session string`: session of the archived turn (default: newest for --turn)
 - `--turn int`: read the archived turn ending at this sequence
