@@ -280,6 +280,20 @@ import SwiftUI
         ringShown = ring
     }
 
+    /// A session's first snapshot as the feed delivers it after `show(row:)`
+    /// switched to it: the previous session's entries give way in one
+    /// frame; its outline follows, as `loadOutline` brings it.
+    func stage(snapshot entries: [Entry], more: Bool = false) {
+        loading = false
+        olderInRun = more
+        setEntries(entries, of: sessionID, parseNow: true)
+    }
+
+    /// The outline as `loadOutline` brings it after a snapshot.
+    func stage(outline: [OutlineTurn]) {
+        self.outline = outline
+    }
+
     /// The gallery's earlier runs: as `workspace.sessions` and
     /// their transcripts would have loaded them, newest first; `more`
     /// leaves the top row that loads the run before.
@@ -451,7 +465,8 @@ import SwiftUI
 
     private func startFeed() {
         feedTask?.cancel()
-        guard let id = sessionID else { return }
+        // A staged model has no daemon to follow (`stage(snapshot:)`).
+        guard let id = sessionID, !socketPath.isEmpty else { return }
         loading = true
         let path = socketPath
         feedTask = Task { [weak self] in

@@ -94,6 +94,15 @@ import Testing
         return doc.isFlipped ? (doc.frame.height - shown.maxY, shown.minY) : (shown.minY, doc.frame.height - shown.maxY)
     }
 
+    /// Prose rows drawn in the visible part: their text views, laid out
+    /// where the scroll view shows. None while rows exist is the blank view.
+    private func proseInView(_ window: NSWindow) -> Int {
+        guard let s = scroller(window), let doc = s.documentView else { return 0 }
+        let shown = s.contentView.documentVisibleRect
+        func all(_ v: NSView) -> [NSView] { (v is ProseTextView ? [v] : []) + v.subviews.flatMap(all) }
+        return all(doc).filter { !$0.isHiddenOrHasHiddenAncestor && doc.convert($0.bounds, from: $0).intersects(shown) }.count
+    }
+
     @Test func streamingFollowsAndLetGoHolds() throws {
         try streamThenTop(jump: .smooth(duration: 0.3), asleep: nil)
     }
@@ -104,6 +113,178 @@ import Testing
     /// a sleeping display; the jump does not wait for it.
     @Test func letGoLandsWhileTheDisplaySleeps() throws {
         try streamThenTop(jump: .linear(duration: 10_000), asleep: true)
+    }
+
+    /// A long turn ends while the view follows: the finished turn folds and
+    /// the content shrinks under the view. The view must end at the new
+    /// end, not past it, where the lazy stack draws no row at all.
+    @Test func turnEndFoldLeavesNoBlankView() throws {
+        let row = Fixtures.row(Fixtures.shop, "cart-tax", Fixtures.cartTax)
+        let model = AppModel.staged(status: nil, inbox: [])
+        var entries = Self.turn(300)
+        model.session.stage(row: row, entries: entries)
+        model.session.stage(earlierRuns: Self.earlierRuns(Fixtures.cartTax, tables: true), more: false)
+        let window = host(model)
+        defer { window.close() }
+        pump(0.8)
+        let before = try #require(place(window))
+        #expect(before.toEnd < CGFloat(TranscriptFollow.endSlack), "the view follows the running turn: \(before)")
+        let tall = scroller(window)?.documentView?.frame.height ?? 0
+
+        entries.append(Entry(seq: entries.count + 1, ts: Fixtures.ago(1), kind: "turn_end", text: "end_turn"))
+        let waiting = Fixtures.session("s6", state: SessionState.awaitingInput, since: Fixtures.ago(1), model: "Sonnet 5.5", used: 76_000, size: 200_000)
+        model.session.stage(row: Fixtures.row(Fixtures.shop, "cart-tax", waiting), entries: entries)
+        pump(1.0)
+        let short = scroller(window)?.documentView?.frame.height ?? 0
+        let after = try #require(place(window))
+        #expect(short < tall, "the finished turn folds: \(tall) → \(short)")
+        #expect(short > 640, "earlier runs keep the content taller than the view: \(short)")
+        #expect(after.toEnd > -1, "the view stands within the content, not past its end: \(after), document \(short)")
+        #expect(after.toEnd < CGFloat(TranscriptFollow.endSlack), "the view ends at the folded turn's end: \(after)")
+        #expect(proseInView(window) > 0, "rows are drawn where the view stands: \(after), document \(short)")
+    }
+
+    /// Another session opens at its end with its rows drawn, and so does
+    /// the first one again: a switch never leaves the view blank.
+    @Test func aSessionSwitchLeavesNoBlankView() throws {
+        let model = AppModel.staged(status: nil, inbox: [])
+        let a = Fixtures.row(Fixtures.shop, "cart-tax", Fixtures.cartTax)
+        let bSession = Fixtures.session("s9", state: SessionState.awaitingInput, since: Fixtures.ago(1))
+        let b = Fixtures.row(Fixtures.shop, "search-ui", bSession)
+        var bEntries = Self.turn(120)
+        bEntries.append(Entry(seq: 121, ts: Fixtures.ago(1), kind: "turn_end", text: "end_turn"))
+        bEntries += Self.turn(160).map { e in var e = e; e.seq += 121; if !e.toolCallId.isEmpty { e.toolCallId = "b" + e.toolCallId }; return e }
+        model.session.stage(row: a, entries: Self.turn(300))
+        let window = host(model)
+        defer { window.close() }
+        pump(0.8)
+        var log: [String] = []
+        for (row, entries) in [(b, bEntries), (a, Self.turn(300)), (b, bEntries)] {
+            model.session.stage(row: row, entries: entries)
+            pump(1.0)
+            let p = place(window)
+            log.append("\(row.session?.id ?? "") \(String(describing: p)) prose \(proseInView(window))")
+            #expect(proseInView(window) > 0, "rows are drawn after the switch: \(log)")
+            #expect((p?.toEnd ?? 0) > -1 || (p?.fromTop ?? 0) < 1, "the view stands within the content: \(log)")
+        }
+    }
+
+    /// `count` finished turns of `each` entries, numbered on from `from`,
+    /// with their outline.
+    static func turns(_ count: Int, each: Int, from: Int = 0) -> (entries: [Entry], outline: [OutlineTurn]) {
+        var entries: [Entry] = [], outline: [OutlineTurn] = []
+        for k in 0..<count {
+            let base = from + entries.count
+            let turn = Self.turn(each).map { e in
+                var e = e
+                e.seq += base
+                if !e.toolCallId.isEmpty { e.toolCallId = "k\(k)" + e.toolCallId }
+                return e
+            }
+            entries += turn
+            let end = base + each + 1
+            entries.append(Entry(seq: end, ts: Fixtures.ago(1), kind: "turn_end", text: "end_turn"))
+            outline.append(OutlineTurn(number: k + 1, promptSeq: base + 1, endSeq: end, prompt: "Turn \(k + 1)"))
+        }
+        return (entries, outline)
+    }
+
+    /// Back to a workspace as the app switches: the session first, with the
+    /// other workspace's entries still shown (dimmed) and the view sent to
+    /// their end; its snapshot a moment later, then its outline (the rail)
+    /// and its earlier runs. Seen blank on 2026-12-30 after coming back from
+    /// another workspace, until the person scrolled.
+    @Test func switchingBackToAWorkspaceLeavesNoBlankView() throws {
+        let model = AppModel.staged(status: nil, inbox: [])
+        let aSession = Fixtures.session("s6", state: SessionState.awaitingInput, since: Fixtures.ago(60))
+        let a = Fixtures.row(Fixtures.shop, "cart-tax", aSession)
+        let bSession = Fixtures.session("s9", state: SessionState.awaitingInput, since: Fixtures.ago(1))
+        let b = Fixtures.row(Fixtures.shop, "issues", bSession)
+        let long = Self.turns(9, each: 60)
+        let short = Self.turns(2, each: 12)
+        let other = Self.turns(6, each: 40)
+        model.session.stage(row: a, entries: long.entries, outline: long.outline)
+        let window = host(model)
+        defer { window.close() }
+        pump(0.8)
+        #expect(proseInView(window) > 0, "rows show at the start")
+        var log: [String] = []
+        for (delay, theirs) in [(0.05, short), (0.3, short), (0.05, other), (0.3, other), (0.6, other)] {
+            // Over to the other workspace.
+            model.session.show(row: b)
+            pump(delay)
+            model.session.stage(snapshot: theirs.entries)
+            model.session.stage(outline: theirs.outline)
+            pump(0.8)
+            // And back.
+            model.session.show(row: a)
+            pump(delay)
+            model.session.stage(snapshot: long.entries)
+            pump(0.05)
+            model.session.stage(outline: long.outline)
+            model.session.stage(earlierRuns: Self.earlierRuns(aSession, tables: false), more: true)
+            pump(1.2)
+            let p = place(window)
+            log.append("d\(delay) o\(theirs.entries.count): end \(Int(p?.toEnd ?? -1)) top \(Int(p?.fromTop ?? -1)) doc \(Int(scroller(window)?.documentView?.frame.height ?? 0)) prose \(proseInView(window))")
+            #expect(proseInView(window) > 0, "rows are drawn after switching back: \(log)")
+            #expect(model.transcriptShown, "the transcript counts as shown after the switch (its commands stay enabled)")
+        }
+    }
+
+    /// Back to a workspace with real transcripts, the way the blank view of
+    /// 2026-12-30 was reproduced: a list kept across the switch sized rows
+    /// with another session's cached heights (block ids are entry seqs).
+    /// Opt-in: real transcripts, as `session.transcript` (limit 500) and
+    /// `session.outline` returned them, from `SULKY_REAL_TRANSCRIPTS`
+    /// (`<name>.transcript.json`, `<name>.outline.json`; the first name in
+    /// `SULKY_REAL_ORDER` is the other workspace, the rest are switched
+    /// back to). Skipped without them.
+    @Test func realTranscriptsSwitchBack() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["SULKY_REAL_TRANSCRIPTS"], let order = env["SULKY_REAL_ORDER"]?.split(separator: ",").map(String.init),
+              order.count >= 2 else { return }
+        func load(_ name: String) throws -> (BoardRow, [Entry], [OutlineTurn]) {
+            let t = try JSONDecoder().decode(SessionTranscriptResult.self, from: Data(contentsOf: URL(fileURLWithPath: "\(dir)/\(name).transcript.json")))
+            let o = try JSONDecoder().decode(SessionOutlineResult.self, from: Data(contentsOf: URL(fileURLWithPath: "\(dir)/\(name).outline.json")))
+            return (Fixtures.row(Fixtures.shop, name, t.session), t.entries, o.turns)
+        }
+        let other = try load(order[0])
+        let model = AppModel.staged(status: nil, inbox: [])
+        var log: [String] = []
+        final class Reports: @unchecked Sendable { nonisolated(unsafe) var list: [String] = [] }
+        let reports = Reports()
+        let token = NotificationCenter.default.addObserver(forName: .transcriptBlank, object: nil, queue: nil) { n in
+            reports.list.append(n.object as? String ?? "?")
+        }
+        var blanks: [String] { reports.list }
+        defer { NotificationCenter.default.removeObserver(token) }
+        for name in order.dropFirst() {
+            let back = try load(name)
+            model.session.stage(row: back.0, entries: back.1, outline: back.2)
+            let window = host(model)
+            defer { window.close() }
+            pump(1.0)
+            log.append("\(name) start prose \(proseInView(window))")
+            for delay in [0.05, 0.3, 0.6, 0.05, 1.0] {
+                model.session.show(row: other.0)
+                pump(delay)
+                model.session.stage(snapshot: other.1)
+                model.session.stage(outline: other.2)
+                pump(1.0)
+                let oProse = proseInView(window), oBlanks = blanks.count
+                model.session.show(row: back.0)
+                pump(delay)
+                model.session.stage(snapshot: back.1, more: true)
+                pump(0.05)
+                model.session.stage(outline: back.2)
+                pump(1.5)
+                let p = place(window), prose = proseInView(window)
+                log.append("\(name.prefix(6)) d\(delay) other prose \(oProse) blank \(oBlanks) | back end \(Int(p?.toEnd ?? -1)) doc \(Int(scroller(window)?.documentView?.frame.height ?? 0)) prose \(prose) blank \(blanks.count)")
+                #expect(oProse > 0 && prose > 0, "rows are drawn on both sides: \(log.last ?? "")")
+                #expect(model.transcriptShown, "the transcript counts as shown after the switch (its commands stay enabled)")
+            }
+        }
+        #expect(blanks.isEmpty, "blank: \(blanks.first ?? "") | rounds: \(log.filter { $0.contains("prose 0") || !$0.hasSuffix("blank 0") })")
     }
 
     private func streamThenTop(jump: Animation, asleep: Bool?) throws {
