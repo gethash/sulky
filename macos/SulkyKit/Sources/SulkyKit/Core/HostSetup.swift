@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Setting up and updating sulky on a Linux host from the app (board 117,
@@ -404,18 +403,5 @@ public enum HostSetupPlan {
             if case .checksum(_, _, let second) = f.kind { return !second }
             return true
         }
-    }
-}
-
-/// SHA-256 of a file, streamed, as lower-case hex.
-public enum FileDigest {
-    public static func sha256(of url: URL) throws -> String {
-        let h = try FileHandle(forReadingFrom: url)
-        defer { try? h.close() }
-        var hasher = SHA256()
-        while let chunk = try h.read(upToCount: 1 << 20), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }

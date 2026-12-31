@@ -134,7 +134,7 @@ struct HostSetupTests {
         try Data("abc".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         // The well-known SHA-256 of "abc".
-        #expect(try FileDigest.sha256(of: url) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(FileDigest.sha256(of: url) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
     // MARK: Lines that run on the host

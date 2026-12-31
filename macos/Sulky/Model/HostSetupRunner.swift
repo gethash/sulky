@@ -268,12 +268,9 @@ struct HostSetupEnvironment {
             return false
         }
         guard !Task.isCancelled else { env.discard(file); return false }
-        let digest: String
-        do {
-            digest = try await Task.detached { try FileDigest.sha256(of: file) }.value
-        } catch {
+        guard let digest = await Task.detached(operation: { FileDigest.sha256(of: file) }).value else {
             env.discard(file)
-            fail(.download, .network, String(describing: error))
+            fail(.download, .network, String(localized: "the downloaded archive could not be read", comment: "Host setup: hashing the downloaded release failed"))
             return false
         }
         switch HostSetupPlan.verify(asset: asset, sha256: digest, sums: sums) {
