@@ -5,7 +5,9 @@ import Foundation
 /// another machine a host path is never read here, because whatever has
 /// that path on this Mac is a different file. A file link inside one of
 /// the workspace's repos opens sulky's own file tab, which reads it through
-/// the daemon; any other path is inert.
+/// the daemon; an image outside them can be downloaded (board 611: the
+/// daemon serves an image the message names, `session.image`); any other
+/// path is inert.
 public struct DaemonFiles: Equatable, Sendable {
     /// Whether the daemon's files are this Mac's (`RemoteRule.filesAreLocal`).
     public var local: Bool
@@ -35,6 +37,30 @@ public struct DaemonFiles: Equatable, Sendable {
         /// `http://localhost:<port>` names the daemon's machine, not this
         /// Mac: the port goes through the app's ssh forward (board 523).
         case forward(port: Int)
+        /// An image outside every repo that the message names: a dialog
+        /// offers Download…, `session.image` serves it. `src` is the
+        /// path as written.
+        case download(src: String)
+    }
+
+    /// Where an image of a message is read from.
+    public enum ImageSource: Equatable, Sendable {
+        /// Web or other URLs, a local daemon: as before, never through the daemon.
+        case asBefore
+        /// A file inside a repo of the workspace: `workspace.blob`.
+        case blob(root: String, path: String)
+        /// Any other file of the daemon's machine the message names:
+        /// `session.image`, with the source as written.
+        case session(src: String)
+    }
+
+    /// The extensions `session.image` sends (no SVG).
+    public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp"]
+
+    /// Whether a path names an image `session.image` could send.
+    public static func isImagePath(_ path: String) -> Bool {
+        guard let dot = path.lastIndex(of: ".") else { return false }
+        return imageExtensions.contains(path[path.index(after: dot)...].lowercased())
     }
 
     /// The action for a link. Locally, and for a link with a scheme other
@@ -52,8 +78,32 @@ public struct DaemonFiles: Equatable, Sendable {
         default:
             return LocalhostLink.port(of: url).map { .forward(port: $0) } ?? .asBefore
         }
-        guard path.hasPrefix("/"), let (root, rel) = Self.locate(path, in: roots) else { return .inert }
-        return .open(root: root, path: rel)
+        if path.hasPrefix("/"), let (root, rel) = Self.locate(path, in: roots) { return .open(root: root, path: rel) }
+        // Outside the repos only an image can be fetched, and only as the
+        // message wrote it; a `file://` link keeps its URL form.
+        guard Self.isImagePath(path) else { return .inert }
+        return .download(src: url.absoluteString)
+    }
+
+    /// Where an image source of a message comes from. A local daemon and
+    /// web URLs: `asBefore`. Another machine's: a file inside a repo goes
+    /// through `workspace.blob`, every other file (absolute, `file://`, `~/`
+    /// or relative to the session's folder) through `session.image`.
+    public func imageSource(_ source: String) -> ImageSource {
+        guard !local else { return .asBefore }
+        let lower = source.lowercased()
+        if lower.hasPrefix("file://") {
+            guard let url = URL(string: source) else { return .session(src: source) }
+            return located(url.path(percentEncoded: false), src: source)
+        }
+        if lower.contains("://") || lower.hasPrefix("data:") { return .asBefore }
+        if source.hasPrefix("/") { return located(source, src: source) }
+        return .session(src: source)
+    }
+
+    private func located(_ path: String, src: String) -> ImageSource {
+        if let (root, rel) = Self.locate(path, in: roots) { return .blob(root: root, path: rel) }
+        return .session(src: src)
     }
 
     /// Whether an image source is a path on the daemon's machine that this
