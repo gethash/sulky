@@ -344,6 +344,9 @@ struct LinkClicks: ViewModifier {
                 open?((root: root, path: path))
                 return .handled
             case .inert: return .handled
+            case .forward(let port):
+                LinkForward.perform?(files.workspace, url, port)
+                return .handled
             }
         })
     }

@@ -1089,14 +1089,25 @@ struct SessionCard: View {
                         },
                     ], showKeys: keys)
         case SessionState.external:
+            // With a daemon on another machine the resume command runs there:
+            // the card shows the `ssh -t` line that runs it from this Mac
+            // (board 523).
+            let alias = model.filesAreLocal ? nil : model.editorSSHHost
+            let host = model.portsHost
+            let command = session.resumeHint.isEmpty ? nil : alias.map { HandOff.sshCommand(host: $0, resume: session.resumeHint) } ?? session.resumeHint
             AskCard(state: session.state, label: LocalizedStringResource("Handed off to your terminal", comment: "Ask card"),
                     meta: [String(localized: "since \(clockTime(unixSeconds: session.stateSince / 1000))", comment: "Ask card: handed off since a time")],
-                    text: String(localized: "Continue there; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off"),
-                    code: session.resumeHint.isEmpty ? nil : session.resumeHint,
+                    text: alias != nil
+                        ? String(localized: "Continue on \(host), where the files are; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off, the daemon on another machine")
+                        : String(localized: "Continue there; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off"),
+                    code: command,
+                    codeNote: command != nil && alias != nil
+                        ? String(localized: "run on \(host) · from a terminal on this Mac, it connects and resumes there", comment: "Ask card: handed off, where the command runs")
+                        : nil,
                     actions: [
                         CardAction(title: LocalizedStringResource("Copy", comment: "Ask card"), identifier: "ask.copy") {
                             AppRuntime.pasteboard.clearContents()
-                            AppRuntime.pasteboard.setString(session.resumeHint, forType: .string)
+                            AppRuntime.pasteboard.setString(command ?? session.resumeHint, forType: .string)
                         },
                         CardAction(title: LocalizedStringResource("Reclaim", comment: "Ask card"), key: "R", role: .primary, identifier: "ask.reclaim") { Task { await model.session.reclaim() } },
                     ], showKeys: keys)

@@ -553,6 +553,9 @@ struct ProseText: NSViewRepresentable {
                 open?((root: root, path: path))
                 return true
             case .inert: return true
+            case .forward(let port):
+                LinkForward.perform?(files.workspace, url, port)
+                return true
             }
         }
     }

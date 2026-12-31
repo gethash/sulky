@@ -138,7 +138,7 @@ extension AppModel {
     func daemonFiles(ref: String?) -> DaemonFiles {
         guard !filesAreLocal else { return DaemonFiles() }
         let roots = ref.flatMap { row(for: $0) }?.workspace.repos.map(\.path) ?? []
-        return DaemonFiles(local: false, host: remoteHost, roots: roots)
+        return DaemonFiles(local: false, host: remoteHost, roots: roots, workspace: ref)
     }
 
     /// A file link in workspace `ref`'s transcript: the workspace in the
@@ -157,7 +157,7 @@ extension AppModel {
     /// Open TUI in Terminal: `sulky ui` against the daemon the app talks to,
     /// over ssh through the app's forward with this bundle's sulky.
     func openTUI() {
-        DaemonService.openTUI(reach: settings.daemonReach, external: settings.useExternalDaemon)
+        DaemonService.openTUI(reach: settings.daemonReach, external: settings.useExternalDaemon, sshHost: settings.tunnel ? settings.sshHost : nil)
     }
 
     /// Open Log: a daemon on this Mac in Console, one on another machine in

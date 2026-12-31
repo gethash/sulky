@@ -13,11 +13,15 @@ public struct DaemonFiles: Equatable, Sendable {
     public var host: String?
     /// The shown workspace's repo folders, absolute, as the daemon names them.
     public var roots: [String]
+    /// The shown workspace's ref, for what a link needs it for (a port of
+    /// its block).
+    public var workspace: String?
 
-    public init(local: Bool = true, host: String? = nil, roots: [String] = []) {
+    public init(local: Bool = true, host: String? = nil, roots: [String] = [], workspace: String? = nil) {
         self.local = local
         self.host = host
         self.roots = roots
+        self.workspace = workspace
     }
 
     /// What a click on a link does.
@@ -28,6 +32,9 @@ public struct DaemonFiles: Equatable, Sendable {
         case open(root: String, path: String)
         /// Nothing: a path on the daemon's machine sulky cannot show.
         case inert
+        /// `http://localhost:<port>` names the daemon's machine, not this
+        /// Mac: the port goes through the app's ssh forward (board 523).
+        case forward(port: Int)
     }
 
     /// The action for a link. Locally, and for a link with a scheme other
@@ -43,7 +50,7 @@ public struct DaemonFiles: Equatable, Sendable {
         case nil:
             path = url.path(percentEncoded: false)
         default:
-            return .asBefore
+            return LocalhostLink.port(of: url).map { .forward(port: $0) } ?? .asBefore
         }
         guard path.hasPrefix("/"), let (root, rel) = Self.locate(path, in: roots) else { return .inert }
         return .open(root: root, path: rel)

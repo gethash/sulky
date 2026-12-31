@@ -133,6 +133,10 @@ Against a real Linux host (docs/guide/linux.md#the-macos-app), Settings › Daem
 - [ ] Attachments: a dropped PDF stays as a refused chip with its reason and the prompt goes without it; a PNG and a pasted screenshot reach the agent as images
 - [ ] A screenshot path under `/tmp` in the agent's answer shows as the chip “image on <host>”, never a picture from this Mac; a file link inside the workspace opens sulky's file tab
 - [ ] A daemon of another API version on the host: both versions and Copy Update Steps, no Take Over
+- [ ] Open in Browser on a running dev server forwards its port block (`ssh -S /tmp/sulky-<uid>/cm-… -O check`; `lsof -iTCP -sTCP:LISTEN` shows only `127.0.0.1`): the page of the host's dev server opens, the Run chip's tooltip and the popover read “10040 → localhost:<port>”; after Reconnect the next Open in Browser forwards again
+- [ ] A `http://localhost:5173` link in an answer (port outside the block) asks once with the sheet; Forward Port opens the page, Don't Forward opens nothing and says so; a link inside the block opens without a question
+- [ ] Open in VS Code on devbox (⌘O) opens the workspace over ssh at the file and line; Settings › Daemon › Editor on devbox lists the editors installed on this Mac, dims those that cannot with their reasons; Off dims ⌘O
+- [ ] Hand Off: the card shows `ssh -t <host> …`; pasted into a terminal on this Mac it connects and resumes the session on the host; Reclaim returns it
 
 ## Release
 

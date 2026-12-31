@@ -109,6 +109,12 @@ struct ResultAction {
     /// The app's own ssh connection to an external daemon on another
     /// machine; observable itself (its phase, the host key question).
     @ObservationIgnored let tunnel = SSHTunnel()
+    /// The daemon's ports forwarded over that connection (AppModel+Ports).
+    @ObservationIgnored var remotePorts = RemotePorts()
+    /// What `sulky editor argv --remote` says per `[editor] remote` choice
+    /// (`auto`, an editor's id): which editor on this Mac opens the files of
+    /// a daemon on another machine, or why none does (AppModel+Editor).
+    var remoteEditorProbes: [String: RemoteEditorCommand.Outcome] = [:]
     /// Registers the global hotkey again after Settings › Keyboard changed it.
     @ObservationIgnored var applyHotKey: (() -> Void)?
     /// The board. Replaced only when it changes in more than `rev` and the
@@ -671,6 +677,7 @@ struct ResultAction {
     private func tunnelChanged() {
         guard settings.useExternalDaemon, !settings.sshHost.isEmpty else { return }
         defer { ambient.update() }
+        forwardsFollowTunnel()
         switch tunnel.phase {
         case .ready:
             if feedSocket != settings.socketPath || feedTask == nil { startFeed() }

@@ -606,7 +606,10 @@ Where: `macos/SulkyKit/` (Swift package)
   - `SidebarDrop.swift` – what a drop does
   - `WorkspaceOrder.swift` – main first, then newest first
   - `FolderRow.swift` – whether the tree lists a workspace (a fresh main is hidden) and the folder's facts (branch, changed)
-  - `EditorAction.swift` – Open in Editor: on or off, its title, the argv for a lone file, the Settings pop-up's choices
+  - `EditorAction.swift` – Open in Editor: on or off, its title (with a daemon elsewhere “VS Code on devbox”, from the editor on this Mac), the argv for a lone file, the Settings pop-up's choices
+  - `RemoteEditor.swift` – an editor on this Mac for a daemon's files (board 523): the call of the bundled `sulky editor argv --remote`, its JSON or reason, `RemoteEditorChoices` (the “Editor on devbox” pop-up: Automatic, what opens, what does not and why, Off)
+  - `PortForwards.swift` – the ports of a daemon elsewhere (board 523): `PortBlock`, free local port picks with an injected source, `PortForwards` (what a use of a port needs: forward the block, ask once, declined), the `ssh -O forward`/`-O cancel` arguments (loopback both ends), `LocalhostLink`
+  - `HandOff.swift` – the `ssh -t <host> bash -lc '<resume>'` line, quoted as the CLI's
   - `Diff.swift` – the patch parser, `WordDiff`, `DiffPrefs`, `ContextSteps`, `projectID(ofRef:)`, `DiffLine.rangeLabel`
   - `PatchRows.swift` – a patch's rows, gap rows, the widest line
   - `EditHunks.swift` – the hunks an edit wrote
@@ -647,13 +650,13 @@ Where: `macos/SulkyKit/` (Swift package)
   - `SSHCommand.swift` – the app's ssh connection: the literal control path and local socket under `/tmp/sulky-<uid>/`, the host and remote-socket checks, the master's options and the `-F none` client argument lists, the `-O check` pid; `StderrTail`, the drained tail of the master's stderr
   - `MachineID.swift` – the app-specific machine id (HMAC of IOPlatformUUID), the same value the daemon reports as machine_id
   - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
-  - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (board 301): a file link inside a repo opens the file tab, other paths are inert, host-path images are never read
+  - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (board 301): a file link inside a repo opens the file tab, other paths are inert, host-path images are never read, an `http://localhost:<port>` link is a port of the daemon's machine (`forward`)
   - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
   - `RemoteAttach.swift` – a file from this Mac or a paste as content (board 404): refused before reading (folder, unreadable, over the read cap), the MIME type, TIFF/HEIC through a converter, the refusal reasons and the chip that tips the prompt over the total
   - `RemoteKeys.swift` – boards 802 with a daemon on another machine: where its keys live (`KeyPlace` from `system.check`'s `key_store`, the folder as `~/.sulky/keys`) and Log in on devbox… (`RemoteLogin`: the login command as one quoted argument of `ssh -t <alias>`, the `.command` script)
   - `NtfySetup.swift` – board 804: `ntfy_url` as server and topic, the generated topic (`NtfyTopic`: 128 bits, base32, after `sulky-`, the randomness given), the token field's rules (dots once set, ↩ on an empty field removes), what Send Test answered (`NtfyTestOutcome`), which host gets the phone tab
   - `QRMatrix.swift` – a QR code's modules from CoreImage's `CIQRCodeGenerator`, cut to the dark pixels' bounding box
-  - `DaemonReach.swift` – how Terminal.app commands reach the daemon (`SULKY_HOME`, or `SULKY_SOCKET` over the app's ssh forward), the `.command` script, `SulkyHome` (a socket's home; the folders Uninstall never deletes), `ShellWords.quote`
+  - `DaemonReach.swift` – how Terminal.app commands reach the daemon (`SULKY_HOME`, or `SULKY_SOCKET` over the app's ssh forward), the `.command` script (with `SULKY_SSH_HOST` for a daemon elsewhere), `SulkyHome` (a socket's home; the folders Uninstall never deletes), `ShellWords.quote`
   - `UpdateSteps.swift` – Copy Update Steps (board 113): the checked release archive into `~/.local/bin` without sudo, then `sulky install`
   - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error
   - `ReconnectSummary.swift` – "N waiting on <host>" after more than a minute offline: what began to wait meanwhile, by key, never by the other machine's clock
@@ -761,7 +764,7 @@ Where: `macos/Sulky/Components/`
 - `AnimationVisibility.swift` – when a layer animation may tick (window visible and unoccluded, in the viewport, display awake), shared by the activity line and the tool icons
 - `SourceChips.swift`
 - `PlanList.swift`
-- `ApprovalBar.swift` – approval and ask cards
+- `ApprovalBar.swift` – approval and ask cards (an ask card's command with a note under it)
 - `SuggestedRule.swift`
 - `CardReply.swift`
 - `Composer.swift`
@@ -820,7 +823,8 @@ Where: `macos/Sulky/Model/`
 - `PlanReaderModel.swift` – the Plan window's state
 - `LogWindowModel.swift` – the log window of a daemon on another machine: its own connection, system.log with follow, Follow off (system.log.stop), closing
 - `AppModel+Plan.swift` – Read Plan
-- `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor
+- `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor; with a daemon elsewhere the probes of `sulky editor argv --remote` per `[editor] remote` choice and opening through it
+  - `AppModel+Ports.swift` – Open in Browser and `localhost` links with a daemon elsewhere: the ssh route, the workspace's block, the forward, `LinkForward`
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
 - `FileBrowserModel.swift`
 - `GitLogModel.swift` – History: `workspace.history`, pages, refresh, a commit's files
@@ -842,6 +846,8 @@ Tests: in the app's test sections.
 Where: `macos/Sulky/Views/`
 
 - `MainWindow.swift` – toolbar, columns, restoration
+- `ForwardPortSheet.swift` – “Forward port 5173 from devbox?” (board 523)
+- `RemoteEditorRow.swift` – Settings › Daemon's “Editor on devbox” row (board 523)
 - `RemoteConnection.swift` – the ssh connection to a remote daemon: the offline pane (board 113), the host key sheet and the security key panel (board 115), Settings › Daemon's status row (board 805)
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
@@ -906,6 +912,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `AmbientPanel.swift`
 - `Dictation.swift`
 - `SSHTunnel.swift` – the app's own ssh connection to a remote daemon: a control master under `sulky ssh-guard`, `-O check`/`$HOME`/`-O forward` over it, the reconnect policy, wake and network probes, SIGTERM at Quit
+- `RemotePorts.swift` – the daemon's ports forwarded to this Mac through the master (`ssh -O forward`, one at a time, a question per port outside the block, gone with the connection)
 - `AskpassServer.swift` – the app's end of `sulky ssh-askpass`: a Unix socket in `/tmp/sulky-<uid>/` (same uid, token), one question per connection, "yes" or nothing back
 - `LocalMachine.swift` – this Mac's app-specific machine id from IOPlatformUUID (`SULKY_TEST_LOCAL_MACHINE_ID` in UI tests), compared with the daemon's `machine_id`
 - `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap, TIFF/HEIC to PNG with ImageIO
@@ -950,6 +957,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `NewWorkspaceEmptyTests.swift` – ↩ with nothing typed in New Workspace: no name in the call, an empty send only while creating one project, the branch shown as a word
   - `AskpassServerTests.swift` – the askpass server: the token, the answer line, a hang-up, and the real `sulky ssh-askpass` against it
   - `RemoteKeysAppTests.swift` – boards 802 and 804 with a daemon on another machine: the keys foot and the sheet notes per key store, the login example, Send Test's words, which host gets the phone tab
+  - `RemoteRuntimeAppTests.swift` – port forwards through a stand-in for ssh (the block at once, a question for another port, declined, reconnect, refusal) and what the model offers: Open in Browser, the editor on the host
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
@@ -976,6 +984,7 @@ Tests:
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
+    - `RemoteRuntimeScenes.swift` – board 523: the dev server's chip and popover through a forward, the question for a port, “Editor on devbox” and its pop-up, the repo head, Hand Off
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
     - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines
 

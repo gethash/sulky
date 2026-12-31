@@ -47,6 +47,7 @@ enum Scenes {
         + usageWindowScenes
         + planReaderScenes
         + editorScenes
+        + remoteRuntimeScenes
         + fetchScenes
         + remoteKeysScenes
 

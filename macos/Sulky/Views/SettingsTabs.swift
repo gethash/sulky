@@ -304,7 +304,7 @@ struct DaemonSettings: View {
             .formValueWidth()
             }
         }
-        editorRow
+        if model.editorRemote { RemoteEditorRow() } else { editorRow }
         configFileRow(reveal: false)
         GridRow {
             Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
@@ -322,16 +322,12 @@ struct DaemonSettings: View {
     }
 
     /// The Editor row (EditorPicker): which editor Open in <editor> uses, from
-    /// what the daemon found. With a daemon on another machine it only says
-    /// why Open in Editor is off.
+    /// what the daemon found. With a daemon on another machine `RemoteEditorRow`
+    /// takes its place.
     @ViewBuilder private var editorRow: some View {
         GridRow {
             FormLabel(LocalizedStringResource("Editor", comment: "Settings › Daemon: the editor Open in Editor uses"))
-            if model.editorRemote {
-                Text("off with a daemon on another machine – files live on \(model.remoteHost ?? model.settings.sshHost)", comment: "Settings › Daemon: the Editor row with an external daemon")
-                    .font(.style(.meta)).foregroundStyle(Palette.dim)
-                    .accessibilityIdentifier("daemon.editor.note")
-            } else if let c = model.editorConfig {
+            if let c = model.editorConfig {
                 let choices = EditorChoices(c)
                 HStack(spacing: Space.s2) {
                     Picker(selection: Binding(get: { choices.selection }, set: { id in Task { await model.setEditor(id) } })) {

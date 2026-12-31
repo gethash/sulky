@@ -541,6 +541,10 @@ private struct RemoteConnectionHost: ViewModifier {
             .sheet(item: Binding(get: { tunnel.hostKeyQuestion }, set: { if $0 == nil { tunnel.answerHostKey(trust: false) } })) { q in
                 HostKeySheet(host: tunnel.host, question: q) { tunnel.answerHostKey(trust: $0) }
             }
+            // A link to a port outside the workspace's own (board 523).
+            .sheet(item: Binding(get: { model.remotePorts.asking }, set: { if $0 == nil { model.remotePorts.finish(forward: false) } })) { ask in
+                ForwardPortSheet(ask: ask) { model.remotePorts.finish(forward: $0) }
+            }
             .overlay(alignment: .top) {
                 if let p = tunnel.presence {
                     SecurityKeyPanel(host: tunnel.host, presence: p) { tunnel.cancelPresence() }

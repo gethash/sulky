@@ -213,6 +213,7 @@ struct HeaderChips: View {
                 .accessibilityIdentifier("header.plan")
         case .run:
             HeaderChip(open: runOpen, live: live, action: { runOpen.toggle() }) { label(.run) }
+                .help(Text(verbatim: forwardTooltip))
                 .popover(isPresented: $runOpen, arrowEdge: .bottom) { content(.run) }
                 .accessibilityLabel(Text(verbatim: runChip?.spoken ?? ""))
                 .accessibilityIdentifier("header.run")
@@ -255,6 +256,13 @@ struct HeaderChips: View {
 
     static var directNote: String {
         String(localized: "direct in the project folder", comment: "Header chip tooltip and VoiceOver: a workspace that works in the project folder, without a branch of its own")
+    }
+
+    /// The dev server chip's tooltip once its port is forwarded: “10040 →
+    /// localhost:52011”, the daemon's port first, as the popover reads it.
+    private var forwardTooltip: String {
+        guard let local = model.forwardedLocal(ref: row.ref) else { return "" }
+        return PortForwards.arrow(port: row.workspace.portBase, local: local)
     }
 
     /// “Show Changes ⌥⌘1”.
@@ -678,7 +686,12 @@ struct RunPopover: View {
                 }
                 if row.workspace.portBase > 0 {
                     KeyValue(key: LocalizedStringResource("Port", comment: "Inspector: dev server")) {
-                        Text(verbatim: ":\(String(row.workspace.portBase))").font(.style(.code))
+                        // Host port first, as the chip's tooltip says it.
+                        if let local = model.forwardedLocal(ref: row.ref) {
+                            Text(verbatim: ":\(PortForwards.arrow(port: row.workspace.portBase, local: local))").font(.style(.code))
+                        } else {
+                            Text(verbatim: ":\(String(row.workspace.portBase))").font(.style(.code))
+                        }
                     }
                 }
                 if let run, !run.running, let code = run.exitCode {
@@ -700,15 +713,37 @@ struct RunPopover: View {
                 }
                 if run?.running == true, row.workspace.portBase > 0 {
                     // localhost is this Mac: a dev server on another machine
-                    // is not there until ports are forwarded.
-                    let here = model.filesAreLocal
-                    let host = model.remoteHost ?? String(localized: "another machine", comment: "Open in Browser's tooltip: the daemon's host while unknown")
-                    PopoverButton(title: Text("Open in Browser", comment: "Header chip popover"), enabled: here,
-                                  help: here ? nil : Text("The dev server runs on \(host); port forwarding comes later", comment: "Header chip popover: Open in Browser is off with a daemon on another machine")) {
-                        if let url = URL(string: "http://localhost:\(String(row.workspace.portBase))") { NSWorkspace.shared.open(url) }
+                    // is reached through a forward of the app's ssh
+                    // connection (board 523).
+                    let can = model.canOpenDevServer
+                    PopoverButton(title: Text("Open in Browser", comment: "Header chip popover"), enabled: can,
+                                  help: can ? nil : Text("The dev server runs on \(model.portsHost); its ports can go through the app's own ssh connection only", comment: "Header chip popover: Open in Browser is off with a daemon on another machine and no ssh connection of the app's")) {
+                        Task { await model.openDevServer(ref: row.ref) }
                     }
                 }
             }
+            if run?.running == true, row.workspace.portBase > 0, !model.filesAreLocal, model.canOpenDevServer {
+                forwardNote
+            }
+        }
+    }
+
+    /// With a daemon elsewhere: what Open in Browser does, and once it did,
+    /// where the port is.
+    @ViewBuilder private var forwardNote: some View {
+        let base = row.workspace.portBase
+        if let local = model.forwardedLocal(ref: row.ref) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Dot(color: Palette.ok, size: Layout.smallDot)
+                Text("forwarding \(String(base)) from \(model.portsHost) to localhost:\(String(local)) · until you disconnect", comment: "Dev server popover: the port is forwarded to this Mac")
+            }
+            .font(.style(.meta)).foregroundStyle(Palette.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("run.forwarded")
+        } else {
+            Text("Open in Browser forwards port \(String(base)) from \(model.portsHost) to localhost on this Mac, for as long as the connection lasts.", comment: "Dev server popover: what Open in Browser does with a daemon on another machine")
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

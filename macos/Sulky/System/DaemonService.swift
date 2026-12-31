@@ -362,16 +362,18 @@ enum DaemonService {
 
     /// Runs `sulky ui` in Terminal.app, through a .command file: no Apple
     /// Events, so no automation permission.
-    static func openTUI(reach: DaemonReach, external: Bool) {
-        openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ui"]), name: "sulky-ui")
+    /// `sshHost` is the ssh alias of a daemon on another machine: the TUI's
+    /// `o` and `sulky s handoff` use it (`SULKY_SSH_HOST`).
+    static func openTUI(reach: DaemonReach, external: Bool, sshHost: String? = nil) {
+        openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ui"], sshHost: sshHost), name: "sulky-ui")
     }
 
     /// Attaches Terminal.app to a terminal the daemon holds for a workspace: `sulky ws term <ws> shell|run|setup`, Ctrl-]
     /// detaches. A daemon on another machine is reached through the app's
     /// ssh forward on this Mac (decision 5): the terminal lives as long as
     /// the app's connection.
-    static func openWorkspaceTerminal(ref: String, name: String, reach: DaemonReach, external: Bool) {
-        openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ws", "term", ref, name]), name: "sulky-term")
+    static func openWorkspaceTerminal(ref: String, name: String, reach: DaemonReach, external: Bool, sshHost: String? = nil) {
+        openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ws", "term", ref, name], sshHost: sshHost), name: "sulky-term")
     }
 
     /// Log in on devbox… (board 802): the harness's own login command

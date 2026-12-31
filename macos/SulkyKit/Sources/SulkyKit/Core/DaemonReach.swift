@@ -18,19 +18,26 @@ public enum DaemonReach: Equatable, Sendable {
         return .socket(socket)
     }
 
-    /// The shell line that points a `sulky` command at the daemon.
-    public var export: String {
+    /// The shell line that points a `sulky` command at the daemon. With
+    /// `sshHost` (the ssh alias of a daemon on another machine) it also
+    /// says which host that is: `o` in the TUI and `sulky ws open` start an
+    /// editor here that opens the files there, and `sulky s handoff` prints
+    /// the `ssh -t` command that resumes the session there.
+    public func export(sshHost: String? = nil) -> String {
+        var line: String
         switch self {
-        case .home(let h): "export SULKY_HOME=\(ShellWords.quote(h))"
-        case .socket(let s): "export SULKY_SOCKET=\(ShellWords.quote(s))"
+        case .home(let h): line = "export SULKY_HOME=\(ShellWords.quote(h))"
+        case .socket(let s): line = "export SULKY_SOCKET=\(ShellWords.quote(s))"
         }
+        if let sshHost, !sshHost.isEmpty { line += "\nexport SULKY_SSH_HOST=\(ShellWords.quote(sshHost))" }
+        return line
     }
 
     /// A `.command` file that runs `binary arguments…` against the daemon:
     /// `exec`, so closing the window ends the command.
-    public func script(binary: String, arguments: [String]) -> String {
+    public func script(binary: String, arguments: [String], sshHost: String? = nil) -> String {
         let command = ([binary == "sulky" ? "sulky" : ShellWords.quote(binary)] + arguments.map(ShellWords.quote)).joined(separator: " ")
-        return "#!/bin/sh\n\(export)\nexec \(command)\n"
+        return "#!/bin/sh\n\(export(sshHost: sshHost))\nexec \(command)\n"
     }
 }
 
