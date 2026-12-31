@@ -318,6 +318,13 @@ extension NSAttributedString.Key {
         return String(localized: "a file on \(host) – outside the workspace, sulky cannot open it here", comment: "Transcript: tooltip of a path on the daemon's machine")
     }
 
+    /// The tooltip of a link to an image on the daemon's machine that can
+    /// be downloaded (board 611).
+    static func imageElsewhere(_ host: String?) -> String {
+        let host = host ?? String(localized: "another machine", comment: "Transcript: the daemon's host while unknown")
+        return String(localized: "an image on \(host) – click to download it", comment: "Transcript: tooltip of a link to an image on the daemon's machine")
+    }
+
     /// A body line's own height, without the board's extra space.
     static var lineBox: CGFloat { typesetter.defaultLineHeight(for: body) }
 
@@ -447,11 +454,20 @@ extension NSAttributedString.Key {
             if intent.contains(.strikethrough) {
                 attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
-            if let url = run.link, files.link(url) == .inert {
+            let action = run.link.map { files.link($0) }
+            if action == .inert {
                 attrs[.foregroundColor] = Self.color("ink")
                 attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 attrs[.underlineColor] = Self.color("line-strong")
                 attrs[.toolTip] = fileElsewhere(files.host)
+            } else if case .download? = action, let url = run.link {
+                // Clickable (the card offers Download…), drawn like a path
+                // that does not open.
+                attrs[.link] = url
+                attrs[.foregroundColor] = Self.color("ink")
+                attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                attrs[.underlineColor] = Self.color("line-strong")
+                attrs[.toolTip] = imageElsewhere(files.host)
             } else if let url = run.link {
                 attrs[.link] = url
                 attrs[.foregroundColor] = Self.color("ink")
@@ -509,6 +525,8 @@ struct ProseText: NSViewRepresentable {
         let c = context.coordinator
         let files = context.environment.daemonFiles
         c.open = context.environment.openDaemonFile
+        c.remote = context.environment.remoteFiles
+        c.seq = context.environment.messageSeq
         if c.leaves != leaves || c.marks != marks || c.files != files {
             c.leaves = leaves
             c.marks = marks
@@ -537,6 +555,8 @@ struct ProseText: NSViewRepresentable {
         var marks: [String] = []
         var files = DaemonFiles()
         var open: EnvironmentAction<(root: String, path: String)>?
+        var remote: RemoteFilesScope?
+        var seq: Int?
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             if NSEvent.modifierFlags.contains(.command) {
@@ -547,16 +567,7 @@ struct ProseText: NSViewRepresentable {
             // A file of the daemon's machine opens as sulky's file tab, never
             // as the file with that path on this Mac.
             guard let url = (link as? URL) ?? (link as? String).flatMap({ URL(string: $0) }) else { return false }
-            switch files.link(url) {
-            case .asBefore: return false
-            case .open(let root, let path):
-                open?((root: root, path: path))
-                return true
-            case .inert: return true
-            case .forward(let port):
-                LinkForward.perform?(files.workspace, url, port)
-                return true
-            }
+            return DaemonLinks.route(url, files: files, open: open, remote: remote, seq: seq, anchor: .text(textView, charIndex))
         }
     }
 }

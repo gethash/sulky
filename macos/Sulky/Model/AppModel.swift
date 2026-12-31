@@ -96,7 +96,13 @@ struct ResultAction {
     let session: SessionModel
 
     private(set) var connection: Connection = .connecting {
-        didSet { if oldValue == .connected, connection != .connected { connectionLost() } }
+        didSet {
+            if oldValue == .connected, connection != .connected {
+                // The copies of the daemon's files go with the connection (board 611).
+                remoteFilesStorage?.connectionEnded()
+                connectionLost()
+            }
+        }
     }
     private(set) var version: VersionResult?
     /// `system.check` of an external daemon: its host, OS and owner.
@@ -115,6 +121,9 @@ struct ResultAction {
     /// (`auto`, an editor's id): which editor on this Mac opens the files of
     /// a daemon on another machine, or why none does (AppModel+Editor).
     var remoteEditorProbes: [String: RemoteEditorCommand.Outcome] = [:]
+    /// Fetching files that live on the daemon's other machine, made on
+    /// first use (`remoteFiles`, board 611).
+    @ObservationIgnored var remoteFilesStorage: RemoteFileService?
     /// Registers the global hotkey again after Settings › Keyboard changed it.
     @ObservationIgnored var applyHotKey: (() -> Void)?
     /// The board. Replaced only when it changes in more than `rev` and the
@@ -851,6 +860,7 @@ struct ResultAction {
         planTickTask = nil
         session.detach()
         files.refsLease.disconnect()
+        remoteFilesStorage?.connectionEnded()
         let old = client
         Task { await old.close() }
     }

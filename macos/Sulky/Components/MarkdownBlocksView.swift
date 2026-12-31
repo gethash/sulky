@@ -101,6 +101,7 @@ struct MessageBody: View {
         // (and its selection).
         MessageBlocks(blocks: blocks, marks: marks, message: message, entry: entry, quiet: quiet)
             .modifier(LinkClicks())
+            .environment(\.messageSeq, entry)
     }
 
     /// The code of the blocks, also inside lists and quotes, for the
@@ -331,6 +332,8 @@ nonisolated func autolinked(_ a: AttributedString) -> AttributedString {
 struct LinkClicks: ViewModifier {
     @Environment(\.daemonFiles) private var files
     @Environment(\.openDaemonFile) private var open
+    @Environment(\.remoteFiles) private var remote
+    @Environment(\.messageSeq) private var seq
 
     func body(content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { url in
@@ -338,16 +341,7 @@ struct LinkClicks: ViewModifier {
                 FencedCode.copy(url.absoluteString)
                 return .handled
             }
-            switch files.link(url) {
-            case .asBefore: return .systemAction
-            case .open(let root, let path):
-                open?((root: root, path: path))
-                return .handled
-            case .inert: return .handled
-            case .forward(let port):
-                LinkForward.perform?(files.workspace, url, port)
-                return .handled
-            }
+            return DaemonLinks.route(url, files: files, open: open, remote: remote, seq: seq, anchor: .pointer) ? .handled : .systemAction
         })
     }
 }
@@ -363,6 +357,7 @@ struct DaemonFilesScope: ViewModifier {
         let shown = ref ?? model.selectedRef
         content
             .environment(\.daemonFiles, model.daemonFiles(ref: shown))
+            .environment(\.remoteFiles, model.remoteFilesScope(ref: shown))
             .environment(\.openDaemonFile, shown.map { r in
                 EnvironmentAction(id: r) { model.openLinkedFile(ref: r, root: $0.root, path: $0.path) }
             })
@@ -388,17 +383,24 @@ struct LinkUnderline: ViewModifier {
 /// a remote image is not loaded until you click its chip (a request the
 /// agent did not make); a relative path shows as a chip with the path.
 /// With the daemon on another machine a host path is never read here
-/// (whatever has that path on this Mac is another file): a chip with the
-/// path and “image on <host>” (board 301).
+/// (whatever has that path on this Mac is another file): the image comes
+/// through the daemon (`RemoteMessageImage`, board 611); where that is not
+/// possible (no workspace in view) a chip with the path and “image on
+/// <host>” (board 301).
 struct MessageImage: View {
     let source: String
     let alt: String
     @Environment(\.daemonFiles) private var files
+    @Environment(\.remoteFiles) private var remote
+    @Environment(\.messageSeq) private var seq
     @State private var quickLook: URL?
     @State private var load = false
 
     var body: some View {
-        if files.imageIsElsewhere(source) {
+        if let remote, let seq, let request = remote.request(files.imageSource(source), seq: seq) {
+            // Another machine's file, fetched through the daemon (board 611).
+            RemoteMessageImage(request: request, source: source, alt: alt, scope: remote)
+        } else if files.imageIsElsewhere(source) {
             elsewhere
         } else if let url = localURL, let image = NSImage(contentsOf: url) {
             VStack(alignment: .leading, spacing: 4) {

@@ -115,7 +115,7 @@ extension AppModel {
 
     /// The daemon's machine id (`api.version`, else `system.check`); nil
     /// from a daemon that predates it.
-    private var daemonMachineID: String? {
+    var daemonMachineID: String? {
         [version?.machineId, daemonSystem?.machineId].compactMap { $0 }.first { !$0.isEmpty }
     }
 

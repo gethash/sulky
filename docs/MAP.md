@@ -650,7 +650,9 @@ Where: `macos/SulkyKit/` (Swift package)
   - `SSHCommand.swift` – the app's ssh connection: the literal control path and local socket under `/tmp/sulky-<uid>/`, the host and remote-socket checks, the master's options and the `-F none` client argument lists, the `-O check` pid; `StderrTail`, the drained tail of the master's stderr
   - `MachineID.swift` – the app-specific machine id (HMAC of IOPlatformUUID), the same value the daemon reports as machine_id
   - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
-  - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (board 301): a file link inside a repo opens the file tab, other paths are inert, host-path images are never read, an `http://localhost:<port>` link is a port of the daemon's machine (`forward`)
+  - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (boards 301, 611): a file link inside a repo opens the file tab, an image link outside the repos offers Download…, other paths are inert, host-path images are never read here (`imageSource`: inside a repo `workspace.blob`, else `session.image`), an `http://localhost:<port>` link is a port of the daemon's machine (`forward`)
+  - `RemoteBlobCache.swift` – the copies of a daemon's files on this Mac (board 611): `RemoteBlobPlan` (where a copy lives, safe names, which copies the cap evicts) and `RemoteBlobCache` (0400 files in 0700 folders under `<Caches>/<bundle id>/remote/<host>/<sha prefix>/`, least recently used out past 500 MB, cleared per machine, `purgeAll` at start)
+  - `BlobAssembly.swift` – a file read in `workspace.blob` pieces: the next offset, a file that changed meanwhile read again once, the hash at the end; `TransferSize` (“2.1 of 8 MB”)
   - `AttachmentRule.swift` – how a local file can go to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
   - `RemoteAttach.swift` – a file from this Mac or a paste as content (board 404): refused before reading (folder, unreadable, over the read cap), the MIME type, TIFF/HEIC through a converter, the refusal reasons and the chip that tips the prompt over the total
   - `RemoteKeys.swift` – boards 802 with a daemon on another machine: where its keys live (`KeyPlace` from `system.check`'s `key_store`, the folder as `~/.sulky/keys`) and Log in on devbox… (`RemoteLogin`: the login command as one quoted argument of `ssh -t <alias>`, the `.command` script)
@@ -755,6 +757,8 @@ Where: `macos/Sulky/Components/`
 - `ToolOutputBlock.swift` – a tool call's output block, the tool row's copying (menu, ⌘C, focus)
 - `TurnChangesCard.swift` – a turn's changes under its end
 - `MarkdownBlocksView.swift` – headings, lists, quotes, rules, images, tables, code
+- `RemoteMessageImage.swift` – an image of a message on another machine, fetched through the daemon and shown from the copy (board 611)
+- `DaemonLinks.swift` – the one function a click on a link in a message goes through (`route`): the browser, the file tab, the Download… card or nothing
 - `TranscriptOutline.swift` – the outline's rail of ticks at the transcript's trailing edge, its hover panel and the ⇧⌘O list (`OutlineHost`, shared with the plan window), the rows' words
 - `HeadingAnchors.swift` – where a message's headings stand in its text view, so a jump to a heading lands it near the top
 - `MessageProse.swift` – TextKit 1 layout (TextKit 2 resized its view to its layout estimate behind SwiftUI: blank messages, a gap above a long plan) and mouse selection across paragraphs, lists, headings and quotes, Copy Message
@@ -831,6 +835,8 @@ Where: `macos/Sulky/Model/`
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
 - `AppModel+Clone.swift` – New Project on any daemon (board 522): `inspect(path:)` (`project.inspect_path`), `completions(for:)` (`fs.dirs`), `watchClones` (the clone events, subscribed before `project.clone` is called), the result lines of a cloned or cancelled project
 - `ProjectCloneModel.swift` – Clone from URL: `project.clone`, the events matched by clone id, Cancel Clone (`project.clone_cancel`); the daemon adds the project, the sheet then sets the agent it chose
+- `RemoteFiles.swift` – files on a daemon's other machine fetched to this Mac (board 611): `RemoteFileRequest`, `RemoteTransfer` (progress, cancel), `RemoteFileService` (transfers, the cache, transcript images memoized per connection, cleared when the connection ends), `RemoteBlobDownload` (`workspace.blob` in 1–4 MiB pieces off the main actor, SHA-256 checked, `session.image`)
+- `AppModel+RemoteFiles.swift` – what the tree, the lenses, the preview and the transcript ask for: Quick Look, Save a Copy…, the drag promise, `RemoteFilesScope` (`\.remoteFiles`, `\.messageSeq`)
 - `FileBrowserModel.swift`
 - `GitLogModel.swift` – History: `workspace.history`, pages, refresh, a commit's files
 - `RefsLease`, the watch lease History and the Timeline share
@@ -854,6 +860,7 @@ Where: `macos/Sulky/Views/`
 - `ForwardPortSheet.swift` – “Forward port 5173 from devbox?” (board 523)
 - `RemoteEditorRow.swift` – Settings › Daemon's “Editor on devbox” row (board 523)
 - `RemoteConnection.swift` – the ssh connection to a remote daemon: the offline pane (board 113), the host key sheet and the security key panel (board 115), Settings › Daemon's status row (board 805)
+- `RemoteFetchViews.swift` – the fetch panel of Space on a file of another machine, a link's Download… card, `transferSizeText`, `remoteCopyTitle` (board 611)
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
 - `SessionView.swift` – the transcript and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
@@ -921,6 +928,8 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `RemotePorts.swift` – the daemon's ports forwarded to this Mac through the master (`ssh -O forward`, one at a time, a question per port outside the block, gone with the connection)
 - `AskpassServer.swift` – the app's end of `sulky ssh-askpass`: a Unix socket in `/tmp/sulky-<uid>/` (same uid, token), one question per connection, "yes" or nothing back
 - `LocalMachine.swift` – this Mac's app-specific machine id from IOPlatformUUID (`SULKY_TEST_LOCAL_MACHINE_ID` in UI tests), compared with the daemon's `machine_id`
+- `RemotePresenter.swift` – a file of another machine shown here (board 611): the fetch panel (Space or Esc stops the transfer, shown after 250 ms), Quick Look on the cached copy titled “name · host · read-only”, Save a Copy…, the Download… popover
+- `RemoteFilePromise.swift` – the drag out of the tree when the files are elsewhere: an `NSFilePromiseProvider` whose fetch starts at the drop, with a published `Progress`
 - `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap, TIFF/HEIC to PNG with ImageIO
 - `Perf.swift` – signposts
 - `Support/`:
@@ -991,6 +1000,7 @@ Tests:
     - `EditorScenes.swift` – board 511 and the Editor row
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
     - `RemoteRuntimeScenes.swift` – board 523: the dev server's chip and popover through a forward, the question for a port, “Editor on devbox” and its pop-up, the repo head, Hand Off
+    - `RemoteFilesScenes.swift` – board 611: the fetch panel and the read-only preview, Save a Copy… in the menu, a transcript image from another machine, the Download… card
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
     - `CloneScenes.swift` – board 522 (a new project on another machine: the path list, Clone from URL, cloning, the credentials and target-exists errors, the result lines)
     - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines
@@ -1005,6 +1015,7 @@ Where: `macos/SulkyTests/Live/`
 - `R*Tests.swift` – by milestone round (`R10StartManyTests.swift`: Start All N… and a new workspace in several projects)
 - `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
 - `R11CloneTests.swift` – New Project on any daemon (board 522): `fs.dirs` and `project.inspect_path` through the model, Clone from URL from a local bare repository (done, target exists, refused URL, Cancel Clone with a hanging ssh), the daemon's `clone_dir`
+- `RemoteFetchLiveTests.swift` – files of a daemon's machine fetched in pieces: the copy and its mode, the cache hit, a cancelled fetch, `session.image`, the image limit, the copies cleared with the connection (board 611)
 - `PerfSelectTests.swift`
 
 Tests: none.

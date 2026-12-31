@@ -163,6 +163,23 @@ public final class RemoteBlobCache: @unchecked Sendable {
         return dest
     }
 
+    /// An empty file in the cache's own folder (so the move into the cache
+    /// stays on one volume) for a download to write into; private to this
+    /// user. `store` takes it over; `purgeAll` removes what a crash left.
+    public func newPartial() throws -> URL {
+        lock.lock()
+        defer { lock.unlock() }
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: root.path) {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        let url = root.appending(path: ".part-" + UUID().uuidString, directoryHint: .notDirectory)
+        guard fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return url
+    }
+
     /// What the cache holds, in bytes.
     public var totalSize: Int {
         lock.lock()

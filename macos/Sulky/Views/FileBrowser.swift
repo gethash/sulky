@@ -144,10 +144,22 @@ struct FilePreviewPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let c = p.content {
             if c.binary {
-                Text(model.filesAreLocal ? String(localized: "A binary file – Space in the tree opens it in Quick Look", comment: "Files preview: a binary file")
-                                         : String(localized: "A binary file – it stays on \(model.remoteHost ?? String(localized: "the daemon's machine", comment: "Files preview: the host while unknown"))", comment: "Files preview: a binary file of a daemon on another machine"))
-                    .font(.style(.meta)).foregroundStyle(Palette.dim)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: Space.s2) {
+                    Text(model.filesAreLocal ? String(localized: "A binary file – Space in the tree opens it in Quick Look", comment: "Files preview: a binary file")
+                                             : String(localized: "A binary file – it stays on \(model.remoteHost ?? String(localized: "the daemon's machine", comment: "Files preview: the host while unknown")); Space in the tree fetches it for Quick Look", comment: "Files preview: a binary file of a daemon on another machine"))
+                        .font(.style(.meta)).foregroundStyle(Palette.dim)
+                    // The same fetch as Space in the tree (board 611).
+                    if !model.filesAreLocal, let repo = model.files.resolve(repo: tab.repo), let path = tab.path {
+                        Button {
+                            model.quickLookRemote(ref: row.ref, repo: repo, path: path)
+                        } label: {
+                            Text("Fetch and Preview", comment: "Files preview: fetches a binary file of the daemon's machine and shows it in Quick Look")
+                        }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("files.fetchPreview")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !c.link.isEmpty {
                 Text("A symbolic link to \(c.link)", comment: "Files preview: a link")
                     .font(.style(.meta)).foregroundStyle(Palette.dim)

@@ -483,7 +483,11 @@ struct FileLensTree: View {
                 if n.dir { files.setExpanded(n, !files.expanded.contains(n.id)) } else { open(n, tree: tree, keep: false) }
             },
             quickLook: { n in
-                guard !n.dir, model.filesAreLocal else { return false }
+                guard !n.dir else { return false }
+                guard model.filesAreLocal else {
+                    model.quickLookRemote(ref: row.ref, repo: n.repo, path: n.path)
+                    return true
+                }
                 quickLook = URL(fileURLWithPath: FileTreeView.absolute(n))
                 return true
             },
@@ -495,6 +499,7 @@ struct FileLensTree: View {
                     }
             },
             url: { model.filesAreLocal ? URL(fileURLWithPath: FileTreeView.absolute($0)) : nil },
+            promise: model.filesAreLocal ? nil : { n in model.remoteDrag(ref: row.ref, repo: n.repo, path: n.path, dir: n.dir) },
             key: { e, _ in lensKey(e) })
     }
 
