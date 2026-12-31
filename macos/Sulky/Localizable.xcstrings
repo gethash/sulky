@@ -1328,13 +1328,13 @@
       }
     },
     "%@ on %@": {
-      "comment": "Log window: the log's path on the daemon's host",
+      "comment": "Open in …: an editor on this Mac that opens the daemon's files over ssh, e.g. “VS Code on devbox”",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ auf %@"
+            "value": "%1$@ auf %2$@"
           }
         }
       }
@@ -8438,7 +8438,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klone…"
+            "value": "Klont…"
           }
         }
       }
@@ -10630,7 +10630,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hole von %@"
+            "value": "Lädt von %@"
           }
         }
       }

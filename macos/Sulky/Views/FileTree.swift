@@ -167,7 +167,7 @@ struct FileTreeView: View {
             },
         ]
         // Left out, not dimmed, without an editor.
-        if let name = model.editorAction.titleName {
+        if let name = model.editorAction.shownName {
             out.append(.item(String(localized: "Open in \(name)", comment: "Menu"), shortcut: AppCommand.command(.openInEditor).shortcut) {
                 Task { await model.openInEditor(ref: row.ref, repo: n.repo.repoId, path: n.path) }
             })

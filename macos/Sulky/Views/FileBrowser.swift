@@ -97,7 +97,7 @@ struct FilePreviewPane: View {
                 .controlSize(.small)
             }
             // Left out, not dimmed, without an editor.
-            if let name = model.editorAction.titleName {
+            if let name = model.editorAction.shownName {
                 Button {
                     Task { await model.openInEditor(ref: row.ref, repo: repo.repoId, path: path, line: model.files.lineSelection?.lowerBound ?? 0) }
                 } label: {

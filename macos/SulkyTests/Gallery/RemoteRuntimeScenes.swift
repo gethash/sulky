@@ -77,7 +77,7 @@ extension Scenes {
         let app = remoteRuntimeModel(selected: "shop/checkout-v2", diff: Fixtures.remoteRepoDiff)
         app.files.stage(ref: "shop/checkout-v2", children: [:], seen: [], lens: .changed, preview: nil)
         return AnyView(ChangesLens(row: app.row(for: "shop/checkout-v2")!).environment(app)
-            .frame(width: 300, height: 340, alignment: .top).background(Palette.sidebar))
+            .frame(width: 300, height: 460, alignment: .top).background(Palette.sidebar))
     }
 
     /// The pop-up's items as it lists them open: Automatic, what opens,

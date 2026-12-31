@@ -425,7 +425,7 @@ extension AppCommand {
                        }
                    },
                    stateTitle: { m in
-                       m.editorAction.titleName.map { LocalizedStringResource("Open in \($0)", comment: "Menu") } ?? LocalizedStringResource("Open in Editor", comment: "Menu")
+                       m.editorAction.shownName.map { LocalizedStringResource("Open in \($0)", comment: "Menu") } ?? LocalizedStringResource("Open in Editor", comment: "Menu")
                    }),
         AppCommand(id: .openTerminal, title: LocalizedStringResource("Open in Terminal", comment: "Menu"), symbol: "terminal", shortcut: Shortcut("t", [.command, .control]),
                    menu: .workspace, isEnabled: { $0.selectedRow != nil },

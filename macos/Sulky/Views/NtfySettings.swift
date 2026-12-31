@@ -56,19 +56,17 @@ struct NtfyPhoneSettings: View {
                 Text("reaches you while sulky is closed or this Mac sleeps – \(host) sends it itself", comment: "Settings › Notifications: what ntfy is for with a daemon on another machine")
                     .font(.style(.meta)).foregroundStyle(Palette.dim)
             }
-            HStack(alignment: .top, spacing: 24) {
-                fields
-                if let url = NtfySetup(url: config?.ntfyUrl ?? "").url, let modules {
-                    VStack(spacing: Space.s2) {
-                        QRCode(modules: modules)
-                            .accessibilityLabel(Text("QR code of \(url)", comment: "Settings › Notifications: VoiceOver for the ntfy topic's QR code"))
-                        Text("Scan with the ntfy app to subscribe", comment: "Settings › Notifications: under the ntfy topic's QR code")
-                            .font(.style(.meta)).foregroundStyle(Palette.dim).multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(width: 150)
-                } else {
-                    Color.clear.frame(width: 150, height: 1)
+            // Beside the fields where the value column is wide enough, as
+            // board 804 draws it; under them in a narrower window, so the
+            // fields keep their width instead of collapsing.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    fields
+                    qr
+                }
+                VStack(alignment: .leading, spacing: Space.s3) {
+                    fields
+                    qr
                 }
             }
         }
@@ -92,20 +90,33 @@ struct NtfyPhoneSettings: View {
         }
     }
 
+    @ViewBuilder private var qr: some View {
+        if let url = NtfySetup(url: config?.ntfyUrl ?? "").url, let modules {
+            VStack(spacing: Space.s2) {
+                QRCode(modules: modules)
+                    .accessibilityLabel(Text("QR code of \(url)", comment: "Settings › Notifications: VoiceOver for the ntfy topic's QR code"))
+                Text("Scan with the ntfy app to subscribe", comment: "Settings › Notifications: under the ntfy topic's QR code")
+                    .font(.style(.meta)).foregroundStyle(Palette.dim).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: 150)
+        }
+    }
+
     // MARK: Fields
 
     private var fields: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.s4, verticalSpacing: 9) {
             GridRow {
                 label("Server")
-                HStack(spacing: Space.s2) {
+                VStack(alignment: .leading, spacing: 3) {
                     TextField(text: $server, prompt: Text(verbatim: NtfySetup.defaultServer)) { Text("Server", comment: "Settings › Notifications: ntfy field") }
                         .labelsHidden().textFieldStyle(.roundedBorder).font(.style(.code))
                         .frame(width: 260)
                         .focused($focus, equals: .server)
                         .onSubmit { commitServer() }
                         .accessibilityIdentifier("ntfy.server")
-                    Text("default · or your own", comment: "Settings › Notifications: the ntfy server field's hint").font(.style(.meta)).foregroundStyle(Palette.dim)
+                    Text("default · or your own", comment: "Settings › Notifications: the ntfy server field's hint").font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize()
                 }
             }
             GridRow {
@@ -114,7 +125,7 @@ struct NtfyPhoneSettings: View {
             }
             GridRow {
                 label("Token")
-                HStack(spacing: Space.s2) {
+                VStack(alignment: .leading, spacing: 3) {
                     SecureField(text: $token, prompt: Text("optional · for a private server", comment: "Settings › Notifications: the ntfy token field's prompt")) { Text("Token", comment: "Settings › Notifications: ntfy field") }
                         .labelsHidden().textFieldStyle(.roundedBorder).font(.style(.code))
                         .frame(width: 260)
@@ -122,7 +133,7 @@ struct NtfyPhoneSettings: View {
                         .onSubmit { commitToken(submitted: true) }
                         .help(Text("Empty and ↩ removes the token", comment: "Settings › Notifications: tooltip of the ntfy token field"))
                         .accessibilityIdentifier("ntfy.token")
-                    Text("stored in \(host)'s key store", comment: "Settings › Notifications: where the ntfy token goes").font(.style(.meta)).foregroundStyle(Palette.dim)
+                    Text("stored in \(host)'s key store", comment: "Settings › Notifications: where the ntfy token goes").font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize()
                 }
             }
             GridRow {
@@ -157,14 +168,21 @@ struct NtfyPhoneSettings: View {
                     .disabled(setup.serverURL == nil)
                     .accessibilityIdentifier("ntfy.generate")
             } else {
-                Text(verbatim: setup.topic).font(.style(.code)).textSelection(.enabled)
-                Button { asking = true } label: { Text("Regenerate", comment: "Settings › Notifications: a new ntfy topic, after asking") }
-                    .controlSize(.small)
-                    .accessibilityIdentifier("ntfy.regenerate")
-                Button { copyURL() } label: { Text(copied ? "Copied" : "Copy", comment: "Settings › Notifications: copy the ntfy topic's URL") }
-                    .controlSize(.small)
-                    .help(Text("Copies the topic's URL", comment: "Settings › Notifications: tooltip of Copy"))
-                    .accessibilityIdentifier("ntfy.copy")
+                // The topic whole on its line, its buttons under it: beside it
+                // they would be squeezed to empty capsules in the value column.
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: setup.topic).font(.style(.code)).textSelection(.enabled).fixedSize()
+                    HStack(spacing: Space.s2) {
+                        Button { asking = true } label: { Text("Regenerate", comment: "Settings › Notifications: a new ntfy topic, after asking") }
+                            .controlSize(.small)
+                            .accessibilityIdentifier("ntfy.regenerate")
+                        Button { copyURL() } label: { Text(copied ? "Copied" : "Copy", comment: "Settings › Notifications: copy the ntfy topic's URL") }
+                            .controlSize(.small)
+                            .help(Text("Copies the topic's URL", comment: "Settings › Notifications: tooltip of Copy"))
+                            .accessibilityIdentifier("ntfy.copy")
+                    }
+                    .fixedSize()
+                }
             }
         }
     }

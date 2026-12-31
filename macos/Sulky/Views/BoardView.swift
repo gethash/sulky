@@ -197,7 +197,7 @@ struct BoardCard: View {
                 Divider()
             }
             Button("Open in Inbox") { open() }
-            if let name = model.editorAction.titleName {
+            if let name = model.editorAction.shownName {
                 Button { Task { await model.openInEditor(ref: row.ref) } } label: { Text("Open in \(name)", comment: "Menu") }
             }
             Button { model.beginRename(ref: row.ref) } label: { Text("Rename…", comment: "Menu: a workspace's title") }
@@ -229,7 +229,7 @@ struct BoardCard: View {
             if row.workspace.hasGit {
                 Button { model.showCommit(ref: row.ref) } label: { Text("Commit…", comment: "Inspector") }
             }
-            if let name = model.editorAction.titleName {
+            if let name = model.editorAction.shownName {
                 Button { Task { await model.openInEditor(ref: row.ref) } } label: { Text("Open in \(name)", comment: "Inspector") }
             }
         }

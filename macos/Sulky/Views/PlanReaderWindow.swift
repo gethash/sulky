@@ -107,7 +107,7 @@ struct PlanReaderContent: View {
         ToolbarSpacer(.flexible)
         ToolbarItemGroup {
             // Left out, not dimmed, without a file this Mac can open or an editor.
-            if reader.canOpenInEditor, let name = model.editorAction.titleName {
+            if reader.canOpenInEditor, let name = model.editorAction.shownName {
                 Button(action: reader.openInEditor) {
                     HStack(spacing: Space.s2) {
                         Text("Open in \(name)", comment: "Menu")

@@ -154,7 +154,7 @@ extension AppModel {
         switch RemoteEditorCommand.parse(status: out.status, output: out.output) {
         case .resolved(let r):
             do {
-                try await DaemonService.openInEditor(argv: r.argv, name: "\(r.editor) on \(host)")
+                try await DaemonService.openInEditor(argv: r.argv, name: String(localized: "\(r.editor) on \(host)", comment: "Open in …: an editor on this Mac that opens the daemon's files over ssh, e.g. “VS Code on devbox”"))
             } catch {
                 show(ok: false, error.localizedDescription)
             }
@@ -163,5 +163,16 @@ extension AppModel {
             await probeRemoteEditor(remoteEditorPref)
             show(ok: false, reason)
         }
+    }
+}
+
+extension EditorAction {
+    /// The editor's name for “Open in %@”, in the app's language: the name,
+    /// or “VS Code on devbox” for an editor here that opens the daemon's
+    /// files over ssh (board 523). Core's `titleName` stays without words.
+    var shownName: String? {
+        guard titleName != nil else { return nil }
+        guard let host = onHost else { return name }
+        return String(localized: "\(name) on \(host)", comment: "Open in …: an editor on this Mac that opens the daemon's files over ssh, e.g. “VS Code on devbox”")
     }
 }
