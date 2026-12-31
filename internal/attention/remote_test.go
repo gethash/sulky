@@ -29,8 +29,8 @@ func TestRemoteContentAttachment(t *testing.T) {
 		{"bmp", []byte("BM........................"), "", "only PNG, JPEG, GIF and WebP images can be sent"},
 		{"text", []byte("hello\n"), "text/plain", ""},
 		{"text over 1 MiB", bytes.Repeat([]byte("a"), (1<<20)+1), "", "text is over 1 MB"},
-		{"nul byte", []byte("ab\x00cd"), "", "takes only images and text files"},
-		{"invalid utf-8", []byte{0xff, 0xfe, 0x00, 0x41}, "", "takes only images and text files"},
+		{"nul byte", []byte("ab\x00cd"), "", "cannot go as content"},
+		{"invalid utf-8", []byte{0xff, 0xfe, 0x00, 0x41}, "", "cannot go as content"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, err := ContentAttachment("file", c.data)

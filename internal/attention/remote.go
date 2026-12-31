@@ -33,7 +33,7 @@ func ContentAttachment(name string, data []byte) (Attachment, error) {
 		switch mime {
 		case "image/png", "image/jpeg", "image/gif", "image/webp":
 			if base64.StdEncoding.EncodedLen(len(data)) > RemoteMaxImage {
-				return Attachment{}, &ContentRefusal{TooLarge: true, msg: fmt.Sprintf("%s: image is over %d MB as sent; a daemon on another machine gets files as content (uploads come later)", name, RemoteMaxImage>>20)}
+				return Attachment{}, &ContentRefusal{TooLarge: true, msg: fmt.Sprintf("%s: image is over %d MB as sent, too large to go as content (PlanRemote uploads it)", name, RemoteMaxImage>>20)}
 			}
 			return Attachment{Data: data, MimeType: mime, Name: name}, nil
 		default:
@@ -41,7 +41,7 @@ func ContentAttachment(name string, data []byte) (Attachment, error) {
 		}
 	}
 	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
-		return Attachment{}, &ContentRefusal{msg: fmt.Sprintf("%s: a daemon on another machine takes only images and text files for now (uploads come later)", name)}
+		return Attachment{}, &ContentRefusal{msg: fmt.Sprintf("%s: neither an image nor a text file, so it cannot go as content (PlanRemote uploads it)", name)}
 	}
 	if len(data) > RemoteMaxText {
 		return Attachment{}, &ContentRefusal{TooLarge: true, msg: fmt.Sprintf("%s: text is over %d MB", name, RemoteMaxText>>20)}
