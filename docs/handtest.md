@@ -130,12 +130,18 @@ Against a real Linux host (docs/guide/linux.md#the-macos-app), Settings › Daem
 - [ ] Offline for more than a minute while an agent waits on the host: one notification “1 waiting on <host>”
 - [ ] Open TUI in Terminal and Open in Terminal (⌃⌘T) run the app's `sulky` on the Mac with `SULKY_SOCKET` (no `sulky` on the host's non-interactive `PATH` needed); the TUI's first line says “on <host>”; after quitting the app it loses its daemon
 - [ ] Open Log shows the daemon's log in a window and follows new lines; no token shows in it
-- [ ] Attachments: a dropped PDF stays as a refused chip with its reason and the prompt goes without it; a PNG and a pasted screenshot reach the agent as images
-- [ ] A screenshot path under `/tmp` in the agent's answer shows as the chip “image on <host>”, never a picture from this Mac; a file link inside the workspace opens sulky's file tab
+- [ ] Attachments: a PNG and a pasted screenshot reach the agent as images; a dropped PDF and a folder upload into the workspace's `.sulky/uploads` (the chip's bar, then the path in the prompt; `git status` on the host stays clean); a file over `[daemon] upload_max` stays as a refused chip with its reason
+- [ ] Files of the host: Space on a PDF in the tree fetches it (the panel past 250 ms) and opens Quick Look titled “… · <host> · read-only”; Save a Copy… writes a normal file; dragging a file to the Finder copies it; after Disconnect the cache under `~/Library/Caches/<bundle id>/remote/` is gone
+- [ ] New Project on the host: the folder field completes from the host (↑↓, Tab, ↩); Clone from URL of a private repo without credentials shows git's lines and Try Again; a public repo clones into `~/src/<name>` with progress, Cancel Clone removes the partial folder
+- [ ] Set up <host>… on a host without sulky: the five steps run, `~/.local/bin/sulky --version` matches the app, `sulky install` keeps the login shell's PATH as `[daemon] path`, the linger command shows only when linger is off; Update sulky on <host>… from the mismatch pane replaces an older binary
+- [ ] Settings › Daemon's host rows: Service, Key store (`systemd-creds` on systemd ≥ 256, else the file store under `~/.sulky/keys`), Git push's Check; Settings › Harnesses › Log in on <host>… opens Terminal with `ssh -t <host> …` and the harness logs in there (`claude /login`, `codex login`)
+- [ ] Settings › Notifications with ntfy: the generated topic and its QR code, Send Test reaches the phone, a token set shows dots and is never sent back
+- [ ] A screenshot path under `/tmp` in the agent's answer loads through the daemon as a picture with “from <host>” under it, never a picture from this Mac; an image link outside the workspace offers Download…; a file link inside the workspace opens sulky's file tab; a `.log` path outside it stays inert
 - [ ] A daemon of another API version on the host: both versions and Copy Update Steps, no Take Over
 - [ ] Open in Browser on a running dev server forwards its port block (`ssh -S /tmp/sulky-<uid>/cm-… -O check`; `lsof -iTCP -sTCP:LISTEN` shows only `127.0.0.1`): the page of the host's dev server opens, the Run chip's tooltip and the popover read “10040 → localhost:<port>”; after Reconnect the next Open in Browser forwards again
 - [ ] A `http://localhost:5173` link in an answer (port outside the block) asks once with the sheet; Forward Port opens the page, Don't Forward opens nothing and says so; a link inside the block opens without a question
 - [ ] Open in VS Code on devbox (⌘O) opens the workspace over ssh at the file and line; Settings › Daemon › Editor on devbox lists the editors installed on this Mac, dims those that cannot with their reasons; Off dims ⌘O
+- [ ] The TUI over the app's socket: a PDF attached with `ctrl+o` uploads with its bar, `enter` waits for it; `o` opens the worktree in the editor over ssh; quitting the app shows “<host> is not reachable from here”, reopening it brings the TUI back within 2 s
 - [ ] Hand Off: the card shows `ssh -t <host> …`; pasted into a terminal on this Mac it connects and resumes the session on the host; Reclaim returns it
 
 ## Release
