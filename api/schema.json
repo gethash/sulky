@@ -5264,6 +5264,51 @@
       "required": [],
       "type": "object"
     },
+    "SessionImageParams": {
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "src"
+      ],
+      "type": "object"
+    },
+    "SessionImageResult": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "data",
+        "mime",
+        "size",
+        "sha256"
+      ],
+      "type": "object"
+    },
     "SessionOption": {
       "properties": {
         "category": {
@@ -7124,6 +7169,77 @@
         }
       },
       "required": [],
+      "type": "object"
+    },
+    "WorkspaceBlobParams": {
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "length": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorkspaceBlobResult": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "length": {
+          "type": "integer"
+        },
+        "mtime": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "offset",
+        "length",
+        "data",
+        "size",
+        "sha256"
+      ],
       "type": "object"
     },
     "WorkspaceChild": {
@@ -9155,6 +9271,14 @@
         "$ref": "#/$defs/HandoffResult"
       }
     },
+    "session.image": {
+      "params": {
+        "$ref": "#/$defs/SessionImageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionImageResult"
+      }
+    },
     "session.options": {
       "params": {
         "$ref": "#/$defs/Target"
@@ -9411,6 +9535,14 @@
       },
       "result": {
         "$ref": "#/$defs/WorkspaceArchiveCheckResult"
+      }
+    },
+    "workspace.blob": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceBlobParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceBlobResult"
       }
     },
     "workspace.children": {

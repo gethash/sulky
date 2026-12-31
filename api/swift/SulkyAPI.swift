@@ -5636,6 +5636,64 @@ public struct SessionForkResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct SessionImageParams: Codable, Sendable, Equatable {
+    public var session: String
+    public var workspace: String
+    public var seq: Int
+    public var src: String
+
+    public init(session: String = "", workspace: String = "", seq: Int = 0, src: String = "") {
+        self.session = session
+        self.workspace = workspace
+        self.seq = seq
+        self.src = src
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session
+        case workspace
+        case seq
+        case src
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decodeIfPresent(String.self, forKey: .session) ?? ""
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0
+        src = try c.decodeIfPresent(String.self, forKey: .src) ?? ""
+    }
+}
+
+public struct SessionImageResult: Codable, Sendable, Equatable {
+    public var data: Data
+    public var mime: String
+    public var size: Int
+    public var sha256: String
+
+    public init(data: Data = Data(), mime: String = "", size: Int = 0, sha256: String = "") {
+        self.data = data
+        self.mime = mime
+        self.size = size
+        self.sha256 = sha256
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case data
+        case mime
+        case size
+        case sha256
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        data = try c.decodeIfPresent(Data.self, forKey: .data) ?? Data()
+        mime = try c.decodeIfPresent(String.self, forKey: .mime) ?? ""
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+    }
+}
+
 public struct SessionOption: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
@@ -7812,6 +7870,96 @@ public struct WorkspaceArchiveResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct WorkspaceBlobParams: Codable, Sendable, Equatable {
+    public var workspace: String
+    public var repo: String
+    public var path: String
+    public var offset: Int
+    public var length: Int
+    public var commit: String
+    public var turn: Int
+    public var session: String
+
+    public init(workspace: String = "", repo: String = "", path: String = "", offset: Int = 0, length: Int = 0, commit: String = "", turn: Int = 0, session: String = "") {
+        self.workspace = workspace
+        self.repo = repo
+        self.path = path
+        self.offset = offset
+        self.length = length
+        self.commit = commit
+        self.turn = turn
+        self.session = session
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case workspace
+        case repo
+        case path
+        case offset
+        case length
+        case commit
+        case turn
+        case session
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        offset = try c.decodeIfPresent(Int.self, forKey: .offset) ?? 0
+        length = try c.decodeIfPresent(Int.self, forKey: .length) ?? 0
+        commit = try c.decodeIfPresent(String.self, forKey: .commit) ?? ""
+        turn = try c.decodeIfPresent(Int.self, forKey: .turn) ?? 0
+        session = try c.decodeIfPresent(String.self, forKey: .session) ?? ""
+    }
+}
+
+public struct WorkspaceBlobResult: Codable, Sendable, Equatable {
+    public var repo: String
+    public var path: String
+    public var offset: Int
+    public var length: Int
+    public var data: Data
+    public var size: Int
+    public var mtime: Int
+    public var sha256: String
+
+    public init(repo: String = "", path: String = "", offset: Int = 0, length: Int = 0, data: Data = Data(), size: Int = 0, mtime: Int = 0, sha256: String = "") {
+        self.repo = repo
+        self.path = path
+        self.offset = offset
+        self.length = length
+        self.data = data
+        self.size = size
+        self.mtime = mtime
+        self.sha256 = sha256
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case repo
+        case path
+        case offset
+        case length
+        case data
+        case size
+        case mtime
+        case sha256
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        offset = try c.decodeIfPresent(Int.self, forKey: .offset) ?? 0
+        length = try c.decodeIfPresent(Int.self, forKey: .length) ?? 0
+        data = try c.decodeIfPresent(Data.self, forKey: .data) ?? Data()
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        mtime = try c.decodeIfPresent(Int.self, forKey: .mtime) ?? 0
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+    }
+}
+
 public struct WorkspaceChild: Codable, Sendable, Equatable {
     public var workspace: String
     public var title: String
@@ -9388,6 +9536,7 @@ public enum SulkyMethods {
     public static let workspaceCommits = SulkyMethod<WorkspaceCommitsParams, [RepoCommits]>("workspace.commits")
     public static let workspaceFiles = SulkyMethod<WorkspaceFilesParams, FileList>("workspace.files")
     public static let workspaceFile = SulkyMethod<WorkspaceFileParams, FileContent>("workspace.file")
+    public static let workspaceBlob = SulkyMethod<WorkspaceBlobParams, WorkspaceBlobResult>("workspace.blob")
     public static let workspaceArchive = SulkyMethod<WorkspaceArchiveParams, WorkspaceArchiveResult>("workspace.archive")
     public static let workspacePurge = SulkyMethod<WorkspacePurgeParams, WorkspacePurgeResult>("workspace.purge")
     public static let workspaceArchiveCheck = SulkyMethod<WorkspaceArchiveParams, WorkspaceArchiveCheckResult>("workspace.archive_check")
@@ -9407,6 +9556,7 @@ public enum SulkyMethods {
     public static let sessionEvents = SulkyMethod<SessionEventsParams, SessionEventsResult>("session.events")
     public static let sessionTranscript = SulkyMethod<SessionTranscriptParams, SessionTranscriptResult>("session.transcript")
     public static let sessionToolOutput = SulkyMethod<SessionToolOutputParams, SessionToolOutputResult>("session.tool_output")
+    public static let sessionImage = SulkyMethod<SessionImageParams, SessionImageResult>("session.image")
     public static let sessionOutline = SulkyMethod<SessionOutlineParams, SessionOutlineResult>("session.outline")
     public static let sessionHandoff = SulkyMethod<Target, HandoffResult>("session.handoff")
     public static let sessionReclaim = SulkyMethod<Target, ReclaimResult>("session.reclaim")

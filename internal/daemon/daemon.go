@@ -145,8 +145,10 @@ type Daemon struct {
 	// files: the file index per workspace and the hashing of what the
 	// agents read (files.go); termSizes: the size each connection asks
 	// for per terminal (termsize.go).
-	files     fileState
-	termSizes termSizes
+	files fileState
+	// blobHashes holds the hashes of files being downloaded in chunks.
+	blobHashes workspace.HashCache
+	termSizes  termSizes
 	// shell: the tool calls that can change files, to tell which files an
 	// execute call wrote (shellwrites.go).
 	shell shellState
@@ -474,6 +476,7 @@ func (d *Daemon) register() {
 	d.registerInbox()
 	d.registerOrchestrate()
 	d.registerFiles()
+	d.registerBlobs()
 	d.registerFork()
 	d.registerSessions()
 	d.registerTranscripts()

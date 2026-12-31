@@ -10,7 +10,91 @@ import (
 const (
 	MWorkspaceGrep    = "workspace.grep"     // params WorkspaceGrepParams; result WorkspaceGrepResult
 	MSessionFilesRead = "session.files_read" // params Target; result SessionFilesReadResult
+
+	// MWorkspaceBlob reads one chunk of a workspace's file, whole and
+	// byte-exact, for a client on another machine; MSessionImage reads an
+	// image a message of a session names.
+	MWorkspaceBlob = "workspace.blob" // params WorkspaceBlobParams; result WorkspaceBlobResult
+	MSessionImage  = "session.image"  // params SessionImageParams; result SessionImageResult
 )
+
+// MaxBlobChunk is the most bytes one workspace.blob call returns, and
+// MaxSessionImage the largest image session.image sends.
+const (
+	MaxBlobChunk    = workspace.MaxBlobChunk
+	MaxSessionImage = 10 << 20
+)
+
+// WorkspaceBlobParams reads Length bytes (default and at most
+// MaxBlobChunk; a larger value is cut to it, Result.Length says how many
+// came) from Offset of a file, named as workspace.file names it (Path
+// relative to Repo, which may be left out in a workspace with one repo,
+// or absolute). Only what workspace.file may show: a file in a repo of
+// the workspace or in its .sulky/uploads folder, never git's own
+// directory, a link or a file with other names (a hard link). Without
+// Commit, Turn and Session the file is read as it is on disk.
+//
+// Commit (a commit id of the workspace's repo) and, in an archived
+// workspace, Turn and Session (as workspace.file takes them; none: the
+// newest snapshot) read the file from that tree, as git stores it.
+type WorkspaceBlobParams struct {
+	Workspace string `json:"workspace"`
+	Repo      string `json:"repo,omitempty"`
+	Path      string `json:"path"`
+	Offset    int64  `json:"offset,omitempty"`
+	Length    int    `json:"length,omitempty"`
+	Commit    string `json:"commit,omitempty"`
+	Turn      int64  `json:"turn,omitempty"`
+	Session   string `json:"session,omitempty"`
+}
+
+// WorkspaceBlobResult is one chunk: Data (base64 on the wire) holds
+// Length bytes from Offset of the file, Size its whole size, MTime its
+// modification time (unix ms; 0 for a file of a snapshot) and SHA256 the
+// hash of the whole file in hex, the same on every chunk of one state of
+// the file. A client downloads by asking at Offset+Length until it has
+// Size bytes, then compares the hash of what it wrote; a file that changed
+// in between (another Size, MTime or SHA256 than the first chunk) is read
+// again from the start. Repo and Path are the file as workspace.file
+// names it; an upload outside the repos has no Repo and Path
+// ".sulky/uploads/<name>".
+type WorkspaceBlobResult struct {
+	Repo   string `json:"repo,omitempty"`
+	Path   string `json:"path"`
+	Offset int64  `json:"offset"`
+	Length int    `json:"length"`
+	Data   []byte `json:"data"`
+	Size   int64  `json:"size"`
+	MTime  int64  `json:"mtime,omitempty"`
+	SHA256 string `json:"sha256"`
+}
+
+// SessionImageParams asks for an image a message of the session names:
+// Seq is the Entry.seq of the message (session.transcript) and Src the
+// image's source as the message writes it, a Markdown image's
+// destination or a path or file:// URL in its text. The daemon sends
+// nothing the message does not name: Src must stand in the text of the
+// message at Seq. It need not lie in the workspace (agents save
+// screenshots in /tmp): a Src starting with ~/ is the daemon's home, a
+// relative one the session's working directory. The file must be a PNG,
+// JPEG, GIF or WebP image (by extension and by its first bytes), at most
+// MaxSessionImage; a final link is not followed (links in the
+// directories on the way are, as macOS's /tmp is one). SVG is refused:
+// it can carry script and references to other files.
+type SessionImageParams struct {
+	Target
+	Seq int64  `json:"seq"`
+	Src string `json:"src"`
+}
+
+// SessionImageResult is the image: its bytes (base64 on the wire), MIME
+// type (from its first bytes), size and SHA-256 in hex.
+type SessionImageResult struct {
+	Data   []byte `json:"data"`
+	Mime   string `json:"mime"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
 
 // WorkspaceGrepParams searches the files of a workspace's repos (Repo:
 // one of them, by id or short name) for Query: a fixed string unless

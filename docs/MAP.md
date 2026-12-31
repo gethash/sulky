@@ -12,6 +12,7 @@ Where: `cmd/sulky/`
 - `commands.go` – status, project, `ws ls`, `s`, approve
 - `wsnew.go`
 - `workspace.go` – the other `ws` commands
+- `wsget.go` – `ws get`: a workspace file downloaded in `workspace.blob` chunks, its hash checked, written atomically (`downloadBlob`, tested in `wsget_test.go`)
 - `forge.go` – commit, push, pr, prune
 - `titles.go`
 - `subagents.go`
@@ -65,6 +66,7 @@ Where: `internal/daemon/`
 - `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log`
 - `snapshots.go`
 - `files.go`
+- `blob.go` – `workspace.blob` (a file in chunks with the whole file's hash, from disk, a commit or an archived snapshot) and `session.image` (an image a message names: source check, magic bytes, size); tests in `blob_test.go`
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
 - `termsize.go`
 - `readterminal.go`
@@ -290,6 +292,7 @@ Where: `internal/workspace/`
 - `gitcache.go` – filter and ref caches, the Log preamble cache, `IsAncestor`
 - `files.go`
 - `filesearch.go` – index, grep
+- `blob.go` – `OpenBlob` (`ReadFile`'s rules for a download: a repo or the workspace's `.sulky/uploads`, no link, no hard link), `ReadBlob`/`SnapshotBlob` (a chunk and the whole file's hash, cached by `HashCache`)
 - `vcs.go` – commit, push (`PushRejected`), `RemoteOnly` (what origin has after a rejected push), fetch, conflicts, landed
 - `snapshot.go` – turn snapshots and archived file reads
 - `treestate.go` – a folder's picture around a shell call

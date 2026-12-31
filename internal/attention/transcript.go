@@ -893,6 +893,19 @@ func (b *TranscriptBuilder) CallOutput(toolCallID string) (output string, cut in
 	return b.Entries[i].Output, b.Entries[i].OutputCut, true
 }
 
+// MessageAt returns the text of the agent's message entry (the agent's or
+// a subagent's) that starts at seq; ok false when no message starts
+// there.
+func (b *TranscriptBuilder) MessageAt(seq int64) (text string, ok bool) {
+	i := sort.Search(len(b.Entries), func(i int) bool { return b.Entries[i].Seq >= seq })
+	for ; i < len(b.Entries) && b.Entries[i].Seq == seq; i++ {
+		if b.Entries[i].Kind == KindMessage {
+			return b.Entries[i].Text, true
+		}
+	}
+	return "", false
+}
+
 // TailBefore returns the last n entries that start before seq (all entries
 // for seq <= 0), and whether older ones remain: a page further back.
 func (b *TranscriptBuilder) TailBefore(seq int64, n int) ([]Entry, bool) {

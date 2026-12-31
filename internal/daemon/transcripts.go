@@ -106,6 +106,26 @@ func (c *transcriptCache) toolOutput(id, path, toolCallID string) (string, int, 
 	return out, cut, err
 }
 
+// errNoMessage: an image was asked for at a seq where no message starts.
+var errNoMessage = errors.New("no message at that seq")
+
+// messageAt returns the text of the message that starts at seq in the
+// session's log at path.
+func (c *transcriptCache) messageAt(id, path string, seq int64) (string, error) {
+	var (
+		text  string
+		found bool
+	)
+	err := c.use(id, path, func(b *attention.TranscriptBuilder) error {
+		text, found = b.MessageAt(seq)
+		return nil
+	})
+	if err == nil && !found {
+		err = errNoMessage
+	}
+	return text, err
+}
+
 // subagents returns the session's subagents as its log at path has them.
 func (c *transcriptCache) subagents(id, path string) ([]attention.Subagent, error) {
 	out := []attention.Subagent{}
