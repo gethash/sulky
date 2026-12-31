@@ -3,8 +3,6 @@ package daemon_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -46,8 +44,6 @@ path = %[2]q
 	e.startDaemon()
 	return e, repo
 }
-
-func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 func randomBytes(n int) []byte {
 	b := make([]byte, n)
