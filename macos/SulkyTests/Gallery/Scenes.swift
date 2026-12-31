@@ -50,6 +50,7 @@ enum Scenes {
         + remoteRuntimeScenes
         + fetchScenes
         + remoteKeysScenes
+        + cloneScenes
 
     /// More chips than a narrow column holds (Branch, PR, Run, Subagents),
     /// for the header's clipping.
@@ -1149,9 +1150,10 @@ enum Scenes {
         },
         GalleryScene(id: "506-create", source: .board, title: "New Project", width: 600) {
             let folders = ["shop-web", "shop-api", "shop-docs"].map { NSHomeDirectory() + "/code/\($0)" }
-            let labels = [folders[0]: "git · main", folders[1]: "git · main", folders[2]: "no git – referenced"]
+            let facts = [folders[0]: RepoFacts(path: folders[0], label: .git(branch: "main")), folders[1]: RepoFacts(path: folders[1], label: .git(branch: "main")),
+                         folders[2]: RepoFacts(path: folders[2], label: .noGit)]
             return AnyView(NewProjectSheet(staged: "shop", folders: folders, choice: StartChoice(harness: "claude", model: "opus", mode: "default", effort: "high"),
-                                           labels: labels)
+                                           facts: facts)
                 .environment(Fixtures.creating()))
         },
         GalleryScene(id: "513-archive", source: .board, title: "Archive, with refusals and Force", width: 540) {

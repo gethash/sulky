@@ -554,6 +554,9 @@ struct ResultAction {
     /// the inbox again. Set in `handle`, consumed by the refresh task; a
     /// snapshot always fetches it regardless.
     @ObservationIgnored private var inboxDue = false
+    /// Who waits for `project.clone_progress` and `project.clone_done`
+    /// (`watchClones`).
+    @ObservationIgnored var cloneWatchers: [UUID: AsyncStream<CloneUpdate>.Continuation] = [:]
     private var refreshTask: Task<Void, Never>?
     private var resultTask: Task<Void, Never>?
 
@@ -889,6 +892,11 @@ struct ResultAction {
         // (and on a snapshot); every other event leaves it to the next of
         // these or to the next snapshot.
         if Self.inboxEventTypes.contains(e.type) { inboxDue = true }
+        // A clone's progress is the sheet's; it must not refresh the board.
+        if let clone = CloneUpdate(e) {
+            publishClone(clone)
+            if case .progress = clone { return }
+        }
         switch e.type {
         case EventType.notification:
             if let n = try? e.decodeData(as: SulkyKit.Notification.self) { notifier.post(n) }

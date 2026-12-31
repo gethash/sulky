@@ -693,6 +693,9 @@ Where: `macos/SulkyKit/` (Swift package)
   - `PaceLabels.swift` – where a pace chart's words go clear of its lines and each other
   - `MenuBarFit.swift` – the menu bar menu's scroll height on a short screen
   - `ProjectID.swift` – the project id New Project derives from a name
+  - `ProjectClone.swift` – New Project's Clone from URL (board 522): `CloneURL.repoName`, `CloneForm` (the URL, "Into" defaulting to `<clone_dir>/<name>`, the next free target), `CloneProgressLine` (the remote's progress line as the sheet writes it), `CloneFailure` (credentials, target exists, id taken, other: classified from the daemon's words), `CloneUpdate` (a bus event as an update) and `CloneFlow` (starting, running, cancelling, failed, cancelled, done; events matched by clone id; the board's new project ends a clone whose end event was lost)
+  - `PathCompletion.swift` – the path field's list for a daemon on another machine: rows from `fs.dirs` as typed, ↑↓, Tab, what ↩ adds, a stale answer dropped
+  - `RepoFacts.swift` – a folder as `project.inspect_path` and `fs.dirs` describe it (`RepoLabel`, `RepoFacts.Problem`)
   - `Fetch.swift` – `FetchHints`: which repos have an origin, the bases that moved with their counts (`NewCommits`: 99+ from 100), History's hint per repo, the names a fetch's result line lists
   - `ToolOutputSlice.swift` – a tool output block's last lines, hidden and cut counts, `ThoughtText`
   - `BareURLs.swift` – http(s) URLs in plain text, without a sentence's trailing punctuation
@@ -826,6 +829,8 @@ Where: `macos/Sulky/Model/`
 - `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor; with a daemon elsewhere the probes of `sulky editor argv --remote` per `[editor] remote` choice and opening through it
   - `AppModel+Ports.swift` – Open in Browser and `localhost` links with a daemon elsewhere: the ssh route, the workspace's block, the forward, `LinkForward`
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
+- `AppModel+Clone.swift` – New Project on any daemon (board 522): `inspect(path:)` (`project.inspect_path`), `completions(for:)` (`fs.dirs`), `watchClones` (the clone events, subscribed before `project.clone` is called), the result lines of a cloned or cancelled project
+- `ProjectCloneModel.swift` – Clone from URL: `project.clone`, the events matched by clone id, Cancel Clone (`project.clone_cancel`); the daemon adds the project, the sheet then sets the agent it chose
 - `FileBrowserModel.swift`
 - `GitLogModel.swift` – History: `workspace.history`, pages, refresh, a commit's files
 - `RefsLease`, the watch lease History and the Timeline share
@@ -877,6 +882,7 @@ Where: `macos/Sulky/Views/`
 - its terminal view's selection follows a scroll during a held press (SwiftTerm only scrolls; it auto-scrolls past the edges itself)
 - `BoardView.swift`
 - `Project*.swift` – a project's views, Settings › Projects
+- `NewProjectSheet.swift` – New Project: Choose folder (Add Folder… with a daemon on this Mac, `TypedPathField` with one elsewhere) or Clone from URL (board 522); every folder is read by the daemon (`project.inspect_path`)
 - `GitAcross.swift`
 - `CaughtUpView.swift`
 - `PeekPanel.swift`
@@ -894,7 +900,7 @@ Where: `macos/Sulky/Views/`
 - `AboutWindow.swift`
 - `*Sheet.swift`
 - `FirstRunView.swift`
-- `Settings*.swift`, `HarnessSettings.swift`, `PolicySettings.swift`
+- `Settings*.swift`, `HarnessSettings.swift`, `PolicySettings.swift` (`SettingsParts.swift`: `TypedPathField`, the typed host path with the completion list from `fs.dirs`)
 - `NtfySettings.swift` – Settings › Notifications with a daemon on another machine (board 804): server, generated topic with Regenerate (asks first) and Copy, token, Send Test and its line, the QR code drawn module by module on pixel boundaries
 
 Tests: in the app's test sections.
@@ -953,7 +959,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
   - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
-  - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label
+  - `NoCommitsTests.swift` – a repo without commits: the composer starts and sends direct, follows Branching after the first commit, New Project's repo label (from the daemon's facts)
   - `NewWorkspaceEmptyTests.swift` – ↩ with nothing typed in New Workspace: no name in the call, an empty send only while creating one project, the branch shown as a word
   - `AskpassServerTests.swift` – the askpass server: the token, the answer line, a hang-up, and the real `sulky ssh-askpass` against it
   - `RemoteKeysAppTests.swift` – boards 802 and 804 with a daemon on another machine: the keys foot and the sheet notes per key store, the login example, Send Test's words, which host gets the phone tab
@@ -986,6 +992,7 @@ Tests:
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
     - `RemoteRuntimeScenes.swift` – board 523: the dev server's chip and popover through a forward, the question for a port, “Editor on devbox” and its pop-up, the repo head, Hand Off
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
+    - `CloneScenes.swift` – board 522 (a new project on another machine: the path list, Clone from URL, cloning, the credentials and target-exists errors, the result lines)
     - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines
 
 ## App live tests
@@ -997,6 +1004,7 @@ Where: `macos/SulkyTests/Live/`
 - `RecordingCenter.swift`
 - `R*Tests.swift` – by milestone round (`R10StartManyTests.swift`: Start All N… and a new workspace in several projects)
 - `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
+- `R11CloneTests.swift` – New Project on any daemon (board 522): `fs.dirs` and `project.inspect_path` through the model, Clone from URL from a local bare repository (done, target exists, refused URL, Cancel Clone with a hanging ssh), the daemon's `clone_dir`
 - `PerfSelectTests.swift`
 
 Tests: none.
