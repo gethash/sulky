@@ -993,6 +993,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `HostSetupRunnerTests.swift` – the host setup runner against a fake ssh and release (steps, failures, Retry, the checksum gate, Cancel, linger), the real `tar` unpack, the remembered path; the host rows' words
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
   - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals, × aborting, ↩ waiting for the last upload, a paste, a new workspace
+  - `FakeUploadDaemon.swift` – the daemon's `upload.*` calls without a daemon: offset and hash checked as `internal/daemon/uploads.go` does, the same message ids, a dropped connection or a held put on request
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
   - `*UITests.swift`
