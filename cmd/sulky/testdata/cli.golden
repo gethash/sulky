@@ -234,6 +234,19 @@ $ sulky deny
 $ sulky approve <id>:<n>
 allow_once: echo hi (<id>:<n>)
 
+$ sulky s prompt web/feat QUESTION
+
+$ sulky answer
+<id>:<n>  <age>  Which colour should the button be?
+  question_0 (choice): Which colour should the button be?
+  1  Red  – Make the button red.
+  2  Green  – Make the button green.
+  3  Blue
+  question_0_custom: Other
+
+$ sulky answer <id>:<n> 2 --other darker
+answered: Green · “darker” (<id>:<n>)
+
 $ sulky s prompt web/feat hello
 
 $ sulky search hello
@@ -351,11 +364,11 @@ sulky: path ../outside leaves the repo
 
 $ sulky project usage web
 HARNESS  BILLING  SESSIONS  COST  TOKENS  OUT/S  CONTEXT
-fake  provider  1  0.25 USD  200 in, 100 out, 2020 cache  –  1200/200000
+fake  provider  1  0.25 USD  300 in, 150 out, 3030 cache  –  1200/200000
 
 $ sulky project usage
 HARNESS  BILLING  SESSIONS  COST  TOKENS  OUT/S  CONTEXT
-fake  provider  1  0.25 USD  200 in, 100 out, 2020 cache  –  1200/200000
+fake  provider  1  0.25 USD  300 in, 150 out, 3030 cache  –  1200/200000
 
 $ sulky harness limits
 no plan limits yet: Claude reports them when a limit comes up, Codex and Antigravity after a turn

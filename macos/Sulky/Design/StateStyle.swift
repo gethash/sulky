@@ -65,6 +65,10 @@ struct StateStyle {
         if state == SessionState.needsApproval, toolKind == "switch_mode" {
             return LocalizedStringResource("Approve plan", comment: "Ask label: the agent asks to leave plan mode")
         }
+        // “Question” is the cyan waiting state's word (board 318).
+        if state == SessionState.needsApproval, toolKind == "question" {
+            return LocalizedStringResource("Choose", comment: "Ask label: the agent asks a question with choices")
+        }
         return StateStyle(state).ask
     }
 
@@ -90,6 +94,7 @@ func toolSymbol(_ kind: String) -> String {
     case "think": "brain"
     case "fetch": "globe"
     case "switch_mode": "arrow.triangle.swap"
+    case "question": "list.bullet.circle"
     case "policy": "checkmark.circle"
     default: "gearshape"
     }

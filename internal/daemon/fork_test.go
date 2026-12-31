@@ -44,6 +44,10 @@ harness = "fake"
 [[project.web.repo]]
 name = "web"
 path = %[2]q
+[[project.web.mcp]]
+name    = "sulkytest"
+command = ["/bin/cat"]
+env     = { TEST_TOKEN = "tok-not-in-the-log" }
 
 [project.plain]
 harness = "nofork"
@@ -107,6 +111,11 @@ path = %[3]q
 	}
 	if res.Workspace == nil || res.Workspace.Name != "feat-before-rewind" || !slices.Contains(res.Restored[wt], "b.txt") || !slices.Contains(res.Restored[wt], "a.txt") {
 		t.Fatalf("files: %+v %+v", res.Workspace, res.Restored)
+	}
+	// session/fork passes the MCP servers like session/new: the log keeps
+	// their tokens out.
+	if b, _ := os.ReadFile(e.layout.Events(res.Session.ID)); !strings.Contains(string(b), `"session/fork"`) || strings.Contains(string(b), "tok-not-in-the-log") || !strings.Contains(string(b), "TEST_TOKEN") {
+		t.Fatal("the fork's events.jsonl has the MCP server's token, or lacks session/fork or the token's name")
 	}
 	if b, _ := os.ReadFile(filepath.Join(wt, "a.txt")); string(b) != "written 1\n" {
 		t.Fatalf("a.txt after the rewind: %q", b)

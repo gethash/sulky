@@ -104,11 +104,13 @@ Archive checks active sessions, pending approvals, handoff and working-tree chan
 
 ## 11. Handoff and reclaim
 
-Handoff locks the session against new prompts, waits for an active turn to finish and returns the harness's resume command after it exits. An open approval must be answered first. While the session is external, sulky sends it nothing. Reclaim prepares a new shim and appends a process epoch to the same session log. Start, handoff, reclaim and archive are serialized per workspace. Only the newest session can be reclaimed. Earlier sessions can be forked where supported. See [handoff and rewind](guide/workspaces.md#handing-a-session-over).
+Handoff locks the session against new prompts, waits for an active turn to finish and returns the harness's resume command after it exits. An open approval must be answered first. While the session is external, sulky sends it nothing. Reclaim prepares a new shim, appends a process epoch to the same session log and reopens the agent's session with ACP `session/resume`, which replays no history; it falls back to `session/load` where the agent cannot resume or resume fails, and a harness can choose `load` with `reclaim`. Start, handoff, reclaim and archive are serialized per workspace. Only the newest session can be reclaimed. Earlier sessions can be forked where supported. See [handoff and rewind](guide/workspaces.md#handing-a-session-over).
 
 ## 12. Approvals and policies
 
 The daemon evaluates project rules in order when the harness asks for permission. Rules can match tool kind, command, path or MCP tool. An automatic allow requires explicit permission to match compound shell commands. A stop evaluates the remaining request after the policies have had their say. Edits and Auto use one-time allowances and leave mode-switch requests for the person.
+
+A question the agent asks with choices (ACP `elicitation/create`) is an approval the person answers: it holds the session in `needs_approval`, stands in the inbox and notifies like a permission request, but no rule or stop answers it. The daemon reads every harness's form into one shape of fields and options; a form it cannot show is declined at once. A stopped turn cancels it, and the agent may withdraw it.
 
 In a project configured to ask, switching to a mode or stop that answers requests automatically requires confirmation. Starting, reclaiming or forking a session restores the asking guard. An approval records the selected option and the source of the decision. The [sessions guide](guide/sessions.md#approvals-and-policies) covers the policy tester, rule order and available stops.
 

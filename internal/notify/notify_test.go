@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -434,6 +435,31 @@ func TestNotificationActions(t *testing.T) {
 			t.Errorf("a guarded project offers no allow_always button: %v", n.ActionTitles)
 		}
 		f.stop()
+	}
+}
+
+// A question's notification (board 318) says the question; one single
+// choice of at most three options gets a button per option, by its label.
+func TestComposeQuestion(t *testing.T) {
+	f := newFixture(t, "0s", nil)
+	n := &Notifier{Store: f.st, Config: func() *config.Config { return f.cfg }}
+	ws := store.Workspace{ID: "w", ProjectID: "p", Name: "main"}
+	opts := []acp.QuestionOption{{Value: "1", Label: "red"}, {Value: "2", Label: "green"}}
+	f.st.Apply(store.Apply{SessionID: "s", Opened: []store.Approval{{ID: "s:7", SessionID: "s", RequestSeq: 7, RPCID: "0", ToolKind: "question",
+		Title: "Which colour?", Question: &acp.Question{Fields: []acp.QuestionField{{ID: "q1", Kind: acp.FieldChoice, Question: "Which colour?", Options: opts}}}}}})
+	msg := n.compose(ws, store.Session{ID: "s", State: attention.NeedsApproval})
+	if msg.Short != "choose" || msg.Body != "Choose: Which colour?\nsulky answer s:7" || msg.ApprovalID != "s:7" ||
+		len(msg.Lines) != 1 || msg.Lines[0].ID != say.QuestionAsked {
+		t.Errorf("question: %+v", msg)
+	}
+	if !slices.Equal(msg.Actions, []string{"answer:0", "answer:1"}) || msg.ActionTitles["answer:1"] != "green" {
+		t.Errorf("actions %v titles %v", msg.Actions, msg.ActionTitles)
+	}
+
+	f.st.Apply(store.Apply{SessionID: "t", Opened: []store.Approval{{ID: "t:3", SessionID: "t", RequestSeq: 3, RPCID: "0", ToolKind: "question",
+		Title: "Which colour? (+1)", Question: &acp.Question{Fields: []acp.QuestionField{{ID: "a", Kind: acp.FieldChoice, Options: opts}, {ID: "b", Kind: acp.FieldText}}}}}})
+	if msg := n.compose(ws, store.Session{ID: "t", State: attention.NeedsApproval}); len(msg.Actions) != 0 {
+		t.Errorf("two questions get buttons: %v", msg.Actions)
 	}
 }
 

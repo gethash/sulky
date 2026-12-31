@@ -15,19 +15,22 @@ struct CardAction: Identifiable {
     /// Shown but not usable; `help` says why.
     var disabled = false
     var help = ""
+    /// Stands at the leading edge in its own style (the question card's
+    /// Skip, board 317); plain ones always do.
+    var leads = false
     var perform: () -> Void = {}
 }
 
-/// The row of a card's buttons: plain ones lead, the rest trail.
+/// The row of a card's buttons: plain and leading ones lead, the rest trail.
 struct CardActions: View {
     let actions: [CardAction]
     var showKeys = true
 
     var body: some View {
         HStack(spacing: Space.s2) {
-            ForEach(actions.filter { $0.role == .plain }) { a in button(a) }
+            ForEach(actions.filter { $0.role == .plain || $0.leads }) { a in button(a) }
             Spacer(minLength: Space.s2)
-            ForEach(actions.filter { $0.role != .plain }) { a in button(a) }
+            ForEach(actions.filter { $0.role != .plain && !$0.leads }) { a in button(a) }
         }
     }
 

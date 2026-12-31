@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -18,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -996,7 +998,7 @@ func sessionReclaimCmd() *cobra.Command {
 	reclaim := &cobra.Command{
 		Use:   "reclaim <target>",
 		Short: "Take a handed-off or ended session back into sulky",
-		Long: long("Also a stopped or crashed one. The conversation comes back where the agent can load it. " +
+		Long: long("Also a stopped or crashed one. The conversation comes back where the agent can resume or load it. " +
 			"Only a workspace's newest session can be reclaimed; an earlier one can be forked (`sulky s fork`)."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1004,9 +1006,12 @@ func sessionReclaimCmd() *cobra.Command {
 			if err := call(api.MSessionReclaim, target(args[0]), &res); err != nil {
 				return err
 			}
-			how := "conversation restored via session/load"
-			if !res.Restored {
-				how = res.Note
+			how := res.Note
+			switch {
+			case res.How == supervisor.ReclaimResume:
+				how = "conversation resumed"
+			case res.Restored:
+				how = "conversation restored via session/load"
 			}
 			fmt.Printf("session %s reclaimed (%s)\n", res.Session.ID, how)
 			return nil
@@ -1370,6 +1375,171 @@ func approveCmd(name, defaultDecision string) *cobra.Command {
 	c.Flags().StringVar(&option, "option", "", "answer with the option of this `id` (e.g. exit-plan-bypass)")
 	yesFlag(c, &yes, "confirm an answer that turns approvals off in a project with approvals = \"ask\"")
 	return c
+}
+
+func answerCmd() *cobra.Command {
+	var decline bool
+	var other string
+	c := &cobra.Command{
+		Use:   "answer [<approval-id> [<field>=<answer>…]]",
+		Short: "Answer a question an agent asks",
+		Long: long("Without an id it lists the open questions with their fields and options. An answer names an option "+
+			"by its number, its label or its value; a bare answer is the first field's, `field=answer` names the field "+
+			"(repeat it for a multiple choice). --other gives the first field's free text (Other, a note); "+
+			"--decline skips the question.",
+			"Stopping the turn (`sulky s cancel`) cancels a question instead."),
+		Example: examples(
+			"sulky answer",
+			"sulky answer k3v7q2m4x8ab:17 2",
+			"sulky answer k3v7q2m4x8ab:17 colour=Green sizes=S sizes=M",
+			"sulky answer k3v7q2m4x8ab:17 --decline",
+		),
+		Args: cobra.ArbitraryArgs, // the id, then field=answer words
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var aps []store.Approval
+			if err := call(api.MApprovalList, api.ApprovalListParams{}, &aps); err != nil {
+				return err
+			}
+			if len(args) == 0 {
+				n := 0
+				for _, a := range aps {
+					if a.Question == nil {
+						continue
+					}
+					n++
+					fmt.Printf("%s  %s  %s\n", a.ID, ago(a.RequestedAt), a.Title)
+					for _, f := range a.Question.Fields {
+						fmt.Printf("    %s (%s%s): %s\n", f.ID, f.Kind, map[bool]string{true: ", required"}[f.Required], f.Question)
+						for i, o := range f.Options {
+							fmt.Printf("      %d  %s%s\n", i+1, o.Label, map[bool]string{true: "  – " + o.Description}[o.Description != ""])
+						}
+						if f.Other != nil {
+							fmt.Printf("      %s: %s\n", f.Other.ID, cmp.Or(f.Other.Label, "free text"))
+						}
+					}
+				}
+				if n == 0 {
+					fmt.Println("no open questions")
+				}
+				return nil
+			}
+			var q *acp.Question
+			for _, a := range aps {
+				if a.ID == args[0] {
+					q = a.Question
+				}
+			}
+			if q == nil {
+				return fmt.Errorf("no open question %s (`sulky answer` lists them)", args[0])
+			}
+			p := api.ApprovalAnswerParams{ID: args[0], Action: acp.ElicitDecline}
+			if !decline {
+				answers, err := cliAnswers(q, args[1:], other)
+				if err != nil {
+					return err
+				}
+				p.Action, p.Answers = acp.ElicitAccept, answers
+			}
+			var a store.Approval
+			if err := call(api.MApprovalAnswer, p, &a); err != nil {
+				return err
+			}
+			if a.Answer != "" {
+				fmt.Printf("%s: %s (%s)\n", a.Decision, a.Answer, a.ID)
+			} else {
+				fmt.Printf("%s: %s (%s)\n", a.Decision, a.Title, a.ID)
+			}
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&decline, "decline", false, "skip the question without an answer")
+	c.Flags().StringVar(&other, "other", "", "the first field's free `text` (Other, a note)")
+	return c
+}
+
+// cliAnswers turns `field=answer` words (a bare answer is the first
+// field's) into an answer by field id: an option by its number, label or
+// value; yes or no; a number; text.
+func cliAnswers(q *acp.Question, words []string, other string) (map[string]any, error) {
+	out := map[string]any{}
+	field := func(id string) *acp.QuestionField {
+		for i := range q.Fields {
+			if q.Fields[i].ID == id {
+				return &q.Fields[i]
+			}
+		}
+		return nil
+	}
+	for _, w := range words {
+		id, val, named := strings.Cut(w, "=")
+		f := &q.Fields[0]
+		if named {
+			if f = field(id); f == nil {
+				isOther := false
+				for _, x := range q.Fields {
+					isOther = isOther || (x.Other != nil && x.Other.ID == id)
+				}
+				if !isOther {
+					return nil, fmt.Errorf("no field %q", id)
+				}
+				out[id] = val
+				continue
+			}
+		} else {
+			val = w
+		}
+		switch f.Kind {
+		case acp.FieldChoice, acp.FieldMulti:
+			v, ok := cliOption(f, val)
+			if !ok {
+				return nil, fmt.Errorf("%s: no option %q", f.ID, val)
+			}
+			if f.Kind == acp.FieldChoice {
+				out[f.ID] = v
+			} else {
+				list, _ := out[f.ID].([]any)
+				out[f.ID] = append(list, v)
+			}
+		case acp.FieldBool:
+			switch strings.ToLower(val) {
+			case "y", "yes", "true", "1":
+				out[f.ID] = true
+			case "n", "no", "false", "0":
+				out[f.ID] = false
+			default:
+				return nil, fmt.Errorf("%s: answer yes or no", f.ID)
+			}
+		case acp.FieldNumber:
+			n, err := strconv.ParseFloat(val, 64)
+			if err != nil {
+				return nil, fmt.Errorf("%s: want a number", f.ID)
+			}
+			out[f.ID] = n
+		default:
+			out[f.ID] = val
+		}
+	}
+	if other != "" {
+		if q.Fields[0].Other == nil {
+			return nil, fmt.Errorf("%s takes no free text", q.Fields[0].ID)
+		}
+		out[q.Fields[0].Other.ID] = other
+	}
+	return out, nil
+}
+
+// cliOption finds an option by its number (from 1), its value or its
+// label (case ignored).
+func cliOption(f *acp.QuestionField, s string) (string, bool) {
+	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(f.Options) && !slices.ContainsFunc(f.Options, func(o acp.QuestionOption) bool { return o.Value == s }) {
+		return f.Options[n-1].Value, true
+	}
+	for _, o := range f.Options {
+		if o.Value == s || strings.EqualFold(o.Label, s) {
+			return o.Value, true
+		}
+	}
+	return "", false
 }
 
 // ---- helpers ----

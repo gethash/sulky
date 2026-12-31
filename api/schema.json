@@ -92,6 +92,9 @@
     },
     "Approval": {
       "properties": {
+        "answer": {
+          "type": "string"
+        },
         "decided_at": {
           "type": "integer"
         },
@@ -115,6 +118,16 @@
         },
         "options": {
           "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Question"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "request_seq": {
           "type": "integer"
@@ -157,6 +170,28 @@
         "request_seq",
         "rpc_id",
         "requested_at"
+      ],
+      "type": "object"
+    },
+    "ApprovalAnswerParams": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "answers": {
+          "additionalProperties": {},
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action"
       ],
       "type": "object"
     },
@@ -1744,6 +1779,9 @@
         },
         "path": {
           "type": "string"
+        },
+        "skip_ends_turn": {
+          "type": "boolean"
         },
         "version": {
           "type": "string"
@@ -4138,6 +4176,105 @@
       ],
       "type": "object"
     },
+    "Question": {
+      "properties": {
+        "after_turn": {
+          "type": "boolean"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/QuestionField"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "type": "object"
+    },
+    "QuestionField": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/QuestionOption"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "other": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionOther"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "question": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "question"
+      ],
+      "type": "object"
+    },
+    "QuestionOption": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "preview": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "type": "object"
+    },
+    "QuestionOther": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "QueuedPrompt": {
       "properties": {
         "after": {
@@ -4179,6 +4316,9 @@
     },
     "ReclaimResult": {
       "properties": {
+        "how": {
+          "type": "string"
+        },
         "note": {
           "type": "string"
         },
@@ -8616,6 +8756,14 @@
       "params": null,
       "result": {
         "$ref": "#/$defs/VersionResult"
+      }
+    },
+    "approval.answer": {
+      "params": {
+        "$ref": "#/$defs/ApprovalAnswerParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Approval"
       }
     },
     "approval.decide": {

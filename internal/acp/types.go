@@ -16,10 +16,13 @@ const ProtocolVersion = 1
 
 // Method names.
 const (
-	MethodInitialize        = "initialize"
-	MethodAuthenticate      = "authenticate"
-	MethodSessionNew        = "session/new"
-	MethodSessionLoad       = "session/load"
+	MethodInitialize   = "initialize"
+	MethodAuthenticate = "authenticate"
+	MethodSessionNew   = "session/new"
+	MethodSessionLoad  = "session/load"
+	// MethodSessionResume reopens a session without replaying its history
+	// (sessionCapabilities.resume; docs/spikes/*.md "Resume").
+	MethodSessionResume     = "session/resume"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
 	MethodSessionUpdate     = "session/update"
@@ -32,6 +35,13 @@ const (
 	// MethodChildUpdate is OpenCode's notification of a subagent's status
 	// and updates, to a client that announces MetaChildSessionUpdates.
 	MethodChildUpdate = "opencode/session/child_update"
+	// MethodElicitationCreate asks the person for structured input (a
+	// form, or a URL to open); sulky answers forms of choices and short
+	// fields (ParseForm) and declines the rest.
+	MethodElicitationCreate = "elicitation/create"
+	// MethodCancelRequest withdraws a request the sender made before it
+	// was answered (an agent's elicitation, when its turn is cancelled).
+	MethodCancelRequest = "$/cancel_request"
 )
 
 // Implementation identifies a client or agent.
@@ -60,10 +70,20 @@ type ClientCapabilities struct {
 	// subagent_update and session_message, the child's own updates and
 	// permission requests under its own sessionId (docs/spikes/claude-code.md).
 	Subagents *struct{} `json:"subagents,omitempty"`
+	// Elicitation.Form ({}) lets the agent ask the person questions with
+	// choices as elicitation/create; without it Claude's adapter hides
+	// AskUserQuestion and the others ask in plain text (docs/spikes/*.md
+	// "Questions with choices").
+	Elicitation *ElicitationCapabilities `json:"elicitation,omitempty"`
 	// Meta: OpenCode's opencode/child-session-updates (true) asks for every
 	// update of a subagent, also after the turn, as an
 	// opencode/session/child_update notification (docs/spikes/opencode.md).
 	Meta map[string]any `json:"_meta,omitempty"`
+}
+
+// ElicitationCapabilities: Form ({}) takes elicitation/create in mode form.
+type ElicitationCapabilities struct {
+	Form *struct{} `json:"form,omitempty"`
 }
 
 // ClientSessionCapabilities: Cursors ({}) asks for cursor_update.
@@ -76,11 +96,12 @@ type ClientSessionCapabilities struct {
 const MetaChildSessionUpdates = "opencode/child-session-updates"
 
 // SulkyClientCapabilities is what sulky announces in initialize: plan
-// updates, session cursors and subagents as child sessions. It reads no
-// files and runs no terminals for the agent.
+// updates, session cursors, subagents as child sessions and questions as
+// forms. It reads no files and runs no terminals for the agent.
 func SulkyClientCapabilities() ClientCapabilities {
 	return ClientCapabilities{Plan: &struct{}{}, Session: &ClientSessionCapabilities{Cursors: &struct{}{}},
-		Subagents: &struct{}{}, Meta: map[string]any{MetaChildSessionUpdates: true}}
+		Subagents: &struct{}{}, Elicitation: &ElicitationCapabilities{Form: &struct{}{}},
+		Meta: map[string]any{MetaChildSessionUpdates: true}}
 }
 
 type InitializeParams struct {
@@ -106,6 +127,7 @@ type PromptCaps struct {
 type SessionCaps struct {
 	Fork    bool // session/fork
 	Options bool // configOptions in session/fork (and session/new)
+	Resume  bool // session/resume: reopen without replaying the history
 }
 
 // Session reads agentCapabilities.sessionCapabilities.
@@ -113,7 +135,7 @@ func (c AgentCapabilities) Session() SessionCaps {
 	var raw map[string]json.RawMessage
 	_ = json.Unmarshal(c.SessionCapabilities, &raw)
 	present := func(k string) bool { v, ok := raw[k]; return ok && string(v) != "null" && string(v) != "false" }
-	return SessionCaps{Fork: present("fork"), Options: present("options")}
+	return SessionCaps{Fork: present("fork"), Options: present("options"), Resume: present("resume")}
 }
 
 // Prompt reads agentCapabilities.promptCapabilities.
@@ -213,6 +235,14 @@ type NewSessionResult struct {
 }
 
 type LoadSessionParams struct {
+	SessionID  string      `json:"sessionId"`
+	CWD        string      `json:"cwd"`
+	MCPServers []MCPServer `json:"mcpServers"`
+}
+
+// ResumeSessionParams reopen a session like LoadSessionParams, but the
+// agent sends no history first; it answers like session/load.
+type ResumeSessionParams struct {
 	SessionID  string      `json:"sessionId"`
 	CWD        string      `json:"cwd"`
 	MCPServers []MCPServer `json:"mcpServers"`
@@ -1010,6 +1040,25 @@ func (u *SessionUpdate) Compaction() (compact, done bool) {
 		return true, u.Status == "completed"
 	}
 	return false, false
+}
+
+// CodexThreadStatus is the type of Codex' _meta.codex.threadStatus in a
+// session_info_update ("active", "idle", "systemError"; empty: none).
+// Codex frames a run of its own with active … idle, such as the one an
+// answer to an async question starts after the turn (docs/spikes/codex.md).
+func (u *SessionUpdate) CodexThreadStatus() string {
+	if u.SessionUpdate != "session_info_update" {
+		return ""
+	}
+	var m struct {
+		Codex struct {
+			ThreadStatus struct {
+				Type string `json:"type"`
+			} `json:"threadStatus"`
+		} `json:"codex"`
+	}
+	_ = json.Unmarshal(u.Meta, &m)
+	return m.Codex.ThreadStatus.Type
 }
 
 // SystemError tells whether an update reports that the agent's turn

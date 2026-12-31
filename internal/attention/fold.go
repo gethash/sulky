@@ -69,7 +69,22 @@ const (
 	KindReplay     = "replay" // history re-sent by the agent during session/load
 )
 
-// OpenApproval is a pending permission request.
+// ToolKindQuestion is the ToolKind of an approval that is a question
+// (elicitation/create): the person answers it instead of allowing a tool.
+const ToolKindQuestion = "question"
+
+// Decisions that close a question: the person answered or declined it,
+// the turn's end or a stop cancelled it, or the agent withdrew it
+// ($/cancel_request).
+const (
+	DecisionAnswered  = "answered"
+	DecisionDeclined  = "declined"
+	DecisionCancelled = "cancelled"
+	DecisionWithdrawn = "withdrawn"
+)
+
+// OpenApproval is a pending permission request, or a question
+// (ToolKindQuestion, Question set).
 type OpenApproval struct {
 	ID         string
 	RPCID      json.RawMessage
@@ -87,6 +102,9 @@ type OpenApproval struct {
 	// for a subagent of Claude's or Codex' (cancelling that subagent ends
 	// its requests), the agent's own otherwise (OpenCode's subagents too).
 	Session string
+	// Question is the form of a question (ToolKindQuestion); Title is
+	// then the question in one line.
+	Question *acp.Question `json:",omitempty"`
 
 	parent     string // the tool call of the asking subagent's entry (Entry.Parent)
 	toolCallID string // the tool call it asks for
@@ -128,7 +146,7 @@ type State struct {
 
 	// Options are the session's configuration options (model, mode,
 	// effort, …) as the agent last reported them, per process epoch: from
-	// the session/new and session/load results, the answer to
+	// the session/new, load and resume results, the answer to
 	// set_config_option (or the value asked for, if the answer carries
 	// none) and the agent's config_option_update and current_mode_update.
 	// Setting one option may change others, so every report replaces the
@@ -272,7 +290,7 @@ type State struct {
 	// turn waited for. The agent answers what its wait returned for after
 	// the call, so that stays held until the turn ends (Waits).
 	waited  []WaitCover
-	loading bool // session/load in flight: updates are replayed history
+	loading bool // session/load (or session/resume) in flight: updates are replayed history
 	// promptFollows: sulky sends a first prompt right after the handshake
 	// (eventlog.SysPromptFollows), so the session stays starting until
 	// that prompt goes out or SysPromptDropped withdraws it. opened: the
@@ -290,7 +308,14 @@ type State struct {
 	Approvals map[string]*OpenApproval
 	// Unanswered: other agent→client requests not yet answered (id key → raw id).
 	Unanswered map[string]json.RawMessage
-	msgLine    msgSummary
+	// Declines: questions sulky cannot show (acp.ErrUnsupported), until
+	// the supervisor declines them (id key → raw id).
+	Declines map[string]json.RawMessage `json:",omitempty"`
+	// afterTurn: a question that outlives its turn (acp.Question.AfterTurn)
+	// was answered with no turn open, so Codex' next threadStatus active
+	// starts a run of its own; codexRun: that run is open, until idle.
+	afterTurn, codexRun bool
+	msgLine             msgSummary
 	// cur is the frame being folded, while Fold runs: what the fold
 	// decodes of it is decoded once (toolLocations, contentText).
 	cur *Frame
@@ -306,6 +331,7 @@ func New(sessionID string, createdAt int64) *State {
 		pendingSet: map[string]acp.SetConfigOptionParams{},
 		Approvals:  map[string]*OpenApproval{},
 		Unanswered: map[string]json.RawMessage{},
+		Declines:   map[string]json.RawMessage{},
 		spawns:     map[string]string{},
 		children:   map[string]string{},
 		agentIdx:   map[string]int{},
@@ -332,6 +358,12 @@ type Result struct {
 	Opened        *OpenApproval
 	// Closed maps approval id → observed decision ("allow_once", "cancelled", ...).
 	Closed map[string]string
+	// Answers maps the id of a question answered → the answer in words
+	// (acp.Question.AnswerText).
+	Answers map[string]string `json:",omitempty"`
+	// Declined: the frame is a question sulky cannot show; the supervisor
+	// declines it.
+	Declined bool `json:",omitempty"`
 	// Handshake data became available.
 	InfoChanged bool
 	// Options changed (State.Options).
@@ -829,7 +861,8 @@ func (s *State) failWith(prefix string, err *acp.Error, ts int64, r *Result) {
 }
 
 // newEpoch resets per-process state when a harness is started again for the
-// same session (reclaim/resume). The ACP session id is kept for session/load.
+// same session (reclaim/resume). The ACP session id is kept for
+// session/resume and session/load.
 func (s *State) newEpoch(ts int64, r *Result) {
 	s.Ended = false
 	s.ExitCode = nil
@@ -857,6 +890,8 @@ func (s *State) newEpoch(ts int64, r *Result) {
 	s.PromptCaps = acp.PromptCaps{}
 	s.Approvals = map[string]*OpenApproval{}
 	s.Unanswered = map[string]json.RawMessage{}
+	s.Declines = map[string]json.RawMessage{}
+	s.afterTurn, s.codexRun = false, false
 	s.msgLine = msgSummary{}
 	if s.TurnStartedAt != 0 {
 		s.TurnStartedAt = 0
@@ -949,7 +984,9 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 				r.Index.Summary = p.ConfigID + " → " + p.Value
 			}
 		}
-		if m.Method == acp.MethodSessionLoad {
+		// A resume should send no history; if one does, it is history
+		// all the same.
+		if m.Method == acp.MethodSessionLoad || m.Method == acp.MethodSessionResume {
 			s.loading = true
 		}
 		if m.Method == acp.MethodSessionPrompt {
@@ -959,6 +996,7 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.turnLimit = false
 			s.notePrompt(e.Seq)
 			s.selfRun = false // the prompt's answer ends what runs now
+			s.afterTurn, s.codexRun = false, false
 			s.msgLine = msgSummary{}
 			s.LastError = ""
 			s.LastErrorMessage = nil
@@ -1001,7 +1039,9 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 		}
 	case acp.KindResponse:
 		key := m.IDKey()
-		if a, ok := s.Approvals[key]; ok {
+		if a, ok := s.Approvals[key]; ok && a.Question != nil {
+			s.foldAnswer(e, key, a, m, r)
+		} else if ok {
 			decision, optName := "cancelled", ""
 			var res acp.RequestPermissionResult
 			if m.Error == nil && json.Unmarshal(m.Result, &res) == nil && res.Outcome.Outcome == "selected" {
@@ -1022,19 +1062,63 @@ func (s *State) foldOut(e eventlog.Envelope, m *acp.Message, r *Result) {
 			}
 			s.decidePlan(a.RequestSeq, decision, optName, e.TS, r)
 			s.closeApproval(key, decision, r)
-			if len(s.Approvals) == 0 && s.Status == NeedsApproval {
-				if s.promptID != "" || s.selfRun {
-					s.setStatus(Running, e.TS, r)
-				} else {
-					// a background subagent's request, outside any run
-					s.setStatus(AwaitingInput, e.TS, r)
-				}
-			}
+			s.afterDecision(e.TS, r)
+		} else if _, ok := s.Declines[key]; ok {
+			delete(s.Declines, key)
+			r.Index = IndexEntry{Method: acp.MethodElicitationCreate, Kind: KindRPC}
 		} else {
 			delete(s.Unanswered, key)
 			r.Index.Kind = KindRPC
 		}
 	}
+}
+
+// afterDecision sets the status once an approval closed: running while a
+// turn or run is open, waiting for input otherwise, still needing the
+// person while others are open.
+func (s *State) afterDecision(ts int64, r *Result) {
+	if len(s.Approvals) == 0 && s.Status == NeedsApproval {
+		if s.promptID != "" || s.selfRun {
+			s.setStatus(Running, ts, r)
+		} else {
+			// a background subagent's request, or a question that
+			// outlived its turn, outside any run
+			s.setStatus(AwaitingInput, ts, r)
+		}
+	}
+}
+
+// foldAnswer folds sulky's answer to a question.
+func (s *State) foldAnswer(e eventlog.Envelope, key string, a *OpenApproval, m *acp.Message, r *Result) {
+	decision := DecisionCancelled
+	var res acp.ElicitationResult
+	if m.Error == nil && json.Unmarshal(m.Result, &res) == nil {
+		switch res.Action {
+		case acp.ElicitAccept:
+			decision = DecisionAnswered
+		case acp.ElicitDecline:
+			decision = DecisionDeclined
+		}
+	}
+	summary := decision + ": " + a.Title
+	if decision == DecisionAnswered {
+		words := a.Question.AnswerText(res.Content)
+		if r.Answers == nil {
+			r.Answers = map[string]string{}
+		}
+		r.Answers[a.ID] = words
+		if words != "" {
+			summary = decision + ": " + words
+		}
+		if a.Question.AfterTurn && s.promptID == "" && !s.selfRun {
+			s.afterTurn = true
+		}
+	}
+	r.Index = IndexEntry{Method: acp.MethodElicitationCreate, Kind: KindDecision, Summary: summary}
+	r.Subagent, r.Parent = a.SubagentID, a.parent
+	r.ToolKind = ToolKindQuestion
+	s.closeApproval(key, decision, r)
+	s.afterDecision(e.TS, r)
 }
 
 func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
@@ -1122,9 +1206,17 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.setStatus(NeedsApproval, e.TS, r)
 			return
 		}
+		if m.Method == acp.MethodElicitationCreate {
+			s.foldQuestion(e, m, r)
+			return
+		}
 		s.Unanswered[m.IDKey()] = m.ID
 		r.Index.Kind = KindRPC
 	case acp.KindNotification:
+		if m.Method == acp.MethodCancelRequest {
+			s.foldWithdrawn(e, m, r)
+			return
+		}
 		if m.Method == acp.MethodSessionUpdate {
 			s.foldUpdate(e, m, r)
 			return
@@ -1135,6 +1227,73 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 		}
 		r.Index.Kind = KindInfo
 	}
+}
+
+// foldQuestion folds elicitation/create: a question the person answers
+// like a permission request. It opens no run of its own: a question comes
+// within a turn (Codex' async ones outlive it). One sulky cannot show
+// waits in Declines for the supervisor's decline.
+func (s *State) foldQuestion(e eventlog.Envelope, m *acp.Message, r *Result) {
+	var p acp.ElicitationParams
+	_ = json.Unmarshal(m.Params, &p)
+	q, err := acp.ParseQuestion(p)
+	if err != nil {
+		s.Declines[m.IDKey()] = m.ID
+		r.Declined = true
+		r.Index = IndexEntry{Method: m.Method, Kind: KindSystem, Summary: "a question sulky cannot show was declined: " + oneLine(p.Message, 160)}
+		return
+	}
+	sub := s.fromChild(p.SessionID, e, r)
+	a := &OpenApproval{
+		ID:         fmt.Sprintf("%s:%d", s.SessionID, e.Seq),
+		RPCID:      m.ID,
+		RequestSeq: e.Seq,
+		TS:         e.TS,
+		Session:    p.SessionID,
+		ToolKind:   ToolKindQuestion,
+		Title:      oneLine(q.Text(), 200),
+		Question:   q,
+		toolCallID: p.ToolCallID,
+	}
+	if sub != nil {
+		r.Subagent, r.Parent = sub.ID, sub.Spawn
+		a.Subagent, a.SubagentID = cmp.Or(sub.Task, "subagent"), sub.ID
+		if !sub.Ended() {
+			sub.Waiting = a.ID
+			s.setAgentStatus(sub, SubagentWaits, e.TS, r)
+		}
+	}
+	a.parent = r.Parent
+	r.ToolCallID, r.ToolKind = p.ToolCallID, ToolKindQuestion
+	s.Approvals[m.IDKey()] = a
+	r.Opened = a
+	r.Index = IndexEntry{Method: m.Method, Kind: KindPermission, Summary: a.Title}
+	s.setSummary("⏸ "+a.Title, r)
+	s.setStatus(NeedsApproval, e.TS, r)
+}
+
+// foldWithdrawn folds $/cancel_request from the agent: a question it no
+// longer waits for (Claude's, when its turn is cancelled).
+func (s *State) foldWithdrawn(e eventlog.Envelope, m *acp.Message, r *Result) {
+	r.Index.Kind = KindInfo
+	var p acp.CancelRequestParams
+	if json.Unmarshal(m.Params, &p) != nil || len(p.RequestID) == 0 {
+		return
+	}
+	key := acp.IDKey(p.RequestID)
+	delete(s.Unanswered, key)
+	delete(s.Declines, key)
+	a, ok := s.Approvals[key]
+	if !ok {
+		return
+	}
+	r.Index = IndexEntry{Method: m.Method, Kind: KindDecision, Summary: DecisionWithdrawn + ": " + a.Title}
+	r.Subagent, r.Parent = a.SubagentID, a.parent
+	if a.Question != nil {
+		r.ToolKind = ToolKindQuestion
+	}
+	s.closeApproval(key, DecisionWithdrawn, r)
+	s.afterDecision(e.TS, r)
 }
 
 func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Message, r *Result) {
@@ -1156,9 +1315,14 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 		if m.Error != nil {
 			s.failWith("initialize: ", m.Error, e.TS, r)
 		}
-	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionFork:
-		if method == acp.MethodSessionLoad {
+	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionResume, acp.MethodSessionFork:
+		if method == acp.MethodSessionLoad || method == acp.MethodSessionResume {
 			s.loading = false
+		}
+		if m.Error != nil && method == acp.MethodSessionResume {
+			// The supervisor goes on with session/load, or ends the run
+			// and gives the reclaim the error: the session has not failed.
+			return
 		}
 		if m.Error != nil {
 			s.failWith(method+": ", m.Error, e.TS, r)
@@ -1218,9 +1382,11 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 			}
 		}
 		for k, a := range s.Approvals {
-			// A background subagent's request outlives the turn that
-			// started it; a failed or cancelled turn takes everything along.
-			if a.Subagent != "" && m.Error == nil && res.StopReason != acp.StopCancelled {
+			// A background subagent's request and an async question
+			// outlive the turn that started them; a failed or cancelled
+			// turn takes everything along.
+			outlives := a.Subagent != "" || (a.Question != nil && a.Question.AfterTurn)
+			if outlives && m.Error == nil && res.StopReason != acp.StopCancelled {
 				continue
 			}
 			s.closeApproval(k, "cancelled", r)
@@ -1456,6 +1622,25 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 // errors, compaction and the session title.
 func (s *State) foldSessionInfoUpdate(e eventlog.Envelope, u *acp.SessionUpdate, r *Result) {
 	r.Index.Kind = KindInfo
+	switch st := u.CodexThreadStatus(); {
+	case st == "active" && s.afterTurn && s.promptID == "" && !s.selfRun && !s.loading:
+		// The answer to an async question started a run of Codex' own.
+		s.afterTurn, s.codexRun, s.selfRun = false, true, true
+		s.msgLine = msgSummary{}
+		s.startTurn(e, r)
+		r.Index.Summary = "self-started"
+		if len(s.Approvals) == 0 {
+			s.setStatus(Running, e.TS, r)
+		}
+	case st == "idle" && s.codexRun && s.promptID == "":
+		s.codexRun, s.selfRun = false, false
+		s.endTurn(r)
+		if len(s.Approvals) > 0 {
+			s.setStatus(NeedsApproval, e.TS, r)
+		} else {
+			s.setStatus(AwaitingInput, e.TS, r)
+		}
+	}
 	if info, ok := u.CodexError(); ok && s.promptID != "" && !s.loading && acp.CodexLimit(info) {
 		s.turnLimit = true
 	}

@@ -193,6 +193,16 @@ import SwiftUI
 
     var openApprovals: [Approval] { approvals.filter(\.isOpen) }
 
+    /// What each question asked, by its request's seq, for the lines of
+    /// their decisions (board 317).
+    var questionTexts: [Int: String] {
+        var out: [Int: String] = [:]
+        for e in entries where e.kind == "permission" && e.toolKind == "question" {
+            out[e.seq] = stripGlyph(e.text.components(separatedBy: "\n").first ?? e.text)
+        }
+        return out
+    }
+
     /// The ring's stops while the session can change them (not handed off,
     /// not ended); empty for a daemon without stops.
     var stops: [Stop] {

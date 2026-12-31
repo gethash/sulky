@@ -515,7 +515,10 @@ func (b *TranscriptBuilder) addDecision(e eventlog.Envelope, kind string, r Resu
 		b.add(e, kind, r.Index.Summary)
 		last := &b.Entries[len(b.Entries)-1]
 		last.Subagent, last.Parent = r.Subagent, r.Parent // of the request
-		for id := range r.Closed {                        // a response closes one request
+		if r.ToolKind == ToolKindQuestion {               // clients word a question's close in its own terms
+			last.ToolKind = r.ToolKind
+		}
+		for id := range r.Closed { // a response closes one request
 			last.Approval, last.MCP = id, b.mcps[id]
 			delete(b.mcps, id)
 		}

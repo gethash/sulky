@@ -190,6 +190,41 @@ func TestNewEpochAndReplay(t *testing.T) {
 	}
 }
 
+// TestResume: a session/resume reopens the session like a load; history
+// that comes despite it is replay all the same. A failed resume does not
+// fail the session: the supervisor goes on with session/load.
+func TestResume(t *testing.T) {
+	restart := append(append([]step{}, handshake...),
+		step{"sys", `{"event":"terminate_requested"}`},
+		step{"sys", `{"event":"harness_exit","code":0}`},
+		step{"sys", `{"event":"started","pid":43}`},
+		step{"out", `{"jsonrpc":"2.0","id":"c-1","method":"initialize","params":{}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-1","result":{"protocolVersion":1}}`},
+	)
+	s, rs := run(t, append(append([]step{}, restart...),
+		step{"out", `{"jsonrpc":"2.0","id":"c-2","method":"session/resume","params":{"sessionId":"acp-1"}}`},
+		step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"old answer"}}}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-2","result":{"configOptions":[]}}`},
+	))
+	if rs[len(rs)-2].Index.Kind != KindReplay || s.Summary == "old answer" {
+		t.Fatalf("history during a resume must count as replay: kind=%s summary=%q", rs[len(rs)-2].Index.Kind, s.Summary)
+	}
+	if s.Status != AwaitingInput || s.ACPSessionID != "acp-1" || s.LastError != "" {
+		t.Fatalf("after resume: status=%s acp=%s err=%q", s.Status, s.ACPSessionID, s.LastError)
+	}
+
+	s, _ = run(t, append(append([]step{}, restart...),
+		step{"out", `{"jsonrpc":"2.0","id":"c-2","method":"session/resume","params":{"sessionId":"acp-1"}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-2","error":{"code":-32002,"message":"Resource not found"}}`},
+		step{"out", `{"jsonrpc":"2.0","id":"c-3","method":"session/load","params":{"sessionId":"acp-1"}}`},
+		step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"old answer"}}}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"c-3","result":{}}`},
+	))
+	if s.Status != AwaitingInput || s.LastError != "" || s.Summary == "old answer" {
+		t.Fatalf("after a failed resume and a load: status=%s err=%q summary=%q", s.Status, s.LastError, s.Summary)
+	}
+}
+
 type item struct {
 	st    string
 	since int64
@@ -1094,5 +1129,91 @@ func TestCompactionOfEveryHarness(t *testing.T) {
 		if s.CompactedAt != c.want {
 			t.Errorf("%s: compacted at %d, want %d", c.name, s.CompactedAt, c.want)
 		}
+	}
+}
+
+// TestQuestionLifecycle: elicitation/create opens a question (an approval
+// of kind question) that holds the session in needs_approval without a run
+// of its own; sulky's answer closes it with the answer in words, the
+// agent's $/cancel_request as withdrawn. A form sulky cannot show waits in
+// Declines. Codex' async question outlives its turn, and the answer's run
+// is framed by threadStatus active … idle.
+func TestQuestionLifecycle(t *testing.T) {
+	const form = `"requestedSchema":{"type":"object","properties":{"q1":{"type":"string","title":"Which colour?","oneOf":[{"const":"1","title":"red"},{"const":"2","title":"green"}]}}}`
+	prompt := step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"ask"}]}}`}
+	ask := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","message":"The agent has a question.",` + form + `}}`}
+	s, rs := run(t, append(append([]step{}, handshake...), prompt, ask,
+		step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"accept","content":{"q1":"2"}}}`},
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"end_turn"}}`},
+	))
+	opened := rs[len(handshake)+1]
+	if a := opened.Opened; a == nil || a.Question == nil || a.ToolKind != ToolKindQuestion || a.Title != "Which colour?" ||
+		opened.Index.Kind != KindPermission {
+		t.Fatalf("opened: %+v %+v", opened.Opened, opened.Index)
+	}
+	answered := rs[len(handshake)+2]
+	if answered.Closed[opened.Opened.ID] != DecisionAnswered || answered.Answers[opened.Opened.ID] != "green" ||
+		answered.Index.Summary != "answered: green" {
+		t.Fatalf("answered: %+v %+v", answered.Closed, answered.Index)
+	}
+	if s.Status != AwaitingInput || len(s.Approvals) != 0 {
+		t.Fatalf("after the turn: %s %v", s.Status, s.Approvals)
+	}
+	s, _ = run(t, append(append([]step{}, handshake...), prompt, ask))
+	if s.Status != NeedsApproval || s.selfRun || s.Summary != "⏸ Which colour?" {
+		t.Fatalf("question open: %s selfRun %v summary %q", s.Status, s.selfRun, s.Summary)
+	}
+
+	// The agent withdraws its question.
+	s, rs = run(t, append(append([]step{}, handshake...), prompt, ask,
+		step{"in", `{"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":0}}`},
+	))
+	if r := rs[len(rs)-1]; r.Closed[fmt.Sprintf("sess1:%d", len(handshake)+2)] != DecisionWithdrawn || s.Status != Running {
+		t.Fatalf("withdrawn: %+v status %s", r.Closed, s.Status)
+	}
+
+	// A url form is for the supervisor to decline.
+	s, rs = run(t, append(append([]step{}, handshake...), prompt,
+		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","url":"https://example.com","message":"Sign in"}}`},
+	))
+	if r := rs[len(rs)-1]; !r.Declined || r.Opened != nil || len(s.Declines) != 1 || s.Status != Running {
+		t.Fatalf("url form: %+v, declines %v, status %s", r, s.Declines, s.Status)
+	}
+	s, _ = run(t, append(append([]step{}, handshake...), prompt,
+		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","url":"https://example.com","message":"Sign in"}}`},
+		step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"decline"}}`},
+	))
+	if len(s.Declines) != 0 {
+		t.Fatalf("declined url form still waits: %v", s.Declines)
+	}
+
+	// Codex' async question.
+	status := func(st string) step {
+		return step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"session_info_update","_meta":{"codex":{"threadStatus":{"type":"` + st + `"}}}}}}`}
+	}
+	async := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","message":"Which colour?",` + form + `,"_meta":{"codex":{"delivery":"async"}}}}`}
+	steps := append(append([]step{}, handshake...), prompt, status("active"), async,
+		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"end_turn"}}`}, status("idle"))
+	s, _ = run(t, steps)
+	if s.Status != NeedsApproval || len(s.Approvals) != 1 || s.Busy() {
+		t.Fatalf("async question after its turn: %s %v busy %v", s.Status, s.Approvals, s.Busy())
+	}
+	steps = append(steps,
+		step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"accept","content":{"q1":"1"}}}`},
+		status("active"),
+		step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Red it is"}}}}`},
+	)
+	s, _ = run(t, steps)
+	if s.Status != Running || !s.Busy() || len(s.Approvals) != 0 {
+		t.Fatalf("the answer's run: %s busy %v", s.Status, s.Busy())
+	}
+	s, rs = run(t, append(steps, status("idle")))
+	if s.Status != AwaitingInput || s.Busy() || rs[len(rs)-1].Turn == nil {
+		t.Fatalf("after the answer's run: %s busy %v turn %v", s.Status, s.Busy(), rs[len(rs)-1].Turn)
+	}
+	// Without an async answer, Codex' status marks open no run.
+	s, _ = run(t, append(append([]step{}, handshake...), status("active")))
+	if s.Busy() || s.Status != AwaitingInput {
+		t.Fatalf("threadStatus without an answer: %s busy %v", s.Status, s.Busy())
 	}
 }

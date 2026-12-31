@@ -160,8 +160,10 @@ public struct Approval: Codable, Sendable, Equatable {
     public var decidedAt: Int
     public var rule: Int?
     public var ruleHash: String
+    public var question: Question?
+    public var answer: String
 
-    public init(id: String = "", sessionId: String = "", requestSeq: Int = 0, rpcId: String = "", requestedAt: Int = 0, toolKind: String = "", title: String = "", detail: String = "", mcp: String = "", options: String = "", decision: String = "", optionId: String = "", subagent: String = "", decidedBy: String = "", decidedAt: Int = 0, rule: Int? = nil, ruleHash: String = "") {
+    public init(id: String = "", sessionId: String = "", requestSeq: Int = 0, rpcId: String = "", requestedAt: Int = 0, toolKind: String = "", title: String = "", detail: String = "", mcp: String = "", options: String = "", decision: String = "", optionId: String = "", subagent: String = "", decidedBy: String = "", decidedAt: Int = 0, rule: Int? = nil, ruleHash: String = "", question: Question? = nil, answer: String = "") {
         self.id = id
         self.sessionId = sessionId
         self.requestSeq = requestSeq
@@ -179,6 +181,8 @@ public struct Approval: Codable, Sendable, Equatable {
         self.decidedAt = decidedAt
         self.rule = rule
         self.ruleHash = ruleHash
+        self.question = question
+        self.answer = answer
     }
 
     enum CodingKeys: String, CodingKey {
@@ -199,6 +203,8 @@ public struct Approval: Codable, Sendable, Equatable {
         case decidedAt = "decided_at"
         case rule
         case ruleHash = "rule_hash"
+        case question
+        case answer
     }
 
     public init(from decoder: Decoder) throws {
@@ -220,6 +226,33 @@ public struct Approval: Codable, Sendable, Equatable {
         decidedAt = try c.decodeIfPresent(Int.self, forKey: .decidedAt) ?? 0
         rule = try c.decodeIfPresent(Int.self, forKey: .rule)
         ruleHash = try c.decodeIfPresent(String.self, forKey: .ruleHash) ?? ""
+        question = try c.decodeIfPresent(Question.self, forKey: .question)
+        answer = try c.decodeIfPresent(String.self, forKey: .answer) ?? ""
+    }
+}
+
+public struct ApprovalAnswerParams: Codable, Sendable, Equatable {
+    public var id: String
+    public var action: String
+    public var answers: [String: JSONValue]
+
+    public init(id: String = "", action: String = "", answers: [String: JSONValue] = [:]) {
+        self.id = id
+        self.action = action
+        self.answers = answers
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case action
+        case answers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        action = try c.decodeIfPresent(String.self, forKey: .action) ?? ""
+        answers = try c.decodeIfPresent([String: JSONValue].self, forKey: .answers) ?? [:]
     }
 }
 
@@ -1910,6 +1943,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
     public var keyStored: Bool
     public var ask: String
     public var askSkipsMcp: Bool
+    public var skipEndsTurn: Bool
     public var installed: Bool
     public var path: String
     public var version: String
@@ -1921,7 +1955,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
     public var keyInEnv: Bool
     public var options: [SessionOption]
 
-    public init(name: String = "", command: [String] = [], auth: String = "", keyEnv: String = "", keyStored: Bool = false, ask: String = "", askSkipsMcp: Bool = false, installed: Bool = false, path: String = "", version: String = "", error: String = "", login: String = "", loginChecked: Bool = false, loginProvider: String = "", cliVersion: String = "", keyInEnv: Bool = false, options: [SessionOption] = []) {
+    public init(name: String = "", command: [String] = [], auth: String = "", keyEnv: String = "", keyStored: Bool = false, ask: String = "", askSkipsMcp: Bool = false, skipEndsTurn: Bool = false, installed: Bool = false, path: String = "", version: String = "", error: String = "", login: String = "", loginChecked: Bool = false, loginProvider: String = "", cliVersion: String = "", keyInEnv: Bool = false, options: [SessionOption] = []) {
         self.name = name
         self.command = command
         self.auth = auth
@@ -1929,6 +1963,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         self.keyStored = keyStored
         self.ask = ask
         self.askSkipsMcp = askSkipsMcp
+        self.skipEndsTurn = skipEndsTurn
         self.installed = installed
         self.path = path
         self.version = version
@@ -1949,6 +1984,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         case keyStored = "key_stored"
         case ask
         case askSkipsMcp = "ask_skips_mcp"
+        case skipEndsTurn = "skip_ends_turn"
         case installed
         case path
         case version
@@ -1970,6 +2006,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         keyStored = try c.decodeIfPresent(Bool.self, forKey: .keyStored) ?? false
         ask = try c.decodeIfPresent(String.self, forKey: .ask) ?? ""
         askSkipsMcp = try c.decodeIfPresent(Bool.self, forKey: .askSkipsMcp) ?? false
+        skipEndsTurn = try c.decodeIfPresent(Bool.self, forKey: .skipEndsTurn) ?? false
         installed = try c.decodeIfPresent(Bool.self, forKey: .installed) ?? false
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
         version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
@@ -4451,6 +4488,118 @@ public struct PurgeItem: Codable, Sendable, Equatable {
     }
 }
 
+public struct Question: Codable, Sendable, Equatable {
+    public var fields: [QuestionField]
+    public var afterTurn: Bool
+
+    public init(fields: [QuestionField] = [], afterTurn: Bool = false) {
+        self.fields = fields
+        self.afterTurn = afterTurn
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case fields
+        case afterTurn = "after_turn"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fields = try c.decodeIfPresent([QuestionField].self, forKey: .fields) ?? []
+        afterTurn = try c.decodeIfPresent(Bool.self, forKey: .afterTurn) ?? false
+    }
+}
+
+public struct QuestionField: Codable, Sendable, Equatable {
+    public var id: String
+    public var kind: String
+    public var title: String
+    public var question: String
+    public var required: Bool
+    public var options: [QuestionOption]
+    public var other: QuestionOther?
+
+    public init(id: String = "", kind: String = "", title: String = "", question: String = "", required: Bool = false, options: [QuestionOption] = [], other: QuestionOther? = nil) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.question = question
+        self.required = required
+        self.options = options
+        self.other = other
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case kind
+        case title
+        case question
+        case required
+        case options
+        case other
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        question = try c.decodeIfPresent(String.self, forKey: .question) ?? ""
+        required = try c.decodeIfPresent(Bool.self, forKey: .required) ?? false
+        options = try c.decodeIfPresent([QuestionOption].self, forKey: .options) ?? []
+        other = try c.decodeIfPresent(QuestionOther.self, forKey: .other)
+    }
+}
+
+public struct QuestionOption: Codable, Sendable, Equatable {
+    public var value: String
+    public var label: String
+    public var description: String
+    public var preview: String
+
+    public init(value: String = "", label: String = "", description: String = "", preview: String = "") {
+        self.value = value
+        self.label = label
+        self.description = description
+        self.preview = preview
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case value
+        case label
+        case description
+        case preview
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        preview = try c.decodeIfPresent(String.self, forKey: .preview) ?? ""
+    }
+}
+
+public struct QuestionOther: Codable, Sendable, Equatable {
+    public var id: String
+    public var label: String
+
+    public init(id: String = "", label: String = "") {
+        self.id = id
+        self.label = label
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case label
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+    }
+}
+
 public struct QueuedPrompt: Codable, Sendable, Equatable {
     public var id: String
     public var text: String
@@ -4495,17 +4644,20 @@ public struct QueuedPrompt: Codable, Sendable, Equatable {
 public struct ReclaimResult: Codable, Sendable, Equatable {
     public var session: Session
     public var restored: Bool
+    public var how: String
     public var note: String
 
-    public init(session: Session = Session(), restored: Bool = false, note: String = "") {
+    public init(session: Session = Session(), restored: Bool = false, how: String = "", note: String = "") {
         self.session = session
         self.restored = restored
+        self.how = how
         self.note = note
     }
 
     enum CodingKeys: String, CodingKey {
         case session
         case restored
+        case how
         case note
     }
 
@@ -4513,6 +4665,7 @@ public struct ReclaimResult: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         session = try c.decodeIfPresent(Session.self, forKey: .session) ?? Session()
         restored = try c.decodeIfPresent(Bool.self, forKey: .restored) ?? false
+        how = try c.decodeIfPresent(String.self, forKey: .how) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }
@@ -9312,6 +9465,7 @@ public enum SulkyMethods {
     public static let sessionContextHistory = SulkyMethod<Target, SessionContextHistoryResult>("session.context_history")
     public static let approvalList = SulkyMethod<ApprovalListParams, [Approval]>("approval.list")
     public static let approvalDecide = SulkyMethod<ApprovalDecideParams, Approval>("approval.decide")
+    public static let approvalAnswer = SulkyMethod<ApprovalAnswerParams, Approval>("approval.answer")
     public static let terminalOpen = SulkyMethod<TerminalOpenParams, TerminalInfo>("terminal.open")
     public static let terminalList = SulkyMethod<WorkspaceRef, [TerminalInfo]>("terminal.list")
     public static let terminalAttach = SulkyMethod<TerminalAttachParams, TerminalAttachResult>("terminal.attach")

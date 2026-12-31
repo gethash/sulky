@@ -4,10 +4,10 @@ These notes record what a real adapter or service returned. Each observation bel
 
 | Integration | Questions covered |
 |---|---|
-| [Claude Code](claude-code.md) | Session loading, permissions, subagents, plan limits and artifacts |
-| [OpenCode](opencode.md) | Workspace context, Code Mode tools, child sessions and permission rules |
-| [Codex](codex.md) | Modes, model selection, handoff, MCP approvals and account limits |
-| [Antigravity CLI](antigravity.md) | Session loading, tool calls, timeouts and model-group limits |
+| [Claude Code](claude-code.md) | Session loading and resume, permissions, questions with choices, subagents, plan limits and artifacts |
+| [OpenCode](opencode.md) | Workspace context, Code Mode tools, child sessions, permission rules, questions with choices and resume |
+| [Codex](codex.md) | Modes, model selection, handoff, MCP approvals, account limits, questions with choices and resume |
+| [Antigravity CLI](antigravity.md) | Session loading and resume, tool calls, timeouts, model-group limits and questions with choices |
 | [GitHub, GitLab and Forgejo](forges.md) | Repository discovery, credentials and pull or merge requests |
 | [macOS Notification Center](macos-notifications.md) | Who a notification is credited to: osascript, the app's executable run directly |
 

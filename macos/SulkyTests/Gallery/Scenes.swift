@@ -46,6 +46,7 @@ enum Scenes {
         + menuBarUsageScenes
         + usageWindowScenes
         + planReaderScenes
+        + questionScenes
         + editorScenes
         + fetchScenes
 

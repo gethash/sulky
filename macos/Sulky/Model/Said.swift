@@ -100,6 +100,8 @@ extension Message {
             let head = title.isEmpty ? String(localized: "Approval needed", comment: "Notification")
                 : String(localized: "Approval needed: \(title)", comment: "Notification: the tool the agent wants to run")
             return arg("detail").isEmpty ? head : head + "\n" + arg("detail")
+        case "question_asked":
+            return String(localized: "Choose: \(arg("question"))", comment: "Notification: the agent's question with choices")
         case "waiting_for_input":
             return arg("summary").isEmpty ? String(localized: "Waiting for input", comment: "Notification")
                 : String(localized: "Waiting for input: \(arg("summary"))", comment: "Notification: what the agent asked")
@@ -145,6 +147,8 @@ extension Message {
             return [arg("title"), arg("detail")].filter { !$0.isEmpty }.joined(separator: "\n")
         case "waiting_for_input":
             return arg("summary")
+        case "question_asked":
+            return arg("question")
         case "rate_limited":
             guard let resets = Int(arg("resets_at")) else { return arg("error") }
             let at = Date(timeIntervalSince1970: TimeInterval(resets)).formatted(date: .omitted, time: .shortened)

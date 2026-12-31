@@ -271,8 +271,10 @@ path = %q
 			replays++
 		}
 	}
-	if replays != 1 {
-		t.Fatalf("want 1 replay event, got %d", replays)
+	// The reclaim resumed the session: no history came back
+	// (TestReclaimHow covers session/load's replay).
+	if replays != 0 {
+		t.Fatalf("want no replay event after a resume, got %d", replays)
 	}
 
 	// --- crash → inbox → dismiss ---

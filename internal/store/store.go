@@ -16,6 +16,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/msg"
 )
 
@@ -1201,6 +1202,13 @@ type Approval struct {
 	// identifies its text (config.Policy.Hash).
 	Rule     *int   `json:"rule,omitempty"`
 	RuleHash string `json:"rule_hash,omitempty"`
+	// Question is the form of a question (tool_kind "question"), Answer
+	// the answer given, in words.
+	Question *acp.Question `json:"question,omitempty"`
+	Answer   string        `json:"answer,omitempty"`
+	// AnswerContent is the answer as sent (JSON by field id), for a
+	// daemon that has to send it again after a restart.
+	AnswerContent string `json:"-"`
 }
 
 // Apply writes a batch of folded results atomically: index rows, new
@@ -1211,7 +1219,9 @@ type Apply struct {
 	Opened    []Approval
 	// Closed approval ids with the decision observed in the log (e.g. the
 	// daemon answered before crashing). Only open approvals are updated.
-	Closed   map[string]string
+	Closed map[string]string
+	// Answers: the answers in words of the questions among Closed.
+	Answers  map[string]string
 	Progress *SessionProgress
 	// PlanWindows the agent reported (subscription limits).
 	PlanWindows []PlanWindow
@@ -1255,15 +1265,20 @@ func (s *Store) Apply(a Apply) error {
 		// A log folded again brings the detail a newer fold gives (a
 		// plan's heading instead of its request's JSON); the rest of the
 		// row, the decision above all, stays.
-		if _, err := tx.Exec(`INSERT INTO approval(id,session_id,request_seq,rpc_id,requested_at,tool_kind,title,detail,options,subagent,mcp) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+		if _, err := tx.Exec(`INSERT INTO approval(id,session_id,request_seq,rpc_id,requested_at,tool_kind,title,detail,options,subagent,mcp,question) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(id) DO UPDATE SET detail=excluded.detail WHERE detail IS NOT excluded.detail`,
-			ap.ID, a.SessionID, ap.RequestSeq, ap.RPCID, ap.RequestedAt, nullStr(ap.ToolKind), nullStr(ap.Title), nullStr(ap.Detail), nullStr(ap.Options), nullStr(ap.Subagent), nullStr(ap.MCP)); err != nil {
+			ap.ID, a.SessionID, ap.RequestSeq, ap.RPCID, ap.RequestedAt, nullStr(ap.ToolKind), nullStr(ap.Title), nullStr(ap.Detail), nullStr(ap.Options), nullStr(ap.Subagent), nullStr(ap.MCP), encodeQuestion(ap.Question)); err != nil {
 			return err
 		}
 	}
 	for id, decision := range a.Closed {
 		if _, err := tx.Exec(`UPDATE approval SET decision=?, decided_by=COALESCE(decided_by,'user'), decided_at=? WHERE id=? AND decision IS NULL`,
 			decision, now(), id); err != nil {
+			return err
+		}
+	}
+	for id, answer := range a.Answers {
+		if _, err := tx.Exec(`UPDATE approval SET answer=? WHERE id=? AND answer IS NULL`, answer, id); err != nil {
 			return err
 		}
 	}
@@ -1335,18 +1350,34 @@ func (s *Store) Events(sessionID string, after int64, limit int) ([]Event, error
 }
 
 const apCols = `id,session_id,request_seq,rpc_id,requested_at,COALESCE(tool_kind,''),COALESCE(title,''),COALESCE(detail,''),COALESCE(options,''),
-	COALESCE(decision,''),COALESCE(option_id,''),COALESCE(subagent,''),COALESCE(mcp,''),COALESCE(decided_by,''),COALESCE(decided_at,0),rule,COALESCE(rule_hash,'')`
+	COALESCE(decision,''),COALESCE(option_id,''),COALESCE(subagent,''),COALESCE(mcp,''),COALESCE(decided_by,''),COALESCE(decided_at,0),rule,COALESCE(rule_hash,''),
+	COALESCE(question,''),COALESCE(answer,''),COALESCE(answer_content,'')`
 
 func scanApproval(sc interface{ Scan(...any) error }) (Approval, error) {
 	var a Approval
 	var rule sql.NullInt64
+	var question string
 	err := sc.Scan(&a.ID, &a.SessionID, &a.RequestSeq, &a.RPCID, &a.RequestedAt, &a.ToolKind, &a.Title, &a.Detail, &a.Options,
-		&a.Decision, &a.OptionID, &a.Subagent, &a.MCP, &a.DecidedBy, &a.DecidedAt, &rule, &a.RuleHash)
+		&a.Decision, &a.OptionID, &a.Subagent, &a.MCP, &a.DecidedBy, &a.DecidedAt, &rule, &a.RuleHash, &question, &a.Answer, &a.AnswerContent)
 	if rule.Valid {
 		r := int(rule.Int64)
 		a.Rule = &r
 	}
+	if question != "" {
+		var q acp.Question
+		if json.Unmarshal([]byte(question), &q) == nil {
+			a.Question = &q
+		}
+	}
 	return a, err
+}
+
+func encodeQuestion(q *acp.Question) any {
+	if q == nil {
+		return nil
+	}
+	b, _ := json.Marshal(q)
+	return string(b)
 }
 
 func (s *Store) Approval(id string) (Approval, error) {
@@ -1401,6 +1432,20 @@ func (s *Store) DecideApproval(id, decision, optionID, by string, rule *DecidedR
 	}
 	res, err := s.db.Exec(`UPDATE approval SET decision=?, option_id=NULLIF(?,''), decided_by=?, decided_at=?, rule=COALESCE(?,rule), rule_hash=COALESCE(?,rule_hash) WHERE id=? AND decision IS NULL`,
 		decision, optionID, by, now(), idx, hash, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("approval %q is not open", id)
+	}
+	return nil
+}
+
+// AnswerQuestion records the person's answer to an open question: the
+// decision (answered, declined), the answer in words and as sent.
+func (s *Store) AnswerQuestion(id, decision, answer, content, by string) error {
+	res, err := s.db.Exec(`UPDATE approval SET decision=?, answer=NULLIF(?,''), answer_content=NULLIF(?,''), decided_by=?, decided_at=? WHERE id=? AND decision IS NULL`,
+		decision, answer, content, by, now(), id)
 	if err != nil {
 		return err
 	}
@@ -1480,7 +1525,7 @@ func (s *Store) RuleHits(projectID string, since int64) (map[string]int, error) 
 
 // ReopenApproval undoes a decision whose delivery to the agent failed.
 func (s *Store) ReopenApproval(id string) error {
-	_, err := s.db.Exec(`UPDATE approval SET decision=NULL, option_id=NULL, decided_by=NULL, decided_at=NULL, rule=NULL, rule_hash=NULL WHERE id=?`, id)
+	_, err := s.db.Exec(`UPDATE approval SET decision=NULL, option_id=NULL, decided_by=NULL, decided_at=NULL, rule=NULL, rule_hash=NULL, answer=NULL, answer_content=NULL WHERE id=?`, id)
 	return err
 }
 

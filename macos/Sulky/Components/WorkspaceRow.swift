@@ -58,7 +58,7 @@ struct WorkspaceRow: View {
             if let ask {
                 AskLine(label: askLabel, detail: ask)
             }
-            if let approval, approval.toolKind != "switch_mode" {
+            if let approval, approval.toolKind != "switch_mode", !approval.isQuestion {
                 let kinds = Set(approval.choices.map(\.kind))
                 ApprovalSubject(approval: approval, maxValue: 120).padding(.vertical, 2)
                 HStack(spacing: 6) {

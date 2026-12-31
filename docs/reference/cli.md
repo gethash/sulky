@@ -16,11 +16,38 @@ Every command takes `-h`, `--help`. `sulky --version` prints the version, `sulky
 
 ## Inbox and overview
 
+- [`sulky answer`](#sulky-answer): Answer a question an agent asks
 - [`sulky approve`](#sulky-approve): Allow a pending permission request
 - [`sulky deny`](#sulky-deny): Reject a pending permission request
 - [`sulky inbox`](#sulky-inbox): List everything waiting for you, most urgent first
 - [`sulky status`](#sulky-status): Show the board: projects, workspaces and their sessions
 - [`sulky ui`](#sulky-ui): Open the terminal UI
+
+### sulky answer
+
+Answer a question an agent asks
+
+```
+sulky answer [<approval-id> [<field>=<answer>…]] [flags]
+```
+
+Without an id it lists the open questions with their fields and options. An answer names an option by its number, its label or its value; a bare answer is the first field's, `field=answer` names the field (repeat it for a multiple choice). --other gives the first field's free text (Other, a note); --decline skips the question.
+
+Stopping the turn (`sulky s cancel`) cancels a question instead.
+
+Examples:
+
+```
+sulky answer
+sulky answer k3v7q2m4x8ab:17 2
+sulky answer k3v7q2m4x8ab:17 colour=Green sizes=S sizes=M
+sulky answer k3v7q2m4x8ab:17 --decline
+```
+
+Flags:
+
+- `--decline`: skip the question without an answer
+- `--other text`: the first field's free text (Other, a note)
 
 ### sulky approve
 
@@ -826,7 +853,7 @@ Take a handed-off or ended session back into sulky
 sulky s reclaim <target>
 ```
 
-Also a stopped or crashed one. The conversation comes back where the agent can load it. Only a workspace's newest session can be reclaimed; an earlier one can be forked (`sulky s fork`).
+Also a stopped or crashed one. The conversation comes back where the agent can resume or load it. Only a workspace's newest session can be reclaimed; an earlier one can be forked (`sulky s fork`).
 
 ### sulky s requeue
 

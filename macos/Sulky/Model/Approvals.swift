@@ -4,3 +4,9 @@ import SulkyKit
 extension Array where Element == Approval {
     var open: [Approval] { filter(\.isOpen) }
 }
+
+extension Approval {
+    /// An agent's question with choices (board 317): answered with
+    /// `approval.answer`, never with an allow or a deny.
+    var isQuestion: Bool { question.map { !$0.fields.isEmpty } ?? false }
+}

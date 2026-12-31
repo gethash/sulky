@@ -49,16 +49,18 @@ func TestLogOnly(t *testing.T) {
 	}
 }
 
-// The frames Conn sends for session/new and session/load are redacted;
-// the quick check before decoding must never let one through.
+// The frames Conn sends for session/new, load, resume and fork are
+// redacted; the quick check before decoding must never let one through.
 func TestRedactSecretsConnFrames(t *testing.T) {
 	servers := []MCPServer{
 		{Name: "gh", Command: "gh-mcp", Env: []EnvVariable{{Name: "GH_TOKEN", Value: "ghp-1<&>"}}},
 		{Type: "http", Name: "docs", URL: "https://d", Headers: []HTTPHeader{{Name: "Authorization", Value: "Bearer t-2"}}},
 	}
 	for method, params := range map[string]any{
-		MethodSessionNew:  NewSessionParams{CWD: "/w", MCPServers: servers},
-		MethodSessionLoad: LoadSessionParams{SessionID: "s", CWD: "/w", MCPServers: servers},
+		MethodSessionNew:    NewSessionParams{CWD: "/w", MCPServers: servers},
+		MethodSessionLoad:   LoadSessionParams{SessionID: "s", CWD: "/w", MCPServers: servers},
+		MethodSessionResume: LoadSessionParams{SessionID: "s", CWD: "/w", MCPServers: servers},
+		MethodSessionFork:   ForkSessionParams{SessionID: "s", CWD: "/w", MCPServers: servers, CursorID: "c1"},
 	} {
 		frame, err := NewRequest("x1", method, params)
 		if err != nil {

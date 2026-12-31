@@ -22,10 +22,31 @@ struct CardReply: View {
     /// full; hover offers nothing to click for it (no allow by a passing
     /// pointer).
     static func shows(_ row: BoardRow, entry: InboxEntry?, selected: Bool) -> Bool {
-        approval(row) != nil ? selected : entry.map(PeekModel.canReply) == true
+        approval(row) != nil || question(row) != nil ? selected : entry.map(PeekModel.canReply) == true
+    }
+
+    /// The card's open question (board 318): its options as buttons when it
+    /// is one single choice of up to three, else Answer….
+    static func question(_ row: BoardRow) -> Approval? {
+        row.approvals.first { $0.isOpen && $0.isQuestion }
+    }
+
+    /// The options a click answers at once: one single-choice question of at
+    /// most three options, none required to take a note.
+    static func quickOptions(_ a: Approval) -> [QuestionOption] {
+        guard let q = a.question, q.fields.count == 1, let f = q.fields.first, f.kind == QuestionDraft.Kind.choice,
+              (1...3).contains(f.options.count) else { return [] }
+        return f.options
     }
 
     // MARK: Actions (the buttons and the tests call these)
+
+    /// An option button of a question: answers with that option at once.
+    static func answer(_ model: AppModel, _ q: Approval, option i: Int) async {
+        var d = QuestionDraft(q.question ?? Question())
+        guard d.pick(i) else { return }
+        await model.answer(q, draft: d)
+    }
 
     /// Deny or Allow Once on the card's open approval.
     @discardableResult
@@ -43,7 +64,7 @@ struct CardReply: View {
     /// The open approval the buttons answer; a plan's switch stays with
     /// its own card in the session.
     static func approval(_ row: BoardRow) -> Approval? {
-        row.approvals.first { $0.isOpen && $0.toolKind != "switch_mode" }
+        row.approvals.first { $0.isOpen && $0.toolKind != "switch_mode" && !$0.isQuestion }
     }
 
     var body: some View {
@@ -68,6 +89,29 @@ struct CardReply: View {
                         .help(Text("Allow Once", comment: "Card"))
                         .accessibilityIdentifier("card.allow")
                     }
+                }
+            } else if let q = Self.question(row), selected {
+                let quick = Self.quickOptions(q)
+                if !quick.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(Array(quick.enumerated()), id: \.offset) { i, o in
+                            Button { Task { await Self.answer(model, q, option: i) } } label: { Text(verbatim: "\(i + 1) \(o.label)") }
+                                .accessibilityIdentifier("card.option.\(i + 1)")
+                        }
+                    }
+                }
+                HStack(spacing: 6) {
+                    snooze
+                    Spacer(minLength: 0)
+                    Button { Task { await model.skip(q) } } label: {
+                        labelled(Text("Skip", comment: "Card reply, question card: skip the agent's question"), key: "x")
+                    }
+                    .accessibilityIdentifier("card.skip")
+                    Button { model.openQuestion(ref: row.ref) } label: {
+                        labelled(Text("Answer…", comment: "Row menu, Peek, Board card: open the workspace on the agent's question"), key: "↩")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("card.answer")
                 }
             } else if let e = entry, PeekModel.canReply(e) {
                 HStack(spacing: 6) {

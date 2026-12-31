@@ -110,7 +110,7 @@ func (f *CommandFacts) noteRoot(e eventlog.Envelope, fr *Frame) {
 		return
 	}
 	switch m.Method {
-	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionFork:
+	case acp.MethodSessionNew, acp.MethodSessionLoad, acp.MethodSessionResume, acp.MethodSessionFork:
 		var p struct {
 			CWD string `json:"cwd"`
 		}

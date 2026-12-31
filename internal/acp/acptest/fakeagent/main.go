@@ -61,6 +61,13 @@ func chunk(sid, text string) {
 }
 
 func request(method string, params any) msg {
+	_, ch := requestAsync(method, params)
+	return <-ch
+}
+
+// requestAsync sends a request and returns its id and where its answer
+// will come, without waiting for it.
+func requestAsync(method string, params any) (int, <-chan msg) {
 	waitMu.Lock()
 	id := nextID
 	nextID++
@@ -68,7 +75,7 @@ func request(method string, params any) msg {
 	waiters[fmt.Sprint(id)] = ch
 	waitMu.Unlock()
 	write(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-	return <-ch
+	return id, ch
 }
 
 var (
@@ -88,6 +95,7 @@ var (
 	planCap    bool                  // the client takes plan_update/plan_removed
 	subCap     bool                  // the client takes subagents as child sessions (Claude)
 	ocChildCap bool                  // the client takes opencode/session/child_update
+	elicitCap  bool                  // the client takes elicitation/create forms
 	prompts    = map[string]int{}    // prompts per session
 	origin     = map[string]string{} // forked session → "<source>@<cursor|whole>"
 )
@@ -236,8 +244,11 @@ func main() {
 					Session struct {
 						Cursors *struct{} `json:"cursors"`
 					} `json:"session"`
-					Subagents *struct{}      `json:"subagents"`
-					Meta      map[string]any `json:"_meta"`
+					Subagents   *struct{} `json:"subagents"`
+					Elicitation struct {
+						Form *struct{} `json:"form"`
+					} `json:"elicitation"`
+					Meta map[string]any `json:"_meta"`
 				} `json:"clientCapabilities"`
 			}
 			_ = json.Unmarshal(m.Params, &ip)
@@ -246,10 +257,14 @@ func main() {
 			planCap = ip.ClientCapabilities.Plan != nil
 			subCap = ip.ClientCapabilities.Subagents != nil && os.Getenv("FAKE_NOSUBAGENTS") == ""
 			ocChildCap = ip.ClientCapabilities.Meta["opencode/child-session-updates"] == true
+			elicitCap = ip.ClientCapabilities.Elicitation.Form != nil
 			forkMu.Unlock()
 			sessCaps := map[string]any{}
 			if os.Getenv("FAKE_NOFORK") == "" {
 				sessCaps = map[string]any{"fork": map[string]any{}, "options": map[string]any{}}
+			}
+			if os.Getenv("FAKE_NORESUME") == "" {
+				sessCaps["resume"] = map[string]any{}
 			}
 			respond(m.ID, map[string]any{
 				"protocolVersion": 1,
@@ -301,13 +316,22 @@ func main() {
 				map[string]any{"name": "review", "description": "Review changes", "input": map[string]any{"hint": "what to review"}},
 			}})
 			update(sid, map[string]any{"sessionUpdate": "session_info_update", "title": "Fake session"})
-		case "session/load":
+		case "session/load", "session/resume":
+			resume := m.Method == "session/resume"
 			var lp struct {
 				SessionID  string      `json:"sessionId"`
 				CWD        string      `json:"cwd"`
 				MCPServers []mcpServer `json:"mcpServers"`
 			}
 			_ = json.Unmarshal(m.Params, &lp)
+			// Like Claude's adapter with a session it cannot resume.
+			if f := os.Getenv("FAKE_RESUME_FAIL_FILE"); resume && f != "" {
+				if _, err := os.Stat(f); err == nil {
+					write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32002,
+						"message": "Resource not found", "data": map[string]any{"sessionId": lp.SessionID}}})
+					break
+				}
+			}
 			// Like Codex's adapter while another client holds the session.
 			if f := os.Getenv("FAKE_LOAD_BUSY_FILE"); f != "" {
 				if _, err := os.Stat(f); err == nil {
@@ -323,7 +347,9 @@ func main() {
 			mcpDefs[lp.SessionID] = defs
 			mcpMu.Unlock()
 			startupFailed(lp.SessionID, skipped)
-			chunk(lp.SessionID, "replayed history") // like claude-agent-acp: history before the response
+			if !resume {
+				chunk(lp.SessionID, "replayed history") // like claude-agent-acp: history before the response
+			}
 			respond(m.ID, opened(""))
 		case "session/fork":
 			var fp struct {
@@ -543,6 +569,7 @@ var keywords = []struct {
 	{has("PERMIT:ocmcp:"), onPermitOpenCodeMCP},
 	{has("PERMIT:mcp:"), onPermitMCP},
 	{has("PERMIT:edit:"), onPermitEdit},
+	{has("QUESTION"), onQuestion},
 	{has("ATTACH"), onAttach},
 	{has("EDIT"), onEdit},
 	{func(text string) bool { return strings.Contains(text, "SUBAGENT") && hasCap(&subCap) }, onChildSubagent},
@@ -980,6 +1007,123 @@ func onPermit(t *turn) bool {
 		}
 		update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed"})
 		chunk(sid, "permission: "+r.Outcome.OptionID)
+	}
+	return false
+}
+
+// questionForms are QUESTION's forms, in each harness's shape
+// (docs/spikes/*.md "Questions with choices"): QUESTION is Claude's,
+// :multi Claude's with two questions, :codex Codex' plan-mode question
+// (required, with a note), :agy agy's numbered options, :oc OpenCode's,
+// :codexasync Codex 2.18's async one, :url a form sulky cannot show.
+var questionForms = map[string]string{
+	"": `{"mode":"form","message":"Which colour should the button be?","requestedSchema":{"type":"object","properties":{
+	  "question_0":{"type":"string","title":"Button colour","oneOf":[{"const":"Red","title":"Red","description":"Make the button red."},{"const":"Green","title":"Green","description":"Make the button green."},{"const":"Blue","title":"Blue"}]},
+	  "question_0_custom":{"type":"string","title":"Other"}}}}`,
+	"multi": `{"mode":"form","message":"Please answer the following questions.","requestedSchema":{"type":"object","properties":{
+	  "question_0":{"type":"string","title":"Colour","description":"Which colour?","oneOf":[{"const":"Red","title":"Red"},{"const":"Green","title":"Green"}]},
+	  "question_0_custom":{"type":"string","title":"Other"},
+	  "question_1":{"type":"array","title":"Sizes","description":"Which sizes?","items":{"anyOf":[{"const":"S","title":"Small"},{"const":"M","title":"Medium"},{"const":"L","title":"Large"}]}},
+	  "question_1_custom":{"type":"string","title":"Other"}}}}`,
+	"codex": `{"mode":"form","message":"Codex needs your input to continue.","requestedSchema":{"type":"object","required":["button_colour"],"properties":{
+	  "button_colour":{"type":"string","title":"Which colour should the button be?","description":"Button colour","oneOf":[{"const":"Red (Recommended)","title":"Red (Recommended)"},{"const":"None of the above","title":"None of the above"}]},
+	  "button_colour_note":{"type":"string","title":"Additional answer or note","_meta":{"codex":{"questionId":"button_colour","role":"user_note"}}}}}}`,
+	"agy": `{"mode":"form","message":"The agent has a question.","requestedSchema":{"type":"object","properties":{
+	  "q1":{"type":"string","title":"Which colour should the button be?","oneOf":[{"const":"1","title":"red"},{"const":"2","title":"green"}]},
+	  "q1_other":{"type":"string","title":"Other"}}}}`,
+	"oc": `{"mode":"form","message":"Questions","requestedSchema":{"type":"object","required":[],"properties":{
+	  "q0":{"type":"string","title":"Button colour","description":"Which colour should the button be?","oneOf":[{"const":"Red","title":"Red"},{"const":"Green","title":"Green"}]},
+	  "q0_custom":{"type":"string","title":"Button colour (other)"}}}}`,
+	"codexasync": `{"mode":"form","message":"Which colour should the button be?","requestedSchema":{"type":"object","properties":{
+	  "question_0":{"type":"string","title":"Colour","oneOf":[{"const":"Red","title":"Red"},{"const":"None of the above","title":"None of the above"}]},
+	  "question_0_note":{"type":"string","title":"Additional answer or note","_meta":{"codex":{"questionId":"question_0","role":"user_note"}}}}},
+	  "_meta":{"codex":{"delivery":"async"}}}`,
+	"url": `{"mode":"url","message":"Sign in to continue","url":"https://example.com/login","elicitationId":"e1"}`,
+}
+
+// onQuestion asks QUESTION[:variant] as elicitation/create, to a client
+// that takes forms (else it asks in plain text, as the harnesses do),
+// and says what came back: "answer: <content as JSON>", "declined" or,
+// cancelled, ends the turn cancelled. :oc ends the turn cancelled on a
+// decline too (OpenCode); :withdraw withdraws the question itself
+// ($/cancel_request) after 300 ms; :codexasync ends the turn at once and
+// takes the answer later in a run of its own, framed by threadStatus
+// active … idle (Codex 2.18).
+func onQuestion(t *turn) bool {
+	variant := ""
+	if _, rest, ok := strings.Cut(t.text, "QUESTION:"); ok {
+		variant, _, _ = strings.Cut(rest, " ")
+	}
+	withdraw := variant == "withdraw"
+	if withdraw {
+		variant = ""
+	}
+	if !hasCap(&elicitCap) {
+		chunk(t.sid, "question as text: Which colour should the button be?")
+		return false
+	}
+	var params map[string]any
+	_ = json.Unmarshal([]byte(questionForms[variant]), &params)
+	params["sessionId"] = t.sid
+	if variant != "codexasync" && variant != "url" {
+		params["toolCallId"] = "ask1"
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "ask1", "title": "Asking for your input", "kind": "other", "status": "pending"})
+	}
+	id, ch := requestAsync("elicitation/create", params)
+	status := func(st string) {
+		update(t.sid, map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"codex": map[string]any{"threadStatus": map[string]any{"type": st}}}})
+	}
+	var r struct {
+		Action  string          `json:"action"`
+		Content json.RawMessage `json:"content"`
+	}
+	if variant == "codexasync" {
+		chunk(t.sid, "Which colour should the button be?\n- Red\n- None of the above")
+		go func() {
+			resp := <-ch
+			_ = json.Unmarshal(resp.Result, &r)
+			status("active")
+			if r.Action == "accept" {
+				chunk(t.sid, "answer: "+string(r.Content))
+			} else {
+				chunk(t.sid, r.Action+"d")
+			}
+			status("idle")
+		}()
+		t.after = func() { status("idle") }
+		return false
+	}
+	if withdraw {
+		time.Sleep(300 * time.Millisecond)
+		write(map[string]any{"jsonrpc": "2.0", "method": "$/cancel_request", "params": map[string]any{"requestId": id}})
+		waitMu.Lock()
+		delete(waiters, fmt.Sprint(id))
+		waitMu.Unlock()
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "failed"})
+		chunk(t.sid, "withdrawn")
+		return false
+	}
+	resp := <-ch
+	if resp.Error != nil {
+		chunk(t.sid, "question refused: "+string(resp.Error))
+		return false
+	}
+	_ = json.Unmarshal(resp.Result, &r)
+	if variant == "url" {
+		chunk(t.sid, "url: "+r.Action)
+		return false
+	}
+	switch {
+	case r.Action == "cancel" || (variant == "oc" && r.Action == "decline"):
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "failed"})
+		respond(t.m.ID, map[string]any{"stopReason": "cancelled"})
+		return true
+	case r.Action == "decline":
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "completed"})
+		chunk(t.sid, "declined")
+	default:
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "completed"})
+		chunk(t.sid, "answer: "+string(r.Content))
 	}
 	return false
 }

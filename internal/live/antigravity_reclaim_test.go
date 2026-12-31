@@ -57,7 +57,7 @@ func TestAntigravityReclaimWhileOpen(t *testing.T) {
 		own.close()
 		e.must(api.MSessionReclaim, api.Target{Session: s.ID}, nil) // closed, it must work
 		e.prompt(s.ID, "Which code word did I give you? Reply with it only.")
-		e.waitTurn(s.ID)
+		answerTo(e, s.ID, "Which code word")
 		return
 	}
 	t.Log("OUTCOME reclaim while the own agy is open: went through")
@@ -103,8 +103,7 @@ func TestAntigravityReclaimWhileOpen(t *testing.T) {
 		}
 	}
 	e.prompt(s.ID, "Which code word did I give you? Reply with it only.")
-	e.waitTurn(s.ID)
-	if got := strings.ToUpper(lastSaid(e, s.ID)); !strings.Contains(got, "ALPHA") {
+	if got := strings.ToUpper(answerTo(e, s.ID, "Which code word")); !strings.Contains(got, "ALPHA") {
 		t.Errorf("after the own agy was closed the session answers %q, not ALPHA: the conversation lost its context", got)
 	}
 }
@@ -208,4 +207,27 @@ func (o *ownAgy) close() {
 		}
 	}
 	_ = o.ptmx.Close()
+}
+
+// answerTo waits for the turn of the newest prompt that contains part to
+// end and returns the agent's last message after it. Right after
+// session.prompt the session can still read awaiting input, so waiting for
+// that state alone can return the answer to the prompt before.
+func answerTo(e *liveEnv, id, part string) string {
+	e.t.Helper()
+	ans := ""
+	e.eventually(turnTimeout, id+": no answer to "+part, func() bool {
+		seen := false
+		ans = ""
+		for _, en := range e.transcript(id, "").Entries {
+			switch {
+			case en.Kind == attention.KindPrompt && strings.Contains(en.Text, part):
+				seen, ans = true, ""
+			case seen && en.Kind == attention.KindMessage:
+				ans = en.Text
+			}
+		}
+		return seen && ans != "" && e.session(id).State == attention.AwaitingInput
+	})
+	return ans
 }

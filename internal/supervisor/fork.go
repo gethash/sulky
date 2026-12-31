@@ -396,9 +396,11 @@ func (s *Supervisor) writeForkLog(id, from string, envs []eventlog.Envelope, cut
 
 // forkCopy keeps what a transcript is made of: prompts and their answers
 // (without the tokens they report: they were spent in the source), the
-// agent's updates in a turn, permission requests and their answers. The
+// agent's updates in a turn, permission requests and questions and their
+// answers (and the questions the agent withdrew). The
 // process records, the handshake, option and usage reports, cursors (the
-// fork has its own) and history replayed by session/load stay behind.
+// fork has its own) and history replayed by session/load (or by a
+// session/resume that sends some) stay behind.
 func forkCopy(envs []eventlog.Envelope, cut int64) []eventlog.Envelope {
 	var out []eventlog.Envelope
 	prompts, perms := map[string]bool{}, map[string]bool{}
@@ -421,7 +423,7 @@ func forkCopy(envs []eventlog.Envelope, cut int64) []eventlog.Envelope {
 			switch m.Method {
 			case acp.MethodSessionPrompt:
 				prompts[m.IDKey()], keep = true, true
-			case acp.MethodSessionLoad:
+			case acp.MethodSessionLoad, acp.MethodSessionResume:
 				loading = m.IDKey()
 			}
 		case e.Dir == eventlog.DirOut && m.Kind() == acp.KindNotification:
@@ -436,11 +438,15 @@ func forkCopy(envs []eventlog.Envelope, cut int64) []eventlog.Envelope {
 				keep, frame = true, withoutUsage(e.Frame)
 			}
 		case e.Dir == eventlog.DirIn && m.Kind() == acp.KindRequest:
-			if m.Method == acp.MethodRequestPermission && loading == "" {
+			if (m.Method == acp.MethodRequestPermission || m.Method == acp.MethodElicitationCreate) && loading == "" {
 				perms[m.IDKey()], keep = true, true
 			}
 		case e.Dir == eventlog.DirIn && m.Kind() == acp.KindNotification:
 			keep = (m.Method == acp.MethodSessionUpdate || m.Method == acp.MethodChildUpdate) && loading == "" && transcriptUpdate(m.Params)
+			if m.Method == acp.MethodCancelRequest {
+				var p acp.CancelRequestParams
+				keep = json.Unmarshal(m.Params, &p) == nil && perms[acp.IDKey(p.RequestID)]
+			}
 		}
 		if keep {
 			out = append(out, eventlog.Envelope{TS: e.TS, Dir: e.Dir, Frame: frame})

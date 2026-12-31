@@ -1,6 +1,6 @@
 # Codex over ACP
 
-Tested with `@agentclientprotocol/codex-acp@2.13.0` via `npx`, ChatGPT-Plus authentication in `~/.codex/auth.json` (no `codex` CLI in PATH; the adapter includes everything), Spike program `spike/m0` with `-agent "npx -y @agentclientprotocol/codex-acp@2.13.0"`, model `gpt-6.1-terra`, mini-prompts in a disposable repo under `/tmp/sk-probe`.
+Tested with `@agentclientprotocol/codex-acp@2.13.0` via `npx` (sulky pins 2.18.0 since 2026-12-30: see [Update to 2.18.0](#update-to-codex-acp-2180)), ChatGPT-Plus authentication in `~/.codex/auth.json` (no `codex` CLI in PATH; the adapter includes everything), Spike program `spike/m0` with `-agent "npx -y @agentclientprotocol/codex-acp@2.13.0"`, model `gpt-6.1-terra`, mini-prompts in a disposable repo under `/tmp/sk-probe`.
 
 ## Initialization and Session
 
@@ -31,7 +31,7 @@ Tested with `@agentclientprotocol/codex-acp@2.13.0` via `npx`, ChatGPT-Plus auth
 
 ## Sulky integration
 
-- Built-in Harness `codex`: `npx -y @agentclientprotocol/codex-acp@2.13.0`, `auth = "subscription"` (ChatGPT), `key_env = "OPENAI_API_KEY"` for `auth = "api_key"`, `ask_mode = "read-only"`, `resume = "cd {cwd} && codex resume {id}"` (with `--disable daemon_auto_start`, see "Handoff and Locking"), authentication file `file:~/.codex/auth.json`, `process_dir = "session"`. `sulky harness update codex` releases the attachment as in the case of Claude.
+- Built-in Harness `codex`: `npx -y @agentclientprotocol/codex-acp@2.18.0` (2.13.0 until 2026-12-30), `auth = "subscription"` (ChatGPT), `key_env = "OPENAI_API_KEY"` for `auth = "api_key"`, `ask_mode = "read-only"`, `resume = "cd {cwd} && codex resume {id}"` (with `--disable daemon_auto_start`, see "Handoff and Locking"), authentication file `file:~/.codex/auth.json`, `process_dir = "session"`. `sulky harness update codex` releases the attachment as in the case of Claude.
 - For subscription sessions, `harness.BuildEnv` now also removes the `key_env` of the Harness from the environment (here `OPENAI_API_KEY`), not just `ANTHROPIC_*`.
 - Codex did not send plan limits over ACP in this probe. sulky now queries the app-server for them. At the time of this observation, edits in `workspace-write` and MCP tools under `read-only` had not been tested. See the later per-mode probes below.
 
@@ -236,3 +236,49 @@ Observed in sulky's own `events.jsonl` logs of real sessions (no probe of its ow
 - The adapter reports it like Claude's adapter, but without `_meta`: a `tool_call` of kind `think`, title "Compact conversation", `in_progress`; then a `tool_call_update` naming only the `toolCallId` with `completed`; then `usage_update` and `end_turn` after about 1.8 s. No text, no `rawOutput`.
 - **Implemented:** `acp.SessionUpdate.Compaction` takes this tool call by kind and title; the fold remembers the id, so the bare update finishes it (`Session.compacted_at`). Fake agent keyword `CODEXCOMPACT`.
 
+## Questions with choices (codex-acp 2.13.0)
+
+Probed 2026-12-28 with `codex-acp@2.13.0`, `gpt-6.1-terra`, `collaboration_mode=plan`, `spike/m0 -caps '{"elicitation":{"form":{}}}'`, one prompt asking for a colour. Upstream documents the rest in `docs/async-questions.md` of agentclientprotocol/codex-acp.
+
+- **Plan mode's `request_user_input` blocks and becomes `elicitation/create`** (form) when the client declares `clientCapabilities.elicitation.form`. `session_info_update` reports `threadStatus.activeFlags: ["waitingOnUserInput"]` while it is open. The probe's request:
+
+  ```json
+  {"mode":"form","toolCallId":"call_…","message":"Codex needs your input to continue.",
+   "requestedSchema":{"type":"object","required":["button_colour"],"properties":{
+     "button_colour":{"type":"string","title":"Which colour should the button be?","description":"Button colour",
+       "_meta":{"codex":{"isOther":true,"isSecret":false}},
+       "oneOf":[{"const":"Red (Recommended)","title":"Red (Recommended)","description":"Use red for the button."}, …,
+                {"const":"None of the above","title":"None of the above","description":"Provide a different answer in the note field."}]},
+     "button_colour_note":{"type":"string","title":"Additional answer or note","_meta":{"codex":{"questionId":"button_colour","role":"user_note"}}}}},
+   "_meta":{"codex":{"autoResolutionMs":null}}}
+  ```
+
+  Field ids are Codex's question ids (not `question_<n>` as with Claude), the question is the field's `title`, `message` is generic, the answer is required, and a note field is tied to its question through `_meta.codex.questionId`. Refused by the client (`-32601`), Codex asked in plain text and ended the turn.
+- **`request_user_input_async`** (outside plan mode) does not wait: the questions also arrive as an ordinary agent message, the form carries `_meta.codex.delivery: "async"` and stays open after the turn ends; an accepted answer is steered into the running turn (`turn/steer`) or starts a new turn when the session is idle. On ACP v1 no `session/prompt` owns that turn: its output arrives as `session/update` only. Not probed yet.
+
+- **Answers, probed 2026-12-29** (`gpt-6-luna`, `collaboration_mode=plan`, `spike/m0 -elicit`): `accept` with `{"button_colour": "Red (Recommended)"}` gives "Red". `decline`, `cancel` and an `accept` without the required field (`content: {}`) all end the turn with `end_turn`; Codex reads each as no answer ("No colour selected yet."), without an error. `request_user_input` shows no tool call of its own over ACP.
+- **A harness that dies with the question open** (SIGKILL 30 s after the prompt): after `session/resume` nothing asks again; asked, Codex says it received no answer. An open permission request (mode `read-only`) behaves the same: not asked again, the command never ran.
+
+## Resume (codex-acp 2.13.0)
+
+Probed 2026-12-29 with `spike/m0 -resume`, `gpt-6-luna`: one turn ("remember the word kiwi", `collaboration_mode=plan`), a new process, `session/resume`, a follow-up prompt.
+
+- **No replay:** the answer came after 1.4–1.6 s with no `session/update` before it (`session/load` of the same session: 8 updates).
+- **Answer:** `{models, modes, configOptions}`, no `sessionId`.
+- **Context kept** ("kiwi"); `collaboration_mode` kept; **model not**: back to the model of `config.toml` (`gpt-6.3-astra`), effort to its default. As after `session/load`, Codex puts "Warning: This session was recorded with model `gpt-6-luna` but is resuming with `gpt-6.3-astra`. …" before its next answer, even when the model was set back before the prompt; only a session whose last turn ran on the config's model shows none.
+- **Unknown id:** `-32603 Internal error` with `data.details` "no rollout found for thread id <id>".
+- Not probed: `session/resume` while `codex resume` holds the thread (the `thread_active_writer` lock of `session/load`, [Handoff and locking](#handoff-and-locking-codex-acp-2130-codex-01720)).
+
+## Update to codex-acp 2.18.0
+
+Probed 2026-12-30 with `codex-acp@2.18.0` (latest; 2.14.0 to 2.17.0 skipped), `gpt-6-luna`, `spike/m0`. The rest of this file was found with 2.13.0 and has not been probed again (`make live` not run on 2.18.0).
+
+- **`initialize`:** `sessionCapabilities` adds `delete`, `title`, `systemPrompt` and `_meta.ephemeral` to resume, list, close, fork, options and additionalDirectories; new are `agentCapabilities.auth` (logout, status), `providers`, `quota` and `mcpCapabilities.acp`. A `quota/status_update` notification now follows each turn.
+- **Options:** the same ids (`model`, `reasoning_effort`, `fast-mode`, `mode`, `collaboration_mode`); `reasoning_effort` adds `persistent`, `fast-mode`'s values are `off` and `fast` (2.13.0: `off`, `on`). The models are the same.
+- **Permission requests** unchanged: allow_once, allow_always ("… for commands that start with …"), reject_once.
+- **Resume:** as with 2.13.0 (no replay, context and `collaboration_mode` kept, answer `{models, modes, configOptions}`), but **the model is kept now** (`gpt-6-luna`), so the warning about a model other than the recorded one no longer comes.
+- **Plan mode's question is asynchronous now.** `request_user_input` in plan mode sends the form with `_meta.codex.delivery: "async"`, no `toolCallId`, no `required`, `message` the question itself, field ids `question_<n>` and `question_<n>_note` (still tied by `_meta.codex.questionId`, role `user_note`); "None of the above" stays an option. The question also arrives as an ordinary agent message ("Which colour should the button be?\n- Red\n- Green\n- Blue") just before the form.
+  - Codex then waits by itself: a tool call "Sleep 30s" (`kind: other`, `rawInput.durationMs` 30000) after another while the form is open (three in a row for an answer after 78 s); the answer ends the running sleep and the turn goes on with it, ending `end_turn` after the answer.
+  - Told to end its turn, Codex ends it (`end_turn`, `threadStatus` `idle`) with the form still open. An answer 16 s later starts a run of its own without a `session/prompt`: `session_info_update` with `_meta.codex.threadStatus` `{type: "active"}`, the reply ("Red"), then `threadStatus` `{type: "idle"}`. Nothing else marks that run's start or end.
+  - `decline` answered at once: "You declined to answer.", `end_turn`.
+  - In `TestCodexQuestion` (2026-12-31, default model) Codex often asks the same question a second time after a decline, in the same turn; skipped again, the turn ends. An answer is taken the first time.

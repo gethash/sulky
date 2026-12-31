@@ -36,20 +36,23 @@ type tnode struct {
 	callID   string
 	text     string
 	failed   bool
-	denied   bool     // kind decision: it did not let the call run
-	perm     bool     // asked for an answer
-	permText string   // an MCP call's request, in words (approvalWords); else text says it
-	permSeq  int64    // the request's seq (an approval id's <seq>)
-	stale    bool     // asked, but its turn or process ended unanswered
-	notes    []string // styled lines under the node (its decision)
-	sub      *subHead // kind sub
-	children []*tnode
-	hidden   int    // earlier children left out
-	result   string // a failed subagent's report, first line; a call of sulky's tools: its answer
-	sulky    *attention.SulkyCall
-	status   string  // a call of sulky's tools: its tool status
-	lines    *[2]int // an edit: the lines it added and removed (trailCtx.edits)
-	cmd      string  // a call: its whole title, the command y copies
+	denied   bool   // kind decision: it did not let the call run
+	perm     bool   // asked for an answer
+	permText string // an MCP call's request, in words (approvalWords); else text says it
+	permSeq  int64  // the request's seq (an approval id's <seq>)
+	stale    bool   // asked, but its turn or process ended unanswered
+	// question is what a question asks (its permission entry's text);
+	// qDecision and qAnswer how it closed, once it did.
+	question, qDecision, qAnswer string
+	notes                        []string // styled lines under the node (its decision)
+	sub                          *subHead // kind sub
+	children                     []*tnode
+	hidden                       int    // earlier children left out
+	result                       string // a failed subagent's report, first line; a call of sulky's tools: its answer
+	sulky                        *attention.SulkyCall
+	status                       string  // a call of sulky's tools: its tool status
+	lines                        *[2]int // an edit: the lines it added and removed (trailCtx.edits)
+	cmd                          string  // a call: its whole title, the command y copies
 	// walkable: a call of the run being read whose output O can open
 	// (session.tool_output names it by this session's tool call id).
 	walkable bool
@@ -613,6 +616,15 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: text, cmd: full, failed: true})
 	case attention.KindPermission:
 		words := mcpPermWords(e)
+		if e.ToolKind == attention.ToolKindQuestion {
+			q, _, _ := strings.Cut(strings.TrimSpace(e.Text), "\n")
+			words = "Choose " + q
+			if n := find(e.ToolCallID); n != nil && e.ToolCallID != "" {
+				n.perm, n.permSeq, n.permText, n.question = true, e.Seq, words, q
+				return nodes
+			}
+			return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: q, perm: true, permSeq: e.Seq, permText: words, question: q})
+		}
 		if n := find(e.ToolCallID); n != nil {
 			n.perm, n.permSeq, n.permText = true, e.Seq, words
 			return nodes
@@ -623,6 +635,12 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		if e.DecidedBy == attention.DecidedByReviewer {
 			// The harness's own reviewer: no request of sulky's to answer.
 			return append(nodes, &tnode{kind: "decision", text: reviewerText(e), denied: !strings.HasPrefix(kind, "allow")})
+		}
+		if n := answered(nodes, e); n != nil && n.question != "" {
+			_, rest, _ := strings.Cut(e.Text, ": ")
+			n.perm, n.stale, n.permText = false, false, ""
+			n.qDecision, n.qAnswer = kind, rest
+			return nodes
 		}
 		if n := answered(nodes, e); n != nil {
 			n.perm, n.stale, n.permText = false, false, ""
@@ -781,6 +799,8 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 		case n.perm:
 			text := cmp.Or(n.permText, fitPaths(ac.paths.shortPaths(n.text), room-lipgloss.Width("⏸ ")))
 			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+text), w))
+		case n.question != "" && n.qDecision != "":
+			out = append(out, truncate(lead+sDim.Render(g+" ")+questionTrailLine(n.qDecision, n.qAnswer, n.question), w))
 		case n.failed:
 			text, in := ac.paths.callLine(n.text, n.cwd)
 			out = append(out, callRow(lead+sErr.Render(g+" failed "), sErr, text, in, "", room-lipgloss.Width("failed "), w))

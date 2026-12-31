@@ -192,6 +192,9 @@ enum CommandScope: String, CaseIterable, Sendable {
     case approvalCard
     /// An Approve Plan card shows in the session (its options on 1–4).
     case planCard
+    /// A question card shows in the session (board 317): `1`–`9` pick, ↩
+    /// sends, `x` skips.
+    case questionCard
     /// A workspace (sidebar row, Board card) has focus.
     case workspace
     /// The queued prompt above the composer has focus.
@@ -256,6 +259,8 @@ enum CommandID: String, CaseIterable, Sendable {
     // The mode ring: in the composer and the transcript, in no menu.
     case nextStop, previousStop
     case planOption1, planOption2, planOption3, planOption4
+    case questionOption1, questionOption2, questionOption3, questionOption4, questionOption5, questionOption6, questionOption7, questionOption8, questionOption9
+    case sendAnswer, skipQuestion, questionRowUp, questionRowDown, toggleQuestionRow, questionOtherField
     // Read Plan: Workspace › Read Plan (⌃⌘P) and Space on the Approve Plan card.
     case readPlan, readPlanCard
     // Inbox

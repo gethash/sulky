@@ -29,6 +29,7 @@ const (
 	scopeArchived  keyScope = "archived workspace"
 	scopeRestore   keyScope = "restore"
 	scopePrune     keyScope = "prune"
+	scopeQuestion  keyScope = "question"
 	scopeComposer  keyScope = "composer"
 	scopeForm      keyScope = "new workspace"
 	scopeConfirm   keyScope = "confirm"
@@ -82,9 +83,9 @@ var keyTable = []keyRow{
 	{show: "?", keys: []string{"?"}, scopes: []keyScope{scopeAnyView}, section: "Navigation", what: "this help; the current view's keys first", foot: "? help"},
 	{show: "g", keys: []string{"g"}, scopes: inViews, section: "Navigation", what: "refresh"},
 
-	{show: "a", keys: []string{"a"}, scopes: inBeside, section: "Agent", what: "allow the pending approval once", foot: "a allow"},
+	{show: "a", keys: []string{"a"}, scopes: inBeside, section: "Agent", what: "allow the pending approval once; on a question, open its form", foot: "a allow"},
 	{show: "A", keys: []string{"A"}, scopes: inBeside, section: "Agent", what: "allow the pending approval always", foot: "A always"},
-	{show: "x", keys: []string{"x"}, scopes: inBeside, section: "Agent", what: "deny the pending approval", foot: "x deny"},
+	{show: "x", keys: []string{"x"}, scopes: inBeside, section: "Agent", what: "deny the pending approval; skip a question", foot: "x deny"},
 	{show: "p", keys: []string{"p"}, scopes: inBeside, section: "Agent", what: "write to the agent: answer, prompt, start an idle one, bring a crashed one back", foot: "p prompt"},
 	{show: "Z", keys: []string{"Z"}, scopes: inBeside, section: "Agent", what: "compact the agent's context: sends the harness's /compact (only while it offers the command and no turn runs)", foot: "Z compact"},
 	{show: "c", keys: []string{"c"}, scopes: inList, section: "Agent", what: "cancel the turn", foot: "c cancel"},
@@ -224,6 +225,15 @@ var keyTable = []keyRow{
 	{show: "esc h/←", keys: []string{"esc", "h", "left"}, scopes: []keyScope{scopeSubagent}, section: "Subagents (v)", what: "in one subagent: widened, back to the split; else back to the subagent that started it, if that was open, else to the list", foot: "esc back"},
 	{show: "esc", keys: []string{"esc"}, scopes: []keyScope{scopeBeside}, section: "Subagents (v)", what: "close the subagent beside the pane (back to the one that started it, if that was open)", foot: "esc closes the subagent"},
 	{show: "q", keys: []string{"q"}, scopes: []keyScope{scopeSubagent, scopeBeside}, section: "Subagents (v)", what: "in one subagent: back to the agent"},
+
+	{show: "1–9", keys: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "pick that option; in a multiple choice, toggle it", foot: "1–9 pick"},
+	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "move the cursor line over the options", foot: "↑/↓ move"},
+	{show: "space", keys: []string{"space"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "pick the option under the cursor; in a multiple choice, toggle it", foot: "space toggle"},
+	{show: "o", keys: []string{"o"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "type your own answer or a note (the question's free text; ↩ or esc ends typing)", foot: "o other"},
+	{show: "h/l ←/→", keys: []string{"h", "l", "left", "right"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the previous / next question, when the agent asks several", foot: "←/→ question"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the next question; after the last, send the answers (a required question waits for its answer)", foot: "↩ send"},
+	{show: "x", keys: []string{"x"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "skip the whole request: the agent hears you did not answer (OpenCode then ends its turn)", foot: "x skip"},
+	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "close the form; the question stays open", foot: "esc close"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "the prompt to go back before; then what goes back", foot: "↑/↓ prompt"},
 	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "pick the prompt; then rewind (with the files, after a confirm)", foot: "↩ pick"},

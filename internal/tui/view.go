@@ -279,7 +279,7 @@ func (m *Model) body(h int) string {
 		body = strings.Join(m.activityLines(m.actView(), m.width, h), "\n")
 	case viewTerminals:
 		body = m.termsView(h)
-	case viewSubagents, viewSubagent, viewRewind, viewOutline:
+	case viewSubagents, viewSubagent, viewRewind, viewOutline, viewQuestion:
 		if m.beside() {
 			body = m.splitView(h)
 		} else if m.overlayFrom == viewOverview && m.width >= 100 {
@@ -298,6 +298,9 @@ func (m *Model) body(h int) string {
 func (m *Model) overlayView(w, h int) string {
 	if m.view == viewRewind {
 		return m.rewindView(w, h)
+	}
+	if m.view == viewQuestion {
+		return m.questionView(w, h)
 	}
 	if m.view == viewOutline {
 		return m.outlineView(w, h)
@@ -752,7 +755,7 @@ func (m *Model) overview(h int) string {
 	rightW := m.width - leftW - 1
 	right := ""
 	switch {
-	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline:
+	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline || m.view == viewQuestion:
 		right = m.overlayView(rightW, h)
 	default:
 		if it, ok := m.selectedAny(); ok {
@@ -907,6 +910,9 @@ func inboxRows(it item, w int, now time.Time) []string {
 	if it.setup && startFailed(it.ws) {
 		word = "START FAILED"
 	}
+	if _, ok := questionOf(it); ok && state == attention.NeedsApproval {
+		word = "CHOOSE"
+	}
 	label := stateStyle(state).Bold(true).Render(cell(word, inboxLabelW))
 	return []string{label + " " + title + sDim.Render(meta), strings.Repeat(" ", inboxLabelW+1) + sDim.Render(oneLine(text))}
 }
@@ -948,6 +954,9 @@ func inboxText(it item, now time.Time) string {
 	s := it.session
 	switch s.State {
 	case attention.NeedsApproval:
+		if a, ok := questionOf(it); ok {
+			return questionRowText(a)
+		}
 		if len(it.approvals) > 0 {
 			if a := it.approvals[0]; a.Subagent != "" {
 				return approvalWords(a) + " (via subagent)"
@@ -1411,6 +1420,8 @@ func (m *Model) contextKeys() string {
 	case viewActivity:
 		k, n := activityFoot()
 		keys, nav = m.viewFoot(scopeActivity, k, n)
+	case viewQuestion:
+		keys, nav = m.questionFoot()
 	case viewRewind:
 		keys = []string{hint(scopeRewind, "enter")}
 		nav = []string{hint(scopeRewind, "j"), hint(scopeRewind, "esc")}
@@ -1482,6 +1493,8 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 	case ok:
 		s := it.session
 		switch st := rowState(it); {
+		case len(it.approvals) > 0 && it.approvals[0].Question != nil:
+			keys = []string{k("a", "answer"), k("x", "skip"), k("p")}
 		case len(it.approvals) > 0:
 			keys = []string{k("a"), k("A"), k("x"), k("p")}
 			if c, ok := mcpCallOf(it.approvals[0]); ok && len(c.Args) > 0 {
@@ -1654,6 +1667,10 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 	}
 	plan, planAsked := planAsk(it)
 	for _, a := range it.approvals {
+		if a.Question != nil && len(a.Question.Fields) > 0 {
+			head = append(head, questionBlock(a, w))
+			continue
+		}
 		mcp, isMCP := mcpCallOf(a)
 		title := a.Title
 		if isMCP {
@@ -2408,7 +2425,7 @@ func helpBand(blocks [][]string, cols, colW int) []string {
 
 // viewScopes are the views help can be opened from and their keys' scope.
 var viewScopes = map[view]keyScope{viewOverview: scopeOverview, viewBoard: scopeBoard, viewGit: scopeGit, viewActivity: scopeActivity, viewDiff: scopeDiff, viewOptions: scopeOptions,
-	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewPlan: scopePlan, viewPrune: scopePrune}
+	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewPlan: scopePlan, viewPrune: scopePrune, viewQuestion: scopeQuestion}
 
 // helpScope is the scope of the keys help was opened over: the view's, or
 // History's or the Timeline's in the diff view while it shows.
