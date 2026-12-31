@@ -2,6 +2,7 @@ package attention
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -60,5 +61,41 @@ func TestRemoteContentCostEscapes(t *testing.T) {
 	img := Attachment{Data: make([]byte, 3), MimeType: "image/png", Name: "p.png"}
 	if got, want := ContentCost(img), 4+5+128; got != want {
 		t.Errorf("image cost = %d, want %d", got, want)
+	}
+}
+
+// TestPlanRemote: a picture or text that fits goes as content, anything
+// else is uploaded, and a file over the picture limit is not even read.
+func TestPlanRemote(t *testing.T) {
+	png := append([]byte("\x89PNG\r\n\x1a\n"), []byte("IHDR")...)
+	reads := 0
+	read := func(b []byte) func() ([]byte, error) {
+		return func() ([]byte, error) { reads++; return b, nil }
+	}
+	for _, c := range []struct {
+		name    string
+		data    []byte
+		size    int64
+		upload  bool
+		wantMim string
+	}{
+		{"small png", png, int64(len(png)), false, "image/png"},
+		{"text", []byte("hello\n"), 6, false, "text/plain"},
+		{"pdf", []byte("%PDF-1.7\x00\x01"), 10, true, ""},
+		{"text over 1 MB", bytes.Repeat([]byte("a"), RemoteMaxText+1), RemoteMaxText + 1, true, ""},
+		{"bmp", []byte("BM........................"), 26, true, ""},
+		{"png over 5 MB as sent", append(append([]byte{}, png[:8]...), make([]byte, 3932161)...), 3932169, true, ""},
+	} {
+		p, err := PlanRemote("f", c.size, read(c.data))
+		if err != nil || p.Upload != c.upload || p.Attachment.MimeType != c.wantMim {
+			t.Errorf("%s: %+v, %v", c.name, p, err)
+		}
+	}
+	reads = 0
+	if p, err := PlanRemote("big.bin", RemoteMaxImage+1, read(nil)); err != nil || !p.Upload || reads != 0 {
+		t.Errorf("a big file: %+v %v, read %d times", p, err, reads)
+	}
+	if _, err := PlanRemote("f", 3, func() ([]byte, error) { return nil, errors.New("disk on fire") }); err == nil {
+		t.Error("a failed read was not reported")
 	}
 }

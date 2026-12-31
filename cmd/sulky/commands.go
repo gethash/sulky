@@ -656,60 +656,8 @@ func wsCmd() *cobra.Command {
 	return c
 }
 
-// attachments turns --attach paths into API attachments. The daemon on this
-// machine resolves them as absolute paths (a relative path means the CLI's
-// directory); one on another machine cannot read this machine's files, so
-// there each file's content goes with it, within the daemon's limits.
-func attachments(paths []string, remote bool) ([]api.Attachment, error) {
-	var out []api.Attachment
-	total := 0
-	for _, p := range paths {
-		if !remote {
-			abs, err := filepath.Abs(p)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, api.Attachment{Path: abs})
-			continue
-		}
-		if fi, err := os.Stat(p); err != nil {
-			return nil, err
-		} else if fi.IsDir() {
-			return nil, fmt.Errorf("%s: folders cannot be sent to a daemon on another machine yet", filepath.Base(p))
-		}
-		data, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		a, err := attention.ContentAttachment(filepath.Base(p), data)
-		if err != nil {
-			return nil, err
-		}
-		total += attention.ContentCost(a)
-		if total > attention.RemoteMaxTotal-attention.RemoteTotalMargin {
-			return nil, fmt.Errorf("attachments are over %d MB together", attention.RemoteMaxTotal>>20)
-		}
-		out = append(out, a)
-	}
-	return out, nil
-}
-
-// attachmentsFor turns --attach paths into API attachments, asking whether
-// the daemon runs on another machine only when there is something to
-// attach: a remote daemon gets each file's content, a local one its path.
-func attachmentsFor(paths []string) ([]api.Attachment, error) {
-	if len(paths) == 0 {
-		return attachments(paths, false)
-	}
-	remote, err := daemonRemote()
-	if err != nil {
-		return nil, err
-	}
-	return attachments(paths, remote)
-}
-
-func startSession(ref, harnessName, model, mode, effort, prompt string, attach []string) error {
-	atts, err := attachmentsFor(attach)
+func startSession(ref, harnessName, model, mode, effort, prompt string, plan *attachPlan) error {
+	atts, prompt, err := plan.send(ref, prompt)
 	if err != nil {
 		return err
 	}
@@ -766,7 +714,12 @@ func sessionStartCmd() *cobra.Command {
 			"time; `sulky s reclaim` brings an ended session back instead."),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return startSession(args[0], harness, model, mode, effort, strings.Join(args[1:], " "), startAttach)
+			plan, err := planAttachmentsFor(startAttach)
+			if err != nil {
+				return err
+			}
+			defer plan.close()
+			return startSession(args[0], harness, model, mode, effort, strings.Join(args[1:], " "), plan)
 		},
 	}
 	agentFlags(start, &harness, &model, &mode, &effort, "the project's")
@@ -782,7 +735,9 @@ func sessionPromptCmd() *cobra.Command {
 		Short: "Send a message to a session",
 		Long: long("Text that starts with /<name> runs the agent's slash command (`sulky s commands` lists them).",
 			"--attach sends files and images along: a file inside the workspace as a link, an image as an image, "+
-				"a text file outside it embedded.",
+				"a text file outside it embedded. To a daemon on another machine (--socket) a picture or text "+
+				"that fits goes as content; any other file, and a folder (as one .tar), is uploaded to the "+
+				"workspace's .sulky/uploads first and the agent gets a link to it.",
 			"While the session is rate limited, --after-reset holds the message back and sends it when the limit "+
 				"ends; while a turn runs, --after-turn sends it when the turn ends. Held messages wait in a queue "+
 				"per session that survives daemon restarts: `sulky s queue` lists it.",
@@ -796,12 +751,17 @@ func sessionPromptCmd() *cobra.Command {
 		),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			atts, err := attachmentsFor(promptAttach)
+			plan, err := planAttachmentsFor(promptAttach)
+			if err != nil {
+				return err
+			}
+			defer plan.close()
+			atts, text, err := plan.send(args[0], strings.Join(args[1:], " "))
 			if err != nil {
 				return err
 			}
 			var s store.Session
-			if err := call(api.MSessionPrompt, api.SessionPromptParams{Target: target(args[0]), Text: strings.Join(args[1:], " "), Attachments: atts, AfterReset: afterReset, AfterTurn: afterTurn, ReleaseHeld: releaseHeld}, &s); err != nil {
+			if err := call(api.MSessionPrompt, api.SessionPromptParams{Target: target(args[0]), Text: text, Attachments: atts, AfterReset: afterReset, AfterTurn: afterTurn, ReleaseHeld: releaseHeld}, &s); err != nil {
 				return err
 			}
 			// Held, it went to the end of the list.

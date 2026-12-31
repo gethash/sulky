@@ -812,7 +812,7 @@ sulky s prompt <target> [<text>…] [flags]
 
 Text that starts with /&lt;name&gt; runs the agent's slash command (`sulky s commands` lists them).
 
---attach sends files and images along: a file inside the workspace as a link, an image as an image, a text file outside it embedded.
+--attach sends files and images along: a file inside the workspace as a link, an image as an image, a text file outside it embedded. To a daemon on another machine (--socket) a picture or text that fits goes as content; any other file, and a folder (as one .tar), is uploaded to the workspace's .sulky/uploads first and the agent gets a link to it.
 
 While the session is rate limited, --after-reset holds the message back and sends it when the limit ends; while a turn runs, --after-turn sends it when the turn ends. Held messages wait in a queue per session that survives daemon restarts: `sulky s queue` lists it.
 

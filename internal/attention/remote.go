@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -46,6 +47,40 @@ func ContentAttachment(name string, data []byte) (Attachment, error) {
 		return Attachment{}, &ContentRefusal{TooLarge: true, msg: fmt.Sprintf("%s: text is over %d MB", name, RemoteMaxText>>20)}
 	}
 	return Attachment{Data: data, MimeType: "text/plain", Name: name}, nil
+}
+
+// RemotePlan is how a file goes to a daemon on another machine: as
+// content within the prompt (Attachment), or, when it is no picture and no
+// text the prompt can carry, uploaded to the workspace first (Upload), and
+// then named by the path the daemon returns.
+type RemotePlan struct {
+	Attachment Attachment
+	Upload     bool
+}
+
+// PlanRemote decides how a file of this size goes to a daemon on another
+// machine: an image within RemoteMaxImage as sent or UTF-8 text within
+// RemoteMaxText goes as content, as ContentAttachment says; anything else
+// is uploaded. read returns the file's content and is called only for a
+// file small enough to go as content (at most RemoteMaxImage bytes), so a
+// large file is never read here. An error is only a read that failed.
+func PlanRemote(name string, size int64, read func() ([]byte, error)) (RemotePlan, error) {
+	if size > RemoteMaxImage {
+		return RemotePlan{Upload: true}, nil
+	}
+	data, err := read()
+	if err != nil {
+		return RemotePlan{}, err
+	}
+	a, err := ContentAttachment(name, data)
+	var refusal *ContentRefusal
+	switch {
+	case errors.As(err, &refusal):
+		return RemotePlan{Upload: true}, nil
+	case err != nil:
+		return RemotePlan{}, err
+	}
+	return RemotePlan{Attachment: a}, nil
 }
 
 // ContentRefusal is why ContentAttachment refused a file. Its Error is the

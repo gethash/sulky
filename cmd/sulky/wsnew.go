@@ -126,10 +126,11 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 	if flags.base != "" && (flags.place == api.PlaceBranch || flags.place == api.PlaceDirect) {
 		return fmt.Errorf("--base is the branch --place new starts from")
 	}
-	atts, err := attachmentsFor(flags.attach)
+	plan, err := planAttachmentsFor(flags.attach)
 	if err != nil {
 		return err
 	}
+	defer plan.close()
 	q := api.WorkspaceCreateParams{Project: args[0], Name: name, Place: flags.place, Branch: flags.branch, Base: flags.base}
 
 	if flags.dryRun {
@@ -151,7 +152,7 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 	// effort, no mode). Otherwise the CLI calls session.start itself,
 	// so a refusal and the start's warnings come back here. Either way
 	// exactly one side starts the session.
-	candidate := !flags.noSession && (text != "" || len(atts) > 0) && flags.mode == ""
+	candidate := !flags.noSession && (text != "" || plan.count() > 0) && flags.mode == ""
 	var w store.Workspace
 	var handOver bool
 	// A name made from the prompt may be taken by another create in the
@@ -169,11 +170,13 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 				return err
 			}
 			q.Name = pw.Name
-			handOver = candidate && pw.State == store.WSSettingUp
+			// Files that are uploaded need the workspace to exist: they go
+			// with the session's start, after the create.
+			handOver = candidate && pw.State == store.WSSettingUp && !plan.hasUploads()
 		}
 		q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = "", "", "", "", nil
 		if handOver {
-			q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = text, flags.harness, flags.model, flags.effort, atts
+			q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = text, flags.harness, flags.model, flags.effort, plan.direct()
 		}
 		err := call(api.MWorkspaceCreate, q, &w)
 		if err != nil && name == "" && !bare && attempt < 2 && strings.Contains(err.Error(), "already exists") {
@@ -206,7 +209,7 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 	case handOver:
 		return waitStarted(w, flags.model, flags.effort)
 	}
-	return startSession(w.Ref(), flags.harness, flags.model, flags.mode, flags.effort, text, flags.attach)
+	return startSession(w.Ref(), flags.harness, flags.model, flags.mode, flags.effort, text, plan)
 }
 
 // runWsNewMany creates the same workspace in several projects, or in a
