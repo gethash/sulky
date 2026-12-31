@@ -1525,6 +1525,10 @@ type DaemonConfig struct {
 	// KeyStore is `[daemon] key_store`: auto, keychain, systemd-creds or
 	// file. Where it resolves to is in system.check's key_store.
 	KeyStore string `json:"key_store,omitempty"`
+	// CloneDir is `[daemon] clone_dir` as written, or ~/src: where
+	// project.clone puts a clone without a target (a leading ~ is the
+	// daemon user's home).
+	CloneDir string `json:"clone_dir,omitempty"`
 	Note     string `json:"note,omitempty"`
 	// ConfigFile is the daemon's config.toml (on the daemon's machine), to
 	// open in an editor.
@@ -1539,6 +1543,7 @@ type DaemonPatch struct {
 	PortRange     *[]int  `json:"port_range,omitempty"` // two numbers; empty: default
 	PortBlock     *int    `json:"port_block,omitempty"` // 0: default
 	KeyStore      *string `json:"key_store,omitempty"`  // auto, keychain, systemd-creds, file; "": auto
+	CloneDir      *string `json:"clone_dir,omitempty"`  // absolute or ~/…; "": ~/src
 }
 
 // ---- the editor ([editor]) ----

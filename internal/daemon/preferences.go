@@ -161,6 +161,7 @@ func (d *Daemon) daemonConfig() api.DaemonConfig {
 	return api.DaemonConfig{
 		Path: cfg.Daemon.Path, StalledAfter: fmtDuration(cfg.StalledAfterDuration()), ConflictCheck: fmtDuration(cfg.Daemon.ConflictCheckInterval()),
 		PortRange: append([]int{}, cfg.Daemon.PortRange...), PortBlock: cfg.Daemon.PortBlock, KeyStore: cmp.Or(cfg.Daemon.KeyStore, keystore.Auto),
+		CloneDir:   cmp.Or(strings.TrimSpace(cfg.Daemon.CloneDir), config.DefaultCloneDir),
 		ConfigFile: d.opts.Layout.Config(),
 	}
 }
@@ -185,6 +186,11 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	}
 	if q.KeyStore != nil && *q.KeyStore != "" && !slices.Contains(keystore.Settings, *q.KeyStore) {
 		return nil, invalid("key_store %q is not one of %s", *q.KeyStore, strings.Join(keystore.Settings, ", "))
+	}
+	if q.CloneDir != nil && *q.CloneDir != "" {
+		if _, err := (config.Daemon{CloneDir: *q.CloneDir}).CloneDirOrDefault(); err != nil {
+			return nil, invalid("clone_dir %v", err)
+		}
 	}
 	// The range and the block are checked together, as they will be.
 	cur := d.config().Daemon
@@ -238,6 +244,10 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 		}
 		if q.KeyStore != nil {
 			e.setOrDelete("daemon", "key_store", *q.KeyStore, *q.KeyStore == "")
+		}
+		if q.CloneDir != nil {
+			dir := strings.TrimSpace(*q.CloneDir)
+			e.setOrDelete("daemon", "clone_dir", dir, dir == "")
 		}
 	})
 	if err != nil {

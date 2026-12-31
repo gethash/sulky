@@ -875,16 +875,18 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
     public var portRange: [Int]
     public var portBlock: Int
     public var keyStore: String
+    public var cloneDir: String
     public var note: String
     public var configFile: String
 
-    public init(path: String = "", stalledAfter: String = "", conflictCheck: String = "", portRange: [Int] = [], portBlock: Int = 0, keyStore: String = "", note: String = "", configFile: String = "") {
+    public init(path: String = "", stalledAfter: String = "", conflictCheck: String = "", portRange: [Int] = [], portBlock: Int = 0, keyStore: String = "", cloneDir: String = "", note: String = "", configFile: String = "") {
         self.path = path
         self.stalledAfter = stalledAfter
         self.conflictCheck = conflictCheck
         self.portRange = portRange
         self.portBlock = portBlock
         self.keyStore = keyStore
+        self.cloneDir = cloneDir
         self.note = note
         self.configFile = configFile
     }
@@ -896,6 +898,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         case portRange = "port_range"
         case portBlock = "port_block"
         case keyStore = "key_store"
+        case cloneDir = "clone_dir"
         case note
         case configFile = "config_file"
     }
@@ -908,6 +911,7 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         portRange = try c.decodeIfPresent([Int].self, forKey: .portRange) ?? []
         portBlock = try c.decodeIfPresent(Int.self, forKey: .portBlock) ?? 0
         keyStore = try c.decodeIfPresent(String.self, forKey: .keyStore) ?? ""
+        cloneDir = try c.decodeIfPresent(String.self, forKey: .cloneDir) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         configFile = try c.decodeIfPresent(String.self, forKey: .configFile) ?? ""
     }
@@ -919,13 +923,15 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
     public var portRange: [Int]?
     public var portBlock: Int?
     public var keyStore: String?
+    public var cloneDir: String?
 
-    public init(stalledAfter: String? = nil, conflictCheck: String? = nil, portRange: [Int]? = nil, portBlock: Int? = nil, keyStore: String? = nil) {
+    public init(stalledAfter: String? = nil, conflictCheck: String? = nil, portRange: [Int]? = nil, portBlock: Int? = nil, keyStore: String? = nil, cloneDir: String? = nil) {
         self.stalledAfter = stalledAfter
         self.conflictCheck = conflictCheck
         self.portRange = portRange
         self.portBlock = portBlock
         self.keyStore = keyStore
+        self.cloneDir = cloneDir
     }
 
     enum CodingKeys: String, CodingKey {
@@ -934,6 +940,7 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
         case portRange = "port_range"
         case portBlock = "port_block"
         case keyStore = "key_store"
+        case cloneDir = "clone_dir"
     }
 
     public init(from decoder: Decoder) throws {
@@ -943,6 +950,7 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
         portRange = try c.decodeIfPresent([Int].self, forKey: .portRange)
         portBlock = try c.decodeIfPresent(Int.self, forKey: .portBlock)
         keyStore = try c.decodeIfPresent(String.self, forKey: .keyStore)
+        cloneDir = try c.decodeIfPresent(String.self, forKey: .cloneDir)
     }
 }
 
