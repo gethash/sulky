@@ -310,6 +310,13 @@ struct TranscriptView: View {
             // dimmed, swapped in one frame when it arrives.
             .opacity(stale ? 0.6 : 1)
         }
+        // One list per session: block ids are entry seqs, which every
+        // session counts from 1, so a list kept across a switch would take
+        // another session's rows for the same ones and size them with
+        // their cached heights; the content's height then was far off and
+        // the view stood where no row was drawn. A new list opens at its
+        // end (`initialOffset`).
+        .id(model.session.shownID)
         .accessibilityIdentifier("transcript.scroll")
         .background { EarlierLoader(follow: follow, session: model.session) }
         .onChange(of: model.session.shownID) { proseSelection.clear() }
@@ -629,6 +636,9 @@ struct TranscriptView: View {
     /// shows: a transcript with rows that shows none is blank (`blank`).
     @ObservationIgnored private var rowsInView = 0
     @ObservationIgnored private var earlierInView = false
+    /// The ids last reported in view: counted again when the blocks change,
+    /// since the report can come before the new blocks' order.
+    @ObservationIgnored private var visibleIDs: [Int] = []
     @ObservationIgnored private var blank = TranscriptBlankWatch()
     /// The search-hit token at the last jump of ours: entries a search hit
     /// fetched above are its own, not a load to keep the view for.
@@ -765,7 +775,7 @@ struct TranscriptView: View {
         if abs(ids.count - order.count) > 2 { note("rows \(order.count) → \(ids.count)") }
         order = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         self.prompts = prompts
-        pin()
+        visible(visibleIDs)
     }
 
     /// The view follows the output.
@@ -775,6 +785,7 @@ struct TranscriptView: View {
     /// at when the view stays blank (`watchBlank`).
     /// The shown run's blocks in view.
     func visible(_ ids: [Int]) {
+        visibleIDs = ids
         let shown = ids.compactMap { order[$0] }
         firstVisible = shown.min()
         rowsInView = shown.count
@@ -804,7 +815,9 @@ struct TranscriptView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.blank.stillBlank() else { return }
-                    Perf.logger.notice("transcript.blank \(self.blankReport(), privacy: .public)")
+                    let report = self.blankReport()
+                    Perf.logger.notice("transcript.blank \(report, privacy: .public)")
+                    NotificationCenter.default.post(name: .transcriptBlank, object: report)
                 }
             }
         case .drewAgain(let after)?:
@@ -1263,6 +1276,9 @@ extension Foundation.Notification.Name {
     static let toggleDictation = Foundation.Notification.Name("io.sulky.toggleDictation")
     /// ⌘↑: the transcript to its top; it lets go of the output.
     static let transcriptTop = Foundation.Notification.Name("io.sulky.transcriptTop")
+    /// A blank transcript was logged (`TranscriptBlankWatch`); its report
+    /// is the object. Tests listen for it.
+    static let transcriptBlank = Foundation.Notification.Name("io.sulky.transcriptBlank")
     /// ⌘↓: the transcript to its end; it follows the output again.
     static let transcriptEnd = Foundation.Notification.Name("io.sulky.transcriptEnd")
 }

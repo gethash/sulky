@@ -486,4 +486,60 @@ final class TranscriptUITests: XCTestCase {
             if !shown { return }
         }
     }
+
+    /// Sends a prompt and waits for the turn's end: the session waits for
+    /// input again, since a later moment than before.
+    @MainActor
+    private func turn(_ t: UITestApp, _ ref: String, _ text: String) async throws {
+        let before = try await t.row(ref)?.session?.stateSince ?? 0
+        _ = try await t.api.call(SulkyMethods.sessionPrompt, SessionPromptParams(workspace: ref, text: text))
+        try await t.eventually("\(ref): \(text) ended", timeout: 30) {
+            let s = try await t.row(ref)?.session
+            return s?.state == SessionState.awaitingInput && (s?.stateSince ?? 0) > before
+        }
+    }
+
+    /// Back to a workspace from another one in the sidebar: its transcript
+    /// shows its rows each time, with no scroll. Seen blank on 2026-12-30
+    /// after switching back from a workspace with a short transcript, until
+    /// the person scrolled; the turns here are of every kind a long one has
+    /// (folded tool calls, edits, a subagent, headings, a plan, commands,
+    /// long output, a thought), so what loads after the snapshot (history,
+    /// hunks, subagents, outline) changes heights as it does there.
+    @MainActor
+    func testSwitchingBackLeavesTheTranscriptDrawn() async throws {
+        let t = try await UITestApp()
+        t.stopAfter(self)
+        let a = "web/a", b = "web/b"
+        try await t.idle(a, prompt: "LONG:40", title: "Alpha")
+        for text in ["EDIT", "SUBAGENT", "HEADINGS", "PLAN:4", "CMDRUNS", "TOOLOUT:60", "THINK", "LONG:30"] {
+            try await turn(t, a, text)
+        }
+        try await t.idle(b, prompt: "READ:beta.md", title: "Beta")
+        await t.launchSelecting(a)
+        guard await t.until("the transcript draws its rows", timeout: 15, { !drawn(t).isEmpty }) else {
+            return XCTFail("the transcript draws nothing at launch")
+        }
+        let rowA = t.treeRow(a), rowB = t.treeRow(b)
+        var log: [String] = []
+        for (round, dwell) in [0.3, 2, 0.3, 5, 1, 0.3, 2, 0.5].enumerated() {
+            rowB.click()
+            // Beta's own rows: the short transcript after the long one.
+            let beta = await t.holds(within: 4) { rowB.isSelected && drawn(t).contains { $0.contains("beta.md") } }
+            XCTAssertTrue(beta, "round \(round + 1): Beta's rows are drawn after switching over: \(drawn(t).prefix(6))")
+            _ = await t.holds(within: dwell) { false }
+            rowA.click()
+            // Its snapshot and what loads after it; then rows of its own in
+            // view, not the dimmed ones of Beta's.
+            _ = await t.holds(within: 3) { rowA.isSelected }
+            _ = await t.holds(within: 1.5) { false }
+            let shown = await t.holds(within: 2) {
+                let rows = drawn(t)
+                return !rows.isEmpty && !rows.contains { $0.contains("beta.md") }
+            }
+            log.append("\(round + 1) after \(dwell)s: \(shown ? "rows" : "BLANK")")
+            XCTAssertTrue(shown, "round \(round + 1): the transcript draws rows after switching back: \(log)")
+            if !shown { return }
+        }
+    }
 }
