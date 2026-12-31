@@ -251,6 +251,7 @@ struct MainWindow: View {
             case .mismatch(let d, let a) where model.daemonElsewhere:
                 EmptyState.remoteMismatch(daemon: d, app: a, host: model.remoteHost ?? model.settings.sshHost, version: model.mismatchedDaemon,
                                           openSettings: { model.settingsTab = .daemon; model.openSettings?() },
+                                          update: { model.beginHostSetup(.update) },
                                           copySteps: { model.copyUpdateSteps() }, reconnect: { model.reconnect() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .mismatch(let d, let a):

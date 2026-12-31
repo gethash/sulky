@@ -13,9 +13,22 @@ struct RemoteOffline: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        if daemonAway, model.tunnel.daemonNotRunning {
+            // ssh works but nothing answers on the socket: sulky is not on
+            // the host or not started. Setting it up is the way on (board 117).
+            EmptyState.remoteNoDaemon(host: model.tunnel.host, socket: model.settings.remoteSocket,
+                                      setUp: { model.beginHostSetup(.setup) },
+                                      openSettings: { model.settingsTab = .daemon; model.openSettings?() },
+                                      reconnect: { model.reconnect() })
+        } else {
+            pane
+        }
+    }
+
+    private var pane: some View {
         let tunnel = model.tunnel
         let host = tunnel.host
-        VStack(spacing: Space.s3) {
+        return VStack(spacing: Space.s3) {
             Text(verbatim: title(host)).font(.style(.display)).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
             message(host)
                 .foregroundStyle(Palette.dim)
@@ -74,9 +87,7 @@ struct RemoteOffline: View {
 
     private func title(_ host: String) -> String {
         if daemonAway {
-            return model.tunnel.daemonNotRunning
-                ? String(localized: "No daemon answers on \(host)", comment: "Remote offline pane")
-                : String(localized: "The daemon on \(host) is not reachable", comment: "Remote offline pane")
+            return String(localized: "The daemon on \(host) is not reachable", comment: "Remote offline pane")
         }
         guard needsYou, let p = problem else { return String(localized: "\(host) not reachable", comment: "Remote offline pane") }
         switch p.failure {
@@ -101,11 +112,7 @@ struct RemoteOffline: View {
         case .connecting:
             Text("connecting… – your agents keep running on \(host)", comment: "Remote offline pane")
         case .ready:
-            if model.tunnel.daemonNotRunning {
-                Text("connected, but nothing listens on \(model.settings.remoteSocket) – start it there with sulky install, then Reconnect", comment: "Remote offline pane")
-            } else {
-                Text("retrying every 2s – your agents keep running on \(host)", comment: "Remote offline pane")
-            }
+            Text("retrying every 2s – your agents keep running on \(host)", comment: "Remote offline pane")
         case .needsYou(let p):
             switch p.failure {
             case .hostKeyChanged:
@@ -223,7 +230,7 @@ struct RemoteStatusRow: View {
                 Dot(color: Palette.red)
                 if tunnel.daemonNotRunning {
                     Text("connected, but no daemon answers on \(tunnel.host)", comment: "Settings › Daemon: status").lineLimit(1)
-                    Text("· start it there with sulky install", comment: "Settings › Daemon: status note").font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
+                    Text("· sulky is not installed there, or not started", comment: "Settings › Daemon: status note").font(.style(.meta)).foregroundStyle(Palette.dim).lineLimit(1)
                 } else {
                     Text(verbatim: model.offlineReason).font(.style(.code)).lineLimit(1).truncationMode(.middle)
                 }
@@ -241,6 +248,11 @@ struct RemoteStatusRow: View {
             if tunnel.presence != nil {
                 Button { tunnel.cancelPresence() } label: { Text("Cancel", comment: "Settings › Daemon: stop waiting for the security key") }
             } else {
+                // A host that answers ssh but not sulky (board 805): set it up.
+                if tunnel.phase == .ready, tunnel.daemonNotRunning {
+                    Button { model.beginHostSetup(.setup) } label: { Text("Set up \(tunnel.host)…", comment: "Settings › Daemon: opens the host setup sheet") }
+                        .accessibilityIdentifier("daemon.setup")
+                }
                 Button { model.reconnect() } label: { Text("Reconnect", comment: "Settings › Daemon") }
             }
         }

@@ -77,25 +77,42 @@ extension EmptyState {
     }
 
     /// A daemon on another machine speaks another API (board 113): never
-    /// Take Over, which would leave its agents behind; Copy Update Steps
-    /// puts this app's sulky there. `version` is the daemon's sulky once
-    /// asked.
+    /// Take Over, which would leave its agents behind. Update sulky on
+    /// <host>… opens the host setup sheet in update mode (board 117); Copy
+    /// Update Steps is the same by hand. `version` is the daemon's sulky
+    /// once asked.
     static func remoteMismatch(daemon: Int, app: Int, host: String, version: String?, openSettings: @escaping () -> Void,
-                               copySteps: @escaping () -> Void, reconnect: @escaping () -> Void) -> EmptyState {
+                               update: @escaping () -> Void = {}, copySteps: @escaping () -> Void, reconnect: @escaping () -> Void) -> EmptyState {
         let older = daemon < app
         let who = version.map { String(localized: "sulky \($0) on \(host)", comment: "Remote mismatch: the daemon, e.g. “sulky 0.4.0 on devbox”") }
             ?? String(localized: "The daemon on \(host)", comment: "Remote mismatch: the daemon while its version is unknown")
-        var actions = [CardAction(title: LocalizedStringResource("Open Settings", comment: "Empty state"), perform: openSettings)]
+        var actions: [CardAction] = []
+        if older {
+            actions.append(CardAction(title: LocalizedStringResource("Update sulky on \(host)…", comment: "Empty state: remote mismatch, opens the host setup sheet"), role: .primary, identifier: "remote.update", perform: update))
+        }
+        actions.append(CardAction(title: LocalizedStringResource("Open Settings", comment: "Empty state"), perform: openSettings))
         if older {
             actions.append(CardAction(title: LocalizedStringResource("Copy Update Steps", comment: "Empty state: remote mismatch"), identifier: "remote.copyUpdateSteps", perform: copySteps))
         }
-        actions.append(CardAction(title: LocalizedStringResource("Reconnect", comment: "Empty state: remote mismatch"), role: .primary, identifier: "remote.reconnect", perform: reconnect))
+        actions.append(CardAction(title: LocalizedStringResource("Reconnect", comment: "Empty state: remote mismatch"), role: older ? .normal : .primary, identifier: "remote.reconnect", perform: reconnect))
         return EmptyState(title: older ? LocalizedStringResource("The daemon on \(host) is too old", comment: "Empty state: remote mismatch")
                                        : LocalizedStringResource("The daemon on \(host) is too new", comment: "Empty state: remote mismatch"),
                           message: older
-                            ? String(localized: "\(who) speaks API \(daemon), this app needs \(app). Update sulky on \(host), then reconnect – your agents keep running there.", comment: "Empty state: remote mismatch; the first part is e.g. “sulky 0.4.0 on devbox”")
+                            ? String(localized: "\(who) speaks API \(daemon), this app needs \(app). Update it there – your agents keep running while you do.", comment: "Empty state: remote mismatch; the first part is e.g. “sulky 0.4.0 on devbox”")
                             : String(localized: "\(who) speaks API \(daemon), this app needs \(app). Update the app – your agents keep running on \(host).", comment: "Empty state: remote mismatch; the first part is e.g. “sulky 0.6.0 on devbox”"),
                           actions: actions)
+    }
+
+    /// ssh to the host works but nothing answers on the daemon's socket
+    /// (board 113): sulky is not installed there or not started. Set up
+    /// <host>… opens the host setup sheet from step 1 (board 117).
+    static func remoteNoDaemon(host: String, socket: String, setUp: @escaping () -> Void,
+                               openSettings: @escaping () -> Void, reconnect: @escaping () -> Void) -> EmptyState {
+        EmptyState(title: LocalizedStringResource("No sulky is running on \(host)", comment: "Empty state: remote, no daemon"),
+                   message: String(localized: "ssh works, but nothing answers on \(socket). sulky is not installed there, or not started.", comment: "Empty state: remote, no daemon"),
+                   actions: [CardAction(title: LocalizedStringResource("Set up \(host)…", comment: "Empty state: remote, no daemon; opens the host setup sheet"), role: .primary, identifier: "remote.setup", perform: setUp),
+                             CardAction(title: LocalizedStringResource("Open Settings", comment: "Empty state"), perform: openSettings),
+                             CardAction(title: LocalizedStringResource("Reconnect", comment: "Empty state: remote, no daemon"), identifier: "remote.reconnect", perform: reconnect)])
     }
 
     static func noSelection() -> EmptyState {

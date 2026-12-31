@@ -599,6 +599,7 @@ Where: `macos/SulkyKit/` (Swift package)
 - `Models.swift`
 - `SulkyError.swift`
 - `SulkyAPI.swift` – symlink
+- `SulkyClient+SystemCheck.swift` – `call(systemCheck)` without parameters, since `system.check` takes optional ones
 - `Core/` – the app's pure logic:
   - `InFlight.swift` – a request that must not start twice (a pull request being opened, per workspace) and `ProposalActions`, the proposal buttons' state while it opens
   - `SidebarLayout.swift` – the projects as ungrouped and groups
@@ -660,7 +661,8 @@ Where: `macos/SulkyKit/` (Swift package)
   - `QRMatrix.swift` – a QR code's modules from CoreImage's `CIQRCodeGenerator`, cut to the dark pixels' bounding box
   - `DaemonReach.swift` – how Terminal.app commands reach the daemon (`SULKY_HOME`, or `SULKY_SOCKET` over the app's ssh forward), the `.command` script (with `SULKY_SSH_HOST` for a daemon elsewhere), `SulkyHome` (a socket's home; the folders Uninstall never deletes), `ShellWords.quote`
   - `UpdateSteps.swift` – Copy Update Steps (board 113): the checked release archive into `~/.local/bin` without sudo, then `sulky install`
-  - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error
+  - `HostSetup.swift` – `HostSetupPlan` (board 117): the check's `key=value` output and the host's facts, which steps a host needs (install, update, restart only, current, no release, not Linux, no architecture), the release's Linux archive (`sulky-<tag>-linux-<arch>.tar.gz`) and its line in `SHA256SUMS`, the verdict on a download, the shell lines that run on the host (check, atomic copy, `sulky install` through the login shell, the linger command to copy) and the sheet's `State` (marks, notes, failures, Cancel until the copy, no Retry after a second failed check); `FileDigest`
+  - `HostRows.swift` – Settings › Daemon's host rows (board 805): the push check's answers grouped per project and state, the forge host a hint names, the service and its linger, `~/` paths  - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error
   - `ReconnectSummary.swift` – "N waiting on <host>" after more than a minute offline: what began to wait meanwhile, by key, never by the other machine's clock
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
@@ -709,6 +711,7 @@ Tests:
 
 - `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
   - `AskpassPromptTests.swift` – OpenSSH 9's own prompt texts
+  - `HostSetupTests.swift` – the host setup plan, the release asset and its checksum, the shell lines, the sheet's state, the host rows' grouping
 - `Tests/SulkyKitTests/`:
   - `ClientTests.swift` – against `FakeServer.swift`
   - `DaemonTests.swift`
@@ -832,6 +835,8 @@ Where: `macos/Sulky/Model/`
 - `AppModel+Plan.swift` – Read Plan
 - `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor; with a daemon elsewhere the probes of `sulky editor argv --remote` per `[editor] remote` choice and opening through it
   - `AppModel+Ports.swift` – Open in Browser and `localhost` links with a daemon elsewhere: the ssh route, the workspace's block, the forward, `LinkForward`
+- `HostSetupRunner.swift` – sets up or updates sulky on the daemon's Linux host (board 117): check, download and verify, copy by rename, `sulky install`, linger as a command; Retry at the failed step, Cancel until the copy; `HostSetupEnvironment` holds what it reaches (ssh, GitHub, `tar`) so tests fake all of it
+- `AppModel+HostSetup.swift` – `beginHostSetup` (only over the app's own ssh connection), the entry (update for an older daemon)
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
 - `AppModel+Clone.swift` – New Project on any daemon (board 522): `inspect(path:)` (`project.inspect_path`), `completions(for:)` (`fs.dirs`), `watchClones` (the clone events, subscribed before `project.clone` is called), the result lines of a cloned or cancelled project
 - `ProjectCloneModel.swift` – Clone from URL: `project.clone`, the events matched by clone id, Cancel Clone (`project.clone_cancel`); the daemon adds the project, the sheet then sets the agent it chose
@@ -859,8 +864,10 @@ Where: `macos/Sulky/Views/`
 - `MainWindow.swift` – toolbar, columns, restoration
 - `ForwardPortSheet.swift` – “Forward port 5173 from devbox?” (board 523)
 - `RemoteEditorRow.swift` – Settings › Daemon's “Editor on devbox” row (board 523)
-- `RemoteConnection.swift` – the ssh connection to a remote daemon: the offline pane (board 113), the host key sheet and the security key panel (board 115), Settings › Daemon's status row (board 805)
 - `RemoteFetchViews.swift` – the fetch panel of Space on a file of another machine, a link's Download… card, `transferSizeText`, `remoteCopyTitle` (board 611)
+- `RemoteConnection.swift` – the ssh connection to a remote daemon: the offline pane (board 113; "No sulky is running on <host>" is `EmptyState.remoteNoDaemon` with Set up <host>…), the host key sheet and the security key panel (board 115), Settings › Daemon's status row (board 805) with Set up <host>…
+- `HostSetupView.swift` – the host setup window (board 117): the step rail and the step that runs, ssh's and the download's own lines in mono, the failures, linger's command with Copy
+- `DaemonHostRows.swift` – Settings › Daemon's rows for a daemon on another machine that answers (board 805): Log, sulky, Service with linger, Key store, Git push (the `credentials` check runs only on Check)
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
 - `SessionView.swift` – the transcript and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
@@ -926,6 +933,9 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `Dictation.swift`
 - `SSHTunnel.swift` – the app's own ssh connection to a remote daemon: a control master under `sulky ssh-guard`, `-O check`/`$HOME`/`-O forward` over it, the reconnect policy, wake and network probes, SIGTERM at Quit
 - `RemotePorts.swift` – the daemon's ports forwarded to this Mac through the master (`ssh -O forward`, one at a time, a question per port outside the block, gone with the connection)
+- `SSHTunnel+Exec.swift` – a command on the host through the control master (`SSHExec`: a mux client, a file as stdin, ended with its task)
+- `ReleaseFetch.swift` – a release's SHA256SUMS and archive from GitHub with progress, the binary taken out of the archive by `tar`
+- `AppSettings+HostSetup.swift` – the absolute binary path the app installed to, per ssh host
 - `AskpassServer.swift` – the app's end of `sulky ssh-askpass`: a Unix socket in `/tmp/sulky-<uid>/` (same uid, token), one question per connection, "yes" or nothing back
 - `LocalMachine.swift` – this Mac's app-specific machine id from IOPlatformUUID (`SULKY_TEST_LOCAL_MACHINE_ID` in UI tests), compared with the daemon's `machine_id`
 - `RemotePresenter.swift` – a file of another machine shown here (board 611): the fetch panel (Space or Esc stops the transfer, shown after 250 ms), Quick Look on the cached copy titled “name · host · read-only”, Save a Copy…, the Download… popover
@@ -973,6 +983,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `AskpassServerTests.swift` – the askpass server: the token, the answer line, a hang-up, and the real `sulky ssh-askpass` against it
   - `RemoteKeysAppTests.swift` – boards 802 and 804 with a daemon on another machine: the keys foot and the sheet notes per key store, the login example, Send Test's words, which host gets the phone tab
   - `RemoteRuntimeAppTests.swift` – port forwards through a stand-in for ssh (the block at once, a question for another port, declined, reconnect, refusal) and what the model offers: Open in Browser, the editor on the host
+  - `HostSetupRunnerTests.swift` – the host setup runner against a fake ssh and release (steps, failures, Retry, the checksum gate, Cancel, linger), the real `tar` unpack, the remembered path; the host rows' words
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
@@ -1001,6 +1012,7 @@ Tests:
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
     - `RemoteRuntimeScenes.swift` – board 523: the dev server's chip and popover through a forward, the question for a port, “Editor on devbox” and its pop-up, the repo head, Hand Off
     - `RemoteFilesScenes.swift` – board 611: the fetch panel and the read-only preview, Save a Copy… in the menu, a transcript image from another machine, the Download… card
+    - `HostSetupScenes.swift` – board 117's states, board 113's "no sulky is running" pane and board 805's host rows
     - `StartManyScenes.swift` – boards 315 (Start All N…) and 521 (a new workspace in several projects)
     - `CloneScenes.swift` – board 522 (a new project on another machine: the path list, Clone from URL, cloning, the credentials and target-exists errors, the result lines)
     - `PlannerGroupScenes.swift` – board 216 (a planner's group: folded, open, the splits, dark) and 314's tree without guide lines

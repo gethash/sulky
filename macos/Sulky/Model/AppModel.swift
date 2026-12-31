@@ -188,6 +188,13 @@ struct ResultAction {
     /// Opens the log window of a daemon on another machine (board 116; set
     /// by the app scene).
     var openLogWindow: (() -> Void)?
+    /// The sheet that sets up or updates sulky on the daemon's host (board
+    /// 117) and the scene's opener; see AppModel+HostSetup.
+    var hostSetup: HostSetupRunner?
+    var openHostSetupWindow: (() -> Void)?
+    /// A fresher `system.check` of the daemon than the one taken at connect
+    /// (Settings › Daemon's push check asks again).
+    func noteSystemCheck(_ system: SystemCheckResult) { daemonSystem = system }
     /// The gallery's Activity and Usage data: Activity's answers per
     /// project (a project without one did nothing in the range).
     var stagedActivity: [ProjectActivityResult]?

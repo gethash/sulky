@@ -77,15 +77,18 @@ struct DaemonSettings: View {
     @State private var host = ""
     @State private var socket = ""
     private var staged = false
+    /// The gallery's answer of the push check (board 805).
+    private var stagedHostCredentials: HostRows.Credentials?
 
     init() {}
 
     /// The gallery's tab: the check and the PATH given instead of asked.
-    init(staged check: SystemCheckResult, path: ConfigPathResult, daemon: DaemonConfig? = nil) {
+    init(staged check: SystemCheckResult, path: ConfigPathResult, daemon: DaemonConfig? = nil, hostCredentials: HostRows.Credentials? = nil) {
         _check = State(initialValue: check)
         _path = State(initialValue: path)
         _daemon = State(initialValue: daemon)
         staged = true
+        stagedHostCredentials = hostCredentials
     }
 
     var body: some View {
@@ -298,11 +301,22 @@ struct DaemonSettings: View {
                     Text(verbatim: model.daemonLine).lineLimit(2)
                 }
                 Spacer(minLength: Space.s2)
+                // An older daemon on another machine: update sulky there
+                // (board 805), or the steps to do it by hand.
+                if case .mismatch(let d, let a) = model.connection, d < a, settings.tunnel {
+                    Button { model.beginHostSetup(.update) } label: { Text("Update sulky on \(settings.sshHost)…", comment: "Settings › Daemon: opens the host setup sheet") }
+                        .accessibilityIdentifier("daemon.update")
+                    Button { model.copyUpdateSteps() } label: { Text("Copy Update Steps", comment: "Settings › Daemon") }
+                }
                 Button { apply(reconnect: true) } label: { Text("Reconnect", comment: "Settings › Daemon") }
             }
             // One line, Reconnect on the trailing margin.
             .formValueWidth()
             }
+        }
+        // A daemon on another machine that answers: what runs there (board 805).
+        if settings.tunnel, model.connection == .connected {
+            DaemonHostRows(staged: stagedHostCredentials)
         }
         if model.editorRemote { RemoteEditorRow() } else { editorRow }
         configFileRow(reveal: false)

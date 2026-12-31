@@ -47,11 +47,23 @@ struct RemoteLifecycleAppTests {
 
     @Test func remoteMismatchOffersUpdateStepsNotTakeOver() {
         let older = EmptyState.remoteMismatch(daemon: 1, app: 2, host: "devbox", version: "0.4.0", openSettings: {}, copySteps: {}, reconnect: {})
-        #expect(older.actions.map(\.identifier) == ["", "remote.copyUpdateSteps", "remote.reconnect"])
+        // Update sulky on devbox… is the primary button (board 113); Reconnect is not.
+        #expect(older.actions.map(\.identifier) == ["remote.update", "", "remote.copyUpdateSteps", "remote.reconnect"])
+        #expect(older.actions.map(\.role) == [.primary, .normal, .normal, .normal])
         #expect(older.message.contains("0.4.0") && older.message.contains("devbox"))
         let newer = EmptyState.remoteMismatch(daemon: 3, app: 2, host: "devbox", version: nil, openSettings: {}, copySteps: {}, reconnect: {})
-        #expect(!newer.actions.contains { $0.identifier == "remote.copyUpdateSteps" })
+        #expect(!newer.actions.contains { $0.identifier == "remote.copyUpdateSteps" || $0.identifier == "remote.update" })
+        #expect(newer.actions.last?.role == .primary)
         #expect(m(for: .mismatch(daemon: 1, app: 2)).daemonLine.contains("devbox"))
+    }
+
+    /// Connected over ssh but no daemon answers (board 113): Set up is the
+    /// primary button, then Open Settings and Reconnect.
+    @Test func noDaemonOffersSettingUpTheHost() {
+        let pane = EmptyState.remoteNoDaemon(host: "devbox", socket: "~/.sulky/run/sulky.sock", setUp: {}, openSettings: {}, reconnect: {})
+        #expect(pane.actions.map(\.identifier) == ["remote.setup", "", "remote.reconnect"])
+        #expect(pane.actions.map(\.role) == [.primary, .normal, .normal])
+        #expect(pane.message.contains("~/.sulky/run/sulky.sock") && pane.message.contains("not installed there, or not started"))
     }
 
     private func m(for connection: AppModel.Connection) -> AppModel {

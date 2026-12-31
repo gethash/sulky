@@ -178,7 +178,19 @@ What the host needs:
 - sshd with key login and your key in `~/.ssh/authorized_keys`.
 - Socket forwarding allowed: `AllowStreamLocalForwarding` (yes by default) and `DisableForwarding` off; `sudo sshd -T | grep -i -e streamlocal -e disableforwarding` shows both.
 - The daemon running (`sulky install`, with linger) with its socket at the path you entered.
-- An app and a daemon of the same API version. The app never updates or takes over a daemon on another machine: it names both versions, and Copy Update Steps copies the commands to run there.
+- An app and a daemon of the same API version. The app never takes over a daemon on another machine: it names both versions and offers Update sulky on <host>…; Copy Update Steps copies the same commands for you to run there.
+
+#### Set up or update sulky on the host from the app
+
+Set up <host>… (Settings › Daemon, and the pane that says no sulky is running there) and Update sulky on <host>… (the version-mismatch pane) open a window with five steps, over the app's own ssh connection:
+
+1. **Check:** `uname`, whether `sulky` is there and which version, whether linger is on.
+2. **Download**, on the Mac: the Linux archive of the release that matches this app (`sulky-<tag>-linux-amd64.tar.gz` or `-arm64`) and the release's `SHA256SUMS`. The archive must match its line there before anything goes to the host; a second mismatch in a row ends the tries. A development build has no release, so the window points to Copy Update Steps.
+3. **Copy** the binary to `~/.local/bin/sulky.new` and rename it over `~/.local/bin/sulky` (atomic, no sudo; a running daemon keeps its old file). From here on Cancel is gone.
+4. **Install the service:** `sulky install` through your login shell on the host, which restarts the unit; sessions stay in their shims and the app reconnects. The app remembers the binary's absolute path.
+5. **Keep it after logout:** only when linger is off, a `sudo loginctl enable-linger <user>` to copy. The app never runs it.
+
+A step that fails shows the tool's own line; Retry starts at that step and does not download again. Closing the window ends nothing on the host. Settings › Daemon also shows the service and its linger, the key store and, after Check, whether a push finds its credentials for each project.
 
 ## Restarts and shutdowns
 
@@ -190,5 +202,5 @@ Sessions survive a restart of the daemon (`systemctl --user restart sulky`, a cr
 - Secret Service (GNOME Keyring, KWallet) as a key store.
 - Telling a logout from a crash: without linger a logout ends every session, and those show as errors.
 - Checking Antigravity's login on Linux, and a login command for it.
-- From the Mac app: uploading files other than pictures and text, opening or previewing the host's files on the Mac, picking or cloning folders on the host, editors and port forwards against the host, and installing or updating the daemon there ([open points](../open-points.md)).
+- From the Mac app: uploading files other than pictures and text, opening or previewing the host's files on the Mac, picking or cloning folders on the host, and editors and port forwards against the host ([open points](../open-points.md)).
 - Other init systems: elsewhere run `sulky daemon --log` from your own service manager, and stop only the daemon's process, never its process group.

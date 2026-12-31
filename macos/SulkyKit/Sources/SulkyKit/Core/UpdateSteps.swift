@@ -36,7 +36,7 @@ public enum UpdateSteps {
 
     /// "v0.5.0" for a release version, nil for a development build
     /// (empty, 0.0.0 or anything that is not x.y.z).
-    static func release(_ version: String) -> String? {
+    public static func release(_ version: String) -> String? {
         let bare = version.hasPrefix("v") ? String(version.dropFirst()) : version
         let parts = bare.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }), bare != "0.0.0" else { return nil }

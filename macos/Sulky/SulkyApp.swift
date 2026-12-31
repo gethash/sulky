@@ -71,6 +71,17 @@ struct SulkyApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // Set up or update sulky on the daemon's host (board 117): the rail
+        // of steps. Not restored; closing it ends nothing on the host.
+        Window(Text("Set up host", comment: "Window title: setting up or updating sulky on the daemon's host"), id: "host-setup") {
+            if !AppRuntime.isTesting {
+                HostSetupWindow().environment(model)
+            }
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         MenuBarExtra(isInserted: .constant(!AppRuntime.isTesting)) {
             MenuBarContent().environment(model)
         } label: {
@@ -131,6 +142,10 @@ struct SulkyApp: App {
         model.openAboutWindow = { [openWindow] in
             NSApp.activate()
             openWindow(id: "about")
+        }
+        model.openHostSetupWindow = { [openWindow] in
+            NSApp.activate()
+            openWindow(id: "host-setup")
         }
         model.openLogWindow = { [openWindow] in
             NSApp.activate()
