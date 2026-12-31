@@ -256,6 +256,9 @@ func (m *Model) draw() string {
 
 // body is the view between header and footer, h lines high.
 func (m *Model) body(h int) string {
+	if m.appQuit() {
+		return m.appQuitView()
+	}
 	var body string
 	switch m.view {
 	case viewHelp:
@@ -315,6 +318,9 @@ func (m *Model) overlayView(w, h int) string {
 // scope (frame.go).
 func (m *Model) header() string {
 	lead := sBold.Render("sulky") + sSignal.UnsetBold().Render("_")
+	if m.appQuit() { // the offline text says the rest
+		return lead + sDim.Render(" on ") + sBold.Render(m.offlineHost())
+	}
 	if host := m.remoteHost(); host != "" { // a daemon on another machine (board 932)
 		lead += sDim.Render(" on ") + sBold.Render(host)
 	}
@@ -349,6 +355,8 @@ func (m *Model) flashText() string {
 
 func (m *Model) footer() string {
 	switch {
+	case m.appQuit() && m.mode == inputNone:
+		return sDim.Render("  retrying every 2s · q quit")
 	case m.mode == inputConfirm && len(m.confirmLines) > 0:
 		return m.confirmBlockView()
 	case m.mode == inputConfirm:
@@ -637,6 +645,9 @@ func (m *Model) composerView() string {
 	keys := hints(scopeComposer, "enter", "alt+enter", "esc")
 	if m.attachable() {
 		keys = hints(scopeComposer, "enter", "alt+enter", "ctrl+o", "esc")
+		if m.remote() && len(m.attachments) > 0 {
+			keys = m.remoteComposerKeys()
+		}
 	}
 	var notes []string
 	if m.flash != "" { // e.g. why the text came back
@@ -659,6 +670,10 @@ func (m *Model) composerView() string {
 			names = append(names, name)
 		}
 		notes = append(notes, sDim.Render("attached "+strings.Join(names, ", ")+"  ctrl+x removes them"))
+	}
+	if m.sendHold != nil { // ↩ pressed: the text is locked
+		notes = append(notes, sDim.Render("sending when uploads finish…"))
+		keys = "sends when the last upload commits · esc takes the message back"
 	}
 	if sg := m.suggestions(); len(sg) > 0 {
 		var parts []string

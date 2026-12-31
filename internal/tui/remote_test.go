@@ -105,9 +105,10 @@ func TestRemoteOpen(t *testing.T) {
 	}
 }
 
-// Attachments for a remote daemon go as content when they fit; the rest
-// stays here with its reason, inline, and the prompt goes without them.
-// The same files for a daemon on this machine go as paths.
+// Attachments for a remote daemon that fit go as content within the
+// prompt; one that is not there stays here with its reason, inline, and
+// the prompt goes without it. The same files for a daemon on this machine
+// go as paths. (What does not fit uploads: uploads_test.go.)
 func TestRemoteAttachments(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, data []byte) string {
@@ -119,18 +120,13 @@ func TestRemoteAttachments(t *testing.T) {
 	}
 	note := write("note.txt", []byte("hello\n"))
 	png := write("shot.png", append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 2000)...))
-	pdf := write("invoice.pdf", []byte("%PDF-1.7\n\x00\x01"))
-	big := write("build.log", nil)
-	if err := os.Truncate(big, 7<<20); err != nil {
-		t.Fatal(err)
-	}
 	gone := filepath.Join(dir, "gone.md")
 
 	m, f := remoteSetup(t, "there")
 	selectRef(t, m, "shop/feat")
 	key(t, m, "p")
 	typeText(m, "compare")
-	for _, p := range []string{note, png, pdf, big, gone} {
+	for _, p := range []string{note, png, gone} {
 		m.Update(kp("ctrl+o"))
 		typeText(m, p)
 		key(t, m, "enter")
@@ -139,10 +135,8 @@ func TestRemoteAttachments(t *testing.T) {
 	for _, want := range []string{
 		"note.txt text · 6 B",
 		"shot.png image · 2 KB",
-		"● invoice.pdf stays here – not a picture or text",
-		"● build.log stays here – too large for devbox · 7.0 MB",
 		"● gone.md stays here – not found here",
-		"3 files stay here: a daemon on devbox gets images ≤ 5 MB and text ≤ 1 MB · ctrl+x removes them",
+		"ctrl+x removes a file",
 	} {
 		if !strings.Contains(v, want) {
 			t.Errorf("composer lacks %q:\n%s", want, v)
@@ -159,10 +153,13 @@ func TestRemoteAttachments(t *testing.T) {
 			t.Errorf("prompt lacks %s:\n%.400s", want, c)
 		}
 	}
-	for _, not := range []string{"invoice.pdf", "build.log", "gone.md", `"path"`} {
+	for _, not := range []string{"gone.md", `"path"`} {
 		if strings.Contains(c, not) {
 			t.Errorf("prompt carries %s:\n%.400s", not, c)
 		}
+	}
+	if len(f.find(api.MUploadBegin)) != 0 {
+		t.Fatal("files that fit must not upload")
 	}
 
 	// The same files for a daemon on this machine: paths, the daemon reads them.
@@ -181,8 +178,8 @@ func TestRemoteAttachments(t *testing.T) {
 	}
 }
 
-// The total is held as the CLI holds it: a file that would cross it stays
-// here, the ones before it go.
+// The content total is held as the CLI holds it, but a file that would
+// cross it uploads instead of staying: the ones before it go as content.
 func TestRemoteAttachmentsTotal(t *testing.T) {
 	dir := t.TempDir()
 	var paths []string
@@ -194,17 +191,20 @@ func TestRemoteAttachmentsTotal(t *testing.T) {
 		}
 		paths = append(paths, p)
 	}
-	plan := remoteAttachments(paths, "devbox")
+	plan := planFiles(paths, true, nil)
 	for i, r := range plan[:3] {
-		if r.stays != "" || r.att.MimeType != "image/png" {
-			t.Errorf("image %d: stays %q, mime %q", i, r.stays, r.att.MimeType)
+		if r.stays != "" || r.up != nil || r.att.MimeType != "image/png" {
+			t.Errorf("image %d: stays %q, upload %v, mime %q", i, r.stays, r.up != nil, r.att.MimeType)
 		}
 	}
-	if want := "over 20 MB together"; plan[3].stays != want {
-		t.Errorf("the fourth image: stays %q, want %q", plan[3].stays, want)
+	if plan[3].up == nil || plan[3].stays != "" {
+		t.Errorf("the fourth image: stays %q, upload %v", plan[3].stays, plan[3].up != nil)
+	}
+	if plan := planFiles(paths, false, nil); plan[3].up != nil || plan[3].stays == "" {
+		t.Errorf("without a workspace the fourth stays here: %+v", plan[3])
 	}
 	if attention.RemoteMaxTotal>>20 != 20 {
-		t.Fatal("the words above name 20 MB")
+		t.Fatal("the total in the test is 20 MB")
 	}
 }
 
@@ -234,8 +234,8 @@ func TestRemoteOpenEditor(t *testing.T) {
 		want               string // the foot
 		ran                bool   // `sulky ws open` ran
 	}{
-		{"auto with an editor", "devbox", "auto", bin, "opened Add the header in Zed on devbox", true},
-		{"named", "devbox", "zed", bin, "opened Add the header in Zed on devbox", true},
+		{"auto with an editor", "devbox", "auto", bin, "opened the worktree in Zed on devbox · zed ssh://devbox/…/shop/feat", true},
+		{"named", "devbox", "zed", bin, "opened the worktree in Zed on devbox · zed ssh://devbox/…/shop/feat", true},
 		{"no host known", "", "auto", bin, pathOnly, false},
 		{"off", "devbox", "off", bin, pathOnly, false},
 		{"named editor with no remote form", "devbox", "sublime", bin, pathOnly, false},

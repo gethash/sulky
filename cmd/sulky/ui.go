@@ -55,6 +55,11 @@ func uiCmd() *cobra.Command {
 			var opts []tui.Option
 			if socket, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv); err == nil && overridden {
 				opts = append(opts, tui.OtherSocket(), tui.SSHHost(os.Getenv(sshHostEnv)))
+				// The app's Open TUI sets both: the socket is its connection,
+				// and it goes when the app quits.
+				if socketFlag == "" && os.Getenv("SULKY_SOCKET") != "" && os.Getenv(sshHostEnv) != "" {
+					opts = append(opts, tui.ViaApp(socket))
+				}
 				if selfExec != nil {
 					inner := selfExec
 					selfExec = func(args ...string) *exec.Cmd {

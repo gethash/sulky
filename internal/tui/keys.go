@@ -189,7 +189,7 @@ var keyTable = []keyRow{
 	{show: "alt+enter", keys: []string{"alt+enter", "ctrl+j", "shift+enter"}, scopes: inTyping, section: "Writing", what: "a new line (so does ctrl+j, and shift+enter where the terminal tells it from enter)", foot: "alt+enter new line"},
 	{show: "tab", keys: []string{"tab"}, scopes: []keyScope{scopeComposer}, section: "Writing", what: "complete the suggested slash command"},
 	{show: "ctrl+o", keys: []string{"ctrl+o"}, scopes: inTyping, section: "Writing", what: "attach a file to the prompt (a path; one dragged in works)", foot: "ctrl+o file"},
-	{show: "ctrl+x", keys: []string{"ctrl+x"}, scopes: inTyping, section: "Writing", what: "remove the attached files"},
+	{show: "ctrl+x", keys: []string{"ctrl+x"}, scopes: inTyping, section: "Writing", what: "remove the attached files (for a daemon on another machine: the file attached last, and its upload stops)"},
 	{show: "esc", keys: []string{"esc"}, scopes: inTyping, section: "Writing", what: "cancel (in N's branch list: back to it)", foot: "esc cancel"},
 	{show: "y/enter", keys: []string{"y", "enter"}, scopes: []keyScope{scopeConfirm}, section: "Writing", what: "go ahead where sulky asks first; any other key cancels. Pushes, pull requests, Git clean-up, forced or marked archives, purges, the stop switch and leaving plan mode take y only"},
 	{show: "F", keys: []string{"F"}, scopes: []keyScope{scopeConfirm}, section: "Writing", what: "archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked)"},

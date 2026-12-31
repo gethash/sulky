@@ -214,8 +214,7 @@ func (p *attachPlan) uploadOne(ctx context.Context, c *api.Client, ws string, j 
 
 // folderNote tells the agent that a folder came as a tar.
 func folderNote(j *uploadJob, res api.UploadCommitResult) string {
-	return fmt.Sprintf("The folder %s is attached as the tar archive %s, in this workspace. Unpack it first with `tar -xf %s -C %s`; the files are then in %s/.",
-		strings.TrimSuffix(j.name, ".tar"), res.Relative, res.Relative, upload.Dir, filepath.ToSlash(filepath.Join(upload.Dir, strings.TrimSuffix(j.name, ".tar"))))
+	return upload.FolderNote(j.name, res.Relative)
 }
 
 // progress writes an upload's progress as one line that updates in place,

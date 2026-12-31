@@ -226,7 +226,14 @@ type Model struct {
 	// attPlan: the attachments as a daemon on another machine gets them
 	// (remote.go), read when one is added; nil for a local daemon.
 	attPlan []remoteAtt
-	machine machine // where the daemon runs (board 932)
+	// sendHold: ↩ pressed while uploads run; the message goes when the last
+	// one commits (uploads.go).
+	sendHold *sendHold
+	machine  machine // where the daemon runs (board 932)
+	// viaApp is the socket of the sulky app's connection when the app opened
+	// this TUI ($SULKY_SOCKET with $SULKY_SSH_HOST): when it goes away, the
+	// app quit and the offline text says so.
+	viaApp string
 	// sshHost is the SSH host that reaches a remote daemon (SULKY_SSH_HOST,
 	// set by the app); "" when none is known. editorEnv is where editors
 	// are looked up on this machine.
@@ -745,7 +752,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.paste(msg)
 	}
 	// Each group handles its own message types; no type is in two.
-	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline, m.updateMachine} {
+	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline, m.updateMachine, m.updateUploads} {
 		if cmd, ok := update(msg); ok {
 			return m, cmd
 		}
@@ -2309,7 +2316,7 @@ func (m *Model) workspaceKey(key string, it item) tea.Cmd {
 		return m.execAttach("ws", "run", it.ref)
 	case "o":
 		if m.remote() {
-			return m.openThere(it.ref, wsTitle(it.ws))
+			return m.openThere(it.ref, openWhat(it.ws))
 		}
 		if !m.editorAvailable() {
 			return flash("no editor found – set [editor] in config.toml", true)
@@ -2590,7 +2597,8 @@ func (m *Model) nextWaiting() tea.Cmd {
 func (m *Model) startInput(mode inputMode, it item, prompt string) tea.Cmd {
 	m.mode, m.inputTarget = mode, it
 	m.composeNote = ""
-	m.attachments, m.attaching = nil, false
+	m.clearAttachments()
+	m.attaching = false
 	if m.composing() {
 		m.composeLabel = composeLabel(mode, it)
 		m.ta.Reset()
@@ -2866,7 +2874,7 @@ func (m *Model) closeInput() {
 func (m *Model) paste(p tea.PasteMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch {
-	case m.mode == inputNone || m.mode == inputConfirm || (m.mode == inputRestore && (m.restore == nil || m.restore.editing == "")):
+	case m.mode == inputNone || m.mode == inputConfirm || m.sendHold != nil || (m.mode == inputRestore && (m.restore == nil || m.restore.editing == "")):
 	case m.attaching || (m.mode != inputNewForm && !m.composing()):
 		m.input, cmd = m.input.Update(p)
 	case m.mode == inputNewForm && m.form.naming:
@@ -2914,20 +2922,27 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.attaching = false
 			return m, m.ta.Focus()
 		case "enter":
+			var up tea.Cmd
 			if p := cleanPath(m.input.Value()); p != "" {
 				m.attachments = append(m.attachments, p)
-				m.planAttachments()
+				up = m.planAttachments()
 			}
 			m.attaching = false
 			if m.mode == inputNewForm {
 				m.focusForm()
-				return m, nil
+				return m, up
 			}
-			return m, m.ta.Focus()
+			return m, tea.Batch(up, m.ta.Focus())
 		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(k)
 		return m, cmd
+	}
+	if m.sendHold != nil { // the message waits for its uploads: only esc takes it back
+		if k.String() == "esc" {
+			return m, m.releaseHold()
+		}
+		return m, nil
 	}
 	switch k.String() {
 	case "ctrl+o":
@@ -2941,7 +2956,11 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "ctrl+x":
 		if m.attachable() && len(m.attachments) > 0 {
-			m.attachments = nil
+			if m.remote() { // a file at a time: each has its own upload
+				m.removeLastFile()
+			} else {
+				m.attachments = nil
+			}
 			return m, nil
 		}
 	case "tab":
@@ -2951,11 +2970,16 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "esc":
+		m.clearAttachments() // stops what uploads
 		m.closeInput()
 		return m, nil
 	case "enter":
+		if m.attachable() && m.remote() && m.pendingUploads() > 0 { // sends when the last upload commits
+			m.holdSend()
+			return m, nil
+		}
 		mode, it := m.mode, m.inputTarget
-		paths := m.attachments
+		paths, plan := m.attachments, m.attPlan
 		var text string
 		if m.composing() {
 			text = strings.TrimSpace(m.ta.Value())
@@ -2963,7 +2987,7 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			text = strings.TrimSpace(m.input.Value())
 		}
 		m.closeInput()
-		return m, m.submit(mode, it, draft{text: text, paths: paths})
+		return m, m.submit(mode, it, draft{text: text, paths: paths, plan: plan})
 	}
 	var cmd tea.Cmd
 	if m.composing() {
@@ -3052,7 +3076,8 @@ func (m *Model) submit(mode inputMode, it item, d draft) tea.Cmd {
 // send fails, so nothing typed is lost.
 type draft struct {
 	text  string
-	paths []string // attachments as typed
+	paths []string    // attachments as typed
+	plan  []remoteAtt // for a remote daemon: how they go, with the uploads that committed
 }
 
 // draftFailedMsg reopens the composer for ref with the draft and says why
@@ -3081,7 +3106,7 @@ func busy(s *store.Session) bool {
 // replaced.
 func (m *Model) send(it item, d draft) tea.Cmd {
 	s, title, ref := it.session, wsTitle(it.ws), it.ref
-	text, atts := d.text, m.sendAttachments(d.paths)
+	atts, text := m.sendAttachments(d)
 	failed := func(err string) tea.Msg { return draftFailedMsg{ref: ref, d: d, err: err} }
 	switch {
 	case s != nil && s.EndedAt == 0 && s.State != attention.External:
@@ -3157,10 +3182,10 @@ func (m *Model) reopenDraft(msg draftFailedMsg) tea.Cmd {
 	cmd := m.startInput(mode, it, "")
 	m.ta.SetValue(msg.d.text)
 	m.ta.CursorEnd()
-	m.attachments = msg.d.paths
-	m.planAttachments()
+	m.attachments, m.attPlan = msg.d.paths, msg.d.plan // what uploaded stays uploaded
+	up := m.planAttachments()
 	m.resizeComposer()
-	return tea.Batch(cmd, errFlash)
+	return tea.Batch(cmd, up, errFlash)
 }
 
 // itemByRef is the workspace ref as it stands now.

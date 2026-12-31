@@ -15,8 +15,20 @@ import (
 // UploadChunk (chunk, if above zero, makes them smaller); progress, if set,
 // is called with the bytes sent and the total after each chunk. A failure
 // after the upload began aborts it, so the daemon holds no partial file.
-// It is for any client: the CLI uses it, and the TUI will.
+// It is for any client: the CLI uses it, and the TUI (through Upload, on
+// its Conn).
 func (c *Client) Upload(ctx context.Context, workspace, name string, r io.ReaderAt, size int64, chunk int, progress func(sent, total int64)) (UploadCommitResult, error) {
+	return Upload(ctx, c, workspace, name, r, size, chunk, progress)
+}
+
+// Caller is a connection to the daemon that calls methods: a *Client, or a
+// UI's own Conn.
+type Caller interface {
+	Call(ctx context.Context, method string, params, result any) error
+}
+
+// Upload is Client.Upload over any Caller.
+func Upload(ctx context.Context, c Caller, workspace, name string, r io.ReaderAt, size int64, chunk int, progress func(sent, total int64)) (UploadCommitResult, error) {
 	var res UploadCommitResult
 	h := sha256.New()
 	if _, err := io.Copy(h, io.NewSectionReader(r, 0, size)); err != nil {

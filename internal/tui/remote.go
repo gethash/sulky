@@ -1,18 +1,16 @@
 package tui
 
 import (
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"path"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gethash/sulky/internal/api"
-	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/hostid"
+	"github.com/gethash/sulky/internal/store"
 )
 
 // A daemon on another machine (board 932): reached through an overridden
@@ -113,16 +111,15 @@ func (m *Model) updateMachine(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case machineMsg:
 		m.machine.known, m.machine.remote = true, msg.remote
-		m.planAttachments()
+		plan := m.planAttachments()
 		if !msg.remote {
 			m.machine.host = ""
-			return nil, true
+			return plan, true
 		}
-		return m.askHost(), true
+		return tea.Batch(plan, m.askHost()), true
 	case hostMsg:
 		if msg.host != "" {
 			m.machine.host = msg.host
-			m.planAttachments()
 		}
 		return nil, true
 	case openThereMsg:
@@ -145,7 +142,7 @@ func SSHHost(host string) Option { return func(m *Model) { m.sshHost = host } }
 // on the daemon's machine by their path, so with the SSH host known the
 // first editor here with a remote form opens them over SSH (`sulky ws open`
 // starts it, as for a local daemon); else the foot names their path there.
-func (m *Model) openThere(ref, title string) tea.Cmd {
+func (m *Model) openThere(ref, what string) tea.Cmd {
 	host, env := m.sshHost, m.editorEnv
 	pref := editor.RemoteAuto
 	if m.editor != nil && m.editor.Remote != "" {
@@ -159,133 +156,62 @@ func (m *Model) openThere(ref, title string) tea.Cmd {
 		if host == "" || m.exec == nil {
 			return openThereMsg{res.Target}
 		}
-		path, appDirs := env()
+		binPath, appDirs := env()
 		t := editor.Target{Dir: res.Target, Folders: res.Folders, CodeWorkspace: res.CodeWorkspace}
-		f, _, err := editor.OpenRemote(pref, "", host, t, res.File, res.Line, path, appDirs)
+		f, argv, err := editor.OpenRemote(pref, "", host, t, res.File, res.Line, binPath, appDirs)
 		if err != nil {
 			return openThereMsg{res.Target}
 		}
 		if err := m.exec("ws", "open", ref).Run(); err != nil {
 			return flashMsg{err.Error(), true}
 		}
-		return flashMsg{"opened " + title + " in " + f.Name + " on " + host, false}
+		return flashMsg{"opened " + what + " in " + f.Name + " on " + host + " · " + argvWords(argv), false}
 	}
 }
 
-// remoteAtt is one of the composer's files as a daemon on another machine
-// gets it: its content, or why it stays here.
-type remoteAtt struct {
-	name  string
-	size  int64
-	att   api.Attachment // with Data when it goes
-	stays string         // why it stays here; "" when it goes
+// openWhat names what o opens, for the line that says it opened: a
+// worktree, or the folder of the project's own workspace.
+func openWhat(w store.Workspace) string {
+	if w.Kind == store.KindWorktree {
+		return "the worktree"
+	}
+	return "the folder"
 }
 
-// remoteAttachments reads the composer's files for a daemon on another
-// machine (host names it): what fits goes as content, the rest stays here
-// with its reason, as in the app (board 404). The total is held as the CLI
-// holds it: a file that would cross it stays here too.
-func remoteAttachments(paths []string, host string) []remoteAtt {
-	out := make([]remoteAtt, 0, len(paths))
-	total := 0
-	for _, p := range paths {
-		p = localPath(p)
-		r := remoteAtt{name: filepath.Base(p)}
-		fi, err := os.Stat(p)
-		switch {
-		case err != nil:
-			r.stays = "not found here"
-		case fi.IsDir():
-			r.stays = "a folder"
-		case fi.Size() > attention.RemoteMaxImage: // over every limit: not read
-			r.size = fi.Size()
-			r.stays = "too large for " + host + " · " + sizeWords(r.size)
-		default:
-			r.size = fi.Size()
-			data, err := os.ReadFile(p)
-			if err != nil {
-				r.stays = "not readable here"
-				break
-			}
-			a, err := attention.ContentAttachment(r.name, data)
-			var refusal *attention.ContentRefusal
-			switch {
-			case errors.As(err, &refusal) && refusal.TooLarge:
-				r.stays = "too large for " + host + " · " + sizeWords(r.size)
-			case errors.As(err, &refusal) && refusal.Image:
-				r.stays = "not PNG, JPEG, GIF or WebP"
-			case err != nil:
-				r.stays = "not a picture or text"
-			case total+attention.ContentCost(a) > attention.RemoteMaxTotal-attention.RemoteTotalMargin:
-				r.stays = fmt.Sprintf("over %d MB together", attention.RemoteMaxTotal>>20)
-			default:
-				total += attention.ContentCost(a)
-				r.att = a
-			}
+// argvWords is the editor's command as the line shows it: the program by
+// its name, a path on the daemon's machine cut to its last two elements
+// (…/shop/cart-tax).
+func argvWords(argv []string) string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		if i == 0 {
+			a = path.Base(a)
+		} else {
+			a = shortRemotePath(a)
 		}
-		out = append(out, r)
+		out[i] = a
 	}
-	return out
+	return strings.Join(out, " ")
 }
 
-// planAttachments reads the composer's files again for a remote daemon,
-// so the composer can say before sending what goes and what stays here.
-// A daemon on this machine reads the paths itself.
-func (m *Model) planAttachments() {
-	m.attPlan = nil
-	if m.remote() && len(m.attachments) > 0 {
-		m.attPlan = remoteAttachments(m.attachments, m.hostWords())
+// shortRemotePath cuts an absolute path, or the path of a ssh:// URL, to
+// its last two elements.
+func shortRemotePath(a string) string {
+	prefix := ""
+	if i := strings.Index(a, "://"); i >= 0 {
+		j := strings.Index(a[i+3:], "/")
+		if j < 0 {
+			return a
+		}
+		prefix, a = a[:i+3+j], a[i+3+j:]
 	}
-}
-
-// sendAttachments is what a prompt carries of the composer's files: their
-// paths for a daemon on this machine, for one on another machine the
-// content of those that fit, read again as they are now.
-func (m *Model) sendAttachments(paths []string) []api.Attachment {
-	if !m.remote() {
-		return apiAttachments(paths)
-	}
-	var out []api.Attachment
-	for _, r := range remoteAttachments(paths, m.hostWords()) {
-		if r.stays == "" {
-			out = append(out, r.att)
+	if strings.HasPrefix(a, "/") && strings.Count(a, "/") > 3 {
+		a = "…/" + path.Base(path.Dir(a)) + "/" + path.Base(a)
+		if prefix != "" {
+			a = "/" + a
 		}
 	}
-	return out
-}
-
-// remoteAttachmentNotes are the composer's lines for a remote daemon: one
-// per file, a refused one with the red dot and its reason in dim, then
-// what a daemon there takes.
-func (m *Model) remoteAttachmentNotes() []string {
-	plan := m.attPlan
-	if len(plan) != len(m.attachments) { // not planned yet
-		plan = remoteAttachments(m.attachments, m.hostWords())
-	}
-	var lines []string
-	stays := 0
-	for _, r := range plan {
-		if r.stays != "" {
-			stays++
-			lines = append(lines, "  "+sErr.Render("●")+" "+r.name+" "+sDim.Render("stays here – "+r.stays))
-			continue
-		}
-		kind := "text"
-		if strings.HasPrefix(r.att.MimeType, "image/") {
-			kind = "image"
-		}
-		lines = append(lines, "  "+r.name+" "+sDim.Render(kind+" · "+sizeWords(r.size)))
-	}
-	host := m.hostWords()
-	sum := "sent as content to " + host
-	if stays > 0 {
-		files := "files stay"
-		if stays == 1 {
-			files = "file stays"
-		}
-		sum = fmt.Sprintf("%d %s here: a daemon on %s gets images ≤ %d MB and text ≤ %d MB", stays, files, host, attention.RemoteMaxImage>>20, attention.RemoteMaxText>>20)
-	}
-	return append(lines, sDim.Render(sum+" · ctrl+x removes them"))
+	return prefix + a
 }
 
 // sizeWords is a file size as the composer shows it: 812 B, 412 KB, 7.2 MB.

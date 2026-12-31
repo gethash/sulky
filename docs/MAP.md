@@ -29,7 +29,7 @@ Where: `cmd/sulky/`
 - `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
 - `editor.go` – the hidden `editor argv` the Mac app asks which command opens a path in an editor on the Mac (JSON; `--remote <ssh-host>` for files on the daemon's machine), `ws open` for a daemon on another machine (`SULKY_SSH_HOST`), the `ssh -t` line of `s handoff`
 - `remote.go` – whether the daemon the CLI talks to runs on another machine (the rule is `hostid.Remote`)
-- `ui.go` – the TUI
+- `ui.go` – the TUI; over a socket the app made (`$SULKY_SOCKET` with `$SULKY_SSH_HOST`) it passes `tui.ViaApp`
 - `install.go` – launchd agent or systemd user unit; on Linux the user's ssh-agent socket (`SSH_AUTH_SOCK=%t/…`) and the hint when there is none
 
 Tests:
@@ -136,7 +136,7 @@ Where: `internal/api/`
 - `types_history.go` – git history, a file's timeline, ref watch, `cancel`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
 - `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
-- `upload_client.go` – `Client.Upload`: hash, chunks, progress, abort on failure; for any client
+- `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
 - `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
@@ -447,7 +447,9 @@ Where: `internal/tui/`
 - `prune.go` – `W`, the Prune screen: the report, the purge section, one confirm for both
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
-- `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` starting a local editor over SSH when the app set `SULKY_SSH_HOST` (`SSHHost`) and else printing the host path, attachments as content or staying here with their reason
+- `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` starting a local editor over SSH when the app set `SULKY_SSH_HOST` (`SSHHost`) — “opened the worktree in VS Code on devbox · code --remote …” — and else printing the host path
+- `uploads.go` – the composer's files for a remote daemon (board 932): `planFiles` (content, upload or stays here, by `attention.PlanRemote`), uploads started when a file is attached and run on a goroutine (`api.Upload` on the `Conn`, progress and the end as messages), one line per file with its bar, the daemon's refusals by message id, ↩ held until the last upload commits (`sendHold`), the prompt's attachments and folder notes (`sendAttachments`)
+- `remote_offline.go` – `ViaApp`: when the app that carried the connection quits, the offline text with its three ways back, the header “on devbox” and a redial every 2 s of the same socket path
 
 Tests:
 
@@ -467,7 +469,7 @@ Tests:
   - `prune_test.go`: the screen's keys, reports and confirm
   - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
   - `gallery_agentws_test.go`: boards 917/918 and 929 (`planner-group*`, a planner's group in Needs you), with `planner_test.go`
-  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o`, attachments, with `remote_test.go`
+  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o` with and without the ssh host, the upload lines, ↩ while they run, the offline text after the app quit, with `remote_test.go` and `uploads_test.go` (a fake daemon that takes uploads and holds a put, a pump that runs commands as Bubble Tea does)
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
@@ -492,7 +494,7 @@ Where: `internal/upload/`
 
 - `upload.go` – where uploads live (`.sulky/uploads`), `SanitizeName`, the folder opened through an `os.Root` so a symlink never leads out of it, the listing, what a sweep removes (`Doomed`)
 - `exclude.go` – the `.sulky` folder into the repository's `info/exclude`, once, read from the files (a worktree's common git directory)
-- `tar.go` – `PackDir`, a folder as one tar of regular files and folders
+- `tar.go` – `PackDir`, a folder as one tar of regular files and folders; `FolderNote`, the sentence that tells the agent to unpack it (CLI and TUI)
 
 Tests: `upload_test.go`
 

@@ -176,7 +176,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `alt+enter` | a new line (so does ctrl+j, and shift+enter where the terminal tells it from enter) | composer, new workspace |
 | `tab` | complete the suggested slash command | composer |
 | `ctrl+o` | attach a file to the prompt (a path; one dragged in works) | composer, new workspace |
-| `ctrl+x` | remove the attached files | composer, new workspace |
+| `ctrl+x` | remove the attached files (for a daemon on another machine: the file attached last, and its upload stops) | composer, new workspace |
 | `esc` | cancel (in N's branch list: back to it) | composer, new workspace |
 | `y/enter` | go ahead where sulky asks first; any other key cancels. Pushes, pull requests, Git clean-up, forced or marked archives, purges, the stop switch and leaving plan mode take y only | confirm |
 | `F` | archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked) | confirm |

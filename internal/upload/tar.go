@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Tarball is a folder packed into one file, ready to upload.
@@ -153,4 +154,13 @@ func SizeText(n int64) string {
 		return fmt.Sprintf("%d KB", n>>10)
 	}
 	return fmt.Sprintf("%d bytes", n)
+}
+
+// FolderNote tells the agent that a folder came as a tar: tarName is the
+// archive's name (<folder>.tar), relative where the daemon kept it under
+// the workspace (UploadCommitResult.Relative).
+func FolderNote(tarName, relative string) string {
+	folder := strings.TrimSuffix(tarName, ".tar")
+	return fmt.Sprintf("The folder %s is attached as the tar archive %s, in this workspace. Unpack it first with `tar -xf %s -C %s`; the files are then in %s/.",
+		folder, relative, relative, Dir, filepath.ToSlash(filepath.Join(Dir, folder)))
 }
