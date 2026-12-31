@@ -7,8 +7,9 @@
 # supports it, the 0600 file store), the ssh-agent socket the unit passes to
 # the daemon and `sulky doctor --credentials` against the host's sshd. The
 # last steps reach that daemon as a second user, client, only through an
-# ssh -L forward of its socket (SULKY_SOCKET, --socket) and check
-# `sulky ssh-guard`. Exits non-zero at the first step that does not hold.
+# ssh -L forward of its socket (SULKY_SOCKET, --socket), then as another
+# machine (its own machine id) upload, download and clone through it, and
+# check `sulky ssh-guard`. Exits non-zero at the first step that does not hold.
 #
 #   /check/sulky        the binary from the dist archive
 #   /check/sulky-next   the same source with another version (a reinstall)
@@ -297,6 +298,45 @@ cfg=$(sha256sum "$HOMEDIR/.sulky/config.toml")
 out=$(ascs sulky path --save 2>&1) && fail "path --save took an overridden socket: $out"
 grep -q "refused with --socket or SULKY_SOCKET" <<<"$out" || fail "path --save: $out"
 [ "$(sha256sum "$HOMEDIR/.sulky/config.toml")" = "$cfg" ] || fail "path --save changed config.toml"
+
+# ascr runs as client on what looks like another machine: its own
+# /etc/machine-id in a private mount namespace, so the CLI's machine id
+# differs from the daemon's and it takes the remote paths (uploads instead
+# of local paths) as a Mac does.
+echo 0123456789abcdef0123456789abcdef >"$CDIR/machine-id"
+chmod 0444 "$CDIR/machine-id"
+ascr() {
+	unshare -m -- sh -c 'mid=$1 u=$2 sock=$3; shift 3; mount --bind "$mid" /etc/machine-id && exec runuser -u "$u" -- env -i HOME="/home/$u" USER="$u" LOGNAME="$u" PATH=/usr/local/bin:/usr/bin:/bin SULKY_SOCKET="$sock" "$@"' \
+		sh "$CDIR/machine-id" "$C" "$CSOCK" "$@"
+}
+
+step "from another machine: --attach uploads a binary into .sulky/uploads (0600, out of git), the agent gets a link"
+asc head -c 9437184 /dev/urandom >"$CDIR/big.bin" # 9 MiB: three chunks
+chown "$C:$C" "$CDIR/big.bin"
+out=$(ascr sulky s prompt p --attach "$CDIR/big.bin" "ATTACH" 2>&1) || fail "prompt --attach: $out"
+up=$(ls "$HOMEDIR/repo/.sulky/uploads/" 2>/dev/null | grep -- '-big\.bin$' | head -1)
+[ -n "$up" ] || fail "no upload in $HOMEDIR/repo/.sulky/uploads: $out"
+[ "$(stat -c %a "$HOMEDIR/repo/.sulky/uploads/$up")" = 600 ] || fail "upload mode is $(stat -c %a "$HOMEDIR/repo/.sulky/uploads/$up")"
+[ "$(stat -c %a "$HOMEDIR/repo/.sulky/uploads")" = 700 ] || fail "uploads folder mode is $(stat -c %a "$HOMEDIR/repo/.sulky/uploads")"
+[ "$(sha256sum <"$HOMEDIR/repo/.sulky/uploads/$up")" = "$(sha256sum <"$CDIR/big.bin")" ] || fail "the upload differs from the file sent"
+[ -z "$(as git -C "$HOMEDIR/repo" status --porcelain)" ] || fail "git sees the upload: $(as git -C "$HOMEDIR/repo" status --porcelain)"
+linked() { grep -rqs --include=events.jsonl "link:$up" "$HOMEDIR/.sulky"; }
+wait_for "the agent got no link to $up" linked
+
+step "from another machine: ws get downloads it back byte for byte"
+out=$(cd "$CDIR" && ascr sulky ws get p ".sulky/uploads/$up" -o "$CDIR/back.bin" 2>&1) || fail "ws get: $out"
+[ "$(sha256sum <"$CDIR/back.bin")" = "$(sha256sum <"$CDIR/big.bin")" ] || fail "ws get brought back other bytes"
+
+step "from another machine: project clone clones on the daemon's machine and adds the project"
+as git init -q --bare -b main "$HOMEDIR/upstream.git"
+as git clone -q "$HOMEDIR/upstream.git" "$HOMEDIR/seed" 2>/dev/null
+as git -C "$HOMEDIR/seed" -c user.email=t@t -c user.name=t commit -q --allow-empty -m seed
+as git -C "$HOMEDIR/seed" push -q origin main
+out=$(ascr sulky project clone "file://$HOMEDIR/upstream.git" --id cloned 2>&1) || fail "project clone: $out"
+[ -d "$HOMEDIR/src/upstream/.git" ] || fail "no clone in $HOMEDIR/src/upstream: $out"
+out=$(ascr sulky project ls 2>&1) || fail "project ls: $out"
+grep -q cloned <<<"$out" || fail "the clone is not a project: $out"
+ascr sulky project rm cloned >/dev/null 2>&1 || true
 
 step "ssh-guard ends its ssh once the lifeline's holder is killed (-9)"
 GSOCK=$CDIR/guard-lifeline.sock
