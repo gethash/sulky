@@ -165,6 +165,10 @@ var Methods = []Method{
 	{api.MWorkspaceWatch, api.WorkspaceWatchParams{}, Empty{}},
 	{api.MWorkspaceFileHistory, api.WorkspaceFileHistoryParams{}, api.FileHistory{}},
 	{api.MCancel, api.CancelParams{}, Empty{}},
+	{api.MUploadBegin, api.UploadBeginParams{}, api.UploadBeginResult{}},
+	{api.MUploadPut, api.UploadPutParams{}, api.UploadPutResult{}},
+	{api.MUploadCommit, api.UploadCommitParams{}, api.UploadCommitResult{}},
+	{api.MUploadAbort, api.UploadAbortParams{}, Empty{}},
 }
 
 // Notification is a message the daemon sends without being asked.

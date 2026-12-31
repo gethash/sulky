@@ -11,6 +11,7 @@ Where: `cmd/sulky/`
 - `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`
 - `commands.go` – status, project, `ws ls`, `s`, approve
 - `wsnew.go`
+- `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar) and the uploads with progress on a terminal
 - `workspace.go` – the other `ws` commands
 - `wsget.go` – `ws get`: a workspace file downloaded in `workspace.blob` chunks, its hash checked, written atomically (`downloadBlob`, tested in `wsget_test.go`)
 - `forge.go` – commit, push, pr, prune
@@ -81,6 +82,7 @@ Where: `internal/daemon/`
 - `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time
 - `refwatch.go` – the ref watcher behind the leases
 - `autoarchive.go` – the sweep behind `archive_landed`
+- `uploads.go` – `upload.begin`, `put`, `commit`, `abort` (what is in flight, the quota, the part files), the loop that drops stale uploads and sweeps `.sulky/uploads`, the purge's cleanup
 
 Tests: in the next section.
 
@@ -117,6 +119,7 @@ Where: `internal/daemon/`
 - `archivestop_test.go` – archive and prune stopping the agent, archiving main
 - `hostrepos_test.go` – `fs.dirs`, `project.inspect_path`, `project.clone` from a local bare repo: progress, hooks and filters of the person's global git config never run, refused URLs and targets, cancel and timeout remove the partial folder
 - `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
+- `uploads_test.go` – uploads: chunks, offsets, hash, `upload_max` and quota, names, symlinked `.sulky`, `info/exclude`, the prompt with a PDF as a link, archive, purge, the sweeps (`SULKY_TEST_UPLOAD_STALE`)
 - `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
 - `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
 - `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so
@@ -131,6 +134,8 @@ Where: `internal/api/`
 - `types_*.go` – the same by topic
 - `types_history.go` – git history, a file's timeline, ref watch, `cancel`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
+- `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
+- `upload_client.go` – `Client.Upload`: hash, chunks, progress, abort on failure; for any client
 - `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
@@ -164,7 +169,7 @@ Where: `internal/supervisor/`
 - `options.go` – also the approvals guard
 - `stops.go`
 - `fork.go`
-- `attach.go`
+- `attach.go` – attachments as content blocks; a file in the workspace's `.sulky/uploads` always goes as a link
 - `probe.go` – `initialize` and `session/new` without a session, for its options
 - `systemend.go` – sessions ended by a shutdown or logout
 - `githooks.go` – sulky's git hooks (`Assisted-by`, `Sulky-Session`, `Sulky-Turn`, the repository's own hooks), the harness's `GIT_CONFIG_*` entry for them and the assisted file
@@ -187,7 +192,7 @@ Where: `internal/attention/`
   - also an Approve Plan request's detail
 - `options.go`
 - `attach.go`
-- `remote.go` – attachments sent as content to a daemon on another machine (`ContentAttachment`, `ContentCost`, `ContentRefusal` for a UI's short reason)
+- `remote.go` – attachments sent as content to a daemon on another machine (`ContentAttachment`, `ContentCost`, `ContentRefusal` for a UI's short reason), and `PlanRemote`, which says content or upload
 - `stops.go`
 - `policy.go`
 - `rollup.go` – rollup, inbox order
@@ -252,6 +257,7 @@ Where: `internal/config/`
 
 - `config.go` – TOML, defaults, built-in harnesses
 - `age.go` – `ParseAge`, the age rule `archive_landed` and the API share
+- `size.go` – `ParseSize` for `[daemon] upload_max` and `upload_quota`, and their validation
 - `edit.go` – text edits that keep comments
 - `sidebar.go` – `[sidebar]`, the layout reading rules, `SetSidebarText`
 
@@ -466,6 +472,16 @@ Where: `internal/paths/`, `internal/ids/`
 - `ids.go`
 
 Tests: `*_test.go`
+
+## Uploads
+
+Where: `internal/upload/`
+
+- `upload.go` – where uploads live (`.sulky/uploads`), `SanitizeName`, the folder opened through an `os.Root` so a symlink never leads out of it, the listing, what a sweep removes (`Doomed`)
+- `exclude.go` – the `.sulky` folder into the repository's `info/exclude`, once, read from the files (a worktree's common git directory)
+- `tar.go` – `PackDir`, a folder as one tar of regular files and folders
+
+Tests: `upload_test.go`
 
 ## Machine id
 

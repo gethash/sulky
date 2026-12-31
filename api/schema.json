@@ -6951,6 +6951,128 @@
       ],
       "type": "object"
     },
+    "UploadAbortParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "UploadBeginParams": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "name",
+        "size",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "UploadBeginResult": {
+      "properties": {
+        "chunk": {
+          "type": "integer"
+        },
+        "free": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "max": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "chunk",
+        "max",
+        "free"
+      ],
+      "type": "object"
+    },
+    "UploadCommitParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "UploadCommitResult": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "relative": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "relative",
+        "name",
+        "size"
+      ],
+      "type": "object"
+    },
+    "UploadPutParams": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "offset",
+        "data"
+      ],
+      "type": "object"
+    },
+    "UploadPutResult": {
+      "properties": {
+        "received": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "received"
+      ],
+      "type": "object"
+    },
     "UsageDay": {
       "properties": {
         "cache_read_tokens": {
@@ -9826,6 +9948,38 @@
       },
       "result": {
         "type": "object"
+      }
+    },
+    "upload.abort": {
+      "params": {
+        "$ref": "#/$defs/UploadAbortParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
+    "upload.begin": {
+      "params": {
+        "$ref": "#/$defs/UploadBeginParams"
+      },
+      "result": {
+        "$ref": "#/$defs/UploadBeginResult"
+      }
+    },
+    "upload.commit": {
+      "params": {
+        "$ref": "#/$defs/UploadCommitParams"
+      },
+      "result": {
+        "$ref": "#/$defs/UploadCommitResult"
+      }
+    },
+    "upload.put": {
+      "params": {
+        "$ref": "#/$defs/UploadPutParams"
+      },
+      "result": {
+        "$ref": "#/$defs/UploadPutResult"
       }
     },
     "workspace.accept_proposal": {

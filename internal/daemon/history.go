@@ -490,6 +490,7 @@ func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.Work
 	if err := d.store.PurgeWorkspace(w.ID); err != nil {
 		return res, err
 	}
+	d.removeUploads(w) // a folder that stays (main, direct) keeps nothing of the purged workspace's
 	// The workspace's cache entries go with it: they are only read for
 	// workspaces the store still knows.
 	d.gitCheckMu.Lock()

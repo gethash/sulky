@@ -16,6 +16,9 @@ port_range    = [20000, 29999]
 port_block    = 10              # ports per workspace: $PORT … $PORT+9
 conflict_check = "5m"           # how often the git check runs: overlapping changes, ahead/behind, change size ("0" turns it off)
 clone_dir     = "~/src"         # where `sulky project clone` clones into when no folder is named
+upload_max    = "200MB"         # the most one uploaded file may be
+upload_quota  = "1GB"           # the most a workspace holds in .sulky/uploads
+upload_keep   = "14d"           # how long an upload stays in a main or direct workspace
 
 [editor]
 name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
@@ -136,6 +139,13 @@ Durations use Go syntax (`90s`, `10m`, `1h30m`).
 | `port_block` | `10` | ports per workspace |
 | `conflict_check` | `"5m"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace at once when a turn there ends, after a commit, push or fetch, on pull request progress and when its refs change; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
 | `clone_dir` | `"~/src"` | the folder `project.clone` (`sulky project clone <url>`) clones into when the caller names no target: `<clone_dir>/<repository name>`. A leading `~` is the daemon user's home; a relative path is refused. The clone must not exist or be an empty folder. It runs no hooks, no filters and no submodules of the repository, and fails or is cancelled without leaving a partial folder |
+| `upload_max` | `"200MB"` | the most one file may be that a client uploads to a workspace (`upload.begin` refuses a bigger one before any byte is sent). A size is digits with an optional unit: `512KB`, `200MB`, `1GB` (powers of 1024), or plain bytes. A value above `upload_quota` is limited by it |
+| `upload_quota` | `"1GB"` | the most a workspace holds in `.sulky/uploads`, counting what is committed and what is still being sent. Direct workspaces and `main` share the project folder, so they share its quota |
+| `upload_keep` | `"14d"` | how long an uploaded file stays in a `main` or direct workspace, where archiving removes no folder (an age like `14d` or `36h`). In a worktree uploads go with the worktree when it is archived |
+
+### Uploads
+
+A client of a daemon on another machine cannot hand it a path, so a file that is no picture and no text the prompt can carry (a PDF, a binary, anything big) and a folder (as one `.tar`) are uploaded first: `upload.begin`, `upload.put`, `upload.commit` (`sulky s prompt --attach` does it). The file lands in `<workspace>/.sulky/uploads/<short id>-<name>` (mode 0600, folders 0700; a name is cut to one safe path element of at most 120 bytes) and the prompt names it by path, so the agent reads it itself, under its own permission rules; nothing of its content goes into the session's log. sulky adds `.sulky/` to the repository's `info/exclude` (for a worktree, in the common git directory) so git and diffs never see it. It writes nothing through a `.sulky` or `uploads` that is a symlink or no folder, and removes only files under `.sulky/uploads`: an upload that nobody sent a chunk to for 10 minutes, the part files of a daemon that restarted mid-upload, and in `main` and direct workspaces what is older than `upload_keep`. Purging an archived workspace empties what its folder still holds when no active workspace shares it.
 
 ## `[editor]`
 

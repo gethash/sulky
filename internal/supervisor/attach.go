@@ -16,6 +16,7 @@ import (
 
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/upload"
 )
 
 // Limits for attachments, on the size as sent (base64, JSON escapes):
@@ -72,7 +73,9 @@ const (
 
 // prepareAttachments checks and reads attachments:
 //   - a file named inside the workspace (roots) goes as a resource_link:
-//     the agent reads it itself, under its own permissions. The path as
+//     the agent reads it itself, under its own permissions. A file in
+//     .sulky/uploads, which a client sent with upload.*, always does, a
+//     picture too. The path as
 //     given decides, so a symlink in the workspace stays a link and its
 //     target is never read here. A small image there goes as the image.
 //   - an image from elsewhere, or pasted, as an image block;
@@ -155,7 +158,10 @@ func prepare(a attention.Attachment, env attachEnv) (prepared, error) {
 		return prepareRange(path, name, uri, *r, isImage, lfi, roots)
 	}
 	if inside(path, roots) {
-		if isImage && lfi.Mode().IsRegular() && base64.StdEncoding.EncodedLen(int(lfi.Size())) <= MaxImage {
+		// A file the client uploaded goes as a link whatever it is, a small
+		// picture too: the agent reads it itself, and no copy of it lands in
+		// the log.
+		if isImage && !uploaded(path, roots) && lfi.Mode().IsRegular() && base64.StdEncoding.EncodedLen(int(lfi.Size())) <= MaxImage {
 			if data, err := readMax(path, int64(base64.StdEncoding.DecodedLen(MaxImage)), true); err == nil {
 				return imagePrepared(data, mime, uri), nil
 			}
@@ -452,6 +458,18 @@ func sizeText(n int64) string {
 		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 	}
 	return fmt.Sprintf("%d KB", n>>10)
+}
+
+// uploaded reports whether path lies in the .sulky/uploads folder of one of
+// roots: what upload.commit put there.
+func uploaded(path string, roots []string) bool {
+	var dirs []string
+	for _, r := range roots {
+		if r != "" {
+			dirs = append(dirs, filepath.Join(r, upload.Dir))
+		}
+	}
+	return inside(path, dirs)
 }
 
 // inside reports whether path lies under one of roots. The path counts as

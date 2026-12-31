@@ -7644,6 +7644,169 @@ public struct TurnRef: Codable, Sendable, Equatable {
     }
 }
 
+public struct UploadAbortParams: Codable, Sendable, Equatable {
+    public var id: String
+
+    public init(id: String = "") {
+        self.id = id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+    }
+}
+
+public struct UploadBeginParams: Codable, Sendable, Equatable {
+    public var workspace: String
+    public var name: String
+    public var size: Int
+    public var sha256: String
+
+    public init(workspace: String = "", name: String = "", size: Int = 0, sha256: String = "") {
+        self.workspace = workspace
+        self.name = name
+        self.size = size
+        self.sha256 = sha256
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case workspace
+        case name
+        case size
+        case sha256
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+    }
+}
+
+public struct UploadBeginResult: Codable, Sendable, Equatable {
+    public var id: String
+    public var chunk: Int
+    public var max: Int
+    public var free: Int
+
+    public init(id: String = "", chunk: Int = 0, max: Int = 0, free: Int = 0) {
+        self.id = id
+        self.chunk = chunk
+        self.max = max
+        self.free = free
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case chunk
+        case max
+        case free
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        chunk = try c.decodeIfPresent(Int.self, forKey: .chunk) ?? 0
+        max = try c.decodeIfPresent(Int.self, forKey: .max) ?? 0
+        free = try c.decodeIfPresent(Int.self, forKey: .free) ?? 0
+    }
+}
+
+public struct UploadCommitParams: Codable, Sendable, Equatable {
+    public var id: String
+
+    public init(id: String = "") {
+        self.id = id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+    }
+}
+
+public struct UploadCommitResult: Codable, Sendable, Equatable {
+    public var path: String
+    public var relative: String
+    public var name: String
+    public var size: Int
+
+    public init(path: String = "", relative: String = "", name: String = "", size: Int = 0) {
+        self.path = path
+        self.relative = relative
+        self.name = name
+        self.size = size
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case relative
+        case name
+        case size
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        relative = try c.decodeIfPresent(String.self, forKey: .relative) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+    }
+}
+
+public struct UploadPutParams: Codable, Sendable, Equatable {
+    public var id: String
+    public var offset: Int
+    public var data: Data
+
+    public init(id: String = "", offset: Int = 0, data: Data = Data()) {
+        self.id = id
+        self.offset = offset
+        self.data = data
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case offset
+        case data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        offset = try c.decodeIfPresent(Int.self, forKey: .offset) ?? 0
+        data = try c.decodeIfPresent(Data.self, forKey: .data) ?? Data()
+    }
+}
+
+public struct UploadPutResult: Codable, Sendable, Equatable {
+    public var received: Int
+
+    public init(received: Int = 0) {
+        self.received = received
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case received
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        received = try c.decodeIfPresent(Int.self, forKey: .received) ?? 0
+    }
+}
+
 public struct UsageDay: Codable, Sendable, Equatable {
     public var day: String
     public var turns: Int
@@ -9955,6 +10118,10 @@ public enum SulkyMethods {
     public static let workspaceWatch = SulkyMethod<WorkspaceWatchParams, Empty>("workspace.watch")
     public static let workspaceFileHistory = SulkyMethod<WorkspaceFileHistoryParams, FileHistory>("workspace.file_history")
     public static let cancel = SulkyMethod<CancelParams, Empty>("cancel")
+    public static let uploadBegin = SulkyMethod<UploadBeginParams, UploadBeginResult>("upload.begin")
+    public static let uploadPut = SulkyMethod<UploadPutParams, UploadPutResult>("upload.put")
+    public static let uploadCommit = SulkyMethod<UploadCommitParams, UploadCommitResult>("upload.commit")
+    public static let uploadAbort = SulkyMethod<UploadAbortParams, Empty>("upload.abort")
 }
 
 /// Messages the daemon sends without being asked, with their params type.

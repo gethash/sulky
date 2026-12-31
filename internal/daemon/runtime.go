@@ -1167,6 +1167,7 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 	if err := d.ws.Archive(w, opt); err != nil {
 		return res, err
 	}
+	d.dropUploadsOf(w.ID) // its worktree took the uploaded files along
 	d.publishWS(w)
 	// main is the project folder's own workspace: a fresh one follows
 	// right away, and the archived one keeps its runs.

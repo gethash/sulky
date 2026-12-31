@@ -199,6 +199,7 @@ type Daemon struct {
 	// bounds one (0: workspace.CloneTimeout).
 	clones       cloneRuns
 	cloneTimeout time.Duration
+	uploads      *uploads // the files clients are sending to workspaces (uploads.go)
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. Shims are left
@@ -247,7 +248,7 @@ func Run(ctx context.Context, opts Options) error {
 	defer st.Close()
 
 	d := &Daemon{opts: opts, log: opts.Log, store: st, bus: bus.New(), basePath: os.Getenv("PATH"), gitKick: make(chan struct{}, 1), queueKick: make(chan struct{}, 1),
-		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), sweepKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch()}
+		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), sweepKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch(), uploads: newUploads()}
 	d.ws = &workspace.Manager{Layout: l, Store: st}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -368,6 +369,7 @@ func Run(ctx context.Context, opts Options) error {
 	track(func() { d.prLoop(nctx) })
 	track(func() { d.archiveLoop(nctx) })
 	track(func() { d.limitsLoop(nctx) })
+	track(func() { d.uploadLoop(nctx) })
 
 	d.log.Info("sulky daemon ready", "home", l.Home, "socket", l.APISocket(), "version", Version)
 	if opts.Ready != nil {
@@ -492,6 +494,7 @@ func (d *Daemon) register() {
 	d.registerTranscripts()
 	d.registerApprovals()
 	d.registerSessionOptions()
+	d.registerUploads()
 }
 
 // registerClients serves what every client reads first and again after a

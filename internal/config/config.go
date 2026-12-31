@@ -64,6 +64,15 @@ type Daemon struct {
 	// names no target: <CloneDir>/<repo name>. A leading ~ is the daemon
 	// user's home. Empty: ~/src.
 	CloneDir string `toml:"clone_dir"`
+	// UploadMax, UploadQuota and UploadKeep limit the files a client sends
+	// to a workspace (upload.*): the most for one file (default 200MB), the
+	// most a workspace holds in .sulky/uploads, committed and in flight
+	// (default 1GB), and how long a committed upload stays in a direct or
+	// main workspace, where no worktree takes it along when archived
+	// (default 14d). Sizes read as 512KB, 200MB, 1GB or plain bytes.
+	UploadMax   string `toml:"upload_max"`
+	UploadQuota string `toml:"upload_quota"`
+	UploadKeep  string `toml:"upload_keep"`
 }
 
 // DefaultCloneDir is [daemon] clone_dir without a setting.
@@ -82,6 +91,40 @@ func (d Daemon) CloneDirOrDefault() (string, error) {
 		return "", fmt.Errorf("%q must be an absolute path or start with ~", d.CloneDir)
 	}
 	return filepath.Clean(dir), nil
+}
+
+// Defaults of the upload limits.
+const (
+	DefaultUploadMax   = 200 << 20
+	DefaultUploadQuota = 1 << 30
+	DefaultUploadKeep  = 14 * 24 * time.Hour
+)
+
+// UploadMaxBytes is UploadMax in bytes (default 200 MB).
+func (d Daemon) UploadMaxBytes() int64 { return sizeOr(d.UploadMax, DefaultUploadMax) }
+
+// UploadQuotaBytes is UploadQuota in bytes (default 1 GB).
+func (d Daemon) UploadQuotaBytes() int64 { return sizeOr(d.UploadQuota, DefaultUploadQuota) }
+
+// UploadKeepAge is UploadKeep as a duration (default 14 days).
+func (d Daemon) UploadKeepAge() time.Duration {
+	if d.UploadKeep == "" {
+		return DefaultUploadKeep
+	}
+	if v, err := ParseAge(d.UploadKeep); err == nil {
+		return v
+	}
+	return DefaultUploadKeep
+}
+
+func sizeOr(s string, def int64) int64 {
+	if s == "" {
+		return def
+	}
+	if n, err := ParseSize(s); err == nil {
+		return n
+	}
+	return def
 }
 
 // Editor is [editor]: the program that "open in editor" starts. The daemon
@@ -1184,6 +1227,7 @@ func (c *Config) Validate() error {
 	for name, h := range c.Harness {
 		errs = append(errs, validateHarness(name, h)...)
 	}
+	errs = append(errs, c.Daemon.validateUploads()...)
 	errs = append(errs, c.Forge.validate()...)
 	errs = append(errs, c.Sidebar.validate()...)
 	for _, id := range c.ProjectIDs() {
