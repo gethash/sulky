@@ -125,6 +125,8 @@ var keyScenes = map[keyScope]keyScene{
 	scopeOutput:  {concept: true, data: toolOutDay, rows: 24, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "O", "enter", "enter") }},
 	scopeRewind:  {concept: true, data: rewindDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "z") }},
 	scopeOutline: {concept: true, data: outlineDay, setup: func(t *testing.T, m *Model) { pick(m, "inbox", "shop/round-tax"); key(t, m, "T") }},
+	// 140 × 12: the eight tasks are taller than the pane.
+	scopeTasks: {concept: true, data: tasksDay, rows: 12, setup: func(t *testing.T, m *Model) { pick(m, "board", "shop/cart-tax"); key(t, m, "L") }},
 	// The pager over turn 4, whose reply is longer than the window.
 	scopeTurn: {concept: true, data: outlineDay, rows: 20, setup: func(t *testing.T, m *Model) {
 		pick(m, "inbox", "shop/round-tax")
@@ -211,6 +213,9 @@ var keyPre = map[string]func(t *testing.T, m *Model){
 	"outline|left":  func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k", "l") },
 	"outline|l":     func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k") },
 	"outline|right": func(t *testing.T, m *Model) { key(t, m, "k", "k", "k", "k", "k", "k", "k", "k") },
+	// The list opens at its top: down first.
+	"tasks|k":  func(t *testing.T, m *Model) { key(t, m, "j") },
+	"tasks|up": func(t *testing.T, m *Model) { key(t, m, "j") },
 	// The pager starts at the top.
 	"a turn of the outline|k":    func(t *testing.T, m *Model) { key(t, m, "j") },
 	"a turn of the outline|up":   func(t *testing.T, m *Model) { key(t, m, "j") },
@@ -299,6 +304,9 @@ func fingerprint(m *Model, c *countConn) string {
 	}
 	if o := m.outl; o != nil {
 		fmt.Fprintf(&b, " outline=%d/%d", o.selNum, o.selHead)
+	}
+	if t := m.tasks; t != nil {
+		fmt.Fprintf(&b, " tasks=%s/%d", t.ref, t.top)
 	}
 	if w := m.walk; w != nil {
 		fmt.Fprintf(&b, " walk=%s/%s", w.ref, w.sel)
@@ -409,6 +417,7 @@ var handlerScopes = map[string][]keyScope{
 	"besideKey":       {scopeBeside},
 	"rewindKey":       {scopeRewind},
 	"outlineKey":      {scopeOutline},
+	"tasksKey":        {scopeTasks},
 	"turnKey":         {scopeTurn},
 	"planKey":         {scopePlan},
 	"walkKey":         {scopeWalk},

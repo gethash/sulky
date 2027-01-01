@@ -23,7 +23,7 @@ extension AppModel {
                 summary: stripGlyph(s.lastSummary), lastTurn: max(s.stateSince, s.endedAt))
         }
         return WorkspaceFacts.Input(title: row.workspace.displayTitle, isFolder: row.workspace.isMain, repos: repos, overlaps: overlaps, agent: agent,
-                                    created: row.workspace.createdAt)
+                                    created: row.workspace.createdAt, plan: tasks(of: row.ref).entries)
     }
 }
 
@@ -55,8 +55,10 @@ extension Layout {
 struct WorkspaceCardLine {
     var dot: Color? = nil
     var runs: TextRuns
+    /// A row under the line, led by an `ink` dot and wrapped: the checklist's open entry.
+    var detail: String? = nil
 
-    var plain: String { runs.plain }
+    var plain: String { detail.map { runs.plain + ", " + $0 } ?? runs.plain }
 }
 
 enum WorkspaceCardWords {
@@ -121,6 +123,14 @@ enum WorkspaceCardWords {
             runs.add(String(localized: "Overlaps", comment: "Workspace card: another workspace changes the same files"), Palette.ink)
             runs.add(" \(with) · " + String(localized: "\(files) files"), Palette.dim)
             return WorkspaceCardLine(dot: Palette.yellow, runs: runs)
+        case .tasks(let done, let total, let current):
+            runs.add(TaskWords.title, Palette.ink)
+            guard let current else {
+                runs.add(" · " + String(localized: "all \(total) done", comment: "Tasks: every entry of the checklist is done"), Palette.dim)
+                return WorkspaceCardLine(runs: runs)
+            }
+            runs.add(" " + String(localized: "\(done) of \(total)", comment: "Tasks: how many entries of the checklist are done"), Palette.ink)
+            return WorkspaceCardLine(runs: runs, detail: current)
         case .agent(let harness, let model, let effort, let percent):
             runs.add(harness, Palette.ink)
             var rest = [model, effort].filter { !$0.isEmpty }
@@ -178,13 +188,24 @@ struct WorkspaceCardBody: View {
                         Rectangle().fill(Palette.line).frame(height: 0.5).padding(.horizontal, -Space.s4).padding(.vertical, 2)
                     default:
                         if let line = WorkspaceCardWords.line(l, row: row) {
-                            HStack(spacing: 6) {
-                                if let dot = line.dot { Dot(color: dot, size: Layout.smallDot) }
-                                line.runs.text
-                                    .font(.style(.meta))
-                                    .monospacedDigit()
-                                    .lineLimit(summaryLines(l))
-                                    .fixedSize(horizontal: false, vertical: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    if let dot = line.dot { Dot(color: dot, size: Layout.smallDot) }
+                                    line.runs.text
+                                        .font(.style(.meta))
+                                        .monospacedDigit()
+                                        .lineLimit(summaryLines(l))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                if let detail = line.detail {
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Dot(color: Palette.ink, size: Layout.smallDot)
+                                        Text(verbatim: detail)
+                                            .font(.style(.meta))
+                                            .foregroundStyle(Palette.ink)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
                             }
                         }
                     }

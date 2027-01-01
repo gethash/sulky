@@ -331,6 +331,8 @@ struct ResultAction {
     /// The Agent popover opens with its first menu focused.
     var agentFocusesMenu = false
     var showSubagents = false
+    /// The Tasks chip's popover (⌃⌘L, Workspace › Show Tasks).
+    var showTasks = false
     /// The subagent lane beside the transcript (SubagentLane):
     /// the open subagent, its parents folded to rails, widened or not.
     /// Per workspace: another workspace or a new run closes it.
@@ -1214,6 +1216,7 @@ struct ResultAction {
         session.clear()
         showAgent = false
         showSubagents = false
+        showTasks = false
         closeLane()
         focusedHead = nil
         subagentListSelection = nil
@@ -1255,6 +1258,7 @@ struct ResultAction {
             showAgent = false
             agentFocusesMenu = false
             showSubagents = false
+            showTasks = false
             closeLane()
             focusedHead = nil
             subagentListSelection = nil

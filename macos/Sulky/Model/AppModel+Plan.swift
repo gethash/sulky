@@ -14,6 +14,13 @@ extension AppModel {
         row(for: ref)?.session.flatMap(PlanReader.plan(of:))
     }
 
+    /// The agent's checklist of a workspace (board 414): the shown session's
+    /// own, which the live feed keeps fresh, else the row's.
+    func tasks(of ref: String?) -> TaskProgress {
+        let s = session.row?.ref == ref ? session.session : row(for: ref)?.session
+        return TaskProgress(s?.plan ?? [])
+    }
+
     /// Read Plan may open the window of `ref`.
     func canReadPlan(_ ref: String?) -> Bool { isOnline && plan(for: ref) != nil }
 

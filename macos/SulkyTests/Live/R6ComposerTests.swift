@@ -362,15 +362,15 @@ struct R6ComposerTests {
     /// Plan mode's plan (PLANEXIT): `Session.plan_markdown` once the agent
     /// asks to leave plan mode, kept after the approval; PlanList takes
     /// its first heading as the title.
-    @Test func markdownPlanPins() async throws {
+    @Test func markdownPlanIsRead() async throws {
         try await withApp { d, model, api in
             try await startSession(api, workspace: "web/a", prompt: "PLANEXIT")
             try await waitUntil("web/a asks") { model.row("web/a")?.session?.state == SessionState.needsApproval }
             model.select(ref: "web/a")
             try await waitUntil("the markdown plan") { model.session.session?.planMarkdown.hasPrefix("# Write hi.txt") == true }
             let s = try #require(model.session.session)
-            // The plan is read (chip, transcript row) until a newer one replaces it; it is never pinned.
-            #expect(PlanReader.plan(of: s) != nil && !PlanList.shows(s, turnRunning: true) && !PlanList.shows(s, turnRunning: false))
+            // The plan is read (chip, transcript row) until a newer one replaces it.
+            #expect(PlanReader.plan(of: s) != nil && s.plan.isEmpty)
             #expect(PlanList.outline(s.planMarkdown).title == "Write hi.txt" && PlanList.outline(s.planMarkdown).rest.count == 2)
             // The approval comes with the session's approvals, which may
             // land after its plan.

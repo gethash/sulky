@@ -376,6 +376,8 @@ extension ActivityLineHost {
             let turn: Int
             let quiet: Int
             let tools: Int
+            let step: Int?
+            let steps: Int
             let context: Int?
             let note: String
             let esc: Bool
@@ -384,6 +386,8 @@ extension ActivityLineHost {
                 turn = Int(now.timeIntervalSince(inputs.activity.turnStarted))
                 quiet = Int(now.timeIntervalSince(inputs.activity.lastOutput))
                 tools = inputs.activity.tools
+                step = inputs.activity.step
+                steps = inputs.activity.steps
                 context = inputs.activity.contextAdded
                 note = inputs.activity.note
                 esc = inputs.escCancels

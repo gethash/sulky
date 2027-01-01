@@ -162,7 +162,7 @@ struct ProjectRollup: Equatable {
 
     /// The accessory of a workspace row in the tree (D10): the state word
     /// while it waits (“approval”), word and age while it works (“running
-    /// 40s”), “overlaps 1”, the open pull request's number with a dot for
+    /// 40s”, or “6/10 · 38m” while its checklist has an entry open), “overlaps 1”, the open pull request's number with a dot for
     /// its checks, “landed”, “+212 −40 · 3h”, or the age alone. “idle” is
     /// not among them: a resting row says what it holds and when it moved.
     static func treeAccessory(_ row: BoardRow, overlaps: Int = 0, now: Date = AppClock.now) -> TreeAccessory {
@@ -183,6 +183,14 @@ struct ProjectRollup: Equatable {
             return TreeAccessory(text: word, spoken: word)
         case .working:
             guard let session = row.session else { return TreeAccessory(text: word, spoken: word) }
+            // While the agent works through its checklist the row says how far
+            // it has come, then how long it runs (board 414).
+            let tasks = TaskProgress(session.plan)
+            if tasks.hasOpen, session.state != SessionState.external {
+                return TreeAccessory(text: "\(tasks.done)/\(tasks.total) · \(age(since: session.stateSince, now: now))",
+                                     spoken: String(localized: "\(word), \(spokenAge(since: session.stateSince, now: now)), \(tasks.done) of \(tasks.total) tasks done",
+                                                    comment: "Sidebar tree for VoiceOver: a running workspace's state word, its age and how many checklist entries are done"))
+            }
             let text = OneLineRow.accessory(state: session.state, since: session.stateSince, stop: session.state == SessionState.external ? "" : session.stop)
             return TreeAccessory(text: text, spoken: "\(word), \(spokenAge(since: session.stateSince, now: now))")
         case .overlaps(let n):

@@ -22,6 +22,10 @@ struct ActivityLine: View {
         var argument: String = ""
         var turnStarted: Date
         var tools: Int = 0
+        /// The agent's checklist entry it works on (1-based) of `steps`;
+        /// nil without a checklist or once every entry is done.
+        var step: Int? = nil
+        var steps = 0
         /// Context added this turn, when the harness reports it mid-turn.
         var contextAdded: Int? = nil
         /// The last chunk; after 3 s of silence the cursor stands still.
@@ -62,6 +66,7 @@ struct ActivityLine: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(activity.workspace) is working, \(Self.duration(Int((AppClock.fixed ?? Date()).timeIntervalSince(activity.turnStarted)))), \(activity.what.replacingOccurrences(of: "%@", with: activity.argument))",
                                  comment: "Activity line for VoiceOver: workspace, time of the turn, what it does"))
+        .accessibilityValue(Text(verbatim: activity.step.map { TaskWords.step($0, of: activity.steps) } ?? ""))
     }
 
     /// The moving parts' frame rate. The motion follows the clock, so a
@@ -159,7 +164,7 @@ struct ActivityAnimation: View {
     }
 
     /// The metadata after the word: how long it is quiet, the turn's time, who asks,
-    /// tools, context, and “esc to interrupt” while there is something to
+    /// tools, the checklist's step, context, and “esc to interrupt” while there is something to
     /// interrupt (the ask card has the keys while the agent waits for you).
     static func details(_ inputs: Inputs, now: Date, quiet: TimeInterval) -> String {
         var parts: [String] = []
@@ -170,6 +175,7 @@ struct ActivityAnimation: View {
         parts.append(ActivityLine.duration(Int(turn)))
         if !inputs.activity.note.isEmpty { parts.append(inputs.activity.note) }
         if inputs.activity.tools > 0 { parts.append(String(localized: "\(inputs.activity.tools) tools", comment: "Activity line: tool calls this turn")) }
+        if let step = inputs.activity.step { parts.append(TaskWords.step(step, of: inputs.activity.steps)) }
         if let c = inputs.activity.contextAdded, c > 0 { parts.append(String(localized: "+\(ContextFill.tokens(c)) context", comment: "Activity line")) }
         if inputs.escCancels, !inputs.activity.waitingForYou { parts.append(String(localized: "esc to interrupt", comment: "Activity line")) }
         return parts.joined(separator: " · ")
@@ -432,6 +438,18 @@ extension ActivityLine.Activity {
     /// launch, so the entries alone undercount); nil: counted from them.
     static func from(_ entries: [Entry], session: Session, approval: Approval? = nil, now: Date = AppClock.now,
                      modelName: ((String, String) -> String?)? = nil, subagentsWorking: Int? = nil) -> Self? {
+        guard var activity = ofTurn(entries, session: session, approval: approval, now: now, modelName: modelName, subagentsWorking: subagentsWorking) else { return nil }
+        // Which entry of the agent's checklist it works on (board 414).
+        let tasks = TaskProgress(session.plan)
+        if let step = tasks.step {
+            activity.step = step
+            activity.steps = tasks.total
+        }
+        return activity
+    }
+
+    private static func ofTurn(_ entries: [Entry], session: Session, approval: Approval?, now: Date,
+                                modelName: ((String, String) -> String?)?, subagentsWorking: Int?) -> Self? {
         guard session.state == SessionState.running || session.state == SessionState.needsApproval else { return nil }
         let promptIndex = entries.lastIndex(where: { $0.kind == "prompt" })
         let startMS = session.turnStartedAt > 0 ? session.turnStartedAt : promptIndex.map { entries[$0].ts } ?? 0
