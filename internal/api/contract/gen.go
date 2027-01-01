@@ -365,7 +365,7 @@ func Swift() ([]byte, error) {
 	}
 	w("}\n")
 
-	w("\n/// JSON-RPC error codes of the daemon besides the standard ones.\npublic enum ErrorCode {\n")
+	w("\n/// Every JSON-RPC error code of the daemon, its own and the standard ones.\npublic enum ErrorCode {\n")
 	for _, c := range ErrorCodes {
 		w("    /// %s\n    public static let %s = %d\n", c.Doc, c.Name, c.Code)
 	}

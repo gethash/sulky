@@ -2,12 +2,9 @@ package daemon
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gethash/sulky/internal/acp"
-	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/supervisor"
 )
@@ -15,7 +12,7 @@ import (
 // oneLine refuses a title of more than one line or more than max runes.
 func oneLine(what, s string, max int) error {
 	if strings.ContainsAny(s, "\r\n") || utf8.RuneCountInString(s) > max {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("the %s must be one line of at most %d characters", what, max)}
+		return invalid("the %s must be one line of at most %d characters", what, max)
 	}
 	return nil
 }

@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -746,7 +745,7 @@ func (d *Daemon) registerSessions() {
 			return nil, err
 		}
 		if q.Subagent == "" {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "subagent required (its id from session.subagents)"}
+			return nil, invalid("subagent required (its id from session.subagents)")
 		}
 		s, err := d.resolveSession(q.Target)
 		if err != nil {
@@ -930,7 +929,8 @@ func (d *Daemon) registerApprovals() {
 		}
 		a, err := d.sup.Decide(q.ID, q.Decision, q.OptionID, q.Confirm)
 		if err != nil {
-			return nil, confirmError(err) // an error carries no approval: it was not decided
+			// The approval as it stands is no partial result: nothing was decided.
+			return nil, d.approvalError(q.ID, confirmError(err))
 		}
 		return a, nil
 	})
@@ -939,7 +939,11 @@ func (d *Daemon) registerApprovals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		return d.sup.Answer(q.ID, q.Action, q.Answers)
+		a, err := d.sup.Answer(q.ID, q.Action, q.Answers)
+		if err != nil {
+			return nil, d.approvalError(q.ID, err)
+		}
+		return a, nil
 	})
 }
 
@@ -1019,16 +1023,26 @@ func (d *Daemon) sessionAction(fn func(id string) error) api.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return s, fn(s.ID)
+		if err := fn(s.ID); err != nil {
+			return nil, err // nothing was done: no session as a partial result
+		}
+		return s, nil
 	}
 }
 
+// resolveSession finds the session a call names: by its id, else the
+// newest of the workspace named (or a bare session id given as one). One
+// that does not exist answers CodeNotFound, so no caller maps it again.
 func (d *Daemon) resolveSession(t api.Target) (store.Session, error) {
 	if t.Session != "" {
-		return d.store.Session(t.Session)
+		s, err := d.store.Session(t.Session)
+		if errors.Is(err, store.ErrNotFound) {
+			return s, noSession(t.Session)
+		}
+		return s, err
 	}
 	if t.Workspace == "" {
-		return store.Session{}, &api.Error{Code: api.CodeNotFound, Message: "session or workspace required"}
+		return store.Session{}, invalid("session or workspace required")
 	}
 	w, err := d.resolveWS(t.Workspace) // an archived one: say so, with the restore
 	if err != nil {
@@ -1055,7 +1069,7 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 // addProject is project.add: also what a finished project.clone does.
 func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
 	if !ids.ValidProjectID(q.ID) {
-		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
+		return store.Project{}, invalid("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)
 	}
 	proj := config.Project{Name: q.Name, Harness: q.Harness, Model: q.Model, Mode: q.Mode, Effort: q.Effort, Stop: q.Stop, Approvals: q.Approvals,
 		Branching: q.Branching, CommitTrailer: q.CommitTrailer}
@@ -1068,17 +1082,17 @@ func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
 	switch proj.Branching {
 	case "", config.BranchingNew, config.BranchingPick, config.BranchingDirect:
 	default:
-		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
+		return store.Project{}, invalid("branching must be new, pick or direct, not %q", proj.Branching)
 	}
 	// The guards of project.update: approvals = "ask" only where the
 	// harness can be made to ask, then neither a mode nor a stop that
 	// stops asking as the default.
 	if h, ok := d.config().Harness[proj.Harness]; ok {
 		if proj.Approvals == "ask" && h.AskMode == "" && len(h.AskEnv) == 0 {
-			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
+			return store.Project{}, invalid("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)
 		}
 		if config.ModeGuarded(proj, h) && proj.Mode != "" && !h.Asks(proj.Mode) {
-			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))}
+			return store.Project{}, invalid("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))
 		}
 		if err := stopRefusal(q.ID, proj, h); err != nil {
 			return store.Project{}, err
@@ -1177,7 +1191,7 @@ func startRequest(w store.Workspace, q api.SessionStartParams) supervisor.StartR
 // terminalOutput reads a terminal for an attachment (Attachment.terminal),
 // when the prompt goes out.
 func (d *Daemon) terminalOutput(id string) (supervisor.TerminalOutput, error) {
-	t, err := d.terms.Get(id)
+	t, err := d.term(id)
 	if err != nil {
 		return supervisor.TerminalOutput{}, err
 	}

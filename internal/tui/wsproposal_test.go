@@ -12,6 +12,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 )
@@ -525,7 +526,8 @@ func TestWorkspaceProposalModeGuarded(t *testing.T) {
 
 	r.failWith(func(method, _ string) error {
 		if method == api.MWorkspaceAcceptProposal {
-			return &api.Error{Code: api.CodeApp, Message: `project shop asks before edits and commands (approvals = "ask"): start in plan or ask`}
+			return &api.Error{Code: api.CodeInvalidParams, Message: `project shop asks before edits and commands (approvals = "ask"): start in plan or ask`,
+				Msg: msg.New(msg.ProjectAsks, "project", "shop")}
 		}
 		return nil
 	})

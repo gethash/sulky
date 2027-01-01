@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
@@ -304,7 +303,7 @@ func (d *Daemon) editKeys(fn func(e *keyEdit)) error {
 			return nil, e.err
 		}
 		if _, err := config.Parse(e.cfg); err != nil {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+			return nil, invalidErr(err)
 		}
 		return e.cfg, nil
 	})
@@ -323,8 +322,4 @@ func fmtDuration(v time.Duration) string {
 		s = strings.TrimSuffix(s, "0m")
 	}
 	return s
-}
-
-func invalid(format string, a ...any) error {
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf(format, a...)}
 }

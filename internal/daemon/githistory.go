@@ -4,12 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/forge"
@@ -49,9 +47,6 @@ func (d *Daemon) workspaceHistory(ctx context.Context, c *api.Conn, p json.RawMe
 	var q api.WorkspaceHistoryParams
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
-	}
-	invalid := func(format string, a ...any) error {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf(format, a...)}
 	}
 	scope := workspace.LogScope(q.Scope)
 	switch scope {

@@ -7293,9 +7293,10 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var home: String
     public var keyStore: KeyStoreInfo?
     public var credentials: [CredentialCheck]
+    public var credentialsChecked: Bool
     public var items: [CheckItem]
 
-    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", keyStore: KeyStoreInfo? = nil, credentials: [CredentialCheck] = [], items: [CheckItem] = []) {
+    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", keyStore: KeyStoreInfo? = nil, credentials: [CredentialCheck] = [], credentialsChecked: Bool = false, items: [CheckItem] = []) {
         self.daemon = daemon
         self.api = api
         self.owner = owner
@@ -7306,6 +7307,7 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         self.home = home
         self.keyStore = keyStore
         self.credentials = credentials
+        self.credentialsChecked = credentialsChecked
         self.items = items
     }
 
@@ -7320,6 +7322,7 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         case home
         case keyStore = "key_store"
         case credentials
+        case credentialsChecked = "credentials_checked"
         case items
     }
 
@@ -7335,6 +7338,7 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
         keyStore = try c.decodeIfPresent(KeyStoreInfo.self, forKey: .keyStore)
         credentials = try c.decodeIfPresent([CredentialCheck].self, forKey: .credentials) ?? []
+        credentialsChecked = try c.decodeIfPresent(Bool.self, forKey: .credentialsChecked) ?? false
         items = try c.decodeIfPresent([CheckItem].self, forKey: .items) ?? []
     }
 }
@@ -10471,14 +10475,24 @@ public enum EventType {
     public static let sessionFiles = "session.files"
 }
 
-/// JSON-RPC error codes of the daemon besides the standard ones.
+/// Every JSON-RPC error code of the daemon, its own and the standard ones.
 public enum ErrorCode {
-    /// a method failed; error.data may hold what it got done (the result type)
+    /// a method failed; error.data may hold what it got done (the result type), only when it got something done
     public static let app = -32000
-    /// no such project, workspace, session or approval
+    /// the project, workspace, session, approval, terminal, repo or other thing the call named does not exist
     public static let notFound = -32004
-    /// the change would stop approval requests in a project with approvals = "ask": ask the person, then send it again with confirm
+    /// the change needs the person's say (it would stop approval requests in a project with approvals = "ask", remove a project with work in it, rewind files, purge an archive): ask the person, then send it again with confirm; a refusal confirm cannot lift never has this code
     public static let confirm = -32010
+    /// a request line that is no JSON
+    public static let parseError = -32700
+    /// a request over the size a daemon reads; the connection ends
+    public static let invalidRequest = -32600
+    /// the daemon does not know the method: it is older than the client
+    public static let methodNotFound = -32601
+    /// params that do not decode, or a call the daemon refuses as wrong; error.data may carry error_message
+    public static let invalidParams = -32602
+    /// a result that does not encode, or a handler that failed unexpectedly
+    public static let internalError = -32603
 }
 
 /// states of a session (InboxEntry.state may also be setupFailed)

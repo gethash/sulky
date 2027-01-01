@@ -115,6 +115,8 @@ struct FileLensesTests {
     /// it needs a newer one; any other error stays itself.
     @Test func olderDaemonForACommitsPatch() {
         #expect(CommitPatchUnavailable.olderDaemon(RPCError(code: RPCCode.invalidParams, message: "unknown scope \"commit\" (base, uncommitted, turn or session)")))
+        #expect(CommitPatchUnavailable.olderDaemon(RPCError(code: RPCCode.invalidParams, message: "reworded",
+            data: .object(["error_message": .object(["id": .string("unknown_scope"), "args": .object(["scope": .string("commit")])])]))))
         #expect(CommitPatchUnavailable.olderDaemon(RPCError(code: RPCCode.methodNotFound, message: "no such method")))
         #expect(!CommitPatchUnavailable.olderDaemon(RPCError(code: RPCCode.invalidParams, message: "scope commit needs a commit id")))
         #expect(!CommitPatchUnavailable.olderDaemon(URLError(.badURL)))

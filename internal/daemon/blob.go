@@ -15,7 +15,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
@@ -49,13 +48,13 @@ func (d *Daemon) registerBlobs() {
 // (workspace.OpenBlob, archivedFilePath), not a looser one.
 func (d *Daemon) blob(ctx context.Context, q api.WorkspaceBlobParams) (api.WorkspaceBlobResult, error) {
 	if q.Offset < 0 || q.Length < 0 {
-		return api.WorkspaceBlobResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: "offset and length cannot be negative"}
+		return api.WorkspaceBlobResult{}, invalid("offset and length cannot be negative")
 	}
 	if q.Length == 0 || q.Length > api.MaxBlobChunk {
 		q.Length = api.MaxBlobChunk
 	}
 	if q.Commit != "" && !commitID.MatchString(q.Commit) {
-		return api.WorkspaceBlobResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: "commit must be a commit id in hex"}
+		return api.WorkspaceBlobResult{}, invalid("commit must be a commit id in hex")
 	}
 	w, err := d.resolveWSHistory(q.Workspace)
 	if err != nil {
@@ -89,7 +88,7 @@ func (d *Daemon) snapshotBlob(ctx context.Context, w store.Workspace, q api.Work
 			return api.WorkspaceBlobResult{}, err
 		}
 	}
-	r, err := workspace.ResolveRepo(w, repo)
+	r, err := resolveRepo(w, repo)
 	if err != nil {
 		return api.WorkspaceBlobResult{}, err
 	}
@@ -119,7 +118,7 @@ func (d *Daemon) sessionImage(q api.SessionImageParams) (api.SessionImageResult,
 		return api.SessionImageResult{}, err
 	}
 	if q.Src == "" {
-		return api.SessionImageResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: "src is required"}
+		return api.SessionImageResult{}, invalid("src is required")
 	}
 	text, err := d.transcripts.messageAt(s.ID, d.opts.Layout.Events(s.ID), q.Seq)
 	if errors.Is(err, errNoMessage) {

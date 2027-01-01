@@ -8,7 +8,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/msg"
@@ -92,18 +91,15 @@ func (d *Daemon) projectArrange(ctx context.Context, c *api.Conn, p json.RawMess
 // checkArrange refuses what no layout can be made of and returns what to
 // write.
 func checkArrange(cfg *config.Config, q api.ProjectArrangeParams) (config.Sidebar, error) {
-	refuse := func(text string, m *msg.Message) error {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: text, Msg: m}
-	}
 	seen := map[string]bool{}
 	check := func(ids []string) error {
 		for _, id := range ids {
 			_, known := cfg.Project[id]
 			switch {
 			case !known:
-				return refuse(fmt.Sprintf("no project %q", id), msg.New(msg.ArrangeUnknownProject, "project", id))
+				return invalidMsg(fmt.Sprintf("no project %q", id), msg.New(msg.ArrangeUnknownProject, "project", id))
 			case seen[id]:
-				return refuse(fmt.Sprintf("project %q is in the layout twice", id), msg.New(msg.ArrangeProjectTwice, "project", id))
+				return invalidMsg(fmt.Sprintf("project %q is in the layout twice", id), msg.New(msg.ArrangeProjectTwice, "project", id))
 			}
 			seen[id] = true
 		}
@@ -118,11 +114,11 @@ func checkArrange(cfg *config.Config, q api.ProjectArrangeParams) (config.Sideba
 		name := strings.TrimSpace(g.Name)
 		switch {
 		case name == "":
-			return out, refuse("a group needs a name", msg.New(msg.ArrangeGroupEmpty))
+			return out, invalidMsg("a group needs a name", msg.New(msg.ArrangeGroupEmpty))
 		case utf8.RuneCountInString(name) > config.MaxGroupName:
-			return out, refuse(fmt.Sprintf("group name %q is longer than %d characters", name, config.MaxGroupName), msg.New(msg.ArrangeGroupTooLong, "name", name, "max", fmt.Sprint(config.MaxGroupName)))
+			return out, invalidMsg(fmt.Sprintf("group name %q is longer than %d characters", name, config.MaxGroupName), msg.New(msg.ArrangeGroupTooLong, "name", name, "max", fmt.Sprint(config.MaxGroupName)))
 		case names[name]:
-			return out, refuse(fmt.Sprintf("there are two groups named %q", name), msg.New(msg.ArrangeGroupTwice, "name", name))
+			return out, invalidMsg(fmt.Sprintf("there are two groups named %q", name), msg.New(msg.ArrangeGroupTwice, "name", name))
 		}
 		names[name] = true
 		if err := check(g.Projects); err != nil {

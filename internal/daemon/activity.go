@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/flight"
 	"github.com/gethash/sulky/internal/store"
@@ -115,9 +114,9 @@ func (d *Daemon) projectActivity(ctx context.Context, c *api.Conn, p json.RawMes
 	}
 	switch {
 	case !from.Before(to):
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "from must be before to"}
+		return nil, invalid("from must be before to")
 	case to.Sub(from) > maxActivityWindow:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "the window is longer than 31 days"}
+		return nil, invalid("the window is longer than 31 days")
 	}
 	spans, err := d.store.StateSpans(q.Project, from.UnixMilli(), to.UnixMilli())
 	if err != nil {

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/msg"
@@ -164,7 +163,7 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 		return nil, err
 	}
 	if old.ArchivedAt == 0 {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("workspace %s is not archived", old.Ref())}
+		return nil, invalid("workspace %s is not archived", old.Ref())
 	}
 	unlock, err := d.sup.LockWorkspace(ctx, old.ID)
 	if err != nil {
@@ -182,9 +181,7 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 	res := api.WorkspaceRestoreResult{Repos: []api.RestoredRepo{}}
 	if _, err := d.store.WorkspaceByName(old.ProjectID, name); err == nil {
 		res.SuggestedName, _ = d.ws.FreeName(old.ProjectID, name)
-		return res, &api.Error{Code: acp.CodeInvalidParams,
-			Message: fmt.Sprintf("workspace %s/%s exists: restore under another name (name), e.g. %s", old.ProjectID, name, res.SuggestedName),
-			Msg:     msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", res.SuggestedName)}
+		return res, invalidMsg(fmt.Sprintf("workspace %s/%s exists: restore under another name (name), e.g. %s", old.ProjectID, name, res.SuggestedName), msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", res.SuggestedName))
 	}
 	branch := strings.TrimSpace(q.Branch)
 	cq := api.WorkspaceCreateParams{Project: old.ProjectID, Name: name, Prompt: q.Prompt, Place: q.Place, Branch: branch}
@@ -239,10 +236,10 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 		var chosen interface{ ChosenBranch() bool }
 		if errors.As(err, &chosen) && chosen.ChosenBranch() {
 			res.SuggestedBranch, _ = d.ws.FreeBranch(old.ProjectID, branch)
-			return res, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v, e.g. %s", err, res.SuggestedBranch)}
+			return res, invalid("%v, e.g. %s", err, res.SuggestedBranch)
 		}
 		res.SuggestedName, _ = d.ws.FreeName(old.ProjectID, name)
-		return res, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v, e.g. %s", err, res.SuggestedName)}
+		return res, invalid("%v, e.g. %s", err, res.SuggestedName)
 	}
 	if q.DryRun {
 		w, err := d.ws.Preview(old.ProjectID, name, opt)
@@ -362,19 +359,19 @@ func (d *Daemon) purgeWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 	filter := q.All || q.ArchivedBefore != 0 || q.Project != ""
 	switch {
 	case q.Workspace != "" && filter:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge either one archive or by filter (all, archived_before, project), not both"}
+		return nil, invalid("purge either one archive or by filter (all, archived_before, project), not both")
 	case q.Workspace != "":
 	case q.All && q.ArchivedBefore != 0:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge all or those archived before a time, not both"}
+		return nil, invalid("purge all or those archived before a time, not both")
 	case q.ArchivedBefore < 0:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "archived_before must be a time (unix ms)"}
+		return nil, invalid("archived_before must be a time (unix ms)")
 	case q.All || q.ArchivedBefore > 0:
 		return d.purgeFiltered(ctx, q)
 	default:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge needs an archive, or all or archived_before"}
+		return nil, invalid("purge needs an archive, or all or archived_before")
 	}
 	if !q.Confirm {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purging archive history requires confirmation"}
+		return nil, &api.Error{Code: api.CodeConfirm, Message: "purging archive history requires confirmation"}
 	}
 	w, err := d.resolveRestore(q.Workspace)
 	if err != nil {
@@ -391,7 +388,7 @@ func (d *Daemon) purgeFiltered(ctx context.Context, q api.WorkspacePurgeParams) 
 	// A project gone from config.toml may still have archives in the store.
 	if q.Project != "" {
 		if _, err := d.store.Project(q.Project); err != nil {
-			return res, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("unknown project %q", q.Project)}
+			return res, noProject(q.Project)
 		}
 	}
 	wss, err := d.store.ArchivedWorkspaces(q.Project, q.ArchivedBefore, 0)
@@ -473,7 +470,7 @@ func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.Work
 		return nil, err
 	}
 	if w.ArchivedAt == 0 {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("workspace %s is not archived", w.Ref())}
+		return nil, invalid("workspace %s is not archived", w.Ref())
 	}
 	snap := d.snapLock(w.ID)
 	snap.Lock()

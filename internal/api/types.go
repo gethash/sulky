@@ -184,7 +184,11 @@ type SystemCheckResult struct {
 	// Credentials is the answer to SystemCheckParams.Credentials, one entry
 	// per git repository of each project; absent when not asked.
 	Credentials []CredentialCheck `json:"credentials,omitempty"`
-	Items       []CheckItem       `json:"items"`
+	// CredentialsChecked says the daemon ran the check asked for. A daemon
+	// that predates the param ignores it and leaves both out: without this
+	// a client would read "no repository" where nothing was looked at.
+	CredentialsChecked bool        `json:"credentials_checked,omitempty"`
+	Items              []CheckItem `json:"items"`
 }
 
 // KeyStoreInfo is the store `[daemon] key_store` resolved to.
@@ -1672,7 +1676,8 @@ type WorkspaceFileParams struct {
 // WorkspacePurgeParams explicitly confirms deletion of archived
 // workspaces' history and snapshots. It leaves branches intact.
 //
-// Workspace names one archive; without Confirm the call is refused.
+// Workspace names one archive; without Confirm the call is refused with
+// CodeConfirm.
 // Without Workspace a filter picks the archives: All, or those archived
 // before ArchivedBefore, optionally of one Project. A filter without
 // Confirm only reports what would go. ArchivedBefore is a point in time,

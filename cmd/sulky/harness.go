@@ -257,7 +257,7 @@ func doctorCmd() *cobra.Command {
 				return err
 			}
 			if credentials {
-				printCredentials(os.Stdout, r.Credentials)
+				printCredentials(os.Stdout, r)
 			}
 			if errs > 0 {
 				return fmt.Errorf("%d requirement(s) missing", errs)
@@ -271,8 +271,14 @@ func doctorCmd() *cobra.Command {
 
 // printCredentials is the section `sulky doctor --credentials` adds: one
 // line per repository, and for each that fails what to do.
-func printCredentials(out io.Writer, cs []api.CredentialCheck) {
+func printCredentials(out io.Writer, r api.SystemCheckResult) {
 	fmt.Fprintln(out)
+	if !r.CredentialsChecked {
+		// An older daemon drops the param: no answer is not "nothing found".
+		fmt.Fprintln(out, "push credentials: this daemon cannot check them – update it")
+		return
+	}
+	cs := r.Credentials
 	if len(cs) == 0 {
 		fmt.Fprintln(out, "push credentials: no git repository in any project")
 		return

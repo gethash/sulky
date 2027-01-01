@@ -24,6 +24,7 @@ import (
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/msg"
+	"github.com/gethash/sulky/internal/store"
 )
 
 // Version of the API contract. Clients read it with api.version when they
@@ -98,11 +99,26 @@ func (e *Error) Error() string { return e.Message }
 
 // Error codes beyond JSON-RPC's.
 const (
-	CodeApp      = -32000 // generic application error
+	CodeApp = -32000 // generic application error
+	// CodeNotFound: the project, workspace, session, approval, terminal,
+	// repo or other thing the call named does not exist.
 	CodeNotFound = -32004
-	// CodeConfirm: the change would stop approval requests in a project
-	// with approvals = "ask"; send it again with confirm to go ahead.
+	// CodeConfirm: the change needs the person's say (it would stop
+	// approval requests in a project with approvals = "ask", remove a
+	// project with work in it, rewind files, purge an archive); the same
+	// call with confirm goes ahead. A refusal confirm cannot lift is never
+	// CodeConfirm.
 	CodeConfirm = -32010
+)
+
+// The standard JSON-RPC codes the daemon answers with, named here so a
+// client finds every code it can get in one package.
+const (
+	CodeParseError     = acp.CodeParseError     // a request line that is no JSON
+	CodeInvalidRequest = acp.CodeInvalidRequest // a request over MaxRequest
+	CodeMethodNotFound = acp.CodeMethodNotFound // a method the daemon does not know: it is older than the client
+	CodeInvalidParams  = acp.CodeInvalidParams  // params that do not decode or a call the daemon refuses as wrong
+	CodeInternalError  = acp.CodeInternalError  // a result that does not encode, or a handler that panicked
 )
 
 type Server struct {
@@ -432,6 +448,9 @@ func (c *Conn) handle(ctx context.Context, m *acp.Message) {
 		var ae *Error
 		if errors.As(err, &ae) {
 			code = ae.Code
+		} else if errors.Is(err, store.ErrNotFound) {
+			// A row a handler looked up without mapping the miss itself.
+			code = CodeNotFound
 		}
 		resp.Error = &acp.Error{Code: code, Message: err.Error()}
 		// What a handler got done before it failed (e.g. the repos already
@@ -559,17 +578,14 @@ func decode(params json.RawMessage, v any) error {
 func Decode(params json.RawMessage, v any) error { return decode(params, v) }
 
 // partialData marshals a handler's result returned together with an error;
-// nil if there is none. A struct with every field at its zero value is none
-// either: it says nothing got done, which a client could not tell from
-// "this much got done".
+// nil if there is none. A zero value (a handler's `T{}, err`) is none
+// either: data goes out only when something was done, so a client that
+// decodes it as a partial result never reads an empty one as such.
 func partialData(result any) json.RawMessage {
 	if result == nil {
 		return nil
 	}
-	if v := reflect.ValueOf(result); (v.Kind() == reflect.Pointer || v.Kind() == reflect.Map || v.Kind() == reflect.Slice) && v.IsNil() {
-		return nil
-	}
-	if v := reflect.Indirect(reflect.ValueOf(result)); v.Kind() == reflect.Struct && v.IsZero() {
+	if v := reflect.ValueOf(result); v.IsZero() || (v.Kind() == reflect.Pointer || v.Kind() == reflect.Map || v.Kind() == reflect.Slice) && v.IsNil() {
 		return nil
 	}
 	b, err := json.Marshal(result)

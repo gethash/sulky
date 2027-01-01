@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -204,7 +203,7 @@ func appendPath(env []string, dir string) []string {
 func (d *Daemon) project(w store.Workspace) (config.Project, error) {
 	p, ok := d.config().Project[w.ProjectID]
 	if !ok {
-		return p, fmt.Errorf("project %q not in config", w.ProjectID)
+		return p, noProject(w.ProjectID)
 	}
 	return p, nil
 }
@@ -229,7 +228,7 @@ func (d *Daemon) createWorkspace(q api.WorkspaceCreateParams) (store.Workspace, 
 func (d *Daemon) createWorkspaceBy(q api.WorkspaceCreateParams, spawnedBy string) (store.Workspace, error) {
 	p, ok := d.config().Project[q.Project]
 	if !ok {
-		return store.Workspace{}, &api.Error{Code: api.CodeNotFound, Message: "unknown project " + q.Project}
+		return store.Workspace{}, noProject(q.Project)
 	}
 	derived := q.Name == ""
 	opt, err := d.createOptions(&q, p)
@@ -306,15 +305,14 @@ func (d *Daemon) nameTaken(err error, projectID, name string) error {
 	if ferr != nil {
 		return err
 	}
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v: choose another name, e.g. %s", err, free),
-		Msg: msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", free)}
+	return invalidMsg(fmt.Sprintf("%v: choose another name, e.g. %s", err, free), msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", free))
 }
 
 // previewWorkspace is workspace.create's dry run.
 func (d *Daemon) previewWorkspace(q api.WorkspaceCreateParams) (store.Workspace, error) {
 	p, ok := d.config().Project[q.Project]
 	if !ok {
-		return store.Workspace{}, &api.Error{Code: api.CodeNotFound, Message: "unknown project " + q.Project}
+		return store.Workspace{}, noProject(q.Project)
 	}
 	named := q.Name != ""
 	opt, err := d.createOptions(&q, p)
@@ -578,7 +576,7 @@ func (d *Daemon) registerRuntime() {
 		if q.Stop {
 			t, err := d.terms.Get(id)
 			if err != nil {
-				return nil, errors.New("run script is not running")
+				return nil, invalid("run script is not running")
 			}
 			t.Kill()
 			_, _ = t.Wait(5 * time.Second)
@@ -589,10 +587,10 @@ func (d *Daemon) registerRuntime() {
 			return nil, err
 		}
 		if proj.Run == "" {
-			return nil, fmt.Errorf("project %s has no run script (run = \"…\" in config.toml)", w.ProjectID)
+			return nil, invalid("project %s has no run script (run = \"…\" in config.toml)", w.ProjectID)
 		}
 		if w.State == store.WSSettingUp {
-			return nil, errors.New("setup is still running")
+			return nil, invalid("setup is still running")
 		}
 		t, err := d.terms.Start(terminal.Spec{WorkspaceID: w.ID, Name: "run", Command: shellCommand(proj.Run), Dir: w.Path, Env: d.envFor(w)}, q.Restart)
 		if err != nil {
@@ -706,7 +704,7 @@ func (d *Daemon) registerWorkspaceViews() {
 			return nil, err
 		}
 		if q.Context < 0 {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("context %d: lines of context cannot be negative (0: git's default)", q.Context)}
+			return nil, invalid("context %d: lines of context cannot be negative (0: git's default)", q.Context)
 		}
 		var path string
 		if q.Path != "" {
@@ -765,9 +763,9 @@ func onlyRepo(w store.Workspace, name string) (store.Workspace, error) {
 	if name == "" {
 		return w, nil
 	}
-	r, err := workspace.ResolveRepo(w, name)
+	r, err := resolveRepo(w, name)
 	if err != nil {
-		return w, &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+		return w, err
 	}
 	w.Repos = []store.WorkspaceRepo{r}
 	return w, nil
@@ -777,11 +775,10 @@ func onlyRepo(w store.Workspace, name string) (store.Workspace, error) {
 // each repo diffed; an absolute one must lie inside one of them, which
 // alone is diffed then. Neither may leave its repo.
 func diffPath(w store.Workspace, p string) (store.Workspace, string, error) {
-	invalid := func(err error) error { return &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()} }
 	if !filepath.IsAbs(p) {
 		c, err := workspace.CleanDiffPath(p)
 		if err != nil {
-			return w, "", invalid(err)
+			return w, "", invalidErr(err)
 		}
 		return w, c, nil
 	}
@@ -795,7 +792,7 @@ func diffPath(w store.Workspace, p string) (store.Workspace, string, error) {
 			return w, c, nil
 		}
 	}
-	return w, "", invalid(fmt.Errorf("path %q: in none of the repos diffed", p))
+	return w, "", invalid("path %q: in none of the repos diffed", p)
 }
 
 func (d *Daemon) registerTerminals() {
@@ -821,7 +818,7 @@ func (d *Daemon) registerTerminals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -847,7 +844,7 @@ func (d *Daemon) registerTerminals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -865,7 +862,7 @@ func (d *Daemon) registerTerminals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -893,19 +890,19 @@ func (d *Daemon) openTerminal(ctx context.Context, c *api.Conn, p json.RawMessag
 	}
 	script := scriptTerminal(q.Name)
 	if script && q.Command != "" {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%q is the name of the project's %s script; pick another name", q.Name, q.Name)}
+		return nil, invalid("%q is the name of the project's %s script; pick another name", q.Name, q.Name)
 	}
 	if !script && !terminalName.MatchString(q.Name) {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("terminal name %q: letters, digits and . _ + - only, at most 40", q.Name)}
+		return nil, invalid("terminal name %q: letters, digits and . _ + - only, at most 40", q.Name)
 	}
 	if t, err := d.terms.Get(terminal.ID(w.ID, q.Name)); err == nil && (t.Running() || script) {
 		if t.Running() && q.Command != "" {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("the terminal %q still runs in %s", q.Name, w.Ref())}
+			return nil, invalid("the terminal %q still runs in %s", q.Name, w.Ref())
 		}
 		return t.Info(), nil // existing (also finished setup/run terminals for their output)
 	}
 	if script {
-		return nil, fmt.Errorf("no %q terminal in %s", q.Name, w.Ref())
+		return nil, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no %q terminal in %s", q.Name, w.Ref())}
 	}
 	// Any other name is a login shell of its own (the drawer's +), or
 	// runs command in one and ends with its exit code (the composer's !).
@@ -931,7 +928,7 @@ func (d *Daemon) attachTerminal(ctx context.Context, c *api.Conn, p json.RawMess
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
-	t, err := d.terms.Get(q.ID)
+	t, err := d.term(q.ID)
 	if err != nil {
 		return nil, err
 	}

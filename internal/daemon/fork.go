@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -42,7 +41,7 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 		return out, err
 	}
 	if q.BeforeFirst && q.AfterTurn != 0 {
-		return out, &api.Error{Code: acp.CodeInvalidParams, Message: "before_first goes back to before the first turn: leave after_turn out"}
+		return out, invalid("before_first goes back to before the first turn: leave after_turn out")
 	}
 	to := fmt.Sprintf("the end of turn %d", q.AfterTurn)
 	if q.BeforeFirst {
@@ -51,7 +50,7 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 	var target map[string]string
 	if files {
 		if q.AfterTurn <= 0 && !q.BeforeFirst {
-			return out, &api.Error{Code: acp.CodeInvalidParams, Message: "files need after_turn (the turn whose end the files go back to) or before_first"}
+			return out, invalid("files need after_turn (the turn whose end the files go back to) or before_first")
 		}
 		if err := d.forkSharedRefusal(ws); err != nil {
 			return out, err

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -56,9 +55,6 @@ func (d *Daemon) planner(session string) (store.Session, store.Workspace, config
 		return store.Session{}, store.Workspace{}, config.Project{}, invalid("session required")
 	}
 	s, err := d.resolveSession(api.Target{Session: session})
-	if errors.Is(err, store.ErrNotFound) {
-		return s, store.Workspace{}, config.Project{}, &api.Error{Code: api.CodeNotFound, Message: "no session " + session}
-	}
 	if err != nil {
 		return s, store.Workspace{}, config.Project{}, err
 	}
@@ -202,8 +198,8 @@ func (d *Daemon) checkSpawn(ctx context.Context, planner store.Workspace, proj c
 			return invalid("harness %s has no stop %q", hname, req.Stop)
 		}
 		if proj.Approvals == "ask" && !config.StopAsks(req.Stop) {
-			return invalid("project %s asks before edits and commands (approvals = \"ask\"): start in %s or %s",
-				planner.ProjectID, config.StopPlan, config.StopAsk)
+			return invalidMsg(fmt.Sprintf("project %s asks before edits and commands (approvals = \"ask\"): start in %s or %s",
+				planner.ProjectID, config.StopPlan, config.StopAsk), msg.New(msg.ProjectAsks, "project", planner.ProjectID))
 		}
 	}
 	if err := d.sup.CheckStart(planner, hname, req.Model, req.Effort); err != nil {
@@ -344,9 +340,7 @@ func (d *Daemon) acceptOne(ctx context.Context, q api.WorkspaceAcceptProposalPar
 		// The person decided: what an archived workspace proposed is
 		// declined only, so nothing starts that nobody plans for.
 		putBack()
-		return accepted{}, &api.Error{Code: acp.CodeInvalidParams,
-			Message: fmt.Sprintf("%s, which proposed this workspace, was archived: the proposal can only be declined", planner.Ref()),
-			Msg:     msg.New(msg.PlannerArchived, "workspace", planner.Ref())}
+		return accepted{}, invalidMsg(fmt.Sprintf("%s, which proposed this workspace, was archived: the proposal can only be declined", planner.Ref()), msg.New(msg.PlannerArchived, "workspace", planner.Ref()))
 	}
 	proj, err := d.project(planner)
 	if err == nil {
@@ -386,7 +380,7 @@ func (d *Daemon) acceptProposals(ctx context.Context, c *api.Conn, p json.RawMes
 	ids := q.Proposals
 	switch {
 	case len(ids) > 0 && q.From != "":
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "give proposals or from, not both"}
+		return nil, invalid("give proposals or from, not both")
 	case q.From != "":
 		planner, err := d.resolveWS(q.From)
 		if err != nil {
@@ -403,7 +397,7 @@ func (d *Daemon) acceptProposals(ctx context.Context, c *api.Conn, p json.RawMes
 			return nil, &api.Error{Code: api.CodeNotFound, Message: planner.Ref() + " has no open workspace proposals"}
 		}
 	case len(ids) == 0:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "give the proposals to start, or from: a planner workspace"}
+		return nil, invalid("give the proposals to start, or from: a planner workspace")
 	}
 	res := api.WorkspaceAcceptProposalsResult{Items: []api.WorkspaceAcceptProposalsItem{}}
 	var order []string // proposing sessions, in the order they first got a workspace
@@ -458,9 +452,7 @@ func (d *Daemon) tellProposer(s store.Session, text string) error {
 	if s.EndedAt != 0 {
 		latest, err := d.store.LatestSession(s.WorkspaceID)
 		if err != nil || latest.EndedAt != 0 {
-			return &api.Error{Code: acp.CodeInvalidParams,
-				Message: fmt.Sprintf("the session that proposed it (%s) has ended: decline without a reason, or reclaim it first", s.ID),
-				Msg:     msg.New(msg.ProposerEnded, "session", s.ID)}
+			return invalidMsg(fmt.Sprintf("the session that proposed it (%s) has ended: decline without a reason, or reclaim it first", s.ID), msg.New(msg.ProposerEnded, "session", s.ID))
 		}
 		s = latest
 	}
@@ -634,9 +626,6 @@ func (d *Daemon) promptSender(target store.Session, from string) (*attention.Ent
 		return nil, nil
 	}
 	f, err := d.resolveSession(api.Target{Session: from})
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, invalid("no session %s to send the prompt as", from)
-	}
 	if err != nil {
 		return nil, err
 	}

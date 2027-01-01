@@ -86,7 +86,7 @@ func (s *termSizes) minLocked(id string) (rows, cols uint16) {
 
 // resizeFor records c's size and resizes the PTY to the smallest size.
 func (d *Daemon) resizeFor(c *api.Conn, id string, rows, cols uint16) (api.TerminalResizeResult, error) {
-	t, err := d.terms.Get(id)
+	t, err := d.term(id)
 	if err != nil {
 		return api.TerminalResizeResult{}, err
 	}

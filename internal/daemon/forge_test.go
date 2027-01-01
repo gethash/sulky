@@ -1006,7 +1006,7 @@ command = %q
 			t.Fatalf("prune of project multi lists %s", it.Workspace)
 		}
 	}
-	if err := e.call(api.MWorkspacePrune, api.WorkspacePruneParams{Project: "nope"}, nil); err == nil || !strings.Contains(err.Error(), `unknown project "nope"`) {
+	if err := e.call(api.MWorkspacePrune, api.WorkspacePruneParams{Project: "nope"}, nil); err == nil || !strings.Contains(err.Error(), `no project "nope"`) {
 		t.Fatalf("prune of an unknown project: %v", err)
 	}
 	for _, age := range []string{"0.5d", "106752d"} {

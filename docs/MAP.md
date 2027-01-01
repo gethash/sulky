@@ -44,6 +44,7 @@ Tests:
 Where: `internal/daemon/`
 
 - `daemon.go` – `Run`, lock, reload, core handlers
+- `errors.go` – the API's error shapes, one helper per kind: `invalid`, `noSession`, `noProject`, `noApproval`, `noTerminal` (`d.term`), `resolveRepo`; `errors_test.go` checks a code per kind across handlers
 - `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
 - `places.go` – a new workspace's place, name, branch; the word and the first prompt's branch name of a workspace created with nothing typed (`nameFromFirstPrompt`, tested in `autoname_test.go`)
 - `createmany.go` – one workspace in several projects or a sidebar group

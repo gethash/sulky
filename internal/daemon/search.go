@@ -7,7 +7,6 @@ import (
 	"os"
 	"sync"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -283,7 +282,7 @@ func (d *Daemon) registerSearch() {
 		}
 		hits, err := d.store.Search(ctx, sq)
 		if errors.Is(err, store.ErrEmptyQuery) {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "the search has no words to look for"}
+			return nil, invalid("the search has no words to look for")
 		}
 		if err != nil {
 			return nil, err

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -305,16 +304,15 @@ func (d *Daemon) registerInbox() {
 			return nil, err
 		}
 		h := store.InboxHold{Entry: e.ID, Kind: store.HoldSnooze, Since: e.Since, UntilKind: q.Until}
-		bad := func(msg string) error { return &api.Error{Code: acp.CodeInvalidParams, Message: msg} }
 		switch q.Until {
 		case api.UntilReset:
 			if e.State != attention.RateLimited || e.RateLimitResetsAt == 0 {
-				return nil, bad("only a rate-limited session that knows when the limit ends can wait for the reset")
+				return nil, invalid("only a rate-limited session that knows when the limit ends can wait for the reset")
 			}
 			h.UntilAt = e.RateLimitResetsAt
 		case api.UntilChecks:
 			if !holdWorld(rows).checks[e.ID] {
-				return nil, bad("no checks run on the workspace's pull request")
+				return nil, invalid("no checks run on the workspace's pull request")
 			}
 		case api.UntilSession:
 			s, err := d.resolveSession(api.Target{Session: q.Session})
@@ -322,19 +320,19 @@ func (d *Daemon) registerInbox() {
 				return nil, err
 			}
 			if s.ID == e.SessionID {
-				return nil, bad("an entry cannot wait for its own session")
+				return nil, invalid("an entry cannot wait for its own session")
 			}
 			if s.EndedAt != 0 || !sessionBusy(s.State) {
-				return nil, bad("session " + s.ID + " is not working; nothing to wait for")
+				return nil, invalid("session %s is not working; nothing to wait for", s.ID)
 			}
 			h.UntilRef = s.ID
 		case api.UntilTime:
 			if q.At <= time.Now().Unix() {
-				return nil, bad("the time to snooze until has passed")
+				return nil, invalid("the time to snooze until has passed")
 			}
 			h.UntilAt = q.At
 		default:
-			return nil, bad(`until must be "reset", "checks", "session" or "time"`)
+			return nil, invalid(`until must be "reset", "checks", "session" or "time"`)
 		}
 		if err := d.store.SetInboxHold(h); err != nil {
 			return nil, err

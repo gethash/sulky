@@ -17,7 +17,6 @@ import (
 	// tz and leave the Usage window empty.
 	_ "time/tzdata"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
@@ -56,12 +55,12 @@ func (d *Daemon) registerSettings() {
 		}
 		loc, err := time.LoadLocation(q.TZ) // "": UTC
 		if err != nil || q.TZ == "Local" {  // Local would be the daemon's zone, not the client's
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("unknown time zone %q", q.TZ)}
+			return nil, invalid("unknown time zone %q", q.TZ)
 		}
 		days := q.Days
 		switch {
 		case days < 0:
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("days must not be negative, not %d", days)}
+			return nil, invalid("days must not be negative, not %d", days)
 		case days == 0:
 			days = api.UsageDays
 		case days > api.MaxUsageDays:
@@ -97,7 +96,7 @@ func (d *Daemon) registerSettings() {
 			return nil, err
 		}
 		if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("repo path %s is not a directory", abs)}
+			return nil, invalid("repo path %s is not a directory", abs)
 		}
 		r := config.Repo{Name: q.Repo.Name, Path: abs, DefaultBranch: q.Repo.DefaultBranch}
 		if err := d.editRepos(q.Project, func(names []string, blocks []string) ([]string, error) {
@@ -237,19 +236,19 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 		cfg = e.cfg
 		parsed, err := config.Parse(cfg)
 		if err != nil {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+			return nil, invalidErr(err)
 		}
 		np, nh := parsed.Project[q.Project], parsed.Harness[parsed.Project[q.Project].Harness]
 		// approvals = "ask" needs a harness that can be made to ask (checked
 		// when this change touches it: a name change must not fail over a
 		// file written by hand).
 		if (q.Approvals != nil || q.Harness != nil) && np.Approvals == "ask" && nh.AskMode == "" && len(nh.AskEnv) == 0 {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", np.Harness)}
+			return nil, invalid("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", np.Harness)
 		}
 		// A guarded project's default mode must ask; leaving the asking
 		// modes is a confirmed switch of a running session, never a default.
 		if config.ModeGuarded(np, nh) && np.Mode != "" && !nh.Asks(np.Mode) {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", np.Mode, q.Project, strings.Join(nh.AskModes, ", "))}
+			return nil, invalid("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", np.Mode, q.Project, strings.Join(nh.AskModes, ", "))
 		}
 		if err := stopRefusal(q.Project, np, nh); err != nil {
 			return nil, err
@@ -257,7 +256,7 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 		// copy_files are copied into each new worktree: they stay inside it.
 		for _, f := range np.CopyFiles {
 			if c := filepath.Clean(f); filepath.IsAbs(f) || c == ".." || strings.HasPrefix(c, "../") {
-				return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("copy_files entry %q must be a path inside the repo", f)}
+				return nil, invalid("copy_files entry %q must be a path inside the repo", f)
 			}
 		}
 		// Ending the guard is the person's decision: confirm.
@@ -287,10 +286,10 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 // project.update share it.
 func stopRefusal(id string, np config.Project, nh config.Harness) error {
 	if np.Approvals == "ask" && np.Stop != "" && !config.StopAsks(np.Stop) {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("stop %q answers permission requests itself, and project %s has approvals = \"ask\" (stops that ask: plan, ask)", np.Stop, id)}
+		return invalid("stop %q answers permission requests itself, and project %s has approvals = \"ask\" (stops that ask: plan, ask)", np.Stop, id)
 	}
 	if np.Stop != "" && len(nh.StopSettings(np.Stop)) == 0 {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has no stop %q", np.Harness, np.Stop)}
+		return invalid("harness %s has no stop %q", np.Harness, np.Stop)
 	}
 	return nil
 }
@@ -469,7 +468,7 @@ func (d *Daemon) harnessKey(p json.RawMessage, store bool) (api.HarnessInfo, err
 	if store {
 		key := strings.TrimSpace(q.Key)
 		if key == "" || strings.ContainsAny(key, "\r\n") {
-			return api.HarnessInfo{}, &api.Error{Code: acp.CodeInvalidParams, Message: "the key must be one non-empty line"}
+			return api.HarnessInfo{}, invalid("the key must be one non-empty line")
 		}
 		if err := d.keys.Set(harness.KeychainService, q.Name, key); err != nil {
 			return api.HarnessInfo{}, err
@@ -493,7 +492,7 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 	host := strings.ToLower(strings.TrimSpace(q.Host))
 	tok := strings.TrimSpace(q.Token)
 	if store && (tok == "" || strings.ContainsAny(tok, "\r\n")) {
-		return api.ForgeStatusResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: "the token must be one non-empty line"}
+		return api.ForgeStatusResult{}, invalid("the token must be one non-empty line")
 	}
 	acct, err := d.forgeAccount(q.Forge, host)
 	if err != nil && store && host != "" && d.config().Forge.Kind(host) == "" {
@@ -503,7 +502,7 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 		acct, err = d.forgeAccount(q.Forge, host)
 	}
 	if err != nil {
-		return api.ForgeStatusResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+		return api.ForgeStatusResult{}, invalidErr(err)
 	}
 	if store {
 		if err := d.keys.Set(harness.KeychainService, acct.keychainAccount(), tok); err != nil {
@@ -525,10 +524,10 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 func (d *Daemon) addForgeHost(kind, host string) error {
 	hf, ok := d.config().Forge.Hosted(kind)
 	if !ok {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("forge %s has no hosts to add (github, gitlab or forgejo; GitHub Enterprise: [forge.github] hosts and api_url)", kind)}
+		return invalid("forge %s has no hosts to add (github, gitlab or forgejo; GitHub Enterprise: [forge.github] hosts and api_url)", kind)
 	}
 	if hf.APIURL != "" {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("forge.%s has an api_url for one host – add %s to the config by hand", kind, host)}
+		return invalid("forge.%s has an api_url for one host – add %s to the config by hand", kind, host)
 	}
 	// The list is read from the file inside the edit: a host added by hand
 	// since the last reload, or by a concurrent call, stays.

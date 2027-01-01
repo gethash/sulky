@@ -178,7 +178,7 @@ func (d *Daemon) uploadBegin(ctx context.Context, c *api.Conn, p json.RawMessage
 		return nil, err
 	}
 	if fi, err := os.Stat(w.Path); err != nil || !fi.IsDir() {
-		return nil, fmt.Errorf("workspace %s has no folder at %s", w.Ref(), w.Path)
+		return nil, uploadErr(fmt.Sprintf("workspace %s has no folder at %s", w.Ref(), w.Path), msg.New(msg.UploadNoFolder, "workspace", w.Ref(), "path", w.Path))
 	}
 
 	unlock := d.uploads.lockFolder(w.Path)
@@ -207,7 +207,7 @@ func (d *Daemon) uploadBegin(ctx context.Context, c *api.Conn, p json.RawMessage
 			msg.New(msg.UploadQuota, "workspace", w.Ref(), "free", strconv.FormatInt(max(free, 0), 10), "limit", strconv.FormatInt(quota, 10)))
 	}
 	if open >= uploadsInFlight {
-		return nil, fmt.Errorf("%s has %d uploads open already; finish or abort one first", w.Ref(), open)
+		return nil, uploadErr(fmt.Sprintf("%s has %d uploads open already; finish or abort one first", w.Ref(), open), msg.New(msg.UploadsBusy, "workspace", w.Ref(), "open", strconv.Itoa(open)))
 	}
 	id := ids.New()
 	f, err := folder.Create(upload.PartName(id))
@@ -246,7 +246,9 @@ func (d *Daemon) uploadPut(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	if u.closed {
 		return nil, uploadGone(q.ID)
 	}
-	res := api.UploadPutResult{Received: u.received}
+	// A pointer: received 0 is news too (start there), and partial data
+	// that is a zero value does not go out.
+	res := &api.UploadPutResult{Received: u.received}
 	switch {
 	case q.Offset != u.received:
 		return res, invalid("chunk at offset %d, but the upload holds %d bytes; continue there", q.Offset, u.received)
@@ -278,7 +280,7 @@ func (d *Daemon) uploadCommit(ctx context.Context, c *api.Conn, p json.RawMessag
 		return nil, uploadGone(q.ID)
 	}
 	if u.received != u.size {
-		return api.UploadPutResult{Received: u.received}, invalid("upload %s holds %d of %d bytes; put the rest first", u.name, u.received, u.size)
+		return &api.UploadPutResult{Received: u.received}, invalid("upload %s holds %d of %d bytes; put the rest first", u.name, u.received, u.size)
 	}
 	if subtle.ConstantTimeCompare(u.h.Sum(nil), u.want) != 1 {
 		d.dropUpload(u)

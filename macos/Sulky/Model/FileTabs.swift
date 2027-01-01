@@ -127,10 +127,12 @@ struct CommitPatchUnavailable: LocalizedError {
         String(localized: "This daemon cannot show one commit's patch yet.", comment: "Files: a commit's tab while the daemon serves no patch of a single commit")
     }
 
-    /// The daemon's answer to a scope it does not know.
+    /// The daemon's answer to a scope it does not know: `unknown_scope`,
+    /// or, from daemons released before that id, the words alone.
     static func olderDaemon(_ error: any Error) -> Bool {
         guard case .rpc(let e) = SulkyError(error) else { return false }
-        return e.isMethodNotFound || (e.code == RPCCode.invalidParams && e.message.hasPrefix("unknown scope"))
+        return e.isMethodNotFound || (e.code == RPCCode.invalidParams
+            && (e.errorMessage?.id == "unknown_scope" || e.message.hasPrefix("unknown scope")))
     }
 }
 

@@ -55,7 +55,7 @@ func (d *Daemon) registerSystem() {
 		machineID, home := hostid.Identity()
 		res := api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, KeyStore: &ks, Items: items}
 		if q.Credentials {
-			res.Credentials = d.checkCredentials(ctx)
+			res.Credentials, res.CredentialsChecked = d.checkCredentials(ctx), true
 		}
 		return res, nil
 	})

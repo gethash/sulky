@@ -400,7 +400,7 @@ func (d *Daemon) trailers(w store.Workspace) []string {
 func (d *Daemon) sessionTrailers(w store.Workspace, id string) ([]string, error) {
 	s, err := d.store.Session(id)
 	if err != nil {
-		return nil, &api.Error{Code: api.CodeNotFound, Message: "session " + id + ": not found"}
+		return nil, noSession(id)
 	}
 	if s.WorkspaceID != w.ID {
 		return nil, invalid("session %s does not work in %s", id, w.Ref())
@@ -1492,7 +1492,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	projects := d.config().ProjectOrder()
 	if q.Project != "" {
 		if _, ok := d.config().Project[q.Project]; !ok {
-			return nil, fmt.Errorf("unknown project %q", q.Project)
+			return nil, noProject(q.Project)
 		}
 		projects = []string{q.Project}
 	}

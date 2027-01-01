@@ -16,6 +16,7 @@ import (
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/msg"
+	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/testenv"
 )
 
@@ -383,26 +384,6 @@ func TestMethodsAreSorted(t *testing.T) {
 	}
 }
 
-// A handler's zero struct returned with an error is no partial result:
-// "nothing got done" must not look like a result to decode.
-func TestPartialDataSkipsZero(t *testing.T) {
-	type res struct {
-		Name  string   `json:"name"`
-		Hosts []string `json:"hosts"`
-	}
-	for name, zero := range map[string]any{"value": res{}, "pointer": &res{}, "nil": nil, "nil pointer": (*res)(nil), "empty object": struct{}{}} {
-		if d := partialData(zero); d != nil {
-			t.Errorf("%s: data %s", name, d)
-		}
-	}
-	if d := partialData(res{Name: "x"}); string(d) != `{"name":"x","hosts":null}` {
-		t.Errorf("a partial result: %s", d)
-	}
-	if d := partialData(&res{Hosts: []string{"h"}}); d == nil {
-		t.Error("a partial result through a pointer dropped")
-	}
-}
-
 // An error's message goes out in its data, beside a partial result or on
 // its own; a partial result that is no object keeps its shape.
 func TestErrorMessageInData(t *testing.T) {
@@ -456,5 +437,52 @@ func TestCompatible(t *testing.T) {
 	}
 	if err := CheckVersion(VersionResult{API: MinDaemonVersion - 1}); err == nil || !strings.Contains(err.Error(), "update the daemon") {
 		t.Errorf("a daemon before this client: %v", err)
+	}
+}
+
+// Error data goes out only when a handler got something done: a zero
+// value returned beside the error (`T{}, err`) is none, a pointer to one
+// still is (its zero fields are news).
+func TestPartialDataSkipsZero(t *testing.T) {
+	type res struct {
+		Name  string   `json:"name"`
+		Hosts []string `json:"hosts"`
+	}
+	type held struct {
+		Received int64 `json:"received"`
+	}
+	for _, c := range []struct {
+		result any
+		want   string
+	}{
+		{nil, ""},
+		{res{}, ""},
+		{(*res)(nil), ""},
+		{res{Name: "x"}, `{"name":"x","hosts":null}`},
+		{&held{}, `{"received":0}`},
+		{struct{}{}, ""},
+	} {
+		if got := string(partialData(c.result)); got != c.want {
+			t.Errorf("%#v: %q, want %q", c.result, got, c.want)
+		}
+	}
+}
+
+// A store row a handler looked up without mapping the miss answers
+// CodeNotFound, not the generic CodeApp.
+func TestStoreNotFoundIsNotFound(t *testing.T) {
+	sock := serve(t, bus.New(), map[string]Handler{
+		"row": func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
+			return nil, fmt.Errorf("session %q: %w", "x", store.ErrNotFound)
+		},
+	})
+	c, err := Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var ae *Error
+	if err := c.Call(context.Background(), "row", nil, nil); !errors.As(err, &ae) || ae.Code != CodeNotFound {
+		t.Fatalf("store miss: %v", err)
 	}
 }

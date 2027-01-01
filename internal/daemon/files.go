@@ -56,7 +56,7 @@ func (d *Daemon) registerFiles() {
 		}
 		repos := w.Repos
 		if q.Repo != "" {
-			r, err := workspace.ResolveRepo(w, q.Repo)
+			r, err := resolveRepo(w, q.Repo)
 			if err != nil {
 				return nil, err
 			}
@@ -343,7 +343,7 @@ func (d *Daemon) markSeen(w store.Workspace, seen seenFiles, repoID func(e works
 func (d *Daemon) listFiles(w store.Workspace, q api.WorkspaceFilesParams) (api.WorkspaceFilesResult, error) {
 	seen := d.agentSeen(w)
 	if q.Query == "" && q.Limit <= 0 {
-		r, err := workspace.ResolveRepo(w, q.Repo)
+		r, err := resolveRepo(w, q.Repo)
 		if err != nil {
 			return api.WorkspaceFilesResult{}, err
 		}
@@ -357,7 +357,7 @@ func (d *Daemon) listFiles(w store.Workspace, q api.WorkspaceFilesParams) (api.W
 	}
 	repo := ""
 	if q.Repo != "" {
-		r, err := workspace.ResolveRepo(w, q.Repo)
+		r, err := resolveRepo(w, q.Repo)
 		if err != nil {
 			return api.WorkspaceFilesResult{}, err
 		}
@@ -434,7 +434,7 @@ func (d *Daemon) archivedFiles(ctx context.Context, w store.Workspace, q api.Wor
 	if q.Query != "" || q.Limit > 0 {
 		repo := ""
 		if q.Repo != "" {
-			r, err := workspace.ResolveRepo(w, q.Repo)
+			r, err := resolveRepo(w, q.Repo)
 			if err != nil {
 				return api.WorkspaceFilesResult{}, err
 			}
@@ -444,7 +444,7 @@ func (d *Daemon) archivedFiles(ctx context.Context, w store.Workspace, q api.Wor
 		entries := ix.Search(workspace.SearchOptions{Query: q.Query, Limit: q.Limit, Repo: repo})
 		return api.WorkspaceFilesResult{Repo: repo, Entries: entries, Truncated: ix.Truncated}, err
 	}
-	r, err := workspace.ResolveRepo(w, q.Repo)
+	r, err := resolveRepo(w, q.Repo)
 	if err != nil {
 		return api.WorkspaceFilesResult{}, err
 	}
@@ -468,7 +468,7 @@ func (d *Daemon) archivedFile(ctx context.Context, w store.Workspace, q api.Work
 	if err != nil {
 		return workspace.FileContent{}, err
 	}
-	r, err := workspace.ResolveRepo(w, repo)
+	r, err := resolveRepo(w, repo)
 	if err != nil {
 		return workspace.FileContent{}, err
 	}
@@ -501,7 +501,7 @@ func archivedCommit(sn store.Snapshot, r store.WorkspaceRepo) (string, error) {
 // the project's checkout we use to read its Git objects.
 func archivedFilePath(w store.Workspace, repo, path string) (string, string, error) {
 	if !filepath.IsAbs(path) {
-		r, err := workspace.ResolveRepo(w, repo)
+		r, err := resolveRepo(w, repo)
 		if err != nil {
 			return "", "", err
 		}
