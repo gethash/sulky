@@ -546,19 +546,17 @@ func Push(r store.WorkspaceRepo) error {
 		return fmt.Errorf("%s: no branch", r.RepoID)
 	}
 	ref := "refs/heads/" + r.Branch
-	o, e, err := gitExec(r.Path, "", pushEnv, "push", "-u", "origin", ref+":"+ref)
+	// remoteEnv reports in English, so pushRejected can read it.
+	o, e, err := gitExec(r.Path, "", remoteEnv(r.Path), "push", "-u", "origin", ref+":"+ref)
 	if err != nil {
 		detail := strings.TrimSpace(o + e)
 		if pushRejected(detail) {
 			return &PushRejected{Repo: r.RepoID, Branch: r.Branch, Detail: detail, err: err}
 		}
-		return fmt.Errorf("%s: git push: %v: %s", r.RepoID, err, detail)
+		return fmt.Errorf("%s: git push: %v: %s%s", r.RepoID, err, detail, credentialHint(detail, err, r.Path))
 	}
 	return nil
 }
-
-// pushEnv makes git push report in English, so pushRejected can read it.
-var pushEnv = []string{"LC_ALL=C"}
 
 // RemoteOnly says how origin's copy of the branch differs from the local
 // one after a rejected push: commits is how many commits origin has that
@@ -582,8 +580,8 @@ func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) 
 			lock = common
 		}
 		defer lockRepo(lock)()
-		if o, err := gitOut(r.Path, fetchArgs("+refs/heads/"+r.Branch+":"+remote)...); err != nil {
-			return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+		if o, err := gitRemoteOut(r.Path, fetchArgs("+refs/heads/"+r.Branch+":"+remote)...); err != nil {
+			return fmt.Errorf("%s: git fetch: %v: %s%s", r.RepoID, err, strings.TrimSpace(o), credentialHint(o, err, r.Path))
 		}
 		return nil
 	}(); err != nil {
@@ -618,6 +616,16 @@ func fetchArgs(refspec string) []string {
 	return append(slices.Clip(hooksOff), "fetch", "--no-recurse-submodules", "--no-prune", "--no-prune-tags", "--refmap=", "origin", refspec)
 }
 
+// gitRemoteOut is gitOut for a call that talks to a remote: with remoteEnv,
+// so nothing prompts.
+func gitRemoteOut(dir string, args ...string) (string, error) {
+	out, errOut, err := gitExec(dir, "", remoteEnv(dir), args...)
+	if err != nil {
+		return out + errOut, err
+	}
+	return out, nil
+}
+
 // ErrNoOrigin is what Fetch returns for a repo without a remote "origin"
 // (wrapped: test it with errors.Is).
 var ErrNoOrigin = errors.New(`no remote "origin"`)
@@ -643,8 +651,8 @@ func Fetch(r store.WorkspaceRepo) error {
 		lock = common
 	}
 	defer lockRepo(lock)()
-	if o, err := gitOut(r.Path, fetchArgs("+refs/heads/*:refs/remotes/origin/*")...); err != nil {
-		return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+	if o, err := gitRemoteOut(r.Path, fetchArgs("+refs/heads/*:refs/remotes/origin/*")...); err != nil {
+		return fmt.Errorf("%s: git fetch: %v: %s%s", r.RepoID, err, strings.TrimSpace(o), credentialHint(o, err, r.Path))
 	}
 	forgetMissing(r.Path) // commits it brought are no longer missing
 	return nil

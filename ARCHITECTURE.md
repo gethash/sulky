@@ -412,7 +412,7 @@ A workspace has one of three kinds (`store.Workspace.Kind`): `main`, `worktree` 
   - Sizes are per connection (`daemon.termSizes`): the PTY takes the smallest rows and columns among the connections that sent `terminal.resize`, and a connection's size goes when it detaches or closes. The shim keeps its one `resize` op; nothing in its protocol changed but the added field.
 
 **git and repo code.** An agent can write to a repo's `.git/config`, so background reads must not run code from it.
-- All of sulky's git calls go through `workspace.gitRun`. It switches off fsmonitor, signature checks in `log`/`reflog` and credential prompts, and sets a timeout. Diffs run with `--no-ext-diff --no-textconv`.
+- All of sulky's git calls go through `workspace.gitRun`. It switches off fsmonitor, signature checks in `log`/`reflog` and credential prompts (push, fetch, clone and the access check also silence askpass programs, Git Credential Manager and ssh), and sets a timeout. Diffs run with `--no-ext-diff --no-textconv`.
 - Reads of the working tree (status, diff) go through `workspace.gitRead`. `filtersOff` lists every configured filter driver and switches each off for that call; git has no single switch for all of them.
   - The listing is kept per repo for 5 s (`filterTTL`, `internal/workspace/gitcache.go`), and taken again at once when the repo's config, its worktree config or the person's global config file changes (size, mtime, inode). A driver added only through an included or the system config can run for those 5 s.
 - Reads do not descend into submodules. A checked-out submodule makes a worktree count as changed.

@@ -324,7 +324,7 @@ Where: `internal/workspace/`
 - `files.go`
 - `filesearch.go` – index, grep
 - `blob.go` – `OpenBlob` (`ReadFile`'s rules for a download: a repo or the workspace's `.sulky/uploads`, no link, no hard link), `ReadBlob`/`SnapshotBlob` (a chunk and the whole file's hash, cached by `HashCache`)
-- `credcheck.go` – `RemoteAccess`: `git ls-remote origin` with every prompt off, classified ok, missing, passphrase, unreachable (`doctor --credentials`)
+- `credcheck.go` – `RemoteAccess`: `git ls-remote origin` with every prompt off, classified ok, missing, passphrase, unreachable (`doctor --credentials`); `remoteEnv`, the no-prompt environment of every remote git call (push, fetch, clone); `credentialHint`
 - `vcs.go` – commit, push (`PushRejected`), `RemoteOnly` (what origin has after a rejected push), fetch, conflicts, landed
 - `snapshot.go` – turn snapshots and archived file reads
 - `treestate.go` – a folder's picture around a shell call

@@ -173,7 +173,7 @@ func (d *Daemon) indexSession(ctx context.Context, id string) error {
 		for _, c := range b.States[:rest.ns] {
 			states = append(states, store.StateChange{Seq: c.Seq, TS: c.TS, State: c.State})
 		}
-		// Turns first: written again when the pass repeats, never lost.
+		// Turns first, on their own: rewritten when the pass repeats, never lost.
 		var turns []store.Turn
 		for _, t := range b.Turns[:rest.nt] {
 			turns = append(turns, storeTurn(t))
@@ -186,10 +186,9 @@ func (d *Daemon) indexSession(ctx context.Context, id string) error {
 		if err := d.store.AddTurns(id, turns, report); err != nil {
 			return err
 		}
-		if err := d.store.SetIndexPassState(id, rest.at); err != nil {
-			return err
-		}
-		if err := d.store.AddSearchDocs(id, docs, states, rest.seq, rest.end); err != nil {
+		// Docs, pass state and progress in one transaction: the next pass
+		// seeds its builder with the state at the progress, not a later one.
+		if err := d.store.AddSearchPass(id, docs, states, rest.at, rest.seq, rest.end); err != nil {
 			return err
 		}
 		if len(turns) > 0 || report != nil {

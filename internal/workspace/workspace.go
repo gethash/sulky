@@ -949,11 +949,17 @@ func (m *Manager) Create(projectID, name string, opt CreateOptions) (store.Works
 		if start != "" {
 			args = []string{"worktree", "add", "-b", wr.Branch, "--end-of-options", wr.Path, start}
 		}
+		// git makes the branch and the worktree first and reports a failing
+		// post-checkout hook, or a checkout that breaks, with a non-zero
+		// exit while both stay. So the repo counts as created before the
+		// call: rollback removes a worktree that is not there or not
+		// registered without harm, and deletes a branch only when this
+		// call was to make it (`-b` refuses one that exists).
+		created = append(created, wr)
 		if out, err := gitOut(r.Path, args...); err != nil {
 			rollback()
 			return w, fmt.Errorf("git worktree add in %s: %v: %s", r.Path, err, strings.TrimSpace(out))
 		}
-		created = append(created, wr)
 		if err := copyFiles(r.Path, wr.Path, opt.CopyFiles); err != nil {
 			rollback()
 			return w, fmt.Errorf("copy_files for %s: %w", r.Name, err)
