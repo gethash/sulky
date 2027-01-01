@@ -21,7 +21,7 @@ Codex starts with the model in `~/.codex/config.toml`; set the project's `model`
 
 ### Antigravity
 
-`antigravity` is Google's Antigravity CLI (`agy`), the successor of Gemini CLI, which Google ended for personal accounts in June 2026. Install it with `curl -fsSL https://antigravity.google/cli/install.sh | bash` (it lands in `~/.local/bin`, so that folder must be in the daemon's `PATH`: `sulky path --save` from a shell that finds `agy`), log in once with `agy acp --login`, and update it with `agy update` (it is not pinned; `sulky harness update` does not apply).
+`antigravity` is Google's Antigravity CLI (`agy`), the successor of Gemini CLI, which Google ended for personal accounts in June 2026. Install it with `curl -fsSL https://antigravity.google/cli/install.sh | bash` (it lands in `~/.local/bin`, so that folder must be in the daemon's `PATH`: `sulky path --save` from a shell that finds `agy`), log in once with `agy acp --login` (also on a Linux host, where Settings › Harnesses offers Log in on <host>; the login then lives in `~/.gemini/antigravity-cli/antigravity-oauth-token`), and update it with `agy update` (it is not pinned; `sulky harness update` does not apply).
 
 Its mode `auto` also ran a deletion without asking; like every `auto` stop it needs your confirmation under `approvals = "ask"`. Its plan windows come from `agy usage --json`. With an API key instead of the Google login, set `auth = "api_key"` and also `"modelProvider": "gemini"` in `~/.gemini/antigravity-cli/settings.json`; without that, Antigravity ignores `GEMINI_API_KEY`. Details: [docs/spikes/antigravity.md](../spikes/antigravity.md).
 
