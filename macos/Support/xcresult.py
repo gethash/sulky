@@ -52,7 +52,9 @@ def main():
 
     total = summary.get("totalTestCount", 0)
     print(f"tests  {summary.get('result', '?')}: {summary.get('passedTests', 0)} passed, "
-          f"{summary.get('failedTests', 0)} failed, {summary.get('skippedTests', 0)} skipped of {total}")
+          f"{summary.get('failedTests', 0)} failed, {summary.get('skippedTests', 0)} skipped"
+          + (f", {summary['expectedFailures']} expected failures" if summary.get("expectedFailures") else "")
+          + f" of {total}")
     if total == 0:
         print("tests  none ran: -only-testing selects whole suites (SulkyTests/<Suite>), not single functions")
     return 3 if summary.get("testFailures") else 0

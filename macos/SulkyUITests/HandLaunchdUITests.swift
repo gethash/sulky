@@ -21,6 +21,10 @@ final class HandLaunchdUITests: XCTestCase {
     nonisolated(unsafe) static var registered = false
     /// The sessions' fixture: a repo and the fake agent for ~/.sulky.
     nonisolated(unsafe) static var fixtureNote = ""
+    /// Why launchd refused the first start's helper, when it did for its
+    /// launch constraint (`launchConstraintKill`): the tests that need a
+    /// running daemon skip with it.
+    nonisolated(unsafe) static var refused: String?
 
     var home: String { NSHomeDirectory() + "/.sulky" }
     var socket: String { home + "/run/sulky.sock" }
@@ -146,6 +150,40 @@ final class HandLaunchdUITests: XCTestCase {
 
     var isRegistered: Bool { Self.registered || job() != nil }
 
+    /// The app's helper, beside this runner in the build's products.
+    var helperPath: String {
+        Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("sulky.app/Contents/Helpers/sulky").path
+    }
+
+    /// Whether the helper is signed ad hoc (no Team ID), as the UI test
+    /// builds are (`CODE_SIGN_IDENTITY=-`).
+    func helperIsAdHoc() -> Bool {
+        let r = sh("/usr/bin/codesign", ["-dv", helperPath])
+        return r.status == 0 && r.out.contains("TeamIdentifier=not set")
+    }
+
+    /// Whether launchd killed the helper for its launch constraint since
+    /// `since`: a crash report of `sulky` that says so. Background Task
+    /// Management pins an agent to the helper it first saw; for an ad hoc
+    /// helper that is its code hash, which every build changes, and without
+    /// a Team ID launchd cannot move the pin at that start ("Unable to
+    /// update LWCR").
+    /// The refused start leaves the new helper pinned, so the next run of
+    /// the same build starts it.
+    nonisolated static func launchConstraintKill(since: Date) -> Bool {
+        let dir = NSHomeDirectory() + "/Library/Logs/DiagnosticReports"
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: dir) else { return false }
+        return names.contains { name in
+            // The helper's reports; the app's are Sulky-*.ips.
+            guard name.hasPrefix("sulky-"), name.hasSuffix(".ips") else { return false }
+            let path = dir + "/" + name
+            guard let changed = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date, changed >= since,
+                  let text = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+            return text.contains("Launch Constraint Violation")
+        }
+    }
+
     /// Settings › Daemon › Unregister Daemon… with its confirmation.
     @MainActor
     func unregisterThroughSettings() async throws {
@@ -210,11 +248,30 @@ final class HandLaunchdUITests: XCTestCase {
         // Daemon: Continue registers the agent and waits for the daemon.
         let cont = welcome.buttons["Continue"]
         XCTAssertTrue(cont.waitForExistence(timeout: 5), "Continue on the daemon step: \(said(welcome))")
-        step("test1: Continue on the daemon step")
+        // An ad hoc helper that launchd kills for its launch constraint is
+        // the VM's state, not a fault of the app: XCTest's own "Critical
+        // process sulky crashed" for it is expected, only with such a report.
+        let adHoc = helperIsAdHoc()
+        let registering = Date()
+        if adHoc {
+            let options = XCTExpectedFailure.Options()
+            options.isStrict = false
+            options.issueMatcher = { issue in
+                issue.compactDescription.contains("Critical process sulky crashed") && Self.launchConstraintKill(since: registering)
+            }
+            XCTExpectFailure("launchd may refuse an ad hoc helper pinned to an earlier build", options: options)
+        }
+        step("test1: Continue on the daemon step (helper ad hoc: \(adHoc))")
         cont.click()
         let pathTitle = welcome.staticTexts["Your shell's PATH, for the daemon"]
         let atPath = await waitFor("the PATH step", timeout: 45) { pathTitle.exists }
         let state = job()
+        if !atPath, adHoc, Self.launchConstraintKill(since: registering) {
+            let why = "launchd refused the ad hoc signed helper (Launch Constraint Violation): Background Task Management keeps io.sulky.dev.daemon pinned to an earlier build's helper and cannot move the pin of a helper without a Team ID at that start. The refused start leaves the new helper pinned: run the suite again without rebuilding; should it still be refused, turn sulky off and on under System Settings › General › Login Items in the VM (docs/testing.md)."
+            Self.refused = why
+            app.terminate()
+            throw XCTSkip(why)
+        }
         if !atPath {
             let login = welcome.buttons["Open Login Items Settings"].exists
             let sysSettings = XCUIApplication(bundleIdentifier: "com.apple.systempreferences")
@@ -318,6 +375,7 @@ final class HandLaunchdUITests: XCTestCase {
     /// the new daemon reattaches the session.
     @MainActor
     func test2_DoctorAndKillUnderLaunchd() async throws {
+        try XCTSkipIf(Self.refused != nil, Self.refused)
         try XCTSkipUnless(isRegistered, "the first start did not register the daemon")
         guard let before = job(), let pid = before.pid else {
             return XCTFail("launchd has no running job \(Self.label): \(job()?.text.prefix(300) ?? "none")")
@@ -371,6 +429,7 @@ final class HandLaunchdUITests: XCTestCase {
     /// shows the log in Console.
     @MainActor
     func test3_SettingsDaemonRestartAndOpenLog() async throws {
+        try XCTSkipIf(Self.refused != nil, Self.refused)
         try XCTSkipUnless(isRegistered, "the first start did not register the daemon")
         guard let before = job(), let pid = before.pid else { return XCTFail("no running job before Restart") }
         let (app, _) = try launcher(firstRunDone: true)
@@ -432,6 +491,7 @@ final class HandLaunchdUITests: XCTestCase {
     /// the next start of the app brings the daemon back with the session.
     @MainActor
     func test4_QuitAndStopDaemon() async throws {
+        try XCTSkipIf(Self.refused != nil, Self.refused)
         try XCTSkipUnless(isRegistered, "the first start did not register the daemon")
         guard job()?.pid != nil else { return XCTFail("no running job before ⌥⌘Q") }
         let (app, _) = try launcher(firstRunDone: true)
