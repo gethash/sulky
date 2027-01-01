@@ -164,7 +164,7 @@ func TestPresenceCache(t *testing.T) {
 	looks := map[string]int{}
 	found := map[string]bool{"a": true}
 	has := func(k string) bool {
-		return c.has(k, func() bool { looks[k]++; return found[k] })
+		return c.has(k, func() (bool, bool) { looks[k]++; return found[k], true })
 	}
 	if !has("a") || has("b") || !has("a") || has("b") {
 		t.Fatal("answers")
@@ -188,6 +188,65 @@ func TestPresenceCache(t *testing.T) {
 	}
 	if keyStoredKey("x") == loginItemKey("x") {
 		t.Fatal("an API key and a login item share a cache key")
+	}
+}
+
+// TestPresenceCacheDoesNotSerialiseKeys: while the lookup of one key hangs
+// (a keychain dialog), another key is answered and forget returns; the
+// hanging lookup's answer, from before the forget, is not kept.
+func TestPresenceCacheDoesNotSerialiseKeys(t *testing.T) {
+	var c presenceCache
+	release := make(chan struct{})
+	started := make(chan struct{})
+	slowDone := make(chan struct{})
+	go func() {
+		defer close(slowDone)
+		c.has("a", func() (bool, bool) { close(started); <-release; return true, true })
+	}()
+	<-started
+	done := make(chan bool)
+	go func() {
+		found := c.has("b", func() (bool, bool) { return true, true })
+		c.forget("a")
+		done <- found
+	}()
+	select {
+	case found := <-done:
+		if !found {
+			t.Fatal("b not found")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a slow lookup held up another key or forget")
+	}
+	close(release)
+	<-slowDone
+	if c.has("a", func() (bool, bool) { return false, true }) {
+		t.Fatal("a lookup from before forget was kept")
+	}
+}
+
+// TestPresenceCacheKeepsNoUnsureAnswer: a lookup whose store failed is
+// asked again; a store's ErrNotFound is a sure "no".
+func TestPresenceCacheKeepsNoUnsureAnswer(t *testing.T) {
+	var c presenceCache
+	looks := 0
+	for range 2 {
+		if c.has("a", func() (bool, bool) { looks++; return false, false }) {
+			t.Fatal("found")
+		}
+	}
+	if looks != 2 {
+		t.Fatalf("looks = %d, want 2: an unsure answer was kept", looks)
+	}
+	fk := &failingKeychain{}
+	if found, sure := storedLook(fk, "x")(); found || sure {
+		t.Fatalf("a failed read: found %v sure %v", found, sure)
+	}
+	if found, sure := storedLook(&countingKeychain{}, "x")(); found || !sure {
+		t.Fatalf("not found: found %v sure %v", found, sure)
+	}
+	if found, sure := storedLook(&countingKeychain{token: "k"}, "x")(); !found || !sure {
+		t.Fatalf("stored: found %v sure %v", found, sure)
 	}
 }
 

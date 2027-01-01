@@ -11,6 +11,7 @@
 package keystore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -88,6 +89,12 @@ type Manager struct {
 	Run Runner
 	// Now is time.Now; tests set another.
 	Now func() time.Time
+	// KeychainTimeout bounds a read of the keychain, a write four times
+	// that (0: keychainTimeout).
+	KeychainTimeout time.Duration
+
+	keychainOnce  sync.Once
+	keychainSlots chan struct{}
 
 	mu      sync.Mutex
 	probed  bool
@@ -167,11 +174,14 @@ func (m *Manager) run() Runner {
 	return execRun
 }
 
+// system is the keychain, each call bounded (boundedStore).
 func (m *Manager) system() Store {
-	if m.System != nil {
-		return m.System
+	s := m.System
+	if s == nil {
+		s = SystemKeychain(m.goos())
 	}
-	return SystemKeychain(m.goos())
+	m.keychainOnce.Do(func() { m.keychainSlots = make(chan struct{}, maxKeychainCalls) })
+	return boundedStore{s: s, timeout: cmp.Or(m.KeychainTimeout, keychainTimeout), slots: m.keychainSlots}
 }
 
 // resolve applies the setting: auto is the keychain on macOS, elsewhere

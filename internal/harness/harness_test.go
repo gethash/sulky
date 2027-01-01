@@ -4,8 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -107,6 +108,71 @@ func TestVersionDetection(t *testing.T) {
 	}
 	if v := Version(config.Harness{Command: []string{"npx", "-y", "@x/y@1.2.3"}}); v != "@x/y@1.2.3" {
 		t.Fatal(v)
+	}
+}
+
+// TestVersionDoesNotHangOnGrandchild: a launcher that leaves a child
+// holding its output pipe does not keep Version waiting for that child,
+// and `--version` runs with the harness's environment, not the daemon's.
+func TestVersionDoesNotHangOnGrandchild(t *testing.T) {
+	t.Setenv("SULKY_TEST_NOT_WHITELISTED", "leak")
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "x")
+	script := "#!/bin/sh\nenv > \"$0.env\"\nsleep 60 &\necho $! > \"$0.pid\"\necho 'x 1.2.3'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(bin + ".pid"); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+				syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+	start := time.Now()
+	if v := Version(config.Harness{Command: []string{bin}}); v != "x 1.2.3" {
+		t.Fatalf("version %q", v)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("Version waited %v for the launcher's child", d)
+	}
+	env, err := os.ReadFile(bin + ".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(env), "SULKY_TEST_NOT_WHITELISTED") {
+		t.Fatal("--version got the daemon's whole environment")
+	}
+}
+
+// TestVersionTimeoutNotCached: a `--version` that timed out is asked again
+// next time; an answer is kept.
+func TestVersionTimeoutNotCached(t *testing.T) {
+	old := versionTimeout
+	versionTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { versionTimeout = old })
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "y")
+	// It hangs until the test lets it answer.
+	script := "#!/bin/sh\nif [ ! -e \"$0.answer\" ]; then exec sleep 60; fi\necho 'y 2.0.0'\necho run >> \"$0.runs\"\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := config.Harness{Command: []string{bin}}
+	if v := Version(h); v != "" {
+		t.Fatalf("a timed-out run gave %q", v)
+	}
+	if err := os.WriteFile(bin+".answer", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	versionTimeout = 5 * time.Second
+	for range 2 {
+		if v := Version(h); v != "y 2.0.0" {
+			t.Fatalf("after a timeout: %q (the timeout was cached)", v)
+		}
+	}
+	if b, _ := os.ReadFile(bin + ".runs"); strings.Count(string(b), "run") != 1 {
+		t.Fatalf("answering runs: %q, want one (an answer is cached)", b)
 	}
 }
 

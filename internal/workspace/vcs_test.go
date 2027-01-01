@@ -617,8 +617,11 @@ func TestBackgroundGitRunsNoRepoCode(t *testing.T) {
 	if info := Inspect(t.Context(), repo, 10); info.Err != "" || len(info.Branches) == 0 || !info.HasCommits {
 		t.Fatalf("inspect: %+v", info)
 	}
-	if len(ActivityLog(r)) == 0 {
-		t.Fatal("no activity log")
+	if log, err := ActivityLog(r); err != nil || len(log) == 0 {
+		t.Fatalf("no activity log: %v", err)
+	}
+	if _, err := ActivityLog(store.WorkspaceRepo{RepoID: r.RepoID, Path: t.TempDir(), Branch: r.Branch, Base: r.Base}); err == nil {
+		t.Fatal("a log that git could not read is no error")
 	}
 	if _, _, ok := ActivityRange(r); !ok {
 		t.Fatal("no activity range")

@@ -12,9 +12,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/flight"
 	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/paths"
@@ -35,14 +37,24 @@ func Executable(h config.Harness) (string, error) {
 }
 
 var (
-	verMu    sync.Mutex
-	verCache = map[string]string{}
-	verRe    = regexp.MustCompile(`v?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.]+)?)`)
+	verMu      sync.Mutex
+	verCache   = map[string]string{}
+	verFlights flight.Group[string]
+	verRe      = regexp.MustCompile(`v?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.]+)?)`)
+	// versionTimeout bounds `<binary> --version`; a var for tests.
+	versionTimeout = 5 * time.Second
 )
 
 // Version reports what will run: the pinned package for npx-style commands,
 // otherwise "<binary> <version>" from `<binary> --version` (cached per
-// binary and modification time).
+// binary and modification time). The command runs like the daemon's other
+// probes of a harness: the harness's environment (BuildEnv, no API key the
+// harness is not configured to get), the temp dir as its folder, its own
+// process group killed on timeout, and a WaitDelay, so a launcher that
+// leaves a child holding the output pipe cannot keep it (and a session
+// start waiting on it) past the timeout. An answer is cached only when the
+// command ended on its own; a timeout or a failed start is asked again
+// next time. Concurrent misses for one binary share one run.
 func Version(h config.Harness) string {
 	if pkg, ver := PinnedPackage(h.Command); pkg != "" {
 		return pkg + "@" + ver
@@ -61,16 +73,48 @@ func Version(h config.Harness) string {
 	if ok {
 		return v
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	return verFlights.Do(key, func() string {
+		verMu.Lock()
+		v, ok := verCache[key]
+		verMu.Unlock()
+		if ok {
+			return v // stored by a run that just ended
+		}
+		out, sure := runVersion(h, path)
+		if m := verRe.FindStringSubmatch(out); m != nil {
+			v = filepath.Base(h.Command[0]) + " " + m[1]
+		}
+		if sure {
+			verMu.Lock()
+			verCache[key] = v
+			verMu.Unlock()
+		}
+		return v
+	})
+}
+
+// runVersion runs `path --version` and returns its output; sure is false
+// when it did not end on its own (timeout, failed start).
+func runVersion(h config.Harness, path string) (out string, sure bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, path, "--version").CombinedOutput()
-	if m := verRe.FindStringSubmatch(string(out)); m != nil {
-		v = filepath.Base(h.Command[0]) + " " + m[1]
+	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd.Env, _ = BuildEnv(h, os.Environ(), nil)
+	cmd.Dir = os.TempDir() // not a repo: a launcher would read its config
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+	var sb strings.Builder
+	w := &limitWriter{w: &sb, n: 4096} // one writer for both: CombinedOutput's single pipe
+	cmd.Stdout, cmd.Stderr = w, w
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return sb.String(), false
 	}
-	verMu.Lock()
-	verCache[key] = v
-	verMu.Unlock()
-	return v
+	// An exit status is an answer, and so is ErrWaitDelay: the command
+	// ended and only a child it left kept the pipe open.
+	var ee *exec.ExitError
+	return sb.String(), err == nil || errors.Is(err, exec.ErrWaitDelay) || errors.As(err, &ee)
 }
 
 // cliVersionTTL: how long CLIVersion's answer is used again. Finding it
@@ -174,15 +218,34 @@ func APIKey(kc Keychain, harnessName string) (string, error) {
 // reads only the item's attributes (no secret, no prompt). With
 // SULKY_TEST_KEYFILE (tests), the file's keys are the services.
 var KeychainHas = func(service string) bool {
+	found, _ := KeychainLookup(service)
+	return found
+}
+
+// securityNotFound is the exit status of `security find-generic-password`
+// for an item that is not there.
+const securityNotFound = 44
+
+// KeychainLookup is KeychainHas with whether its answer is sure: false
+// when `security` timed out or failed otherwise, so a cache does not keep
+// the "no".
+func KeychainLookup(service string) (found, sure bool) {
 	if has, ok := keystore.HookHas(service); ok {
-		return has
+		return has, true
 	}
 	if runtime.GOOS != "darwin" {
-		return false
+		return false, true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return exec.CommandContext(ctx, "security", "find-generic-password", "-s", service).Run() == nil
+	cmd := exec.CommandContext(ctx, "security", "find-generic-password", "-s", service)
+	cmd.WaitDelay = time.Second
+	err := cmd.Run()
+	if err == nil {
+		return true, true
+	}
+	var ee *exec.ExitError
+	return false, ctx.Err() == nil && errors.As(err, &ee) && ee.ExitCode() == securityNotFound
 }
 
 // Login reports where the harness's own login was found (h.Login), "" if

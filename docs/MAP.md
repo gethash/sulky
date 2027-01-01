@@ -52,7 +52,7 @@ Where: `internal/daemon/`
 - `queue.go` – held prompts
 - `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, PR poll with the forge's base tips and pull request heads, digest
 - `forge.go` – forge accounts, commit, push (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
-- `ghtoken.go` – the token from `gh`
+- `ghtoken.go` – the token from `gh` (per host, outside the cache's lock; a timeout is not cached)
 - `editor.go` – the installed editors (cached 30 s), `config.editor` (with `[editor] remote`, which only clients on another machine read), `config.set_editor`, what `workspace.open` runs (with `remote` it names folders and the `.code-workspace` file and no editor)
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
@@ -66,7 +66,7 @@ Where: `internal/daemon/`
 - `search.go` – the index pass
 - `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`, `session.outline`)
 - `outline_test.go` – `session.outline` against `session.context_history`: numbers, headings, a running and a cancelled turn
-- `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log`
+- `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log` (read outside the cache's lock, a failed log not kept)
 - `snapshots.go`
 - `files.go`
 - `blob.go` – `workspace.blob` (a file in chunks with the whole file's hash, from disk, a commit or an archived snapshot) and `session.image` (an image a message names: source check, magic bytes, size); tests in `blob_test.go`
@@ -108,9 +108,10 @@ Where: `internal/daemon/`
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
 - `ntfytoken_test.go` – the ntfy token: stored in the file key store, never in a result or `config.toml`, sent as a bearer token (winning over user info in the URL), removed by an empty string
 - `keystore_test.go` – `[daemon] key_store`: the file store end to end (modes, a session gets the key, forge tokens, a loose file refused), `config.set_daemon`, `system.check` with `credentials`
-- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the key store read once per TTL, a login drops it) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
+- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the key store read once per TTL, a login drops it, a slow account holds up no other, a failed lookup is not kept) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
+- `activity_internal_test.go` – the activity log cache: a slow repo holds up no other, a failed log is read again
 - `options_test.go` – also the approvals guard
-- `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache, `BenchmarkHarnessOptions*`
+- `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache (a slow key holds up no other, an unsure answer is not kept), `BenchmarkHarnessOptions*`
 - `facts_test.go` – subagents, status facts, attachments, tool output and titles
 - `preview_test.go` – also cost
 - `turns_test.go` – reviews, digest
@@ -296,7 +297,7 @@ Tests: `*_test.go`
 Where: `internal/harness/`
 
 - `harness.go` – environment whitelist, pins
-- `inspect.go` – version, API keys (`Keychain` is the key store of `internal/keystore`), the harness's own login, warnings
+- `inspect.go` – version (`--version` with the harness's environment, its own process group and a `WaitDelay`; a timeout is not cached), API keys (`Keychain` is the key store of `internal/keystore`), the harness's own login, warnings
 - `limits.go` – plan windows from Codex and `agy`
 
 Tests: `*_test.go`
@@ -308,7 +309,7 @@ Where: `internal/keystore/`
 - `keystore.go` – `Store`, `Manager` (the store `[daemon] key_store` names, chosen at each call; `auto` on Linux reads the file store too), the cached systemd-creds probe
 - `file.go` – the file store (0700 folder, 0600 files, atomic writes, loose modes refused) and `FileName`, the account to file name escape
 - `creds.go` – the systemd-creds store (`systemd-creds --user`, secret on stdin) and its probe
-- `keychain.go` – the macOS keychain, and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured only inside a `SULKY_HOME` under a temp dir; the daemon logs a warning while it is active)
+- `keychain.go` – the macOS keychain, each call of the `Manager` bounded by a timeout with at most `maxKeychainCalls` left running (`boundedStore`), and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured only inside a `SULKY_HOME` under a temp dir; the daemon logs a warning while it is active)
 
 Tests: `*_test.go`
 
@@ -316,7 +317,7 @@ Tests: `*_test.go`
 
 Where: `internal/workspace/`
 
-- `workspace.go` – projects, worktrees, places
+- `workspace.go` – projects, worktrees, places; the repository lock (`lockRepo`, keyed by the common git directory) and the checkout lock of a commit (`lockCheckout`)
 - `branches.go`
 - `autoname.go` – the word list for a workspace created with nothing typed (`FreeWord`), and the branch renamed from its first prompt (`RenameAutoBranch`)
 - `runtime.go` – ports, `copy_files`, archive checks
@@ -497,6 +498,14 @@ Where: `internal/paths/`, `internal/ids/`
 - `ids.go`
 
 Tests: `*_test.go`
+
+## Flight
+
+Where: `internal/flight/`
+
+- `flight.go` – `Group`, concurrent calls for one key coalesced into one, so the daemon's caches run slow lookups outside their lock without a stampede
+
+Tests: `flight_test.go`
 
 ## Uploads
 

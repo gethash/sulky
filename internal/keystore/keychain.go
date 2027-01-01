@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -38,6 +39,76 @@ func (k osKeychain) Delete(s, u string) error {
 		return errNoKeychain
 	}
 	return keyring.Delete(s, u)
+}
+
+// keychainTimeout bounds one read of the macOS keychain; a write gets four
+// times as long (a person may be reading the dialog it brought up).
+// go-keyring runs /usr/bin/security without a context, and a call can wait
+// on an access dialog (after an update re-signed the binary, or a locked
+// keychain under launchd) for as long as nobody answers it: the daemon
+// must not wait with it.
+const keychainTimeout = 10 * time.Second
+
+// maxKeychainCalls bounds the keychain calls of one Manager that run at
+// once, the ones that timed out but whose `security` has not ended
+// included. A call that timed out is left to finish on its own goroutine
+// (go-keyring cannot cancel it); the bound keeps a dialog nobody answers
+// from leaving one more goroutine and process behind with every call.
+// When all are taken, a call waits for one within its timeout and then
+// fails like a call that timed out.
+const maxKeychainCalls = 4
+
+// ErrKeychainTimeout is what a keychain call answers that did not end in
+// time.
+var ErrKeychainTimeout = errors.New("the keychain did not answer in time (is a keychain dialog waiting?)")
+
+// boundedStore runs each call of s with a timeout, on a goroutine that
+// holds one of slots until the call really ends.
+type boundedStore struct {
+	s       Store
+	timeout time.Duration
+	slots   chan struct{}
+}
+
+type keychainResult struct {
+	v   string
+	err error
+}
+
+func (b boundedStore) call(timeout time.Duration, f func() (string, error)) (string, error) {
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	select {
+	case b.slots <- struct{}{}:
+	case <-t.C:
+		return "", ErrKeychainTimeout
+	}
+	done := make(chan keychainResult, 1) // buffered: a late answer never blocks
+	go func() {
+		defer func() { <-b.slots }()
+		v, err := f()
+		done <- keychainResult{v, err}
+	}()
+	select {
+	case r := <-done:
+		return r.v, r.err
+	case <-t.C:
+		return "", ErrKeychainTimeout
+	}
+}
+
+func (b boundedStore) Get(s, u string) (string, error) {
+	return b.call(b.timeout, func() (string, error) { return b.s.Get(s, u) })
+}
+
+func (b boundedStore) Set(s, u, p string) error {
+	_, err := b.call(4*b.timeout, func() (string, error) { return "", b.s.Set(s, u, p) })
+	return err
+}
+
+func (b boundedStore) Delete(s, u string) error {
+	_, err := b.call(4*b.timeout, func() (string, error) { return "", b.s.Delete(s, u) })
+	return err
 }
 
 // SystemKeychain is the macOS keychain. For tests only, SULKY_TEST_KEYFILE

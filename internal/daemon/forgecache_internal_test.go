@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
+	"github.com/gethash/sulky/internal/keystore"
 )
 
 // countingKeychain is a harness.Keychain that counts its reads and never
@@ -24,7 +26,7 @@ func (k *countingKeychain) Get(service, user string) (string, error) {
 	defer k.mu.Unlock()
 	k.reads++
 	if k.token == "" {
-		return "", errors.New("not found")
+		return "", keystore.ErrNotFound
 	}
 	return k.token, nil
 }
@@ -91,8 +93,8 @@ func TestForgeTokenCache(t *testing.T) {
 	if ecalls != 1 || e1 == nil || e2 == nil || e1.Error() != e2.Error() {
 		t.Fatalf("error not cached: %d %v %v", ecalls, e1, e2)
 	}
-	// Concurrent callers resolve once: the first holds the lock while it
-	// resolves, the others wait and then read the answer.
+	// Concurrent callers resolve once: the first resolves, the others wait
+	// for its resolution or read the answer it stored.
 	cc := &forgeTokenCache{ttl: time.Hour, m: map[string]forgeTokenAnswer{}}
 	var wg sync.WaitGroup
 	var ccalls atomic.Int32
@@ -177,5 +179,90 @@ func TestPrSeenFresh(t *testing.T) {
 	d.prSeen.Store(key, prSeenEntry{state: "open", at: time.Now().Add(-time.Minute)})
 	if _, ok := d.prSeenFresh(key); ok {
 		t.Fatal("an answer older than prSeenTTL is fresh")
+	}
+}
+
+// TestForgeTokenSlowResolveDoesNotBlockOthers: while one account's
+// resolution hangs (a slow `gh auth token`, a keychain prompt), another
+// account resolves and drop and clear return; a resolution that was under
+// way when its account was dropped does not store its answer.
+func TestForgeTokenSlowResolveDoesNotBlockOthers(t *testing.T) {
+	c := &forgeTokenCache{ttl: time.Hour, m: map[string]forgeTokenAnswer{}}
+	release := make(chan struct{})
+	started := make(chan struct{})
+	slowDone := make(chan struct{})
+	go func() {
+		defer close(slowDone)
+		c.resolve("github", func() (string, string, error) {
+			close(started)
+			<-release
+			return "old", "gh", nil
+		})
+	}()
+	<-started
+	done := make(chan error)
+	go func() {
+		tok, _, err := c.resolve("gitlab", func() (string, string, error) { return "gl", "keychain", nil })
+		if err == nil && tok != "gl" {
+			err = errors.New("token " + tok)
+		}
+		c.drop("github")
+		c.clear()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("one account's slow resolution held up another account, drop or clear")
+	}
+	close(release)
+	<-slowDone
+	// The dropped account's late answer was not kept.
+	if tok, _, _ := c.resolve("github", func() (string, string, error) { return "new", "keychain", nil }); tok != "new" {
+		t.Fatalf("a resolution from before the drop was kept: %q", tok)
+	}
+}
+
+// failingKeychain is a key store that does not answer (a timeout).
+type failingKeychain struct{ reads atomic.Int32 }
+
+func (k *failingKeychain) Get(service, user string) (string, error) {
+	k.reads.Add(1)
+	return "", errors.New("keychain: timed out")
+}
+func (k *failingKeychain) Set(service, user, secret string) error { return nil }
+func (k *failingKeychain) Delete(service, user string) error      { return nil }
+
+// TestForgeTokenUnsureNotCached: "no token" after a keychain read that
+// failed is returned with the usual text but not cached; a read that found
+// nothing is.
+func TestForgeTokenUnsureNotCached(t *testing.T) {
+	oldCache := forgeTokens
+	forgeTokens = &forgeTokenCache{ttl: forgeTokenTTL, m: map[string]forgeTokenAnswer{}}
+	t.Cleanup(func() { forgeTokens = oldCache })
+	kc := &failingKeychain{}
+	a := forgeAccount{kind: config.ForgeForgejo, host: "git.example.org", api: "https://git.example.org/api/v1", hosts: []string{"git.example.org"}, keys: kc}
+	for range 2 {
+		_, _, err := a.token()
+		if !errors.Is(err, forge.ErrNoToken) || !errors.Is(err, errTokenUnsure) || strings.Contains(err.Error(), "\n") {
+			t.Fatalf("token: %v", err)
+		}
+	}
+	if n := kc.reads.Load(); n != 2 {
+		t.Fatalf("keychain read %d times, want 2 (an unsure answer is not kept)", n)
+	}
+	ck := &countingKeychain{}
+	b := a
+	b.host, b.hosts, b.keys = "other.example.org", []string{"other.example.org"}, ck
+	for range 2 {
+		if _, _, err := b.token(); !errors.Is(err, forge.ErrNoToken) || errors.Is(err, errTokenUnsure) {
+			t.Fatalf("token: %v", err)
+		}
+	}
+	if ck.reads != 1 {
+		t.Fatalf("keychain read %d times, want 1 (no token is an answer)", ck.reads)
 	}
 }

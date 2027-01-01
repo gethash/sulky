@@ -248,7 +248,7 @@ func gitReadCtx(ctx context.Context, dir, stdin string, args ...string) (stdout 
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		return out, fmt.Errorf("%v: %s", err, strings.TrimSpace(cmp.Or(errOut, out)))
+		return out, fmt.Errorf("%w: %s", err, strings.TrimSpace(cmp.Or(errOut, out)))
 	}
 	return out, nil
 }
@@ -440,58 +440,84 @@ func Log(ctx context.Context, r store.WorkspaceRepo, opts LogOpts) RepoLog {
 // for-each-ref listing, branch the workspace branch (or the one checked
 // out), tipID/headID/baseID the ids those refs resolved to, detached
 // whether the folder is on no branch. The result is cached per repo while
-// those stay the same (logFacts).
+// those stay the same (logFacts), but only when every read answered (ok):
+// a read that was cancelled or timed out leaves zero facts behind, which
+// must not be served until a ref moves.
 func logPreamble(ctx context.Context, r store.WorkspaceRepo, refs, branch, tipID, headID, baseID string, detached bool) logFacts {
 	var f logFacts
+	complete := true
 	if o, err := gitReadCtx(ctx, r.Path, "", "rev-parse", "--is-shallow-repository"); err == nil {
 		f.shallow = strings.TrimSpace(o) == "true"
+	} else {
+		complete = false
 	}
 	var rl RepoLog // scratch: logPosition and logUpstream fill it
 	if baseID != "" {
-		logPosition(ctx, r, &rl, tipID, baseID)
+		complete = logPosition(ctx, r, &rl, tipID, baseID) && complete
 		f.mergeBase = rl.MergeBase
 		f.aheadBase, f.behindBase = rl.AheadBase, rl.BehindBase
 	}
 	var upstreamRef string
 	if branch != "" {
-		upstreamRef = logUpstream(ctx, r, &rl, branch, tipID)
+		var ok bool
+		upstreamRef, ok = logUpstream(ctx, r, &rl, branch, tipID)
+		complete = ok && complete
 		f.upstream = rl.Upstream
 		f.aheadUpstream, f.behindUpstream = rl.AheadUpstream, rl.BehindUpstream
 	}
 	f.chips = logRefs(refs, branch, upstreamRef, r.Base, headID, detached)
-	f.ok = true
+	f.ok = complete && ctx.Err() == nil
 	return f
 }
 
-// logPosition fills MergeBase and the counts against base.
-func logPosition(ctx context.Context, r store.WorkspaceRepo, rl *RepoLog, tipID, baseID string) {
+// logPosition fills MergeBase and the counts against base. ok is false
+// when a read failed; no common ancestor (merge-base's exit status 1) is
+// an answer.
+func logPosition(ctx context.Context, r store.WorkspaceRepo, rl *RepoLog, tipID, baseID string) (ok bool) {
+	ok = true
 	if o, err := gitReadCtx(ctx, r.Path, "", "merge-base", baseID, tipID); err == nil {
 		rl.MergeBase = strings.TrimSpace(o)
+	} else if exitCode(err) != 1 {
+		ok = false
 	}
 	if o, err := gitReadCtx(ctx, r.Path, "", "rev-list", "--left-right", "--count", baseID+"..."+tipID, "--"); err == nil {
 		rl.BehindBase, rl.AheadBase, _ = countPair(o)
+	} else {
+		ok = false
 	}
+	return ok
 }
 
 // logUpstream fills Upstream and the counts against it, and returns its
-// full ref name. No upstream (or one whose ref is gone) leaves them nil.
-func logUpstream(ctx context.Context, r store.WorkspaceRepo, rl *RepoLog, branch, tipID string) string {
+// full ref name. No upstream (or one whose ref is gone) leaves them nil;
+// both are answers. ok is false when a read failed otherwise.
+func logUpstream(ctx context.Context, r store.WorkspaceRepo, rl *RepoLog, branch, tipID string) (ref string, ok bool) {
 	o, err := gitReadCtx(ctx, r.Path, "", "rev-parse", "--symbolic-full-name", branch+"@{upstream}")
-	ref := strings.TrimSpace(o)
-	if err != nil || ref == "" {
-		return ""
+	ref = strings.TrimSpace(o)
+	if err != nil {
+		// 128: git's answer for a branch without an upstream; a kill
+		// (timeout, cancel) has no exit status.
+		return "", exitCode(err) == 128 && ctx.Err() == nil
+	}
+	if ref == "" {
+		return "", true
 	}
 	id, err := resolveCtx(ctx, r.Path, ref)
-	if err != nil || id[0] == "" {
-		return ""
+	if err != nil {
+		return "", false
+	}
+	if id[0] == "" {
+		return "", true
 	}
 	rl.Upstream = strings.TrimPrefix(ref, "refs/remotes/")
-	if o, err := gitReadCtx(ctx, r.Path, "", "rev-list", "--left-right", "--count", id[0]+"..."+tipID, "--"); err == nil {
-		if behind, ahead, ok := countPair(o); ok {
-			rl.AheadUpstream, rl.BehindUpstream = &ahead, &behind
-		}
+	o, err = gitReadCtx(ctx, r.Path, "", "rev-list", "--left-right", "--count", id[0]+"..."+tipID, "--")
+	if err != nil {
+		return ref, false
 	}
-	return ref
+	if behind, ahead, ok := countPair(o); ok {
+		rl.AheadUpstream, rl.BehindUpstream = &ahead, &behind
+	}
+	return ref, true
 }
 
 // logAllTips are the heads of the local branches, the workspace's own tip

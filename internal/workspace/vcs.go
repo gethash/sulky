@@ -120,11 +120,12 @@ func Commit(w store.Workspace, message string, trailers, exclude []string) ([]Re
 	return out, nil
 }
 
-// commitRepo is Commit in one repo. It holds the repo's lock throughout:
-// main and direct workspaces share a project folder, and two commits
-// there must not interleave their add, reset and commit (index.lock).
+// commitRepo is Commit in one repo. It holds the checkout's lock
+// throughout: main and direct workspaces share a project folder, and two
+// commits there must not interleave their add, reset and commit
+// (index.lock).
 func commitRepo(r store.WorkspaceRepo, full string, exclude []string) (RepoCommit, error) {
-	defer lockRepo(r.Path)()
+	defer lockCheckout(r.Path)()
 	rc := RepoCommit{Repo: r.RepoID}
 	st, err := gitOut(r.Path, "status", "--porcelain")
 	if err != nil {
@@ -225,15 +226,17 @@ const maxActivityCommits = 500
 // main workspace: HEAD's), newest first, at most maxActivityCommits of
 // them, without a time window. It is the log Commits reads; the daemon's
 // activity cache keeps it per repo and applies the window itself, so a
-// repeated request whose refs did not move reads no git log.
-func ActivityLog(r store.WorkspaceRepo) []CommitInfo {
+// repeated request whose refs did not move reads no git log. A log that
+// could not be read is an error, never an empty log, so the cache does not
+// keep it.
+func ActivityLog(r store.WorkspaceRepo) ([]CommitInfo, error) {
 	rng := "HEAD"
 	if r.Branch != "" {
 		rng = r.Base + ".." + tip(r)
 	}
 	o, err := gitOut(r.Path, "log", "--format=%H%x00%ct%x00%s", fmt.Sprintf("--max-count=%d", maxActivityCommits), rng, "--")
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("%s: git log: %v: %s", r.RepoID, err, strings.TrimSpace(o))
 	}
 	var out []CommitInfo
 	for _, l := range lines(o) {
@@ -247,7 +250,7 @@ func ActivityLog(r store.WorkspaceRepo) []CommitInfo {
 		}
 		out = append(out, CommitInfo{Repo: r.RepoID, SHA: f[0], Subject: f[2], Time: ct * 1000})
 	}
-	return out
+	return out, nil
 }
 
 // ActivityIn keeps the commits of a log in [from, to), newest first: the
@@ -293,7 +296,8 @@ func ActivityRange(r store.WorkspaceRepo) (base, tipSHA string, ok bool) {
 // first older commit it meets. A branch merged into its local base has
 // no own commits left.
 func Commits(r store.WorkspaceRepo, from, to time.Time) []CommitInfo {
-	return ActivityIn(ActivityLog(r), from, to)
+	log, _ := ActivityLog(r) // a log that cannot be read shows no commits
+	return ActivityIn(log, from, to)
 }
 
 // BranchCommit is one of a workspace branch's own commits with the files
@@ -575,11 +579,7 @@ func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) 
 	}
 	remote := "refs/remotes/origin/" + r.Branch
 	if err := func() error {
-		lock := r.Path
-		if _, common, ok := gitDirs(r.Path); ok {
-			lock = common
-		}
-		defer lockRepo(lock)()
+		defer lockRepo(r.Path)()
 		if o, err := gitRemoteOut(r.Path, fetchArgs("+refs/heads/"+r.Branch+":"+remote)...); err != nil {
 			return fmt.Errorf("%s: git fetch: %v: %s%s", r.RepoID, err, strings.TrimSpace(o), credentialHint(o, err, r.Path))
 		}
@@ -646,11 +646,7 @@ func Fetch(r store.WorkspaceRepo) error {
 	if _, err := gitOut(r.Path, "remote", "get-url", "origin"); err != nil {
 		return fmt.Errorf("%s: %w", r.RepoID, ErrNoOrigin)
 	}
-	lock := r.Path
-	if _, common, ok := gitDirs(r.Path); ok {
-		lock = common
-	}
-	defer lockRepo(lock)()
+	defer lockRepo(r.Path)()
 	if o, err := gitRemoteOut(r.Path, fetchArgs("+refs/heads/*:refs/remotes/origin/*")...); err != nil {
 		return fmt.Errorf("%s: git fetch: %v: %s%s", r.RepoID, err, strings.TrimSpace(o), credentialHint(o, err, r.Path))
 	}

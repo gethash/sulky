@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +20,9 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/eventlog"
+	"github.com/gethash/sulky/internal/flight"
 	"github.com/gethash/sulky/internal/harness"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/workspace"
@@ -372,10 +375,16 @@ const keychainTTL = 30 * time.Second
 
 // presenceCache remembers, per key, whether something was found, for
 // keychainTTL. It holds no secrets: only whether a keychain item exists.
+// The lookup runs outside mu (a keychain read can wait on a dialog until
+// its timeout), so a slow key holds up no other; concurrent misses of one
+// key share one lookup (flights). forget and clear bump epoch, so a lookup
+// that started before them does not store its answer.
 type presenceCache struct {
-	mu  sync.Mutex // one lookup at a time: a burst asks once
-	m   map[string]presence
-	now func() time.Time // tests
+	mu      sync.Mutex
+	m       map[string]presence
+	epoch   uint64
+	flights flight.Group[bool]
+	now     func() time.Time // tests
 }
 
 type presence struct {
@@ -383,23 +392,45 @@ type presence struct {
 	at    time.Time
 }
 
-// has returns the cached answer for key, or look's answer, kept.
-func (c *presenceCache) has(key string, look func() bool) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	now := time.Now()
+func (c *presenceCache) clock() time.Time {
 	if c.now != nil {
-		now = c.now()
+		return c.now()
 	}
-	if p, ok := c.m[key]; ok && now.Sub(p.at) < keychainTTL {
+	return time.Now()
+}
+
+// has returns the cached answer for key, or look's answer. look reports
+// whether it found the item and whether its answer is sure; an answer
+// that is not (the store failed or timed out) is returned as not found
+// and not kept.
+func (c *presenceCache) has(key string, look func() (found, sure bool)) bool {
+	c.mu.Lock()
+	if p, ok := c.m[key]; ok && c.clock().Sub(p.at) < keychainTTL {
+		c.mu.Unlock()
 		return p.found
 	}
-	found := look()
-	if c.m == nil {
-		c.m = map[string]presence{}
-	}
-	c.m[key] = presence{found: found, at: now}
-	return found
+	epoch := c.epoch
+	c.mu.Unlock()
+	return c.flights.Do(key+"\x00"+strconv.FormatUint(epoch, 10), func() bool {
+		c.mu.Lock()
+		if p, ok := c.m[key]; ok && c.epoch == epoch && c.clock().Sub(p.at) < keychainTTL {
+			c.mu.Unlock()
+			return p.found // stored by a lookup that just ended
+		}
+		c.mu.Unlock()
+		found, sure := look()
+		if sure {
+			c.mu.Lock()
+			if c.epoch == epoch {
+				if c.m == nil {
+					c.m = map[string]presence{}
+				}
+				c.m[key] = presence{found: found, at: c.clock()}
+			}
+			c.mu.Unlock()
+		}
+		return found
+	})
 }
 
 // forget drops the answer for key, so the next lookup asks again.
@@ -407,6 +438,7 @@ func (c *presenceCache) forget(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.m, key)
+	c.epoch++
 }
 
 // clear drops every answer (another key store was chosen).
@@ -414,6 +446,20 @@ func (c *presenceCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.m)
+	c.epoch++
+}
+
+// storedLook is a presenceCache lookup of account in the key store: found
+// when it has a secret, sure unless the store failed (ErrNotFound is a
+// sure "no"). The secret is read and dropped at once, never kept.
+func storedLook(kc keystore.Store, account string) func() (found, sure bool) {
+	return func() (bool, bool) {
+		_, err := kc.Get(harness.KeychainService, account)
+		if err == nil {
+			return true, true
+		}
+		return false, errors.Is(err, keystore.ErrNotFound)
+	}
 }
 
 // keyStoredKey and loginItemKey are presenceCache keys: sulky's API key
@@ -425,13 +471,10 @@ func loginItemKey(service string) string     { return "login\x00" + service }
 // keyStored reports whether the keychain holds sulky's API key for the
 // harness. The key itself is read and dropped at once, never kept.
 func (d *Daemon) keyStored(harnessName string) bool {
-	return d.keychainSeen.has(keyStoredKey(harnessName), func() bool {
-		_, err := harness.APIKey(d.keys, harnessName)
-		return err == nil
-	})
+	return d.keychainSeen.has(keyStoredKey(harnessName), storedLook(d.keys, harnessName))
 }
 
-// keychainHas is harness.KeychainHas, cached.
+// keychainHas is harness.KeychainLookup, cached.
 func (d *Daemon) keychainHas(service string) bool {
-	return d.keychainSeen.has(loginItemKey(service), func() bool { return harness.KeychainHas(service) })
+	return d.keychainSeen.has(loginItemKey(service), func() (bool, bool) { return harness.KeychainLookup(service) })
 }

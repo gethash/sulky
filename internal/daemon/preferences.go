@@ -149,10 +149,7 @@ func (d *Daemon) ntfyToken() string {
 
 // ntfyTokenSet says whether a token is stored (cached like a harness's key).
 func (d *Daemon) ntfyTokenSet() bool {
-	return d.keychainSeen.has(keyStoredKey(ntfyTokenAccount), func() bool {
-		_, err := d.keys.Get(harness.KeychainService, ntfyTokenAccount)
-		return err == nil
-	})
+	return d.keychainSeen.has(keyStoredKey(ntfyTokenAccount), storedLook(d.keys, ntfyTokenAccount))
 }
 
 func (d *Daemon) notifyConfig() api.NotifyConfig {

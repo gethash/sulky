@@ -19,8 +19,10 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/flight"
 	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
@@ -114,25 +116,66 @@ type forgeTokenAnswer struct {
 // forgeTokenCache caches the token each forge account resolved, so the
 // pull request poll and every HTTP request do not read the keychain
 // again (each read spawns /usr/bin/security). An answer — a token or the
-// error that there is none — lives for the TTL.
+// error that there is none — lives for the TTL; an answer that rests on a
+// lookup that failed (errTokenUnsure) is not kept.
+//
+// The resolution runs outside mu, so a slow one (a keychain prompt, `gh
+// auth token`'s timeout) holds up neither other accounts nor drop and
+// clear. Concurrent misses of one account share one resolution (flights).
+// drop and clear bump epoch: a resolution that started before them does
+// not store its answer, and a caller after them starts a fresh one.
 type forgeTokenCache struct {
-	mu  sync.Mutex
-	ttl time.Duration
-	m   map[string]forgeTokenAnswer
+	mu      sync.Mutex
+	ttl     time.Duration
+	m       map[string]forgeTokenAnswer
+	epoch   uint64
+	flights flight.Group[forgeTokenAnswer]
 }
 
+// errTokenUnsure marks a "no token" answer that rests on a failed lookup
+// (the keychain did not answer, gh timed out): the account may well have
+// a token, so the answer is returned but not cached.
+var errTokenUnsure = errors.New("a token lookup failed")
+
+// unsureToken is a "no token" error marked errTokenUnsure; its text is the
+// error's own.
+type unsureToken struct{ error }
+
+func (e unsureToken) Unwrap() error        { return e.error }
+func (e unsureToken) Is(target error) bool { return target == errTokenUnsure }
+
 // resolve returns the cached answer for key, resolving it with fn when
-// none is cached or the answer is older than the TTL. One resolution at
-// a time: a burst of forge calls asks the keychain once.
+// none is cached or the answer is older than the TTL. A burst of forge
+// calls for one account asks the keychain once.
 func (c *forgeTokenCache) resolve(key string, fn func() (string, string, error)) (string, string, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if a, ok := c.m[key]; ok && time.Since(a.at) < c.ttl {
+		c.mu.Unlock()
 		return a.token, a.source, a.err
 	}
-	t, src, err := fn()
-	c.m[key] = forgeTokenAnswer{token: t, source: src, err: err, at: time.Now()}
-	return t, src, err
+	epoch := c.epoch
+	c.mu.Unlock()
+	a := c.flights.Do(key+"\x00"+strconv.FormatUint(epoch, 10), func() forgeTokenAnswer {
+		// A flight that ended between the look above and this one stored
+		// its answer: use it rather than resolve once more.
+		c.mu.Lock()
+		if a, ok := c.m[key]; ok && c.epoch == epoch && time.Since(a.at) < c.ttl {
+			c.mu.Unlock()
+			return a
+		}
+		c.mu.Unlock()
+		t, src, err := fn()
+		a := forgeTokenAnswer{token: t, source: src, err: err, at: time.Now()}
+		if !errors.Is(err, errTokenUnsure) {
+			c.mu.Lock()
+			if c.epoch == epoch {
+				c.m[key] = a
+			}
+			c.mu.Unlock()
+		}
+		return a
+	})
+	return a.token, a.source, a.err
 }
 
 // drop forgets the account's answer, so the next call resolves it again
@@ -141,6 +184,7 @@ func (c *forgeTokenCache) drop(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.m, key)
+	c.epoch++
 }
 
 // clear forgets every answer (another key store was chosen).
@@ -148,6 +192,7 @@ func (c *forgeTokenCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.m)
+	c.epoch++
 }
 
 // forgeTokens caches the tokens of the daemon's forge accounts.
@@ -169,12 +214,17 @@ func (a forgeAccount) token() (token, source string, err error) {
 
 // resolveToken finds the account's token without the cache.
 func (a forgeAccount) resolveToken() (token, source string, err error) {
+	// unsure: a lookup failed rather than found nothing, so "no token"
+	// may be wrong and is not cached.
+	unsure := false
 	// "keychain" names the OS key store, whichever one it is (the app
 	// keys its logout button on it).
 	if a.keys != nil {
-		if t, err := a.keys.Get(harness.KeychainService, a.keychainAccount()); err == nil && t != "" {
+		t, err := a.keys.Get(harness.KeychainService, a.keychainAccount())
+		if err == nil && t != "" {
 			return t, "keychain", nil
 		}
+		unsure = err != nil && !errors.Is(err, keystore.ErrNotFound)
 	}
 	for _, env := range a.env {
 		if t := os.Getenv(env); t != "" {
@@ -182,15 +232,21 @@ func (a forgeAccount) resolveToken() (token, source string, err error) {
 		}
 	}
 	if a.kind == config.ForgeGitHub && len(a.hosts) > 0 {
-		if t := ghToken(a.hosts[0]); t != "" {
+		t, sure := ghToken(a.hosts[0])
+		if t != "" {
 			return t, ghTokenSource, nil
 		}
+		unsure = unsure || !sure
 	}
 	login := a.kind
 	if a.host != "" {
 		login += " --host " + a.host
 	}
-	return "", "", fmt.Errorf("%w for %s – run `sulky forge login %s`", forge.ErrNoToken, a.label(), login)
+	err = fmt.Errorf("%w for %s – run `sulky forge login %s`", forge.ErrNoToken, a.label(), login)
+	if unsure {
+		err = unsureToken{err}
+	}
+	return "", "", err
 }
 
 // noToken is the API error for an account without a token.
