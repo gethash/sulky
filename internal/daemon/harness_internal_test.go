@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/eventlog"
+	"github.com/gethash/sulky/internal/store"
 )
 
 // optionsUpdate appends the agent's config_option_update with mode as the
@@ -338,5 +341,40 @@ func BenchmarkHarnessOptionsDelta(b *testing.B) {
 		if _, err := f.options("s", 1, path, asksPlan); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A second account of a built-in adapter (a harness of one's own running
+// the Claude adapter, pinned to another version) is an account of that
+// agent: it sorts with it, and is not named silent for having no windows,
+// since the adapter reports them itself. A harness of an unknown adapter
+// sorts after the built-in ones, and is silent without limits.
+func TestPlanAccountsCustomClaude(t *testing.T) {
+	cfg, err := config.Parse([]byte(`
+[harness.claude-work]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.1.0"]
+
+[harness.other]
+command = ["/bin/other-agent"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := func(h string) store.PlanWindow {
+		return store.PlanWindow{Harness: h, Window: "five_hour", Status: "allowed"}
+	}
+	res := planAccounts([]store.PlanWindow{win("other"), win("codex"), win("claude-work"), win("claude")},
+		cfg.Harness, []string{"claude-work", "other"}, time.Now())
+	var got []string
+	for _, a := range res.Accounts {
+		got = append(got, a.Harness)
+	}
+	if want := []string{"claude", "claude-work", "codex", "other"}; !slices.Equal(got, want) {
+		t.Errorf("account order %v, want %v", got, want)
+	}
+	// Ran lately, no window yet.
+	res = planAccounts(nil, cfg.Harness, []string{"claude-work", "other", "claude"}, time.Now())
+	if want := []string{"other"}; !slices.Equal(res.Silent, want) {
+		t.Errorf("silent %v, want %v", res.Silent, want)
 	}
 }

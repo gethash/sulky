@@ -385,7 +385,7 @@ func (d *Daemon) trailers(w store.Workspace) []string {
 		if since > 0 && !d.workedSince(s, since) {
 			continue // its work is in a commit already
 		}
-		t := "Assisted-by: " + harness.AssistedBy(s.Harness, s.ModelName)
+		t := "Assisted-by: " + harness.AssistedBy(s.Harness, d.config().Harness[s.Harness], s.ModelName)
 		if !slices.Contains(out, t) {
 			out = append(out, t)
 		}

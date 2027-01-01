@@ -382,6 +382,28 @@ type Harness struct {
 	// an app-server (docs/spikes/antigravity.md, "Plan limits"). Asked only
 	// under auth = "subscription"; empty asks nothing.
 	LimitsCommand []string `toml:"limits_command"`
+	// AgentLabel names the agent in an Assisted-by trailer ("Claude",
+	// "Codex"); empty: the harness's name. A harness of one's own whose
+	// command is a built-in adapter's inherits the built-in label, so a
+	// second Claude account does not sign as "claude-work".
+	AgentLabel string `toml:"agent_label"`
+	// The fields below describe the adapter, not a setting: a built-in
+	// harness has them, a harness of one's own inherits them when its
+	// command runs the same adapter (inheritAdapter).
+	//
+	// ReportsLimits: the adapter reports plan windows itself over ACP
+	// (Claude's), so no limits_args or limits_command is needed for the
+	// account to have any.
+	ReportsLimits bool `toml:"-"`
+	// AccountOrder places the harness among account.usage's accounts,
+	// 1 first; 0 sorts after the ordered ones, by name.
+	AccountOrder int `toml:"-"`
+	// UpdateCommand is the agent's own command to update it, for an
+	// adapter that is not npx-pinned (`sulky harness update` names it).
+	UpdateCommand string `toml:"-"`
+	// WarnAnthropicModels: an anthropic/ model of this harness bills the
+	// API, never a Claude subscription (OpenCode).
+	WarnAnthropicModels bool `toml:"-"`
 }
 
 // HasLimits reports whether sulky can ask the harness for its plan
@@ -633,7 +655,8 @@ var builtinHarness = map[string]Harness{
 		MCPToolName: "mcp__{server}__{tool}",
 		// No limit on an MCP call up to 620 s, and its heartbeat keeps the
 		// log busy meanwhile (docs/spikes/claude-code.md); stalled_after bounds it.
-		WaitMax: 480,
+		WaitMax:    480,
+		AgentLabel: "Claude", ReportsLimits: true, AccountOrder: 1,
 	},
 	"opencode": {
 		Command: []string{"opencode", "acp"}, Auth: "provider", KeyEnv: "ANTHROPIC_API_KEY",
@@ -659,6 +682,7 @@ var builtinHarness = map[string]Harness{
 		WaitMax: 480,
 		// Declining or cancelling its question ends the turn cancelled.
 		SkipEndsTurn: new(true),
+		AgentLabel:   "OpenCode", WarnAnthropicModels: true,
 	},
 	"codex": {
 		// ChatGPT login by default; auth = "api_key" bills OPENAI_API_KEY.
@@ -704,6 +728,7 @@ var builtinHarness = map[string]Harness{
 		// Its plan windows come from the Codex it bundles, run as an
 		// app-server (`codex-acp cli app-server`), not over ACP.
 		LimitsArgs: []string{"cli", "app-server"},
+		AgentLabel: "Codex", AccountOrder: 2,
 	},
 	"antigravity": {
 		// Antigravity CLI's own ACP server; Google ended Gemini CLI for
@@ -737,6 +762,9 @@ var builtinHarness = map[string]Harness{
 		WaitMax: 120,
 		// `agy usage --json` names the weekly window; nothing over ACP.
 		LimitsCommand: []string{"agy", "usage", "--json"},
+		AgentLabel:    "Antigravity", AccountOrder: 3,
+		// agy has no npx pin to move.
+		UpdateCommand: "agy update",
 	},
 }
 
@@ -1076,6 +1104,9 @@ func (c *Config) applyDefaults() {
 		c.Harness[name] = mergeBuiltin(h, ok, b)
 	}
 	for name, h := range c.Harness {
+		if _, ok := builtinHarness[name]; !ok {
+			h = inheritAdapter(h)
+		}
 		if h.Auth == "" {
 			h.Auth = "subscription"
 		}
@@ -1125,6 +1156,59 @@ func (c *Config) applyDefaults() {
 	if len(c.Daemon.PortRange) != 2 {
 		c.Daemon.PortRange = []int{20000, 29999}
 	}
+}
+
+// adapterID identifies the program a harness command runs: the package of
+// an npx command (without its version pin), else the executable's name.
+func adapterID(cmd []string) string {
+	if len(cmd) == 0 {
+		return ""
+	}
+	bin := filepath.Base(cmd[0])
+	if bin != "npx" {
+		return bin
+	}
+	for _, a := range cmd[1:] {
+		if a == "" || strings.HasPrefix(a, "-") {
+			continue
+		}
+		if i := strings.LastIndex(a, "@"); i > 0 {
+			a = a[:i]
+		}
+		return a
+	}
+	return bin
+}
+
+// inheritAdapter gives a harness of one's own, whose command runs a
+// built-in harness's adapter, what describes that adapter (agent label,
+// plan limits over ACP, account order, update command, model warnings). A
+// second account of a built-in agent therefore signs, sorts and warns as
+// the first does. What the person set wins.
+func inheritAdapter(h Harness) Harness {
+	id := adapterID(h.Command)
+	if id == "" {
+		return h
+	}
+	for _, name := range slices.Sorted(maps.Keys(builtinHarness)) {
+		b := builtinHarness[name]
+		if adapterID(b.Command) != id {
+			continue
+		}
+		if h.AgentLabel == "" {
+			h.AgentLabel = b.AgentLabel
+		}
+		h.ReportsLimits = h.ReportsLimits || b.ReportsLimits
+		if h.AccountOrder == 0 {
+			h.AccountOrder = b.AccountOrder
+		}
+		if h.UpdateCommand == "" {
+			h.UpdateCommand = b.UpdateCommand
+		}
+		h.WarnAnthropicModels = h.WarnAnthropicModels || b.WarnAnthropicModels
+		break
+	}
+	return h
 }
 
 // mergeBuiltin fills the gaps of a configured harness entry with the built-in defaults.
@@ -1211,6 +1295,17 @@ func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
 	if h.LimitsCommand == nil { // limits_command = [] turns it off
 		h.LimitsCommand = builtin.LimitsCommand
 	}
+	if h.AgentLabel == "" {
+		h.AgentLabel = builtin.AgentLabel
+	}
+	h.ReportsLimits = h.ReportsLimits || builtin.ReportsLimits
+	if h.AccountOrder == 0 {
+		h.AccountOrder = builtin.AccountOrder
+	}
+	if h.UpdateCommand == "" {
+		h.UpdateCommand = builtin.UpdateCommand
+	}
+	h.WarnAnthropicModels = h.WarnAnthropicModels || builtin.WarnAnthropicModels
 	if len(builtin.Env) > 0 {
 		env := maps.Clone(builtin.Env)
 		maps.Copy(env, h.Env) // one's own values win

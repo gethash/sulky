@@ -246,7 +246,7 @@ func (s *Supervisor) keepAssisted(id string) {
 	if err != nil {
 		return
 	}
-	if err := writeAssisted(s.Layout.AssistedFile(id), harness.AssistedBy(sess.Harness, sess.ModelName)); err != nil {
+	if err := writeAssisted(s.Layout.AssistedFile(id), harness.AssistedBy(sess.Harness, s.Config().Harness[sess.Harness], sess.ModelName)); err != nil {
 		s.Log.Error("assisted-by file", "session", id, "err", err)
 	}
 }

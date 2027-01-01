@@ -42,16 +42,51 @@ func TestBuildEnvWhitelistAndSecrets(t *testing.T) {
 
 // The agent's name in an Assisted-by trailer, with its model or alone.
 func TestAssistedBy(t *testing.T) {
+	cfg, err := config.Parse(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for h, want := range map[string]string{"claude": "Claude", "opencode": "OpenCode", "codex": "Codex", "antigravity": "Antigravity", "fake": "fake"} {
-		if got := AgentLabel(h); got != want {
+		if got := AgentLabel(h, cfg.Harness[h]); got != want {
 			t.Errorf("AgentLabel(%s) = %s", h, got)
 		}
 	}
-	if got := AssistedBy("claude", "haiku"); got != "Claude haiku" {
+	if got := AssistedBy("claude", cfg.Harness["claude"], "haiku"); got != "Claude haiku" {
 		t.Errorf("AssistedBy with a model: %q", got)
 	}
-	if got := AssistedBy("codex", ""); got != "Codex" {
+	if got := AssistedBy("codex", cfg.Harness["codex"], ""); got != "Codex" {
 		t.Errorf("AssistedBy without a model: %q", got)
+	}
+}
+
+// A second account of a built-in agent signs as the agent, not as its name;
+// one's own agent_label wins, and an unknown adapter signs with its name.
+func TestAssistedByUsesHarnessLabel(t *testing.T) {
+	cfg, err := config.Parse([]byte(`
+[harness.claude-work]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.1.0"]
+
+[harness.oc-work]
+command = ["/opt/bin/opencode", "acp"]
+
+[harness.named]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp"]
+agent_label = "Claude (work)"
+
+[harness.other]
+command = ["/bin/other-agent"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"claude-work": "Claude haiku", "oc-work": "OpenCode haiku", "named": "Claude (work) haiku", "other": "other haiku"} {
+		if got := AssistedBy(name, cfg.Harness[name], "haiku"); got != want {
+			t.Errorf("%s: AssistedBy = %q, want %q", name, got, want)
+		}
+	}
+	// A harness that is gone from config.toml but still named by old sessions.
+	if got := AssistedBy("gone", config.Harness{}, "haiku"); got != "gone haiku" {
+		t.Errorf("unknown harness: %q", got)
 	}
 }
 
@@ -96,6 +131,14 @@ func TestBuiltinsAndResume(t *testing.T) {
 	}
 	if w := ModelWarnings("claude", cfg.Harness["claude"], "sonnet"); len(w) != 0 {
 		t.Fatal("no warning for claude")
+	}
+	// A second OpenCode account warns like the first.
+	two, err := config.Parse([]byte("[harness.oc2]\ncommand = [\"/x/opencode\", \"acp\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := ModelWarnings("oc2", two.Harness["oc2"], "anthropic/claude-sonnet-5"); len(w) != 1 {
+		t.Fatal("expected billing warning for a second OpenCode account")
 	}
 }
 

@@ -495,6 +495,45 @@ func TestLimitsCommand(t *testing.T) {
 	}
 }
 
+// A harness of one's own that runs a built-in adapter is another account of
+// that agent: it inherits what describes the adapter (not the settings),
+// whatever the version pin or the path of the command; the person's own
+// agent_label wins.
+func TestInheritAdapter(t *testing.T) {
+	cfg, err := Parse([]byte(`
+[harness.claude-work]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.1.0"]
+[harness.claude-loose]
+command = ["npx", "--yes", "@agentclientprotocol/claude-agent-acp"]
+agent_label = "Mine"
+[harness.agy-two]
+command = ["/home/x/.local/bin/agy", "acp"]
+[harness.oc-two]
+command = ["/opt/opencode", "acp"]
+[harness.other]
+command = ["other-agent"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cw := cfg.Harness["claude-work"]
+	if cw.AgentLabel != "Claude" || !cw.ReportsLimits || cw.AccountOrder != 1 || cw.Resume != "" || cw.Stops != nil {
+		t.Errorf("claude-work: %+v", cw)
+	}
+	if h := cfg.Harness["claude-loose"]; h.AgentLabel != "Mine" || !h.ReportsLimits {
+		t.Errorf("claude-loose: %+v", h)
+	}
+	if h := cfg.Harness["agy-two"]; h.AgentLabel != "Antigravity" || h.AccountOrder != 3 || h.UpdateCommand != "agy update" || h.HasLimits() {
+		t.Errorf("agy-two: %+v", h)
+	}
+	if h := cfg.Harness["oc-two"]; h.AgentLabel != "OpenCode" || !h.WarnAnthropicModels || h.AccountOrder != 0 {
+		t.Errorf("oc-two: %+v", h)
+	}
+	if h := cfg.Harness["other"]; h.AgentLabel != "" || h.ReportsLimits || h.AccountOrder != 0 || h.UpdateCommand != "" {
+		t.Errorf("other: %+v", h)
+	}
+}
+
 // AskEnvFor merges a rule per MCP server into ask_env, keeping the order
 // of what is there (the last matching rule wins in OpenCode).
 func TestAskEnvFor(t *testing.T) {

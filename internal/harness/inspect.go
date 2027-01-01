@@ -292,8 +292,7 @@ var keychainReadable = func() bool {
 // ModelWarnings flags billing pitfalls of a harness/model/auth combination (§9).
 func ModelWarnings(name string, h config.Harness, model string) []string {
 	var out []string
-	isOpenCode := name == "opencode" || (len(h.Command) > 0 && filepath.Base(h.Command[0]) == "opencode")
-	if isOpenCode && strings.HasPrefix(model, "anthropic/") && h.Auth != "api_key" {
+	if h.WarnAnthropicModels && strings.HasPrefix(model, "anthropic/") && h.Auth != "api_key" {
 		out = append(out, "Claude models in OpenCode need an API key with usage-based billing (subscription OAuth is only for Claude Code) – set auth = \"api_key\" for this harness")
 	}
 	return out

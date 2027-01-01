@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,8 +136,8 @@ func (d *Daemon) harnessUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 		if len(hc.Command) > 0 {
 			bin = hc.Command[0]
 		}
-		if filepath.Base(bin) == "agy" {
-			return api.HarnessUpdateResult{Name: q.Name, Note: "agy is not an npx-pinned adapter – update it with `agy update`"}, nil
+		if hc.UpdateCommand != "" {
+			return api.HarnessUpdateResult{Name: q.Name, Note: fmt.Sprintf("%s is not an npx-pinned adapter – update it with `%s`", filepath.Base(bin), hc.UpdateCommand)}, nil
 		}
 		return api.HarnessUpdateResult{Name: q.Name, Note: fmt.Sprintf("%s is not an npx-pinned adapter – update it with its own tool (e.g. `%s upgrade` or your package manager)", bin, bin)}, nil
 	}
@@ -219,10 +220,6 @@ func (d *Daemon) accountUsage(ctx context.Context, c *api.Conn, p json.RawMessag
 // this recently.
 const silentSince = 30 * 24 * time.Hour
 
-// accountOrder: the built-in subscriptions first, in this order; the rest
-// by name (config.toml's order is not kept).
-var accountOrder = map[string]int{"claude": 0, "codex": 1, "antigravity": 2}
-
 // planAccounts is account.usage from the windows, the configured
 // harnesses and those that ran lately: the accounts in order with their
 // binding window, the windows in the accounts' order, and the harnesses
@@ -236,14 +233,18 @@ func planAccounts(ws []store.PlanWindow, harnesses map[string]config.Harness, ra
 		}
 		by[w.Harness] = append(by[w.Harness], w)
 	}
+	// The harnesses with an account order first, in it (the built-in
+	// subscriptions, and accounts running their adapters); the rest by
+	// name (config.toml's order is not kept).
+	order := func(n string) int {
+		if o := harnesses[n].AccountOrder; o > 0 {
+			return o
+		}
+		return math.MaxInt
+	}
 	sort.SliceStable(names, func(i, j int) bool {
-		a, aok := accountOrder[names[i]]
-		b, bok := accountOrder[names[j]]
-		switch {
-		case aok && bok:
+		if a, b := order(names[i]), order(names[j]); a != b {
 			return a < b
-		case aok != bok:
-			return aok
 		}
 		return names[i] < names[j]
 	})
@@ -260,7 +261,7 @@ func planAccounts(ws []store.PlanWindow, harnesses map[string]config.Harness, ra
 		// Claude's adapter reports its windows over ACP, when a limit
 		// comes up; asked harnesses have limits_args or limits_command.
 		// Only a subscription has a plan.
-		if h.Auth == "subscription" && (n == "claude" || h.HasLimits()) {
+		if h.Auth == "subscription" && (h.ReportsLimits || h.HasLimits()) {
 			continue
 		}
 		res.Silent = append(res.Silent, n)
