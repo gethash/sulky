@@ -846,7 +846,11 @@ type TerminalExit struct {
 }
 
 type VersionResult struct {
-	API     int      `json:"api"`
+	API int `json:"api"`
+	// APIMin is the oldest client API whose meanings the daemon still
+	// honours (MinClientVersion); a daemon from before it sends none,
+	// which counts as API. A client checks both with Compatible.
+	APIMin  int      `json:"api_min,omitempty"`
 	Daemon  string   `json:"daemon"`
 	Methods []string `json:"methods"`
 	// Recovering counts the sessions the daemon is still reattaching after

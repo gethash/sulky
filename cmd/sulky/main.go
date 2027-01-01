@@ -364,14 +364,35 @@ func shimCmd() *cobra.Command {
 var socketFlag string
 
 // client connects to the daemon: --socket, else $SULKY_SOCKET, else the
-// layout's socket.
+// layout's socket. It refuses a daemon whose API range does not take this
+// sulky (api.CheckVersion): a daemon still running from before an update,
+// or a remote host's, may speak another API.
 func client() (*api.Client, error) {
 	socket, _, err := paths.ResolveSocket(socketFlag, os.Getenv)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sulky:", err)
 		os.Exit(1)
 	}
-	return api.Dial(socket)
+	c, err := api.Dial(socket)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkAPI(c); err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+// checkAPI asks the daemon for its API range and checks this sulky is in it.
+func checkAPI(c *api.Client) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var v api.VersionResult
+	if err := c.Call(ctx, api.MVersion, nil, &v); err != nil {
+		return err
+	}
+	return api.CheckVersion(v)
 }
 
 func call(method string, params, result any) error {

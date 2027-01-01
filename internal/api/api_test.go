@@ -387,3 +387,40 @@ func TestErrorMessageInData(t *testing.T) {
 		}
 	}
 }
+
+// TestCompatible: a client talks to a daemon when the daemon is not older
+// than the client supports and still honours the client's meanings; a
+// daemon without api_min takes clients of its own API and newer ones only.
+func TestCompatible(t *testing.T) {
+	for _, tc := range []struct {
+		daemon, daemonMin, client, clientMinDaemon int
+		want                                       bool
+	}{
+		{1, 1, 1, 1, true},
+		{1, 0, 1, 1, true},  // a daemon from before api_min, same API
+		{2, 1, 1, 1, true},  // a newer daemon that still honours API 1
+		{2, 2, 1, 1, false}, // a newer daemon that changed what API 1 meant
+		{2, 0, 1, 1, false}, // a newer daemon from before api_min
+		{1, 1, 2, 1, true},  // a newer client that still works with API 1
+		{1, 1, 2, 2, false}, // a newer client that needs API 2
+		{1, 0, 2, 2, false},
+		{3, 2, 2, 2, true},
+		{3, 3, 2, 1, false},
+	} {
+		if got := compatible(tc.daemon, tc.daemonMin, tc.client, tc.clientMinDaemon); got != tc.want {
+			t.Errorf("daemon %d (min %d), client %d (min daemon %d): got %v", tc.daemon, tc.daemonMin, tc.client, tc.clientMinDaemon, got)
+		}
+	}
+	if !Compatible(Version, MinClientVersion) || MinClientVersion > Version || MinDaemonVersion > Version {
+		t.Errorf("this build does not take itself: version %d, min client %d, min daemon %d", Version, MinClientVersion, MinDaemonVersion)
+	}
+	if err := CheckVersion(VersionResult{API: Version, APIMin: MinClientVersion}); err != nil {
+		t.Errorf("this build's daemon: %v", err)
+	}
+	if err := CheckVersion(VersionResult{API: Version + 1, APIMin: Version + 1}); err == nil || !strings.Contains(err.Error(), "update this sulky") {
+		t.Errorf("a daemon past this client: %v", err)
+	}
+	if err := CheckVersion(VersionResult{API: MinDaemonVersion - 1}); err == nil || !strings.Contains(err.Error(), "update the daemon") {
+		t.Errorf("a daemon before this client: %v", err)
+	}
+}

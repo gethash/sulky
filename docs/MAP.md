@@ -8,7 +8,7 @@ There is one section per component. Its Where line names the component's directo
 
 Where: `cmd/sulky/`
 
-- `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`
+- `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`; `client`, which refuses a daemon whose API range does not take this sulky (`TestClientChecksAPI`)
 - `commands.go` – status, project, `ws ls`, `s`, approve
 - `wsnew.go`
 - `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar) and the uploads with progress on a terminal
@@ -141,7 +141,7 @@ Where: `internal/api/`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
 - `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
 - `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
-- `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding; a failed or timed-out write closes the connection, a handler's panic fails only its request, temporary accept errors are retried
+- `server.go` – `Version` and the API range (`MinClientVersion` sent as `api_min`, `MinDaemonVersion`, `Compatible`, `CheckVersion`; `TestCompatible`), refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding; a failed or timed-out write closes the connection, a handler's panic fails only its request, temporary accept errors are retried
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
 - `client.go`
@@ -669,6 +669,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ReconnectPolicy.swift` – the tunnel's reconnect backoff: 1, 2, 5, 10, 30 s with ±20 % jitter, pausing, the stable-connection restart
   - `SSHFailure.swift` – what ssh's stderr means: the transient failures and the ones that need the person, the last line worth showing
   - `SSHCommand.swift` – the app's ssh connection: the literal control path and local socket under `/tmp/sulky-<uid>/`, the host and remote-socket checks, the master's options and the `-F none` client argument lists, the `-O check` pid; `StderrTail`, the drained tail of the master's stderr
+  - `APIRange.swift` – which daemon API versions the app talks to (`api` and `api_min` against `SulkyAPI.version` and `.minDaemonVersion`), the same rule as Go's `api.Compatible`
   - `MachineID.swift` – the app-specific machine id (HMAC of IOPlatformUUID), the same value the daemon reports as machine_id
   - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
   - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (boards 301, 611): a file link inside a repo opens the file tab, an image link outside the repos offers Download…, other paths are inert, host-path images are never read here (`imageSource`: inside a repo `workspace.blob`, else `session.image`), an `http://localhost:<port>` link is a port of the daemon's machine (`forward`)

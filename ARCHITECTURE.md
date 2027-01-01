@@ -343,6 +343,8 @@ The daemon must never wait on an agent, and slow parts must not stall fast ones.
 
 The daemon runs each request in its own goroutine, so a slow call (`session.start`) does not hold up the others on the same connection. Requests on one connection are therefore not ordered: two that a client sends one after the other can be handled, and answered, in either order (`terminal.write` A then B, or `terminal.detach` then `terminal.attach` of the same terminal). A client that needs an order awaits each answer before it sends the next request.
 
+Every client asks `api.version` first: the daemon's `api` and `api_min`, the methods it offers. The CLI and the TUI (`client` in `cmd/sulky`) and the app (`SulkyClient.connect`) go on only when the daemon's range takes them (`api.Compatible`, SulkyKit's `APIRange`: `api >= MinDaemonVersion` and `api_min <= Version`, a missing `api_min` counting as `api`), else they refuse with which side to update ([the model](docs/model.md)). Inside the range, additions are found by method: the app looks in `methods` before a method an older daemon may lack, the CLI names "method not found" as an older daemon.
+
 | Group | Methods |
 |---|---|
 | overview | `api.version`, `status`, `inbox.list`, `inbox.snooze`, `inbox.acknowledge`, `inbox.send_back`, `digest` |

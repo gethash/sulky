@@ -28,11 +28,59 @@ import (
 
 // Version of the API contract. Clients read it with api.version when they
 // connect: the app ships its own daemon, but may meet another one (a
-// development build, a socket forwarded over SSH). Additions keep it – a new
-// method (clients look in api.version's methods), a new optional field.
-// Removing or renaming a method or field, or changing what one means, bumps
-// it.
+// development build, a socket forwarded over SSH, a remote host's daemon).
+// Additions keep it – a new method (clients look in api.version's methods),
+// a new optional field. Removing or renaming a method or field, or changing
+// what one means, bumps it.
+//
+// A bump need not lock out every other version, because both sides state
+// a range (Compatible): the daemon reports Version as `api` and
+// MinClientVersion as `api_min`, the oldest client API whose meanings it
+// still honours; a client keeps MinDaemonVersion, the oldest daemon API it
+// can work with (what it needs from a newer API it asks for by method).
 const Version = 1
+
+// MinClientVersion is the daemon's `api_min`: the oldest client API whose
+// meanings this daemon still honours. Raise it to Version when a bump breaks
+// what older clients rely on; leave it when older clients keep working.
+const MinClientVersion = 1
+
+// MinDaemonVersion is the oldest daemon API this sulky's CLI and TUI (and,
+// generated, the app) work with. Raise it when the client relies on a
+// meaning an older daemon does not have.
+const MinDaemonVersion = 1
+
+// Compatible tells whether a client of Version may talk to a daemon that
+// reports daemonAPI and daemonMin: the daemon is not older than the client
+// supports (daemonAPI >= MinDaemonVersion) and still honours the client's
+// meanings (daemonMin <= Version). A daemon from before `api_min` sends 0,
+// which counts as its own `api`, so nothing loosens against it.
+func Compatible(daemonAPI, daemonMin int) bool {
+	return compatible(daemonAPI, daemonMin, Version, MinDaemonVersion)
+}
+
+func compatible(daemonAPI, daemonMin, client, clientMinDaemon int) bool {
+	if daemonMin == 0 {
+		daemonMin = daemonAPI
+	}
+	return daemonAPI >= clientMinDaemon && daemonMin <= client
+}
+
+// CheckVersion turns an api.version answer the client cannot work with into
+// an error that says which side to update.
+func CheckVersion(v VersionResult) error {
+	if Compatible(v.API, v.APIMin) {
+		return nil
+	}
+	if v.API < MinDaemonVersion {
+		return fmt.Errorf("the daemon speaks API %d, this sulky needs %d or newer: update the daemon (sulky install, or quit and reopen the app)", v.API, MinDaemonVersion)
+	}
+	least := v.APIMin
+	if least == 0 {
+		least = v.API
+	}
+	return fmt.Errorf("the daemon speaks API %d and takes clients from API %d on, this sulky speaks %d: update this sulky", v.API, least, Version)
+}
 
 // Handler implements one method.
 type Handler func(ctx context.Context, c *Conn, params json.RawMessage) (any, error)

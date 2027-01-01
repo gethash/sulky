@@ -7550,6 +7550,9 @@
         "api": {
           "type": "integer"
         },
+        "api_min": {
+          "type": "integer"
+        },
         "daemon": {
           "type": "string"
         },

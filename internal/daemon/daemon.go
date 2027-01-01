@@ -533,7 +533,7 @@ func (d *Daemon) registerClients() {
 	h := d.api.Handle
 	h(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		machineID, home := hostid.Identity()
-		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
+		return api.VersionResult{API: api.Version, APIMin: api.MinClientVersion, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
 	})
 	h(api.MStatus, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		rev := d.bus.Rev()

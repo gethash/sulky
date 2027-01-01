@@ -6,6 +6,10 @@ import Foundation
 public enum SulkyAPI {
     /// api.Version: additions keep it, removals and changed meanings bump it.
     public static let version = 1
+    /// api.MinDaemonVersion: the oldest daemon API this client works with.
+    /// A daemon is compatible when its api is at least this and its api_min
+    /// (its api when absent) at most `version` (APIRange.compatible).
+    public static let minDaemonVersion = 1
 }
 
 /// Parameters of a method that takes none, or a result without content.
@@ -8313,14 +8317,16 @@ public struct UsageWorkspace: Codable, Sendable, Equatable {
 
 public struct VersionResult: Codable, Sendable, Equatable {
     public var api: Int
+    public var apiMin: Int
     public var daemon: String
     public var methods: [String]
     public var recovering: Int
     public var machineId: String
     public var home: String
 
-    public init(api: Int = 0, daemon: String = "", methods: [String] = [], recovering: Int = 0, machineId: String = "", home: String = "") {
+    public init(api: Int = 0, apiMin: Int = 0, daemon: String = "", methods: [String] = [], recovering: Int = 0, machineId: String = "", home: String = "") {
         self.api = api
+        self.apiMin = apiMin
         self.daemon = daemon
         self.methods = methods
         self.recovering = recovering
@@ -8330,6 +8336,7 @@ public struct VersionResult: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case api
+        case apiMin = "api_min"
         case daemon
         case methods
         case recovering
@@ -8340,6 +8347,7 @@ public struct VersionResult: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         api = try c.decodeIfPresent(Int.self, forKey: .api) ?? 0
+        apiMin = try c.decodeIfPresent(Int.self, forKey: .apiMin) ?? 0
         daemon = try c.decodeIfPresent(String.self, forKey: .daemon) ?? ""
         methods = try c.decodeIfPresent([String].self, forKey: .methods) ?? []
         recovering = try c.decodeIfPresent(Int.self, forKey: .recovering) ?? 0
