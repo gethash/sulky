@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -206,7 +207,8 @@ type formField struct {
 // companionOf finds the choice field a free-text field belongs to, by
 // index in kept, or -1.
 func companionOf(id string, meta map[string]json.RawMessage, kept []formField) int {
-	for _, raw := range meta {
+	for _, key := range slices.Sorted(maps.Keys(meta)) {
+		raw := meta[key]
 		var m struct {
 			QuestionID string `json:"questionId"`
 		}
@@ -422,7 +424,8 @@ func (q *Question) Text() string {
 // field given. Empty text is left out.
 func (q *Question) ValidateAnswer(content map[string]any) (map[string]any, error) {
 	out := map[string]any{}
-	for id, v := range content {
+	for _, id := range slices.Sorted(maps.Keys(content)) {
+		v := content[id]
 		f, other := q.field(id)
 		if f == nil {
 			return nil, fmt.Errorf("no field %q", id)

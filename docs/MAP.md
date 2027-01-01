@@ -73,7 +73,7 @@ Where: `internal/daemon/`
 - `hostrepos.go` – `fs.dirs`, `project.inspect_path`: what a client reads of the daemon's disk to add a project
 - `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
-- `termsize.go`
+- `termsize.go` – the smallest size of the connections attached to a terminal; `connOnce` (in `runtime.go`) registers a connection's close hooks once per purpose; tests in `connhook_internal_test.go`
 - `readterminal.go`
 - `orchestrate.go` – agents that start workspaces
 - `probe.go` – a harness's options before its first session
@@ -104,7 +104,7 @@ Where: `internal/daemon/`
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
-- `conflicts_internal_test.go` – a purge leaves the published conflicts map (and an active namesake's entry) untouched while a reader iterates it
+- `conflicts_internal_test.go` – a purge leaves the published conflicts map (and an active namesake's entry) untouched while a reader iterates it, and drops the workspace's pull request poll entries
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
 - `ntfytoken_test.go` – the ntfy token: stored in the file key store, never in a result or `config.toml`, sent as a bearer token (winning over user info in the URL), removed by an empty string
 - `keystore_test.go` – `[daemon] key_store`: the file store end to end (modes, a session gets the key, forge tokens, a loose file refused), `config.set_daemon`, `system.check` with `credentials`
@@ -240,7 +240,7 @@ Tests: `*_test.go`
 
 Where: `internal/store/`
 
-- `store.go` – open, migrate, the main tables
+- `store.go` – open, migrate (file names must be numbered 001.. without gaps or repeats, `TestMigrationNamesAreContiguous`), the main tables
 - `turns.go` – finished turns, holds
 - `search.go` – FTS5
 - `snapshots.go`

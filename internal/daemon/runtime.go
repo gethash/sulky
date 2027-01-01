@@ -939,7 +939,6 @@ func (d *Daemon) attachTerminal(ctx context.Context, c *api.Conn, p json.RawMess
 	stop := make(chan struct{})
 	var once sync.Once
 	a := &attachment{stop: func() { once.Do(func() { close(stop) }) }}
-	c.OnClose(a.stop)
 	d.attachMu.Lock()
 	if d.attached == nil {
 		d.attached = map[*api.Conn]map[string]*attachment{}
@@ -952,6 +951,9 @@ func (d *Daemon) attachTerminal(ctx context.Context, c *api.Conn, p json.RawMess
 	}
 	d.attached[c][q.ID] = a
 	d.attachMu.Unlock()
+	// after the attachment is recorded: on a connection already gone the
+	// hook runs at once and stops it
+	d.connOnce(c, "attach", func() { d.stopAttachments(c) })
 	go func() {
 		defer sub.Close()
 		defer func() {
@@ -1253,3 +1255,35 @@ func lastLines(b []byte, n int) string {
 
 // attachment is one terminal stream to one client.
 type attachment struct{ stop func() }
+
+// stopAttachments ends every terminal stream of a connection that closed.
+func (d *Daemon) stopAttachments(c *api.Conn) {
+	d.attachMu.Lock()
+	as := make([]*attachment, 0, len(d.attached[c]))
+	for _, a := range d.attached[c] {
+		as = append(as, a)
+	}
+	d.attachMu.Unlock()
+	for _, a := range as {
+		a.stop()
+	}
+}
+
+// connOnce registers fn to run when c closes, once per connection and key:
+// a connection lives for days and attaches and resizes terminals all the
+// time, and a close hook per call would pile up for as long.
+func (d *Daemon) connOnce(c *api.Conn, key string, fn func()) {
+	k := connHookKey{c, key}
+	if _, loaded := d.connHooks.LoadOrStore(k, struct{}{}); loaded {
+		return
+	}
+	c.OnClose(func() {
+		d.connHooks.Delete(k)
+		fn()
+	})
+}
+
+type connHookKey struct {
+	c   *api.Conn
+	key string
+}

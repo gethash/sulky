@@ -51,6 +51,27 @@ func (s *termSizes) drop(id string, c *api.Conn) (r, k uint16, ok bool) {
 	return r, k, true
 }
 
+// dropConn forgets every size c asked for and returns the terminals whose
+// size was then set by the others (id → rows, cols).
+func (s *termSizes) dropConn(c *api.Conn) map[string][2]uint16 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	left := map[string][2]uint16{}
+	for id, m := range s.m {
+		if _, had := m[c]; !had {
+			continue
+		}
+		delete(m, c)
+		if len(m) == 0 {
+			delete(s.m, id)
+			continue
+		}
+		r, k := s.minLocked(id)
+		left[id] = [2]uint16{r, k}
+	}
+	return left
+}
+
 func (s *termSizes) minLocked(id string) (rows, cols uint16) {
 	for _, v := range s.m[id] {
 		if rows == 0 || (v[0] > 0 && v[0] < rows) {
@@ -71,9 +92,18 @@ func (d *Daemon) resizeFor(c *api.Conn, id string, rows, cols uint16) (api.Termi
 	}
 	r, k, first := d.termSizes.set(id, c, rows, cols)
 	if first {
-		c.OnClose(func() { d.dropSize(c, id) })
+		d.connOnce(c, "sizes", func() { d.dropSizes(c) })
 	}
 	return api.TerminalResizeResult{Rows: r, Cols: k}, t.Resize(r, k)
+}
+
+// dropSizes forgets all of a closed connection's sizes.
+func (d *Daemon) dropSizes(c *api.Conn) {
+	for id, rk := range d.termSizes.dropConn(c) {
+		if t, err := d.terms.Get(id); err == nil {
+			_ = t.Resize(rk[0], rk[1])
+		}
+	}
 }
 
 // dropSize forgets c's size for a terminal; the others' smallest applies.

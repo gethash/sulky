@@ -130,12 +130,13 @@ func NewServer(b *bus.Bus, log *slog.Logger) *Server {
 // Handle registers a method.
 func (s *Server) Handle(method string, h Handler) { s.methods[method] = h }
 
-// Methods returns the registered method names.
+// Methods returns the registered method names, sorted.
 func (s *Server) Methods() []string {
 	out := make([]string, 0, len(s.methods))
 	for m := range s.methods {
 		out = append(out, m)
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -327,6 +328,10 @@ var (
 // MaxRequest caps one request line: room for a prompt with 20 MB of
 // pasted attachments, base64 in JSON. A longer line ends the connection.
 const MaxRequest = 32 << 20
+
+// MaxResponse is the longest line a client reads (a reply or a
+// notification); one longer ends its connection.
+const MaxResponse = 64 << 20
 
 func (c *Conn) serve(ctx context.Context) {
 	// Handlers get a context that ends with the connection (the client
@@ -554,12 +559,17 @@ func decode(params json.RawMessage, v any) error {
 func Decode(params json.RawMessage, v any) error { return decode(params, v) }
 
 // partialData marshals a handler's result returned together with an error;
-// nil if there is none.
+// nil if there is none. A struct with every field at its zero value is none
+// either: it says nothing got done, which a client could not tell from
+// "this much got done".
 func partialData(result any) json.RawMessage {
 	if result == nil {
 		return nil
 	}
 	if v := reflect.ValueOf(result); (v.Kind() == reflect.Pointer || v.Kind() == reflect.Map || v.Kind() == reflect.Slice) && v.IsNil() {
+		return nil
+	}
+	if v := reflect.Indirect(reflect.ValueOf(result)); v.Kind() == reflect.Struct && v.IsZero() {
 		return nil
 	}
 	b, err := json.Marshal(result)

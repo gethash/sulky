@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -214,7 +216,7 @@ func (f *CommandFacts) notePermission(r Result) {
 // its call began to run, and returns the calls it moved.
 func (f *CommandFacts) noteAnswer(e eventlog.Envelope, r Result) []string {
 	var moved []string
-	for approval := range r.Closed {
+	for _, approval := range slices.Sorted(maps.Keys(r.Closed)) {
 		if call, ok := f.askedFor[approval]; ok {
 			delete(f.askedFor, approval)
 			f.answered[call] = e.TS

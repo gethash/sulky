@@ -9,6 +9,14 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
+// Times on the wire are integers: unix milliseconds (since, created_at,
+// checked_at, archived_before, mtime, from, to, …), except the few fields
+// that are unix seconds and stay so: rate_limit_resets_at,
+// prompt_queued_for, sent_back_at, InboxSnoozeParams.at and
+// SessionQueued.queued_for. Durations are Go duration strings
+// (min_interval, stalled_after, conflict_check) or the age form ("14d").
+// A new time field is unix milliseconds.
+
 // Method names (the API contract shared by daemon, CLI and future UIs).
 const (
 	MVersion         = "api.version"

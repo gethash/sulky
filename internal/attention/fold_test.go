@@ -1271,3 +1271,30 @@ func TestQuestionLifecycle(t *testing.T) {
 		t.Fatalf("threadStatus without an answer: %s busy %v", s.Status, s.Busy())
 	}
 }
+
+// TestHarnessExitClosesApprovalsInOrder: several subagents wait on a
+// request when the harness exits; their updates come out in the order the
+// requests were made, not in map order.
+func TestHarnessExitClosesApprovalsInOrder(t *testing.T) {
+	for n := 0; n < 20; n++ {
+		s, _ := run(t, handshake)
+		var want []string
+		for i := 0; i < 8; i++ {
+			id := fmt.Sprintf("a%d", i)
+			a := s.newAgent(id, eventlog.Envelope{Seq: int64(10 + i), TS: 1}, nil)
+			key := fmt.Sprintf("sess1:%d", i)
+			// the request sequence runs against the key order
+			s.Approvals[key] = &OpenApproval{ID: key, RequestSeq: int64(100 - i), SubagentID: id}
+			a.Status, a.Waiting = SubagentWaits, key
+			want = append([]string{id}, want...)
+		}
+		r := s.Fold(eventlog.Envelope{Seq: 99, TS: 200, Dir: "sys", Frame: json.RawMessage(`{"event":"harness_exit","code":1}`)})
+		var got []string
+		for _, a := range r.Agents {
+			got = append(got, a.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("round %d: agents %v, want %v", n, got, want)
+		}
+	}
+}

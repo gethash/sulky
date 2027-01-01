@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1153,7 +1154,7 @@ func (c *Config) applyDefaults() {
 	if len(c.Forge.Forgejo.Hosts) == 0 {
 		c.Forge.Forgejo.Hosts = []string{"codeberg.org"}
 	}
-	if len(c.Daemon.PortRange) != 2 {
+	if len(c.Daemon.PortRange) == 0 { // a range of another length is left for Validate
 		c.Daemon.PortRange = []int{20000, 29999}
 	}
 }
@@ -1342,6 +1343,54 @@ func (f Forges) validate() []string {
 	return errs
 }
 
+// validateSettings reports the [daemon] values the daemon would otherwise
+// replace by their default without a word. The daemon's own setters hold
+// the same rules, so a value written by hand and one written by the API
+// are judged alike.
+func (d Daemon) validateSettings() []string {
+	var errs []string
+	if d.StalledAfter != "" {
+		if v, err := time.ParseDuration(d.StalledAfter); err != nil || v <= 0 {
+			errs = append(errs, fmt.Sprintf("daemon.stalled_after: %q is not a duration above 0, like 10m", d.StalledAfter))
+		}
+	}
+	if d.ConflictCheck != "" {
+		// The API also keeps a floor (the daemon's minConflictCheck)
+		// against a check that runs all the time; a short interval written
+		// by hand is the person's (and the tests') to set.
+		if v, err := time.ParseDuration(d.ConflictCheck); err != nil || v < 0 {
+			errs = append(errs, fmt.Sprintf("daemon.conflict_check: %q must be 0 (only after turns) or a duration like 30s", d.ConflictCheck))
+		}
+	}
+	if d.PortBlock < 0 || d.PortBlock > 1000 {
+		errs = append(errs, fmt.Sprintf("daemon.port_block: %d must be between 0 (the default) and 1000", d.PortBlock))
+	}
+	if r := d.PortRange; len(r) == 0 {
+		// the default range
+	} else if len(r) != 2 || r[0] < 1024 || r[1] > 65535 || r[0] > r[1] {
+		errs = append(errs, fmt.Sprintf("daemon.port_range: %v must be two ports [from, to] with 1024 <= from <= to <= 65535", r))
+	} else if d.PortBlock > 0 && r[1]-r[0]+1 < d.PortBlock {
+		errs = append(errs, fmt.Sprintf("daemon.port_range: %v is smaller than one block of %d ports", r, d.PortBlock))
+	}
+	return errs
+}
+
+// validate reports the [notify] values that would silently become the default.
+func (n Notify) validate() []string {
+	var errs []string
+	if n.MinInterval != "" {
+		if v, err := time.ParseDuration(n.MinInterval); err != nil || v < 0 {
+			errs = append(errs, fmt.Sprintf("notify.min_interval: %q is not a duration like 60s or 2m", n.MinInterval))
+		}
+	}
+	if n.NtfyURL != "" {
+		if u, err := url.Parse(n.NtfyURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			errs = append(errs, fmt.Sprintf("notify.ntfy_url: %q is not an http(s) URL of a topic, like https://ntfy.sh/my-topic", n.NtfyURL))
+		}
+	}
+	return errs
+}
+
 // Validate checks references and required fields.
 func (c *Config) Validate() error {
 	var errs []string
@@ -1363,6 +1412,8 @@ func (c *Config) Validate() error {
 	for name, h := range c.Harness {
 		errs = append(errs, validateHarness(name, h)...)
 	}
+	errs = append(errs, c.Daemon.validateSettings()...)
+	errs = append(errs, c.Notify.validate()...)
 	errs = append(errs, c.Daemon.validateUploads()...)
 	errs = append(errs, c.Forge.validate()...)
 	errs = append(errs, c.Sidebar.validate()...)

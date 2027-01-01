@@ -8,6 +8,26 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
+// A purged workspace's pull request entries go; another workspace's stay,
+// also one whose id starts with the purged id.
+func TestForgetGitCacheDropsPullRequestEntries(t *testing.T) {
+	d := &Daemon{}
+	gone, kept := store.Workspace{ID: "w1"}, store.Workspace{ID: "w10"}
+	for _, m := range []*sync.Map{&d.mergedCache, &d.prSeen} {
+		m.Store("w1/web#3", "x")
+		m.Store("w10/web#3", "x")
+	}
+	d.forgetGitCache(gone)
+	for name, m := range map[string]*sync.Map{"mergedCache": &d.mergedCache, "prSeen": &d.prSeen} {
+		if _, ok := m.Load("w1/web#3"); ok {
+			t.Errorf("%s: purged workspace's entry kept", name)
+		}
+		if _, ok := m.Load(kept.ID + "/web#3"); !ok {
+			t.Errorf("%s: another workspace's entry dropped", name)
+		}
+	}
+}
+
 // Purging an archived workspace leaves the conflicts map that status and
 // workspace.conflicts encode after conflictMu is released untouched: an
 // in-place delete would race their iteration (fatal in the Go runtime) and

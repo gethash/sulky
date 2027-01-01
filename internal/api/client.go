@@ -76,7 +76,7 @@ func (c *Client) read() {
 	defer close(c.Events)
 	defer close(c.Notifications)
 	sc := bufio.NewScanner(c.nc)
-	sc.Buffer(make([]byte, 0, 1<<16), 64<<20)
+	sc.Buffer(make([]byte, 0, 1<<16), MaxResponse)
 	for sc.Scan() {
 		var m acp.Message
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {

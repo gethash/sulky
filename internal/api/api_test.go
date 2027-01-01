@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -366,6 +367,39 @@ func TestClientErrorMessage(t *testing.T) {
 	var ae *Error
 	if err := c.Call(context.Background(), "plain", nil, nil); !errors.As(err, &ae) || ae.Msg != nil || ae.Message != "no message" {
 		t.Fatalf("plain: %v", err)
+	}
+}
+
+// api.version lists the methods in one order, whatever the map says.
+func TestMethodsAreSorted(t *testing.T) {
+	s := NewServer(bus.New(), nil)
+	for _, m := range []string{"m.e", "m.b", "m.h", "m.a", "m.d", "m.g", "m.c", "m.f"} {
+		s.Handle(m, func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) { return nil, nil })
+	}
+	for range 20 {
+		if got := s.Methods(); !slices.IsSorted(got) || !slices.Contains(got, "m.h") {
+			t.Fatalf("methods %v", got)
+		}
+	}
+}
+
+// A handler's zero struct returned with an error is no partial result:
+// "nothing got done" must not look like a result to decode.
+func TestPartialDataSkipsZero(t *testing.T) {
+	type res struct {
+		Name  string   `json:"name"`
+		Hosts []string `json:"hosts"`
+	}
+	for name, zero := range map[string]any{"value": res{}, "pointer": &res{}, "nil": nil, "nil pointer": (*res)(nil), "empty object": struct{}{}} {
+		if d := partialData(zero); d != nil {
+			t.Errorf("%s: data %s", name, d)
+		}
+	}
+	if d := partialData(res{Name: "x"}); string(d) != `{"name":"x","hosts":null}` {
+		t.Errorf("a partial result: %s", d)
+	}
+	if d := partialData(&res{Hosts: []string{"h"}}); d == nil {
+		t.Error("a partial result through a pointer dropped")
 	}
 }
 

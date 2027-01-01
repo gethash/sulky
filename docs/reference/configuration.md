@@ -128,7 +128,7 @@ command = ["opencode", "acp"]
 auth    = "provider"
 ```
 
-Durations use Go syntax (`90s`, `10m`, `1h30m`).
+Durations use Go syntax (`90s`, `10m`, `1h30m`). A `[daemon]` or `[notify]` value the daemon could not use (a duration that does not parse, `port_range` outside 1024–65535 or smaller than one block, `port_block` outside 1–1000, an `ntfy_url` that is no http(s) URL) is an error when the file loads, not a silent default.
 
 ## `[daemon]`
 

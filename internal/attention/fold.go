@@ -713,6 +713,19 @@ func (s *State) closeApproval(key, decision string, r *Result) {
 	r.Closed[a.ID] = decision
 }
 
+// approvalKeys lists the open requests in the order they were made, so a
+// close of several at once reports its subagents in a stable order.
+func (s *State) approvalKeys() []string {
+	keys := make([]string, 0, len(s.Approvals))
+	for k := range s.Approvals {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		return cmp.Or(cmp.Compare(s.Approvals[a].RequestSeq, s.Approvals[b].RequestSeq), cmp.Compare(a, b))
+	})
+	return keys
+}
+
 // Fold applies one envelope.
 func (s *State) Fold(e eventlog.Envelope) Result {
 	if e.Seq <= s.LastSeq {
@@ -775,7 +788,7 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 			// session busy and its request ids would be answered to the
 			// new process.
 			s.endTurn(r)
-			for k := range s.Approvals {
+			for _, k := range s.approvalKeys() {
 				s.closeApproval(k, "cancelled", r)
 			}
 		}
@@ -820,7 +833,7 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 		s.Ended = true
 		s.ExitCode = sys.Code
 		s.endTurn(r)
-		for k := range s.Approvals {
+		for _, k := range s.approvalKeys() {
 			s.closeApproval(k, "cancelled", r)
 		}
 		s.agentsGone(e.TS, r)
@@ -1396,7 +1409,8 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 				}
 			}
 		}
-		for k, a := range s.Approvals {
+		for _, k := range s.approvalKeys() {
+			a := s.Approvals[k]
 			// A background subagent's request and an async question
 			// outlive the turn that started them; a failed or cancelled
 			// turn takes everything along.

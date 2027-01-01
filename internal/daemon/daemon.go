@@ -172,6 +172,8 @@ type Daemon struct {
 
 	attachMu sync.Mutex
 	attached map[*api.Conn]map[string]*attachment // terminal streams per client
+	// connHooks: the per-connection clean-up already registered (connOnce).
+	connHooks sync.Map
 	// logFollows: system.log follows by follow_id (systemlog.go).
 	logFollows logFollows
 
@@ -927,7 +929,10 @@ func (d *Daemon) registerApprovals() {
 			return nil, err
 		}
 		a, err := d.sup.Decide(q.ID, q.Decision, q.OptionID, q.Confirm)
-		return a, confirmError(err)
+		if err != nil {
+			return nil, confirmError(err) // an error carries no approval: it was not decided
+		}
+		return a, nil
 	})
 	h(api.MApprovalAnswer, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.ApprovalAnswerParams

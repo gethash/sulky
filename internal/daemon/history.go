@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
@@ -448,6 +449,15 @@ func (d *Daemon) forgetGitCache(w store.Workspace) {
 	delete(d.gitFacts, w.ID)
 	delete(d.gitRevisions, w.ID)
 	d.conflictMu.Unlock()
+	// the pull request poll's per-pull-request entries (prKey: "<id>/...")
+	for _, m := range []*sync.Map{&d.mergedCache, &d.prSeen} {
+		m.Range(func(k, _ any) bool {
+			if key, ok := k.(string); ok && strings.HasPrefix(key, w.ID+"/") {
+				m.Delete(k)
+			}
+			return true
+		})
+	}
 }
 
 // purgeArchive deletes only w's history. Each ref deletion and session
