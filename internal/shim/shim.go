@@ -7,6 +7,9 @@
 //
 //	client → shim:  {"op":"hello","from_seq":N,"protocol":P} | {"op":"send","frame":{…}} | {"op":"terminate"}
 //	                | {"op":"close"} (client has seen harness_exit: stop lingering)
+//	                | {"op":"start_warnings","warnings":[…]} | {"op":"prompt_follows"} | {"op":"prompt_dropped"}
+//	                (send may carry "logged", what the log gets instead of the frame;
+//	                Protocol below says which protocol added each op)
 //	shim → client:  {"type":"event","env":{seq,ts,dir,frame}} | {"type":"live"}
 //
 // After hello, the shim replays all envelopes with seq ≥ from_seq from the

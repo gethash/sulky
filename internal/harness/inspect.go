@@ -289,7 +289,9 @@ var keychainReadable = func() bool {
 
 // ---- warnings ----
 
-// ModelWarnings flags billing pitfalls of a harness/model/auth combination (§9).
+// ModelWarnings flags a harness/model/auth combination that bills differently
+// than the person expects: today Anthropic models in a harness that only
+// bills them by API key (§9).
 func ModelWarnings(name string, h config.Harness, model string) []string {
 	var out []string
 	if h.WarnAnthropicModels && strings.HasPrefix(model, "anthropic/") && h.Auth != "api_key" {

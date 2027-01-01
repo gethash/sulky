@@ -469,7 +469,7 @@ func storedLook(kc keystore.Store, account string) func() (found, sure bool) {
 func keyStoredKey(harnessName string) string { return "key\x00" + harnessName }
 func loginItemKey(service string) string     { return "login\x00" + service }
 
-// keyStored reports whether the keychain holds sulky's API key for the
+// keyStored reports whether the key store holds sulky's API key for the
 // harness. The key itself is read and dropped at once, never kept.
 func (d *Daemon) keyStored(harnessName string) bool {
 	return d.keychainSeen.has(keyStoredKey(harnessName), storedLook(d.keys, harnessName))

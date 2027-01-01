@@ -1375,7 +1375,6 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// validateHarness reports the problems of one [harness.<name>] entry.
 // The ways a reclaim reopens an agent's session ([harness.*] reclaim).
 const (
 	ReclaimResume = "resume"
@@ -1386,6 +1385,7 @@ const (
 // session/load (when the agent announces it).
 func (h Harness) Resumes() bool { return h.Reclaim != ReclaimLoad }
 
+// validateHarness reports the problems of one [harness.<name>] entry.
 func validateHarness(name string, h Harness) []string {
 	var errs []string
 	if len(h.Command) == 0 {

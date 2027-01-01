@@ -187,7 +187,7 @@ func (s *Supervisor) CheckStalled(now time.Time, threshold time.Duration) {
 	}
 }
 
-// ---- handoff / reclaim (§11) ----
+// ---- handoff / reclaim ----
 
 // HandoffResult tells the user how to continue outside sulky.
 type HandoffResult struct {

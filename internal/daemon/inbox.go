@@ -82,14 +82,6 @@ func (d *Daemon) inboxEntries(all bool) ([]api.InboxEntry, error) {
 	return waiting, nil
 }
 
-// waitedOn are the sessions whose inbox entry a planner's wait holds
-// back: the live session of a workspace an agent started, waiting for a
-// prompt (its turn ended), while a live session of the planner's workspace
-// runs a call of sulky's wait that covers it (by name, or all), or ran one
-// in its running turn (supervisor.Waits). The planner answers it after the
-// wait returns; whatever else waits (an approval, an error, a rate limit)
-// the planner cannot answer, so it stays. An overlay of the inbox, like stalled is one of a state: the
-// workspace keeps its state everywhere else.
 // heldByWait reports whether a planner's wait holds the session back
 // (waitedOn), for the notifier.
 func (d *Daemon) heldByWait(sessionID string) bool {
@@ -104,6 +96,14 @@ func (d *Daemon) heldByWait(sessionID string) bool {
 	return waitedOn(rows, waits)[sessionID]
 }
 
+// waitedOn are the sessions whose inbox entry a planner's wait holds
+// back: the live session of a workspace an agent started, waiting for a
+// prompt (its turn ended), while a live session of the planner's workspace
+// runs a call of sulky's wait that covers it (by name, or all), or ran one
+// in its running turn (supervisor.Waits). The planner answers it after the
+// wait returns; whatever else waits (an approval, an error, a rate limit)
+// the planner cannot answer, so it stays. An overlay of the inbox, like
+// stalled is one of a state: the workspace keeps its state everywhere else.
 func waitedOn(rows []store.BoardRow, waits []supervisor.Wait) map[string]bool {
 	if len(waits) == 0 {
 		return nil

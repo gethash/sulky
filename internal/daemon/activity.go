@@ -21,7 +21,7 @@ const maxActivityWindow = 31 * 24 * time.Hour
 // activityLogCache keeps the activity log of each repo: the commits of its
 // range (workspace.ActivityLog), newest first, with the range they were read
 // at. The Activity tab asks project.activity at least once a second and
-// every answer used to run one git log per repo (~20 ms); the log changes
+// the cache spares a git log per repo (~20 ms) on each answer; the log changes
 // only when the range's refs move, so a repeated request whose refs did not
 // move reads the cache and applies the window itself — no git log. The
 // window is not part of the key: it slides with every request (to is "now"),

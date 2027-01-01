@@ -452,7 +452,7 @@ func (d *Daemon) editBlocks(id, kind, plural string, count func(config.Project) 
 	})
 }
 
-// harnessKey stores or removes a harness's API key in the keychain of the
+// harnessKey stores or removes a harness's API key in the key store of the
 // daemon's machine. The key goes nowhere else: not into the result, the
 // log or a session's events.
 func (d *Daemon) harnessKey(p json.RawMessage, store bool) (api.HarnessInfo, error) {

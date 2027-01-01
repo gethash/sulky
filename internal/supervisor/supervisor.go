@@ -156,7 +156,7 @@ type liveSession struct {
 	liveCh     chan struct{}
 	done       chan struct{}
 	stalled    bool  // overlay: running but silent for longer than stalled_after
-	stallSince int64 //
+	stallSince int64 // unix ms of the last event before the silence
 	handoff    bool  // harness is being terminated for a handoff
 	abandoned  bool  // dropped on purpose: no reattach, no finalising on disconnect
 	// prompting: a session/prompt is on its way to the shim and not yet
@@ -196,7 +196,7 @@ func (l *liveSession) status() (string, int64) {
 }
 
 // Send implements acp.Transport through the shim.
-// MCP tokens in session/new and session/load are left out of the log, and
+// MCP tokens in session/new, load, resume and fork are left out of the log, and
 // sulky's marks for the log alone (acp.LogOnly) out of what the agent gets
 // (shims of protocol 2 and later; older ones log the frame as the agent
 // gets it: no tokens' secrecy, no marks).
