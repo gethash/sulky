@@ -3684,13 +3684,44 @@
     },
     "ProjectCloneParams": {
       "properties": {
+        "approvals": {
+          "type": "string"
+        },
+        "branching": {
+          "type": "string"
+        },
+        "commit_trailer": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "dir": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
           "type": "string"
         },
         "id": {
           "type": "string"
         },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
         "name": {
+          "type": "string"
+        },
+        "stop": {
           "type": "string"
         },
         "url": {

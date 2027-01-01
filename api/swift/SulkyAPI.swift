@@ -4107,12 +4107,28 @@ public struct ProjectCloneParams: Codable, Sendable, Equatable {
     public var dir: String
     public var id: String
     public var name: String
+    public var harness: String
+    public var model: String
+    public var mode: String
+    public var effort: String
+    public var stop: String
+    public var approvals: String
+    public var branching: String
+    public var commitTrailer: Bool?
 
-    public init(url: String = "", dir: String = "", id: String = "", name: String = "") {
+    public init(url: String = "", dir: String = "", id: String = "", name: String = "", harness: String = "", model: String = "", mode: String = "", effort: String = "", stop: String = "", approvals: String = "", branching: String = "", commitTrailer: Bool? = nil) {
         self.url = url
         self.dir = dir
         self.id = id
         self.name = name
+        self.harness = harness
+        self.model = model
+        self.mode = mode
+        self.effort = effort
+        self.stop = stop
+        self.approvals = approvals
+        self.branching = branching
+        self.commitTrailer = commitTrailer
     }
 
     enum CodingKeys: String, CodingKey {
@@ -4120,6 +4136,14 @@ public struct ProjectCloneParams: Codable, Sendable, Equatable {
         case dir
         case id
         case name
+        case harness
+        case model
+        case mode
+        case effort
+        case stop
+        case approvals
+        case branching
+        case commitTrailer = "commit_trailer"
     }
 
     public init(from decoder: Decoder) throws {
@@ -4128,6 +4152,14 @@ public struct ProjectCloneParams: Codable, Sendable, Equatable {
         dir = try c.decodeIfPresent(String.self, forKey: .dir) ?? ""
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        harness = try c.decodeIfPresent(String.self, forKey: .harness) ?? ""
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
+        mode = try c.decodeIfPresent(String.self, forKey: .mode) ?? ""
+        effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? ""
+        stop = try c.decodeIfPresent(String.self, forKey: .stop) ?? ""
+        approvals = try c.decodeIfPresent(String.self, forKey: .approvals) ?? ""
+        branching = try c.decodeIfPresent(String.self, forKey: .branching) ?? ""
+        commitTrailer = try c.decodeIfPresent(Bool.self, forKey: .commitTrailer)
     }
 }
 

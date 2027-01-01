@@ -145,6 +145,16 @@ func (d *Daemon) projectClone(ctx context.Context, c *api.Conn, p json.RawMessag
 		return nil, invalid("%v", err)
 	}
 	name := filepath.Base(dir)
+	// Settings project.add would refuse are refused before git starts. The
+	// id only names the project in the message; reserve settles the real one
+	// (an explicit id is checked again there, against the taken ones).
+	checkID := q.ID
+	if checkID == "" {
+		checkID = deriveProjectID(name)
+	}
+	if _, err := d.validateNewProject(checkID, q.Name, q.ProjectAgent); err != nil {
+		return nil, err
+	}
 	run, err := d.clones.reserve(d, dir, q.ID, name)
 	if err != nil {
 		return nil, err
@@ -179,7 +189,7 @@ func (d *Daemon) runClone(run *cloneRun, u workspace.CloneURL, q api.ProjectClon
 		if !ids.ValidSlug(repo) {
 			repo = run.project
 		}
-		if pr, aerr := d.addProject(api.ProjectAddParams{ID: run.project, Name: q.Name, Repos: []api.ProjectRepo{{Name: repo, Path: run.dir}}}); aerr != nil {
+		if pr, aerr := d.addProject(api.ProjectAddParams{ID: run.project, Name: q.Name, ProjectAgent: q.ProjectAgent, Repos: []api.ProjectRepo{{Name: repo, Path: run.dir}}}); aerr != nil {
 			done.Error = fmt.Sprintf("cloned into %s, but adding the project failed: %v", run.dir, aerr)
 		} else {
 			added = pr.ID

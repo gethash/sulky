@@ -1155,7 +1155,7 @@ sulky: cannot clone from "ftp://example.org/x.git": only https, ssh, git and fil
 
 $ sulky project clone $REPO $SULKY_HOME/clones/site --name Site clone
 cloning $REPO into $SULKY_HOME/clones/site
-project site added; main workspace: site/main
+project site added (harness claude); main workspace: site/main
 
 $ sulky project clone $REPO $SULKY_HOME/clones/again --id site
 sulky: project site exists already (or is being cloned); choose another id

@@ -94,7 +94,8 @@ type InspectRemote struct {
 
 // ProjectCloneParams starts a clone on the daemon's machine and adds the
 // project when it is done, as project.add does (one repo, named after the
-// repository).
+// repository), with these agent settings, checked before git starts: a
+// setting project.add would refuse is refused here and nothing is cloned.
 //
 // URL is https://, ssh://, git:// or file://, an scp-like user@host:path or
 // an absolute path (or ~/…) to a local repository. Nothing else: no http://,
@@ -113,6 +114,7 @@ type ProjectCloneParams struct {
 	Dir  string `json:"dir,omitempty"`
 	ID   string `json:"id,omitempty"`
 	Name string `json:"name,omitempty"`
+	ProjectAgent
 }
 
 // ProjectCloneResult comes at once, when the clone has begun. Dir is the

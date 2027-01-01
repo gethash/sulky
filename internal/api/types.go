@@ -1132,9 +1132,10 @@ type InboxResult struct {
 	Entries []InboxEntry `json:"entries"`
 }
 
-type ProjectAddParams struct {
-	ID      string `json:"id"`
-	Name    string `json:"name,omitempty"`
+// ProjectAgent is the agent settings a new project starts with, shared by
+// project.add and project.clone so both check and store them the same way.
+// An empty Harness means claude.
+type ProjectAgent struct {
 	Harness string `json:"harness,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Mode    string `json:"mode,omitempty"`
@@ -1146,9 +1147,15 @@ type ProjectAddParams struct {
 	Approvals string `json:"approvals,omitempty"`
 	// Branching (new, pick, direct; empty: new) and CommitTrailer (nil:
 	// on) as in project.update.
-	Branching     string        `json:"branching,omitempty"`
-	CommitTrailer *bool         `json:"commit_trailer,omitempty"`
-	Repos         []ProjectRepo `json:"repos"`
+	Branching     string `json:"branching,omitempty"`
+	CommitTrailer *bool  `json:"commit_trailer,omitempty"`
+}
+
+type ProjectAddParams struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	ProjectAgent
+	Repos []ProjectRepo `json:"repos"`
 }
 
 type ProjectRepo struct {

@@ -23,7 +23,7 @@ Where: `cmd/sulky/`
 - `log.go` – `sulky log`, `-f` follows until Ctrl-C
 - `policy.go`
 - `projectorder.go` – `project move`, `project group`
-- `projectclone.go` – `project clone` (follows the clone's events, Ctrl-C cancels it), `project inspect`
+- `projectclone.go` – `project clone` (takes the agent flags of `project add`; follows the clone's events, Ctrl-C cancels it), `project inspect`
 - `search.go`
 - `term.go` – terminal attach
 - `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
@@ -71,7 +71,7 @@ Where: `internal/daemon/`
 - `files.go`
 - `blob.go` – `workspace.blob` (a file in chunks with the whole file's hash, from disk, a commit or an archived snapshot) and `session.image` (an image a message names: source check, magic bytes, size); tests in `blob_test.go`
 - `hostrepos.go` – `fs.dirs`, `project.inspect_path`: what a client reads of the daemon's disk to add a project
-- `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does
+- `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does, with the agent settings of the call checked (`validateNewProject`) before git starts
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
 - `termsize.go`
 - `readterminal.go`

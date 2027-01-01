@@ -1024,15 +1024,18 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	return d.addProject(q)
 }
 
-// addProject is project.add: also what a finished project.clone does.
-func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
-	if !ids.ValidProjectID(q.ID) {
-		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
+// validateNewProject checks the agent settings of a project about to be
+// added and returns its table without repos. project.add and project.clone
+// share it: a clone calls it before git starts, so settings that make
+// project.add refuse leave nothing on disk. Nothing is written.
+func (d *Daemon) validateNewProject(id, name string, a api.ProjectAgent) (config.Project, error) {
+	if !ids.ValidProjectID(id) {
+		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", id)}
 	}
-	proj := config.Project{Name: q.Name, Harness: q.Harness, Model: q.Model, Mode: q.Mode, Effort: q.Effort, Stop: q.Stop, Approvals: q.Approvals,
-		Branching: q.Branching, CommitTrailer: q.CommitTrailer}
+	proj := config.Project{Name: name, Harness: a.Harness, Model: a.Model, Mode: a.Mode, Effort: a.Effort, Stop: a.Stop, Approvals: a.Approvals,
+		Branching: a.Branching, CommitTrailer: a.CommitTrailer}
 	if proj.Name == "" {
-		proj.Name = q.ID
+		proj.Name = id
 	}
 	if proj.Harness == "" {
 		proj.Harness = "claude"
@@ -1040,21 +1043,34 @@ func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
 	switch proj.Branching {
 	case "", config.BranchingNew, config.BranchingPick, config.BranchingDirect:
 	default:
-		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
+		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
 	}
 	// The guards of project.update: approvals = "ask" only where the
 	// harness can be made to ask, then neither a mode nor a stop that
 	// stops asking as the default.
-	if h, ok := d.config().Harness[proj.Harness]; ok {
-		if proj.Approvals == "ask" && h.AskMode == "" && len(h.AskEnv) == 0 {
-			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
-		}
-		if config.ModeGuarded(proj, h) && proj.Mode != "" && !h.Asks(proj.Mode) {
-			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))}
-		}
-		if err := stopRefusal(q.ID, proj, h); err != nil {
-			return store.Project{}, err
-		}
+	h, ok := d.config().Harness[proj.Harness]
+	if !ok {
+		// config.AppendProject refuses it as well, but only once a clone
+		// is on disk.
+		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("unknown harness %q", proj.Harness)}
+	}
+	if proj.Approvals == "ask" && h.AskMode == "" && len(h.AskEnv) == 0 {
+		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
+	}
+	if config.ModeGuarded(proj, h) && proj.Mode != "" && !h.Asks(proj.Mode) {
+		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, id, strings.Join(h.AskModes, ", "))}
+	}
+	if err := stopRefusal(id, proj, h); err != nil {
+		return config.Project{}, err
+	}
+	return proj, nil
+}
+
+// addProject is project.add: also what a finished project.clone does.
+func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
+	proj, err := d.validateNewProject(q.ID, q.Name, q.ProjectAgent)
+	if err != nil {
+		return store.Project{}, err
 	}
 	for _, r := range q.Repos {
 		abs, err := filepath.Abs(paths.ExpandHome(r.Path))

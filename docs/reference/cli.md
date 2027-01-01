@@ -1236,7 +1236,7 @@ Clone a repository and add it as a project
 sulky project clone <url> [dir] [flags]
 ```
 
-&lt;url&gt; is an https://, ssh://, git:// or file:// URL, an scp-like user@host:path, or a path to a local repository. \[dir] is where to clone to; by default \[daemon] clone\_dir (~/src) plus the repository's name. It must not exist or be an empty folder. The project is added as `sulky project add` does, with the clone as its one repo; --id and --name choose its id and display name (default: made from the repository's name).
+&lt;url&gt; is an https://, ssh://, git:// or file:// URL, an scp-like user@host:path, or a path to a local repository. \[dir] is where to clone to; by default \[daemon] clone\_dir (~/src) plus the repository's name. It must not exist or be an empty folder. The project is added as `sulky project add` does, with the clone as its one repo; --id and --name choose its id and display name (default: made from the repository's name). --harness, --model, --mode, --effort, --branching and --commit-trailer set what the project starts with, as for `sulky project add`; they are checked before git starts, so a setting the daemon refuses clones nothing.
 
 git runs as it does for you on the daemon's machine, with its ssh agent and credential helpers, but without a prompt. It runs no code of the repository: no hooks, no filters (Git LFS files arrive as pointer files), no submodules. A clone that fails or is cancelled (Ctrl-C) leaves nothing behind.
 
@@ -1245,11 +1245,18 @@ Examples:
 ```
 sulky project clone git@github.com:gethash/sulky.git
 sulky project clone https://example.org/team/shop.git ~/work/shop --id shop --name Shop
+sulky project clone git@github.com:gethash/sulky.git --harness opencode --branching direct
 ```
 
 Flags:
 
+- `--branching string`: where new workspaces work: new, pick or direct (default: new)
+- `--commit-trailer`: add Assisted-by trailers to commits; =false for none (default true)
+- `--effort string`: the reasoning effort, e.g. low or high (default: the agent's)
+- `--harness string`: the harness to run (default: claude)
 - `--id string`: the project's id (default: from the repository's name)
+- `--mode string`: the mode, e.g. default or plan (default: the agent's)
+- `--model string`: the model, as the agent names it (default: the agent's)
 - `--name string`: the display name (default: the id)
 
 ### sulky project fetch
