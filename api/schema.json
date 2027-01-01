@@ -6790,6 +6790,9 @@
             "null"
           ]
         },
+        "credentials_checked": {
+          "type": "boolean"
+        },
         "daemon": {
           "type": "string"
         },
@@ -7616,6 +7619,9 @@
     "VersionResult": {
       "properties": {
         "api": {
+          "type": "integer"
+        },
+        "api_min": {
           "type": "integer"
         },
         "daemon": {
@@ -9367,15 +9373,35 @@
   "errorCodes": {
     "app": {
       "code": -32000,
-      "description": "a method failed; error.data may hold what it got done (the result type)"
+      "description": "a method failed; error.data may hold what it got done (the result type), only when it got something done"
     },
     "confirm": {
       "code": -32010,
-      "description": "the change would stop approval requests in a project with approvals = \"ask\": ask the person, then send it again with confirm"
+      "description": "the change needs the person's say (it would stop approval requests in a project with approvals = \"ask\", remove a project with work in it, rewind files, purge an archive): ask the person, then send it again with confirm; a refusal confirm cannot lift never has this code"
+    },
+    "internalError": {
+      "code": -32603,
+      "description": "a result that does not encode, or a handler that failed unexpectedly"
+    },
+    "invalidParams": {
+      "code": -32602,
+      "description": "params that do not decode, or a call the daemon refuses as wrong; error.data may carry error_message"
+    },
+    "invalidRequest": {
+      "code": -32600,
+      "description": "a request over the size a daemon reads; the connection ends"
+    },
+    "methodNotFound": {
+      "code": -32601,
+      "description": "the daemon does not know the method: it is older than the client"
     },
     "notFound": {
       "code": -32004,
-      "description": "no such project, workspace, session or approval"
+      "description": "the project, workspace, session, approval, terminal, repo or other thing the call named does not exist"
+    },
+    "parseError": {
+      "code": -32700,
+      "description": "a request line that is no JSON"
     }
   },
   "events": {

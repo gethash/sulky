@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,6 +32,13 @@ type apiError struct {
 
 func (e *apiError) Error() string {
 	return fmt.Sprintf("%s: HTTP %d: %s", e.Forge, e.Status, e.Message)
+}
+
+// IsNotFound reports whether err is the forge's 404: it does not know the
+// thing asked for (yet), which is a cheap answer that may change soon.
+func IsNotFound(err error) bool {
+	var e *apiError
+	return errors.As(err, &e) && e.Status == http.StatusNotFound
 }
 
 func (c rest) do(ctx context.Context, method, path string, body, out any) error {

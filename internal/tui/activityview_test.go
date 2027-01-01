@@ -122,7 +122,7 @@ func TestActivityTapeCells(t *testing.T) {
 }
 
 // activityData stages the fixture's two workspaces in shop over the last
-// 4 hours of the test clock (15:30): main asks for approval after a long
+// 4 hours of the test clock (13:57): main asks for approval after a long
 // turn, feat ran twice and committed once.
 func activityData() api.ProjectActivityResult {
 	to := galleryNow.UnixMilli()
@@ -204,8 +204,8 @@ func TestActivityNarrowed(t *testing.T) {
 	lines := m.activityLines(a, 160, 32)
 	checkBox(t, lines, 160, 32)
 	v := ansi.Strip(strings.Join(lines, "\n"))
-	for _, want := range []string{"12:30", "13:30", "now", "> your folder", "approval 2m", "Add the header", "running 0s",
-		"turn 1 of 1", "· at 14:00", "┌ Edit src/cart/tax.ts", "├ Run npm run lint", "└ ⏸ Run npm test", "←/→ events"} {
+	for _, want := range []string{"11:57", "12:57", "now", "> your folder", "approval 2m", "Add the header", "running 0s",
+		"turn 1 of 1", "· at 12:27", "┌ Edit src/cart/tax.ts", "├ Run npm run lint", "└ ⏸ Run npm test", "←/→ events"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("narrowed at 160 misses %q\n%s", want, v)
 		}
@@ -269,7 +269,7 @@ func TestActivityEveryProject(t *testing.T) {
 		if w == 160 && !strings.Contains(v, "archived") {
 			t.Errorf("the archived lane does not say so:\n%s", v)
 		}
-		if !strings.Contains(v, "your folder · shop · at 14:00") {
+		if !strings.Contains(v, "your folder · shop · at 12:27") {
 			t.Errorf("the band does not name the project at %d:\n%s", w, v)
 		}
 	}
@@ -353,7 +353,7 @@ func TestActivityStepsEvents(t *testing.T) {
 	if !a.sel.ev.commit || a.sel.ev.mark != "a41c2e0ffff" {
 		t.Fatalf("left: the commit, got %+v", a.sel)
 	}
-	if v := ansi.Strip(strings.Join(m.activityLines(a, 160, 32), "\n")); !strings.Contains(v, "commit 1 of 1") || !strings.Contains(v, "└ 12:55 commit a41c2e0 Round tax per order") {
+	if v := ansi.Strip(strings.Join(m.activityLines(a, 160, 32), "\n")); !strings.Contains(v, "commit 1 of 1") || !strings.Contains(v, "└ 11:22 commit a41c2e0 Round tax per order") {
 		t.Errorf("the band for the commit:\n%s", v)
 	}
 	m.activityKey(a, "h")

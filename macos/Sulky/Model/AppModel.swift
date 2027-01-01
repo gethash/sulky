@@ -331,6 +331,8 @@ struct ResultAction {
     /// The Agent popover opens with its first menu focused.
     var agentFocusesMenu = false
     var showSubagents = false
+    /// The Tasks chip's popover (⌃⌘L, Workspace › Show Tasks).
+    var showTasks = false
     /// The subagent lane beside the transcript (SubagentLane):
     /// the open subagent, its parents folded to rails, widened or not.
     /// Per workspace: another workspace or a new run closes it.
@@ -1217,6 +1219,7 @@ struct ResultAction {
         session.clear()
         showAgent = false
         showSubagents = false
+        showTasks = false
         closeLane()
         focusedHead = nil
         subagentListSelection = nil
@@ -1258,6 +1261,7 @@ struct ResultAction {
             showAgent = false
             agentFocusesMenu = false
             showSubagents = false
+            showTasks = false
             closeLane()
             focusedHead = nil
             subagentListSelection = nil
@@ -1534,7 +1538,7 @@ struct ResultAction {
         guard localHost == nil, !lookingUpHost else { return }
         // A UI test names another Mac, so that a daemon behind an SSH
         // forward to this one counts as remote.
-        if AppRuntime.isUITesting, let fake = ProcessInfo.processInfo.environment["SULKY_TEST_LOCAL_HOST"], !fake.isEmpty {
+        if let fake = AppRuntime.hooks.value("SULKY_TEST_LOCAL_HOST") {
             localHost = fake
             return
         }

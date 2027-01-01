@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -427,5 +428,50 @@ func TestProbeRejectsAWrongAnswer(t *testing.T) {
 	}
 	if _, err := m.Info(); err == nil || !strings.Contains(err.Error(), "another value") {
 		t.Fatalf("probe: %v", err)
+	}
+}
+
+// blockingStore is a keychain whose calls hang until release is closed,
+// like a `security` waiting on a dialog.
+type blockingStore struct {
+	release chan struct{}
+	running atomic.Int32
+}
+
+func (b *blockingStore) Get(_, _ string) (string, error) {
+	b.running.Add(1)
+	defer b.running.Add(-1)
+	<-b.release
+	return "late", nil
+}
+func (b *blockingStore) Set(_, _, _ string) error { _, err := b.Get("", ""); return err }
+func (b *blockingStore) Delete(_, _ string) error { _, err := b.Get("", ""); return err }
+
+// TestManagerKeychainTimeout: a keychain call that hangs fails with
+// ErrKeychainTimeout after the bound, and the calls left running stay
+// within maxKeychainCalls however many more are made.
+func TestManagerKeychainTimeout(t *testing.T) {
+	bs := &blockingStore{release: make(chan struct{})}
+	m := &Manager{GOOS: "darwin", System: bs, KeychainTimeout: 20 * time.Millisecond}
+	for range maxKeychainCalls + 3 {
+		start := time.Now()
+		if _, err := m.Get(Service, "x"); !errors.Is(err, ErrKeychainTimeout) {
+			t.Fatalf("Get: %v", err)
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Fatalf("Get took %v", d)
+		}
+	}
+	if err := m.Set(Service, "x", "v"); !errors.Is(err, ErrKeychainTimeout) {
+		t.Fatalf("Set: %v", err)
+	}
+	if n := bs.running.Load(); n > maxKeychainCalls {
+		t.Fatalf("%d keychain calls left running, want at most %d", n, maxKeychainCalls)
+	}
+	// Once the dialog is answered the slots come free again.
+	close(bs.release)
+	m.KeychainTimeout = 5 * time.Second
+	if v, err := m.Get(Service, "x"); err != nil || v != "late" {
+		t.Fatalf("after release: %q %v", v, err)
 	}
 }

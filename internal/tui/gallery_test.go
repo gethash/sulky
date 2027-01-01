@@ -524,7 +524,7 @@ func (g *galleryConn) activity(p api.ProjectActivityParams) api.ProjectActivityR
 
 // galleryNow is the staged data's clock, and the test models': pinned,
 // so two runs draw the same screens (ages and times of day alike).
-var galleryNow = time.Date(2026, 12, 9, 15, 30, 0, 0, time.Local)
+var galleryNow = time.Date(2026, 12, 9, 13, 57, 0, 0, time.Local)
 
 func before(d time.Duration) int64 { return galleryNow.Add(-d).UnixMilli() }
 
@@ -711,7 +711,7 @@ func busyDay() []projSpec {
 					kP, "Port the tax table update for 2027 from the spreadsheet in docs/tax-2027.csv.",
 					kT, "Read docs/tax-2027.csv",
 					kM, "I'll generate the Go table from the CSV.",
-					kE, "Rate limit reached for claude-opus-5-5 – resets at 14:30",
+					kE, "Rate limit reached for claude-opus-5-5 – resets at 14:20",
 				)},
 			{name: "old-banner", kind: "worktree", port: 20040, repos: repos("shop", "old-banner", "site")},
 		}},
@@ -731,7 +731,7 @@ func busyDay() []projSpec {
 					kP, "Switch the blog to the new theme in themes/paper.",
 					kT, "Edit hugo.toml",
 					kE, "adapter exited with code 1: theme.toml: no such file or directory",
-					kS, "session ended (exit 1)",
+					kS, "harness exited (1)",
 				)},
 			{name: "drafts", kind: "worktree", port: 20120, repos: repos("blog", "drafts", "site"),
 				sess: handed,
@@ -749,7 +749,7 @@ func busyDay() []projSpec {
 					kP, "Upgrade the AWS provider to 6.2.",
 					kM, "Upgraded the AWS provider to 6.2 and fixed two deprecations.",
 					kTE, "end_turn",
-					kS, "session stopped",
+					kS, "harness exited (0)",
 				)},
 			{name: "tf-upgrade", kind: "worktree", state: store.WSSettingUp, port: 20210, repos: repos("infra", "tf-upgrade", "terraform")},
 			{name: "vpn-certs", kind: "worktree", state: store.WSError, detail: "setup failed: ./scripts/setup.sh exited with 2", port: 20220, repos: repos("infra", "vpn-certs", "terraform")},
@@ -890,7 +890,7 @@ func (g *galleryConn) load(ps []projSpec) {
 				}
 			}
 			if ws.State == store.WSError {
-				g.inbox = append(g.inbox, api.InboxEntry{ProjectID: p.id, ProjectName: p.name, Workspace: ws.Ref(), State: attention.SetupFailed, Since: before(2 * time.Hour), LastError: ws.StateDetail, LastErrorMessage: ws.StateMessage})
+				g.inbox = append(g.inbox, api.InboxEntry{ProjectID: p.id, ProjectName: p.name, Workspace: ws.Ref(), State: attention.SetupFailed, Since: before(5 * time.Minute), LastError: ws.StateDetail, LastErrorMessage: ws.StateMessage})
 			}
 			if w.proposal != nil {
 				e := api.InboxEntry{ID: "proposal:" + ws.ID, ProjectID: p.id, ProjectName: p.name, Workspace: ws.Ref(), Since: before(6 * time.Minute), Review: w.proposal}
@@ -1110,7 +1110,7 @@ func (sc scene) profile() colorprofile.Profile {
 
 func pick(m *Model, section, ref string) {
 	for i, it := range m.items {
-		if it.section == section && it.ref == ref && !it.header {
+		if (it.section == section || (section == "inbox" && it.section == "review")) && it.ref == ref && !it.header {
 			m.sel = i
 			return
 		}
@@ -1129,11 +1129,11 @@ func contextOf(t *testing.T, m *Model, used, size, compactedAt int64) {
 	it.session.ContextUsed, it.session.ContextSize, it.session.CompactedAt = used, size, compactedAt
 }
 
-// pickEntry selects an inbox entry by its id (a workspace can list a
+// pickEntry selects an inbox entry (Needs you or Review) by its id (a workspace can list a
 // session and a proposal).
 func pickEntry(m *Model, id string) {
 	for i, it := range m.items {
-		if it.section == "inbox" && it.entryID == id {
+		if (it.section == "inbox" || it.section == "review") && it.entryID == id {
 			m.sel = i
 			return
 		}

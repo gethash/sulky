@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"os"
 	"sync"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // Codex names its plan windows only to its own app-server, not over ACP
@@ -44,7 +44,7 @@ type limiter struct {
 func newLimiter() *limiter {
 	l := &limiter{interval: limitsInterval, spacing: limitsSpacing,
 		asked: map[string]time.Time{}, pending: map[string]bool{}, failed: map[string]string{}}
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_LIMITS_INTERVAL")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_LIMITS_INTERVAL"); v > 0 {
 		l.interval, l.spacing = v, min(v, limitsSpacing)
 	}
 	return l

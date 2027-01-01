@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/gethash/sulky/internal/paths"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // Auto is the editor name that picks the first editor found.
@@ -197,7 +198,7 @@ type Found struct {
 // SULKY_TEST_EDITOR_APPS is for tests only: a list of folders instead
 // ("-": none), so a test never finds the editors of the machine it runs on.
 func AppDirs() []string {
-	if v, ok := os.LookupEnv("SULKY_TEST_EDITOR_APPS"); ok {
+	if v, ok := testhook.Lookup("SULKY_TEST_EDITOR_APPS"); ok {
 		if v == "-" || v == "" {
 			return nil
 		}

@@ -1187,7 +1187,7 @@ func indent(s, prefix string) string {
 	return strings.Join(ls, "\n")
 }
 
-// divider is a rule with words in its middle: "──── restarted · OpenCode ────".
+// divider is a rule with words in its middle: "──── restarted · OpenCode · today 14:02 ────".
 func divider(text string, w int) string {
 	t := " " + text + " "
 	if lipgloss.Width(t)+2 > w {

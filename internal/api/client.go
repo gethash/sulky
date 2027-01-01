@@ -31,7 +31,10 @@ func errorMessage(data json.RawMessage) *msg.Message {
 	return d.Message
 }
 
-// Client talks to the daemon socket.
+// Client talks to the daemon socket. Calls may run at the same time, but the
+// daemon handles the requests of one connection concurrently, so it does not
+// keep their order: a caller that needs one request to take effect before the
+// next awaits the answer first.
 type Client struct {
 	nc   net.Conn
 	wmu  sync.Mutex
@@ -73,7 +76,7 @@ func (c *Client) read() {
 	defer close(c.Events)
 	defer close(c.Notifications)
 	sc := bufio.NewScanner(c.nc)
-	sc.Buffer(make([]byte, 0, 1<<16), 64<<20)
+	sc.Buffer(make([]byte, 0, 1<<16), MaxResponse)
 	for sc.Scan() {
 		var m acp.Message
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {

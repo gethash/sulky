@@ -21,6 +21,9 @@ public enum WorkspaceFacts {
         case pullRequest(number: Int, state: String, checks: RowFact.Checks, mergeable: Bool?)
         /// Another workspace changing the same files.
         case overlap(with: String, files: Int)
+        /// The agent's checklist: entries done of all, and the open one's
+        /// words (nil once every entry is done).
+        case tasks(done: Int, total: Int, current: String?)
         /// A hairline between the git block and the agent block.
         case rule
         case agent(harness: String, model: String, effort: String, contextPercent: Int?)
@@ -115,14 +118,18 @@ public enum WorkspaceFacts {
         public var overlaps: [Overlap]
         public var agent: Agent?
         public var created: Int
+        /// The session's checklist; empty: no tasks line.
+        public var plan: [PlanEntry]
 
-        public init(title: String, isFolder: Bool = false, repos: [Repo] = [], overlaps: [Overlap] = [], agent: Agent? = nil, created: Int = 0) {
+        public init(title: String, isFolder: Bool = false, repos: [Repo] = [], overlaps: [Overlap] = [], agent: Agent? = nil, created: Int = 0,
+                    plan: [PlanEntry] = []) {
             self.title = title
             self.isFolder = isFolder
             self.repos = repos
             self.overlaps = overlaps
             self.agent = agent
             self.created = created
+            self.plan = plan
         }
     }
 
@@ -164,8 +171,13 @@ public enum WorkspaceFacts {
             if !summary.isEmpty { agent.append(.summary(summary)) }
         }
 
-        var out: [Line] = [.title(i.title)] + git
-        if !git.isEmpty, !agent.isEmpty { out.append(.rule) }
+        // After the git facts, before the agent: what the agent has left to do.
+        var tasks: [Line] = []
+        let progress = TaskProgress(i.plan)
+        if progress.total > 0 { tasks.append(.tasks(done: progress.done, total: progress.total, current: progress.currentContent)) }
+
+        var out: [Line] = [.title(i.title)] + git + tasks
+        if !git.isEmpty || !tasks.isEmpty, !agent.isEmpty { out.append(.rule) }
         out += agent
         let lastTurn = i.agent?.lastTurn ?? 0
         if i.created > 0 || lastTurn > 0 { out.append(.when(created: i.created, lastTurn: lastTurn)) }

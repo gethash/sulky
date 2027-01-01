@@ -182,7 +182,7 @@ struct PruneSheet: View {
             .frame(maxHeight: Self.visibleLines * 20 + (Self.visibleLines - 1) * (Self.listGap))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("prune.purge.list")
-            Text("removes their sessions, turn history and snapshots for good; branches and their commits stay", comment: "Prune sheet: what the purge removes")
+            Text("removes their conversations, turn history and snapshots for good; branches and their commits stay", comment: "Prune sheet: what the purge removes")
                 .font(.style(.meta)).foregroundStyle(Palette.dim)
         }
         .padding(.leading, Self.indent)
@@ -269,8 +269,8 @@ struct PruneSheet: View {
     static func alertMessage(prune n: Int, purge m: Int, action: PruneChoices.Action) -> Text {
         let purgeLine = (m == 1 ? String(localized: "Purge the history of 1 archive.", comment: "Prune sheet: the alert's purge line")
                                 : String(localized: "Purge the history of \(m) archives.", comment: "Prune sheet: the alert's purge line"))
-            + " " + (m == 1 ? String(localized: "Its sessions, turn history and snapshots go for good; its branches and their commits stay.", comment: "Prune sheet: the alert's purge line, what goes, one archive")
-                            : String(localized: "Their sessions, turn history and snapshots go for good; branches and their commits stay.", comment: "Prune sheet: the alert's purge line, what goes"))
+            + " " + (m == 1 ? String(localized: "Its conversations, turn history and snapshots go for good; its branches and their commits stay.", comment: "Prune sheet: the alert's purge line, what goes, one archive")
+                            : String(localized: "Their conversations, turn history and snapshots go for good; branches and their commits stay.", comment: "Prune sheet: the alert's purge line, what goes"))
         guard action.prunes else { return Text(verbatim: purgeLine) }
         let pruneLine = (n == 1 ? String(localized: "Archive 1 workspace.", comment: "Prune sheet: the alert's prune line")
                                 : String(localized: "Archive \(n) workspaces.", comment: "Prune sheet: the alert's prune line"))

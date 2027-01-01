@@ -46,6 +46,29 @@ import (
 // Version is reported to agents as clientInfo.version.
 var Version = "dev"
 
+// Waits on a shim, each bounded so that no session can hold the daemon.
+const (
+	// shimWriteTimeout is the longest one write to a shim may take before
+	// the daemon drops the connection and reattaches.
+	shimWriteTimeout = 10 * time.Second
+	// launchAttachTimeout is how long a new shim has to accept the first
+	// attach; recoverAttachTimeout is the same for a session found at
+	// startup, of which many are recovered at once.
+	launchAttachTimeout  = 10 * time.Second
+	recoverAttachTimeout = 2 * time.Second
+	// abandonWait and dismissWait are how long the daemon waits for a read
+	// loop to finish after it closed the connection of a session it gave up
+	// or dismisses.
+	abandonWait = 5 * time.Second
+	dismissWait = 5 * time.Second
+	// staleShimIO bounds the dial and the write when the daemon asks
+	// whether a shim socket is still answered; staleShimPolls times
+	// staleShimPoll is how long such a shim has to exit after being told.
+	staleShimIO    = time.Second
+	staleShimPolls = 30
+	staleShimPoll  = 100 * time.Millisecond
+)
+
 type Supervisor struct {
 	Layout      paths.Layout
 	Store       *store.Store
@@ -156,18 +179,26 @@ type liveSession struct {
 	liveCh     chan struct{}
 	done       chan struct{}
 	stalled    bool  // overlay: running but silent for longer than stalled_after
-	stallSince int64 //
+	stallSince int64 // unix ms of the last event before the silence
 	handoff    bool  // harness is being terminated for a handoff
 	abandoned  bool  // dropped on purpose: no reattach, no finalising on disconnect
 	// prompting: a session/prompt is on its way to the shim and not yet
 	// folded, so a second one (the person and a held prompt at once) is
 	// refused like one during a turn.
 	prompting bool
+	// stopping: StopIf decided to stop the session and its terminate is
+	// not queued yet; a prompt then would reach the agent before it.
+	stopping bool
 
 	// indexed is the seq up to which the store held the session's index
 	// rows when it was attached (session.last_event_seq): the replay folds
 	// those envelopes again but does not write their rows again.
 	indexed int64
+	// infoNoted, optionsNoted: a replay inside what the store had folded a
+	// change of the session's info or options, written once from the fold
+	// when the replay ends (writeNoted): the row and the Assisted-by file
+	// hold a later state than any the replay passes. Read loop only.
+	infoNoted, optionsNoted bool
 	// batch is what the read loop folded and has not written yet.
 	batch *storeBatch
 	// envelopes counts what the read loop read: a replay that moves on is
@@ -188,7 +219,7 @@ func (l *liveSession) status() (string, int64) {
 }
 
 // Send implements acp.Transport through the shim.
-// MCP tokens in session/new and session/load are left out of the log, and
+// MCP tokens in session/new, load, resume and fork are left out of the log, and
 // sulky's marks for the log alone (acp.LogOnly) out of what the agent gets
 // (shims of protocol 2 and later; older ones log the frame as the agent
 // gets it: no tokens' secrecy, no marks).
@@ -240,7 +271,7 @@ func (l *liveSession) writeLoop() {
 		l.writing = len(batch) > 0
 		l.outMu.Unlock()
 		for _, b := range batch {
-			_ = l.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = l.conn.SetWriteDeadline(time.Now().Add(shimWriteTimeout))
 			if _, err := l.conn.Write(b); err != nil {
 				l.sup.Log.Warn("write to shim failed; reconnecting", "session", l.id, "err", err)
 				l.conn.Close()
@@ -316,7 +347,9 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (store.Session
 	if err != nil {
 		return store.Session{}, err
 	}
-	if prev, err := s.Store.LatestSession(ws.ID); err == nil && prev.EndedAt == 0 {
+	if prev, err := s.Store.LatestSession(ws.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.Session{}, fmt.Errorf("workspace %s: latest session: %w", ws.Ref(), err) // unknown: it may run
+	} else if err == nil && prev.EndedAt == 0 {
 		return store.Session{}, fmt.Errorf("workspace %s already has an active session (%s, %s)", ws.Ref(), prev.ID, prev.State)
 	}
 	cfg := s.Config()
@@ -624,7 +657,7 @@ func (s *Supervisor) launch(id string, p launchPlan) (*liveSession, []string, er
 		s.failSession(id, "spawn shim: "+err.Error())
 		return nil, warns, err
 	}
-	l, err := s.attachWait(id, ws, 10*time.Second)
+	l, err := s.attachWait(id, ws, launchAttachTimeout)
 	if err != nil {
 		s.failSession(id, "attach: "+err.Error())
 		return nil, warns, err
@@ -671,11 +704,11 @@ func (s *Supervisor) setup(ctx context.Context, l *liveSession, sessionID string
 		usable = known
 	}
 	model, note := usableModel(opened.ConfigOptions, usable, p.model)
-	warnings := s.startStop(ctx, l, sessionID, opened.ConfigOptions, p)
+	mode, warnings := s.startStop(ctx, l, sessionID, opened.ConfigOptions, p)
 	if note != "" {
 		warnings = append(warnings, note)
 	}
-	return append(warnings, s.configure(ctx, l, sessionID, opened.ConfigOptions, model, p.mode, p.effort)...)
+	return append(warnings, s.configure(ctx, l, sessionID, opened.ConfigOptions, model, mode, p.effort)...)
 }
 
 // usableModel is the model to ask for: requested, unless the account
@@ -1094,6 +1127,7 @@ func (l *liveSession) readLoop() {
 			continue
 		}
 		if m.Type == "live" {
+			l.writeNoted()
 			b.mu.Lock()
 			b.flushLocked(true)
 			b.mu.Unlock()
@@ -1379,37 +1413,73 @@ func (l *liveSession) collect(b *store.Apply, env eventlog.Envelope, res attenti
 		}
 		b.Answers[id] = words
 	}
+	if !res.InfoChanged && !res.OptionsChanged {
+		return
+	}
+	l.mu.Lock()
+	ahead := l.live || env.Seq > l.indexed
+	l.mu.Unlock()
+	if !ahead {
+		// an earlier state than the row's: an agent commit meanwhile
+		// would name a model the session left
+		l.infoNoted = l.infoNoted || res.InfoChanged
+		l.optionsNoted = l.optionsNoted || res.OptionsChanged
+		return
+	}
 	if res.InfoChanged {
-		l.mu.Lock()
-		info := store.SessionInfo{ACPSessionID: l.state.ACPSessionID, PID: l.state.PID, ShimVersion: l.state.ShimVersion}
-		if l.state.AdapterName != "" {
-			info.AdapterVersion = l.state.AdapterName + "@" + l.state.AdapterVersion
-		}
-		l.mu.Unlock()
-		if info.ACPSessionID != "" {
-			if sess, err := l.sup.Store.Session(l.id); err == nil {
-				if ws, err := l.sup.Store.Workspace(sess.WorkspaceID); err == nil {
-					info.ResumeHint = harness.ResumeHint(l.sup.Config().Harness[sess.Harness], ws.Path, info.ACPSessionID)
-				}
-			}
-		}
-		if err := l.sup.Store.SetSessionInfo(l.id, info); err != nil {
-			l.sup.Log.Error("set session info", "session", l.id, "err", err)
-		}
+		l.writeInfo()
 	}
 	if res.OptionsChanged {
-		l.mu.Lock()
-		model, name := modelChoice(l.state.Options, "")
-		mode, _ := l.state.Option("mode")
-		effort, _ := l.state.Option(attention.CategoryEffort)
-		l.mu.Unlock()
-		if err := l.sup.Store.SetSessionOptions(l.id, model, name, mode.Value(), effort.Value()); err != nil {
-			l.sup.Log.Error("set session options", "session", l.id, "err", err)
+		l.writeOptions()
+	}
+}
+
+// writeNoted writes what a replay inside the store's state noted, from
+// the fold's state now: once, when the replay ends.
+func (l *liveSession) writeNoted() {
+	if l.infoNoted {
+		l.writeInfo()
+	}
+	if l.optionsNoted {
+		l.writeOptions()
+	}
+	l.infoNoted, l.optionsNoted = false, false
+}
+
+// writeInfo writes the fold's session info to the row.
+func (l *liveSession) writeInfo() {
+	l.mu.Lock()
+	info := store.SessionInfo{ACPSessionID: l.state.ACPSessionID, PID: l.state.PID, ShimVersion: l.state.ShimVersion}
+	if l.state.AdapterName != "" {
+		info.AdapterVersion = l.state.AdapterName + "@" + l.state.AdapterVersion
+	}
+	l.mu.Unlock()
+	if info.ACPSessionID != "" {
+		if sess, err := l.sup.Store.Session(l.id); err == nil {
+			if ws, err := l.sup.Store.Workspace(sess.WorkspaceID); err == nil {
+				info.ResumeHint = harness.ResumeHint(l.sup.Config().Harness[sess.Harness], ws.Path, info.ACPSessionID)
+			}
 		}
-		l.sup.keepAssisted(l.id)
-		if err := l.sup.Store.SetSessionStop(l.id, l.stop()); err != nil {
-			l.sup.Log.Error("set session stop", "session", l.id, "err", err)
-		}
+	}
+	if err := l.sup.Store.SetSessionInfo(l.id, info); err != nil {
+		l.sup.Log.Error("set session info", "session", l.id, "err", err)
+	}
+}
+
+// writeOptions writes the fold's options and stop to the row and the
+// Assisted-by file.
+func (l *liveSession) writeOptions() {
+	l.mu.Lock()
+	model, name := modelChoice(l.state.Options, "")
+	mode, _ := l.state.Option("mode")
+	effort, _ := l.state.Option(attention.CategoryEffort)
+	l.mu.Unlock()
+	if err := l.sup.Store.SetSessionOptions(l.id, model, name, mode.Value(), effort.Value()); err != nil {
+		l.sup.Log.Error("set session options", "session", l.id, "err", err)
+	}
+	l.sup.keepAssisted(l.id)
+	if err := l.sup.Store.SetSessionStop(l.id, l.stop()); err != nil {
+		l.sup.Log.Error("set session stop", "session", l.id, "err", err)
 	}
 }
 
@@ -1773,7 +1843,7 @@ func (s *Supervisor) abandon(l *liveSession) {
 	l.conn.Close()
 	select {
 	case <-l.done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(abandonWait):
 	}
 	s.mu.Lock()
 	if s.live[l.id] == l {
@@ -1792,7 +1862,7 @@ func (s *Supervisor) clearOldShim(id string) error {
 	if _, err := os.Stat(sock); err != nil {
 		return nil
 	}
-	c, err := net.DialTimeout("unix", sock, time.Second)
+	c, err := net.DialTimeout("unix", sock, staleShimIO)
 	if err != nil {
 		s.Log.Info("removing stale shim socket", "session", id, "err", err)
 		if err := os.Remove(sock); err != nil && !os.IsNotExist(err) {
@@ -1801,16 +1871,16 @@ func (s *Supervisor) clearOldShim(id string) error {
 		return nil
 	}
 	enc := json.NewEncoder(c)
-	_ = c.SetWriteDeadline(time.Now().Add(time.Second))
+	_ = c.SetWriteDeadline(time.Now().Add(staleShimIO))
 	// FromSeq past the end: nothing to replay, just say goodbye.
 	_ = enc.Encode(shim.ClientMsg{Op: "hello", FromSeq: math.MaxInt64, Protocol: shim.Protocol})
 	_ = enc.Encode(shim.ClientMsg{Op: "close"})
 	go func() { _, _ = io.Copy(io.Discard, c); c.Close() }()
-	for range 30 {
+	for range staleShimPolls {
 		if _, err := os.Stat(sock); err != nil {
 			return nil
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(staleShimPoll)
 	}
 	c.Close()
 	return fmt.Errorf("the previous harness of session %s is still running – stop it first", id)
@@ -1889,7 +1959,7 @@ func (s *Supervisor) recoverOne(sess store.Session) {
 		return
 	}
 	if _, err := os.Stat(s.Layout.ShimSocket(sess.ID)); err == nil {
-		if _, err := s.attachWait(sess.ID, ws, 2*time.Second); err == nil {
+		if _, err := s.attachWait(sess.ID, ws, recoverAttachTimeout); err == nil {
 			s.Log.Info("recovered session", "session", sess.ID, "workspace", ws.Ref())
 			return
 		} else {
@@ -1922,6 +1992,7 @@ func (s *Supervisor) finalizeFromLog(id, reason string) {
 		l.collect(&batch, e, res)
 		return nil
 	})
+	l.writeNoted()
 	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 		// The state below is then only as good as the readable part of the
 		// log; say so instead of presenting it as the whole truth.
@@ -2081,6 +2152,16 @@ func (s *Supervisor) promptPrepared(l *liveSession, text string, atts []prepared
 		return fmt.Errorf("the prompt is too large (%d MB)", len(b)>>20)
 	}
 	l.mu.Lock()
+	if l.stopping {
+		l.mu.Unlock()
+		return fmt.Errorf("session %s is being stopped", l.id)
+	}
+	if l.handoff {
+		// checked under the lock Handoff sets it with: checkDriver read the
+		// store before the switch to external
+		l.mu.Unlock()
+		return fmt.Errorf("session %s is being handed off", l.id)
+	}
 	if l.prompting || l.state.PromptOpen() {
 		l.mu.Unlock()
 		return &BusyError{ID: l.id, State: attention.Running}
@@ -2244,7 +2325,7 @@ func (s *Supervisor) Stop(id string) error {
 		go func() {
 			select {
 			case <-l.done:
-			case <-time.After(5 * time.Second):
+			case <-time.After(dismissWait):
 			}
 			if err := s.Dismiss(id); err != nil {
 				s.Log.Warn("stop of an ended session", "session", id, "err", err)
@@ -2254,6 +2335,36 @@ func (s *Supervisor) Stop(id string) error {
 	}
 	_ = s.cancel(l)
 	return l.sendMsg(shim.ClientMsg{Op: "terminate"})
+}
+
+// StopIf is Stop for a caller that decided from an earlier look at the
+// session (the store, read before a slow check): refuse gets the live
+// state under the session's lock – the status with its overlays, and busy
+// when a prompt is on its way or its turn runs – and the stop goes ahead
+// only if it returns nil, else StopIf returns its error. No prompt goes out
+// between that look and the stop; one sent meanwhile is refused. A session
+// that is not live (or has ended) runs no agent to race: Stop decides.
+func (s *Supervisor) StopIf(id string, refuse func(state string, busy bool) error) error {
+	l, err := s.get(id)
+	if err != nil {
+		return s.Stop(id)
+	}
+	l.mu.Lock()
+	if !l.state.Ended {
+		st, _ := l.status()
+		if err := refuse(st, l.prompting || l.state.PromptOpen()); err != nil {
+			l.mu.Unlock()
+			return err
+		}
+		l.stopping = true
+	}
+	l.mu.Unlock()
+	// Once Stop has queued the terminate, a later prompt queues behind it.
+	err = s.Stop(id)
+	l.mu.Lock()
+	l.stopping = false
+	l.mu.Unlock()
+	return err
 }
 
 // Decide answers an open approval. decision: allow_once | allow_always |
@@ -2288,8 +2399,7 @@ func (s *Supervisor) Decide(approvalID, decision, optionID string, confirm bool)
 				kind = o.Kind
 			}
 		}
-		sess, _ := s.Store.Session(a.SessionID)
-		if _, guarded := s.guard(l.projectID, sess.Harness); guarded && kind == acp.PermAllowAlways {
+		if _, guarded := s.guard(l.projectID, l.harness); guarded && kind == acp.PermAllowAlways {
 			return a, &ConfirmError{Msg: fmt.Sprintf("this answer switches the session to a mode that does not ask, and project %s has approvals = \"ask\" – confirm, or allow once to keep approving", l.projectID)}
 		}
 	}

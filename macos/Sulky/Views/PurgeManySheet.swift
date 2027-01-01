@@ -37,7 +37,7 @@ struct PurgeManySheet: View {
         VStack(alignment: .leading, spacing: Space.s4) {
             Self.title(p.count).font(.style(.title))
                 .accessibilityAddTraits(.isHeader)
-            Text("This permanently removes each archived workspace’s sessions, turn history and snapshots. Their branches and the commits on them stay.",
+            Text("This permanently removes each archived workspace’s conversations, turn history and snapshots. Their branches and the commits on them stay.",
                  comment: "Purge N Histories sheet describes what is removed")
                 .foregroundStyle(Palette.dim)
                 .fixedSize(horizontal: false, vertical: true)

@@ -1537,6 +1537,9 @@ func onPlanLimit(t *turn) bool {
 
 func onPlan(t *turn) bool {
 	sid, text := t.sid, t.text
+	if strings.Contains(text, ":agy") {
+		return onSteps(t)
+	}
 	n, _ := numberAfter(text, "PLAN:")
 	entries := make([]map[string]any, int(n))
 	for i := range entries {
@@ -1549,6 +1552,36 @@ func onPlan(t *turn) bool {
 		send()
 	}
 	chunk(sid, fmt.Sprintf("planned %d", len(entries)))
+	return false
+}
+
+// onSteps keeps a checklist like Antigravity (PLAN:<n>:agy): no plan
+// update, an update_steps tool call per state, each with the whole list
+// and completed by an update repeating it; statuses pending, in_progress
+// and done.
+func onSteps(t *turn) bool {
+	sid := t.sid
+	n, _ := numberAfter(strings.Replace(t.text, ":agy", " ", 1), "PLAN:")
+	steps := make([]map[string]any, int(n))
+	for i := range steps {
+		steps[i] = map[string]any{"title": fmt.Sprintf("step %d", i+1), "status": "pending"}
+	}
+	call := 0
+	send := func() {
+		call++
+		in, _ := json.Marshal(map[string]any{"steps": steps})
+		for _, kind := range []string{"tool_call", "tool_call_update"} {
+			update(sid, map[string]any{"sessionUpdate": kind, "toolCallId": fmt.Sprintf("steps%d", call), "name": "update_steps", "kind": "other",
+				"title": "Run update_steps", "status": map[string]string{"tool_call": "in_progress", "tool_call_update": "completed"}[kind],
+				"args": json.RawMessage(in), "rawInput": json.RawMessage(in)})
+		}
+	}
+	send()
+	for i := range steps {
+		steps[i]["status"] = "done"
+		send()
+	}
+	chunk(sid, fmt.Sprintf("planned %d", len(steps)))
 	return false
 }
 

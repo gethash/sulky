@@ -59,7 +59,7 @@ extension Message {
             return String(localized: "the agent that proposed it has ended – decline without a reason, or reclaim it first",
                           comment: "Decline with a reason: the proposing agent's run ended and nothing in its workspace runs")
         case "session_in_use":
-            let said = String(localized: "\(arg("harness")) still has this session open in another client – quit it, then reclaim again",
+            let said = String(localized: "\(arg("harness")) still has this conversation open in another client – quit it, then reclaim again",
                               comment: "Reclaim refused: the harness's own command line tool, app or IDE extension still holds the session")
             return arg("fix").isEmpty ? said : said + " " + String(localized: "(or run \(arg("fix")))", comment: "Reclaim refused: the command that frees the session")
         case "workspace_archived":

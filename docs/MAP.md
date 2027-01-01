@@ -8,7 +8,7 @@ There is one section per component. Its Where line names the component's directo
 
 Where: `cmd/sulky/`
 
-- `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`
+- `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`; `client`, which refuses a daemon whose API range does not take this sulky (`TestClientChecksAPI`)
 - `commands.go` – status, project, `ws ls`, `s`, approve
 - `wsnew.go`
 - `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar) and the uploads with progress on a terminal
@@ -44,21 +44,26 @@ Tests:
 Where: `internal/daemon/`
 
 - `daemon.go` – `Run`, lock, reload, core handlers
+- `errors.go` – the API's error shapes, one helper per kind: `invalid`, `noSession`, `noProject`, `noApproval`, `noTerminal` (`d.term`), `resolveRepo`; `errors_test.go` checks a code per kind across handlers
 - `runtime.go` – create, setup, run, terminals, diff, archive, `envFor`
 - `places.go` – a new workspace's place, name, branch; the word and the first prompt's branch name of a workspace created with nothing typed (`nameFromFirstPrompt`, tested in `autoname_test.go`)
 - `createmany.go` – one workspace in several projects or a sidebar group
 - `titles.go`
 - `fork.go`
 - `queue.go` – held prompts
-- `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, PR poll with the forge's base tips and pull request heads, digest
-- `forge.go` – forge accounts, commit, push (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
-- `ghtoken.go` – the token from `gh`
+- `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, digest
+- `forge.go` – forge accounts and their tokens (`forgeTokenCache`), which account and forge repository a repo's origin names (`forgeFor`, `forgeOf`, the remote cache), `forge.status`, `registerForge` (the table of commit, push, pull request, conflict and prune methods)
+- `commit.go` – `workspace.commit` and `commit_check` with the `Assisted-by` and session trailers, `workspace.push` (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`
+- `prs.go` – `workspace.pr` (`makePRs`, linked per repo), `workspace.propose_pr`; the pull request poll (`prLoop`, `checkPRs`, `adoptPR`) with the forge's base tips and pull request heads (`checkOriginTips`, `setPRHead`) and what it last saw (`prSeen`)
+- `gitcheck.go` – the git check per workspace (`checkGit`, `gitLoop`, `kickGit`), `workspace.conflicts`, the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`), landed facts
+- `prune.go` – `workspace.prune` (`pruneReason`), the merged heads asked of the forge under one deadline (`mergedHeads`, `mergedHeadsOf`), the landed list (`withLanded`)
+- `ghtoken.go` – the token from `gh` (per host, outside the cache's lock; a timeout is not cached)
 - `editor.go` – the installed editors (cached 30 s), `config.editor` (with `[editor] remote`, which only clients on another machine read), `config.set_editor`, what `workspace.open` runs (with `remote` it names folders and the `.code-workspace` file and no editor)
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
 - `limits.go` – plan windows asked from harnesses
 - `system.go` – `system.check`: the requirements, the key store line, and with `credentials` the push access of each project's origin
 - `systemlog.go` – the system.log method: the `--log` file's last lines (read backwards, filled from `sulky.log.1`), a follow goroutine per client tailing the file
-- `logredact.go` – what system.log blanks in each line: token shapes and values named for a key, token, secret or password
+- `logredact.go` – what system.log blanks in each line: token shapes, URL credentials (`forge.Redact`) and values named for a key, token, secret or password; `redactArgs` for an MCP server's command in `project.config`
 - `settings.go`
 - `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order
 - `policy.go`
@@ -66,18 +71,18 @@ Where: `internal/daemon/`
 - `search.go` – the index pass
 - `transcripts.go` – cached folds (`session.transcript`, `session.tool_output`, `session.subagents`, `session.outline`)
 - `outline_test.go` – `session.outline` against `session.context_history`: numbers, headings, a running and a cancelled turn
-- `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log`
+- `activity.go` – `project.activity`, with each repo's commit log cached per resolved range so a repeated request reads no `git log` (read outside the cache's lock, a failed log not kept)
 - `snapshots.go`
 - `files.go`
 - `blob.go` – `workspace.blob` (a file in chunks with the whole file's hash, from disk, a commit or an archived snapshot) and `session.image` (an image a message names: source check, magic bytes, size); tests in `blob_test.go`
 - `hostrepos.go` – `fs.dirs`, `project.inspect_path`: what a client reads of the daemon's disk to add a project
 - `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
-- `termsize.go`
+- `termsize.go` – the smallest size of the connections attached to a terminal; `connOnce` (in `runtime.go`) registers a connection's close hooks once per purpose; tests in `connhook_internal_test.go`
 - `readterminal.go`
 - `orchestrate.go` – agents that start workspaces
 - `probe.go` – a harness's options before its first session
-- `history.go` – archived workspaces, restore, purge
+- `archive.go` – archived workspaces: reads of them (`resolveWSAny`), the archived list, restore, purge
 - `githistory.go` – `workspace.history` with session attribution, `workspace.watch`
 - `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time
 - `refwatch.go` – the ref watcher behind the leases
@@ -94,22 +99,27 @@ Where: `internal/daemon/`
 - `daemon_test.go` – `newEnv`, the leak check
 - `api_test.go` – every method, the spec's acceptance tests
 - `attention_test.go` – policies, stalled, inbox, notifications
-- `forge_test.go` – forge flows, including `TestProposalPushRejected` (a rejected push on a proposal, send-back)
+- `forge_test.go` – forge flows end to end: commit with trailers, push, pull requests on GitHub, GitLab and Forgejo, prune, tokens, the agent's tools
+- `gitcheck_test.go` – the origin hints (`origin_moved`, `branch_moved`) and their counts, `project.fetch`, a failed comparison not asked again
+- `prs_test.go` – one `workspace.pr` at a time, `TestProposalPushRejected` (a rejected push on a proposal, send-back)
+- `archive_test.go` – archived workspaces: history reads, restore (beside a namesake, onto a branch), purge by filter, snapshots
 - `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
-- `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`)
+- `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`), reclaim after a shim killed mid-turn, a setup that ended while the daemon was down (`TestSetupEndedWhileDaemonDown`, `TestSetupEndedAfterLinger`)
 - `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky cancels, who asks (an MCP server, the harness), a yes/no, a link and its page done, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
+- `conflicts_internal_test.go` – a purge leaves the published conflicts map (and an active namesake's entry) untouched while a reader iterates it, and drops the workspace's pull request poll entries
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
 - `ntfytoken_test.go` – the ntfy token: stored in the file key store, never in a result or `config.toml`, sent as a bearer token (winning over user info in the URL), removed by an empty string
 - `keystore_test.go` – `[daemon] key_store`: the file store end to end (modes, a session gets the key, forge tokens, a loose file refused), `config.set_daemon`, `system.check` with `credentials`
-- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the key store read once per TTL, a login drops it) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
+- `forgecache_test.go`, `forgecache_internal_test.go` – the caches: a resolved forge token (the key store read once per TTL, a login drops it, a slow account holds up no other, a failed lookup is not kept) and a pull request the poll saw open (the auto-archive sweep skips it; the landed list and prune still see a merge since)
+- `activity_internal_test.go` – the activity log cache: a slow repo holds up no other, a failed log is read again
 - `options_test.go` – also the approvals guard
-- `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache, `BenchmarkHarnessOptions*`
+- `harness_internal_test.go` – `harness.list`'s continued fold equals a full one, the keychain cache (a slow key holds up no other, an unsure answer is not kept), `BenchmarkHarnessOptions*`
 - `facts_test.go` – subagents, status facts, attachments, tool output and titles
 - `preview_test.go` – also cost
 - `turns_test.go` – reviews, digest
@@ -119,11 +129,11 @@ Where: `internal/daemon/`
 - `service_test.go` – logs, binary update
 - `agentws_test.go` – agent workspaces, starting all of a planner's proposals
 - `createmany_test.go` – one workspace in a sidebar group: taken names, repos without commits, the dry run
-- `archivestop_test.go` – archive and prune stopping the agent, archiving main
+- `archivestop_test.go` – archive and prune stopping the agent, archiving main; an approval opened during archive's checks refuses the stop (`SULKY_TEST_ARCHIVE_GATE`)
 - `hostrepos_test.go` – `fs.dirs`, `project.inspect_path`, `project.clone` from a local bare repo: progress, hooks and filters of the person's global git config never run, refused URLs and targets, cancel and timeout remove the partial folder
-- `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
+- `projectremove_test.go` – project.remove refused by an open approval, a failed one's stopped sessions in `error.data`; sessions of a project taken out by hand in `system.check`
 - `uploads_test.go` – uploads: chunks, offsets, hash, `upload_max` and quota, names, symlinked `.sulky`, `info/exclude`, the prompt with a PDF as a link, archive, purge, the sweeps (`SULKY_TEST_UPLOAD_STALE`)
-- `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
+- `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps (a running terminal keeps it), and the rest rule
 - `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
 - `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so
 
@@ -139,8 +149,7 @@ Where: `internal/api/`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
 - `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
 - `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
-- `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
-- `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
+- `server.go` – `Version` and the API range (`MinClientVersion` sent as `api_min`, `MinDaemonVersion`, `Compatible`, `CheckVersion`; `TestCompatible`), refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding; a failed or timed-out write closes the connection, a handler's panic fails only its request, temporary accept errors are retried
 - `peercred_*.go`
 - `client.go`
 - `contract/contract.go` – types per method, events
@@ -149,6 +158,7 @@ Where: `internal/api/`
 Tests:
 
 - `*_test.go`
+- `conn_test.go` – the connection's failure paths: a client that stops reading is disconnected, `OnClose` and `subscribe` after the client left, a panicking handler, a temporary accept error
 - `notify_test.go` – notification bytes as the plain encoder wrote them (events, resync, terminal output); `BenchmarkEventDelivery` (1/4/16 connections)
 - `contract/contract_test.go` – generated files current, Go → Swift → Go
 
@@ -180,7 +190,8 @@ Where: `internal/supervisor/`
 Tests:
 
 - `*_test.go`
-- `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's; benchmarks of a live and a replayed event
+- `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's, a replay writes only its last options; a refused batch keeps its rows; benchmarks of a live and a replayed event
+- `storeerrors_test.go` – store errors that must not be swallowed or fail open (start, reclaim and fork with an unreadable latest session); a handoff against a prompt on its way
 - `remote_limits_test.go` – the CLI's remote attachment limits mirror the daemon's
 - `fork_test.go` – what a fork's copy of the log leaves behind
 - the daemon tests
@@ -236,7 +247,7 @@ Tests: `*_test.go`
 
 Where: `internal/store/`
 
-- `store.go` – open, migrate, the main tables
+- `store.go` – open, migrate (file names must be numbered 001.. without gaps or repeats, `TestMigrationNamesAreContiguous`), the main tables
 - `turns.go` – finished turns, holds
 - `search.go` – FTS5
 - `snapshots.go`
@@ -293,7 +304,7 @@ Tests: `*_test.go`
 Where: `internal/harness/`
 
 - `harness.go` – environment whitelist, pins
-- `inspect.go` – version, API keys (`Keychain` is the key store of `internal/keystore`), the harness's own login, warnings
+- `inspect.go` – version (`--version` with the harness's environment, its own process group and a `WaitDelay`; a timeout is not cached), API keys (`Keychain` is the key store of `internal/keystore`), the harness's own login, warnings
 - `limits.go` – plan windows from Codex and `agy`
 
 Tests: `*_test.go`
@@ -305,7 +316,7 @@ Where: `internal/keystore/`
 - `keystore.go` – `Store`, `Manager` (the store `[daemon] key_store` names, chosen at each call; `auto` on Linux reads the file store too), the cached systemd-creds probe
 - `file.go` – the file store (0700 folder, 0600 files, atomic writes, loose modes refused) and `FileName`, the account to file name escape
 - `creds.go` – the systemd-creds store (`systemd-creds --user`, secret on stdin) and its probe
-- `keychain.go` – the macOS keychain, and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured under a temp dir only)
+- `keychain.go` – the macOS keychain, each call of the `Manager` bounded by a timeout with at most `maxKeychainCalls` left running (`boundedStore`), and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured only inside a `SULKY_HOME` under a temp dir; the daemon logs a warning while it is active)
 
 Tests: `*_test.go`
 
@@ -313,7 +324,7 @@ Tests: `*_test.go`
 
 Where: `internal/workspace/`
 
-- `workspace.go` – projects, worktrees, places
+- `workspace.go` – projects, worktrees, places; the repository lock (`lockRepo`, keyed by the common git directory) and the checkout lock of a commit (`lockCheckout`)
 - `branches.go`
 - `autoname.go` – the word list for a workspace created with nothing typed (`FreeWord`), and the branch renamed from its first prompt (`RenameAutoBranch`)
 - `runtime.go` – ports, `copy_files`, archive checks
@@ -322,13 +333,13 @@ Where: `internal/workspace/`
 - `files.go`
 - `filesearch.go` – index, grep
 - `blob.go` – `OpenBlob` (`ReadFile`'s rules for a download: a repo or the workspace's `.sulky/uploads`, no link, no hard link), `ReadBlob`/`SnapshotBlob` (a chunk and the whole file's hash, cached by `HashCache`)
-- `credcheck.go` – `RemoteAccess`: `git ls-remote origin` with every prompt off, classified ok, missing, passphrase, unreachable (`doctor --credentials`)
+- `credcheck.go` – `RemoteAccess`: `git ls-remote origin` with every prompt off, classified ok, missing, passphrase, unreachable (`doctor --credentials`); `remoteEnv`, the no-prompt environment of every remote git call (push, fetch, clone); `credentialHint`
 - `vcs.go` – commit, push (`PushRejected`), `RemoteOnly` (what origin has after a rejected push), fetch, conflicts, landed
 - `snapshot.go` – turn snapshots and archived file reads
 - `treestate.go` – a folder's picture around a shell call
 - `provenance.go` – the turns behind each hunk
 - `rewind.go`
-- `history.go` – archived workspaces, branch status and history notes
+- `archived.go` – archived workspaces, branch status and history notes
 - `gitlog.go` – the commit log with its lane graph, a file's log
 - `gitwatch.go` – the ref files a watcher stats, the commits a base gained
 - `inspect.go` – what a folder's `.git` says (`ReadHead`, files only) and a repo's branches, remotes and default branch read with the safe git runner (`Inspect`)
@@ -338,12 +349,13 @@ Tests:
 
 - `*_test.go`
 - `nocommits_test.go` – a repo without commits: `NoCommitsError`, `HasCommits`, the diff of a direct workspace there
+- `archived_test.go` – an archived repo's branch state, `ResolveAny`, restore's branches
 
 ## Forge
 
 Where: `internal/forge/`
 
-- `forge.go` – the interface (pull requests, checks, `BranchHead`, `Compare`), remote URLs
+- `forge.go` – the interface (pull requests, checks, `BranchHead`, `Compare`), remote URLs, `Redact` (sulky's one URL redactor: API results, the log, ntfy errors)
 - `rest.go`
 - `github.go`
 - `gitlab.go`
@@ -371,10 +383,10 @@ Tests:
 
 Where: `internal/terminal/`
 
-- `terminal.go` – the daemon's `Manager`
-- `tshim.go` – one terminal's PTY
+- `terminal.go` – the daemon's `Manager`; `Recover` also brings back the exits shims left in `<key>.exit`
+- `tshim.go` – one terminal's PTY; its exit file
 
-Tests: `*_test.go`
+Tests: `*_test.go` (`TestRecoverAfterLinger`: an exit no client acknowledged)
 
 ## SSH helpers
 
@@ -420,6 +432,7 @@ Where: `internal/tui/`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
 - `rewind.go` – `z`; the prompts of turns older than the loaded transcript come from `session.outline`
+- `tasks.go` – `L`, the agent's checklist over the pane (board 936), the header's `tasks n/m` and the running step; reads `Session.plan` from the status row, nothing fetched
 - `outline.go` – `T`, the outline of the run over the pane (`session.outline`: turns oldest first with their facts, the reply's headings under each, a selection kept by turn number) and the pager that reads one turn (`session.transcript` paged back to the turn's start, scrolled to a heading's message):
   - `outline_test.go`
   - `gallery_outline_test.go`: board 930
@@ -484,6 +497,7 @@ Tests:
 - `timeline_test.go` – the Timeline's keys, lease and reloads
 - `plan_test.go` – the pager's keys, decisions and read-only states
 - `sendback_test.go` – `b` on a rejected proposal: the pane, the row, the call, the sent state and its refusals
+- `review_test.go` – the Review section: proposals apart from Needs you, the header count, `n` and `tab` over the sections, the confirm foot grammar; the scenes `overview-review` and `overview-review-only`
 - `markdown_test.go` – the renderer (board 911's message, every construct, widths)
 - `perf_test.go` – the render path's benchmarks: a long transcript's frame, streaming chunks, the Markdown renderer, the trail's blocks
 
@@ -491,10 +505,18 @@ Tests:
 
 Where: `internal/paths/`, `internal/ids/`
 
-- `paths.go` – the layout under `SULKY_HOME`
+- `paths.go` – the layout under `SULKY_HOME`, `WriteFileAtomic` (temporary file and rename, for the turn file, the assisted file and the git hooks; `atomic_test.go`)
 - `ids.go`
 
 Tests: `*_test.go`
+
+## Flight
+
+Where: `internal/flight/`
+
+- `flight.go` – `Group`, concurrent calls for one key coalesced into one, so the daemon's caches run slow lookups outside their lock without a stampede
+
+Tests: `flight_test.go`
 
 ## Uploads
 
@@ -536,15 +558,16 @@ Where: `internal/acp/acptest/`, `internal/forge/forgetest/`
 - `fakeagent/replay.go` and `fakeagent/replay/*.json` – the `REPLAY:<name>` scripts (embedded)
 - `fakeagent/serve.go` – `fakeagent serve`, a dev server for run scripts
 - `mcpecho/main.go` – a test MCP server: `whoami`, and `ask {variant}`, which asks its client with MCP `elicitation/create` (flat, nested, empty, url)
-- `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating a pull request)
+- `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating or reading a pull request, oversized compares)
 - `fakegh/main.go` – the same as a process
 
 Tests: `*_test.go`
 
 ## Test environment
 
-Where: `internal/testenv/`
+Where: `internal/testenv/`, `internal/testhook/`
 
+- `testhook.go` – the one reader of the `SULKY_TEST_*` hooks, honoured only under a throwaway `SULKY_HOME` (`Throwaway`, `Lookup`, `Get`, `Duration`); `testhook_test.go` also fails for a hook read around it or missing from docs/testing.md
 - `build.go` – builds sulky and fakeagent once
 - `testenv.go` – minimal environment, `Eventually`, `LeaveSession` (drops a surrounding sulky session's git hooks and variables)
 - `shims.go` – `Shims`/`KillShims`: finds and ends the session and terminal shims a test's daemon left, with what they run
@@ -658,6 +681,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ReconnectPolicy.swift` – the tunnel's reconnect backoff: 1, 2, 5, 10, 30 s with ±20 % jitter, pausing, the stable-connection restart
   - `SSHFailure.swift` – what ssh's stderr means: the transient failures and the ones that need the person, the last line worth showing
   - `SSHCommand.swift` – the app's ssh connection: the literal control path and local socket under `/tmp/sulky-<uid>/`, the host and remote-socket checks, the master's options and the `-F none` client argument lists, the `-O check` pid; `StderrTail`, the drained tail of the master's stderr
+  - `APIRange.swift` – which daemon API versions the app talks to (`api` and `api_min` against `SulkyAPI.version` and `.minDaemonVersion`), the same rule as Go's `api.Compatible`
   - `MachineID.swift` – the app-specific machine id (HMAC of IOPlatformUUID), the same value the daemon reports as machine_id
   - `RemoteRule.swift` – whether the daemon's files are on this Mac (unknown counts as remote), and the host for the "on <host>" label
   - `DaemonFiles.swift` – what the transcript does with a path an agent names while the daemon is on another machine (boards 301, 611): a file link inside a repo opens the file tab, an image link outside the repos offers Download…, other paths are inert, host-path images are never read here (`imageSource`: inside a repo `workspace.blob`, else `session.image`), an `http://localhost:<port>` link is a port of the daemon's machine (`forward`)
@@ -674,7 +698,9 @@ Where: `macos/SulkyKit/` (Swift package)
   - `DaemonReach.swift` – how Terminal.app commands reach the daemon (`SULKY_HOME`, or `SULKY_SOCKET` over the app's ssh forward), the `.command` script (with `SULKY_SSH_HOST` for a daemon elsewhere), `SulkyHome` (a socket's home; the folders Uninstall never deletes), `ShellWords.quote`
   - `UpdateSteps.swift` – Copy Update Steps (board 113): the checked release archive into `~/.local/bin` without sudo, then `sulky install`
   - `HostSetup.swift` – `HostSetupPlan` (board 117): the check's `key=value` output and the host's facts, which steps a host needs (install, update, restart only, current, no release, not Linux, no architecture), the release's Linux archive (`sulky-<tag>-linux-<arch>.tar.gz`) and its line in `SHA256SUMS`, the verdict on a download, the shell lines that run on the host (check, atomic copy, `sulky install` through the login shell, the linger command to copy) and the sheet's `State` (marks, notes, failures, Cancel until the copy, no Retry after a second failed check); `FileDigest`
-  - `HostRows.swift` – Settings › Daemon's host rows (board 805): the push check's answers grouped per project and state, the forge host a hint names, the service and its linger, `~/` paths  - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error
+  - `HostRows.swift` – Settings › Daemon's host rows (board 805): the push check's answers grouped per project and state, the forge host a hint names, the service and its linger, `~/` paths
+  - `LogFollow.swift` – the log window's lines (board 116): the system.log answer, the follow's lines (also those that come before the answer), the cap; the no-log-file error (by its id `no_log_file`, by its wording from older daemons)
+  - `TestHooks.swift` – the one reader of the app's `SULKY_TEST_*` hooks: honoured only in a Debug build driven by a UI test (`SULKY_TEST_NO_NOTIFY=1`)
   - `ReconnectSummary.swift` – "N waiting on <host>" after more than a minute offline: what began to wait meanwhile, by key, never by the other machine's clock
   - `Sources.swift` – an answer's sources
   - `AboutInfo.swift`
@@ -702,6 +728,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
+  - `TaskProgress.swift` – the agent's checklist counted: done of all, the entry in progress, the step (board 414)
   - `LastActivity.swift` – when a workspace last moved, stale after seven days
   - `WorkspaceFacts.swift` – the workspace hover card's lines
   - `HoverCardLayout.swift` – a hover card's delay, grace and place beside its anchor
@@ -787,7 +814,8 @@ Where: `macos/Sulky/Components/`
 - `ToolGlyphHost.swift` – the running icon's layer host: frames drawn once per loop and look, one shared 30 fps clock that runs only while an icon is visible (`ToolGlyphClock`)
 - `AnimationVisibility.swift` – when a layer animation may tick (window visible and unoccluded, in the viewport, display awake), shared by the activity line and the tool icons
 - `SourceChips.swift`
-- `PlanList.swift`
+- `PlanList.swift` – a markdown plan's line in the transcript (disclosure, title, length, outcome, Read Plan)
+- `TasksPopover.swift` – the Tasks chip's popover: every entry of the agent's checklist with its state (board 414)
 - `ApprovalBar.swift` – approval and ask cards (an ask card's command with a note under it)
 - `QuestionCard.swift` – an agent's question with choices above the composer (board 317): steps, Skip and Send Answer; `QuestionForm`, the option rows, preview and Other field it shares with the peek (board 318)
 - `SuggestedRule.swift`

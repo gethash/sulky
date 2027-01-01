@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gethash/sulky/internal/store"
@@ -89,9 +90,9 @@ func (m *Manager) RenameAutoBranch(w store.Workspace, base string) (store.Worksp
 	for _, r := range wts {
 		// In the worktree the branch is the one checked out: -m renames it
 		// together with its reflog and the worktree's HEAD.
-		if out, err := gitOut(r.Path, "branch", "-m", old, branch); err != nil {
+		if out, err := gitOut(r.Path, append(slices.Clip(hooksOff), "branch", "-m", old, branch)...); err != nil {
 			for _, d := range done {
-				_ = git(d.Path, "branch", "-m", branch, old)
+				_ = git(d.Path, append(slices.Clip(hooksOff), "branch", "-m", branch, old)...)
 			}
 			return w, fmt.Errorf("git branch -m in %s: %v: %s", r.Path, err, strings.TrimSpace(out))
 		}

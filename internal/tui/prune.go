@@ -209,22 +209,22 @@ func (m *Model) askPrune() tea.Cmd {
 	if len(purging) > 0 {
 		k := len(purging)
 		lines = append(lines,
-			sAccent.Render(fmt.Sprintf("purge history for %d %s?", k, pluralWord(k, "archive")))+sDim.Render(" their sessions, turn history and snapshots go for good"),
+			sAccent.Render(fmt.Sprintf("purge history for %d %s?", k, pluralWord(k, "archive")))+sDim.Render(" their conversations, turn history and snapshots go for good"),
 			sDim.Render("  branches and their commits stay"))
 		steps = append(steps, fmt.Sprintf("purge %d", k))
 	}
 	question := strings.Join(steps, " and ") + "?"
 	run := m.applyPrune(pp, n > 0, slices.Clone(purging))
-	cmd := m.confirmBlock(lines, question, func() tea.Cmd { return run })
+	verb := "prune"
 	if len(purging) > 0 {
-		verbs := "purge"
+		verb = "purge"
 		if n > 0 {
-			verbs = "prune and purge"
+			verb = "prune and purge"
 		}
-		m.confirmYesOnly = true
-		m.confirmFoot = sBold.Render("y "+verbs) + sDim.Render("   esc cancel · enter does not confirm a purge")
-	} else {
-		m.confirmFoot = sBold.Render("y prune") + sDim.Render("   esc cancel")
+	}
+	cmd := m.confirmBlock(lines, question, verb, func() tea.Cmd { return run })
+	if len(purging) > 0 {
+		m.onlyY(verb)
 	}
 	return cmd
 }
@@ -466,7 +466,7 @@ func (m *Model) purgeSection() []string {
 	}
 	lines := []string{"", truncate(head+": "+sBold.Render(count), m.width)}
 	lines = append(lines, m.purgeItemLines(p.archives)...)
-	return append(lines, sDim.Render(truncate("  removes their sessions, turn history and snapshots; branches and their commits stay", m.width)))
+	return append(lines, sDim.Render(truncate("  removes their conversations, turn history and snapshots; branches and their commits stay", m.width)))
 }
 
 // purgeItemLines is a line per archive, as D with marks has them: the

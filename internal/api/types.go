@@ -9,6 +9,14 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
+// Times on the wire are integers: unix milliseconds (since, created_at,
+// checked_at, archived_before, mtime, from, to, …), except the few fields
+// that are unix seconds and stay so: rate_limit_resets_at,
+// prompt_queued_for, sent_back_at, InboxSnoozeParams.at and
+// SessionQueued.queued_for. Durations are Go duration strings
+// (min_interval, stalled_after, conflict_check) or the age form ("14d").
+// A new time field is unix milliseconds.
+
 // Method names (the API contract shared by daemon, CLI and future UIs).
 const (
 	MVersion         = "api.version"
@@ -176,7 +184,11 @@ type SystemCheckResult struct {
 	// Credentials is the answer to SystemCheckParams.Credentials, one entry
 	// per git repository of each project; absent when not asked.
 	Credentials []CredentialCheck `json:"credentials,omitempty"`
-	Items       []CheckItem       `json:"items"`
+	// CredentialsChecked says the daemon ran the check asked for. A daemon
+	// that predates the param ignores it and leaves both out: without this
+	// a client would read "no repository" where nothing was looked at.
+	CredentialsChecked bool        `json:"credentials_checked,omitempty"`
+	Items              []CheckItem `json:"items"`
 }
 
 // KeyStoreInfo is the store `[daemon] key_store` resolved to.
@@ -522,7 +534,7 @@ type ForgeStatusResult struct {
 	Name        string         `json:"name"`
 	APIURL      string         `json:"api_url"`
 	Hosts       []string       `json:"hosts"`
-	TokenSource string         `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | gh (the GitHub CLI's login)
+	TokenSource string         `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | GH_ENTERPRISE_TOKEN | GITHUB_ENTERPRISE_TOKEN | gh (the GitHub CLI's login)
 	User        string         `json:"user,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	Forges      []ForgeAccount `json:"forges"`
@@ -537,7 +549,7 @@ type ForgeAccount struct {
 	Host        string   `json:"host,omitempty"` // GitLab, Forgejo: the instance
 	APIURL      string   `json:"api_url"`
 	Hosts       []string `json:"hosts"`                  // remote hosts it serves
-	TokenSource string   `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | gh | GITLAB_TOKEN | FORGEJO_TOKEN
+	TokenSource string   `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | GH_ENTERPRISE_TOKEN | GITHUB_ENTERPRISE_TOKEN | gh | GITLAB_TOKEN | FORGEJO_TOKEN
 	User        string   `json:"user,omitempty"`
 	Error       string   `json:"error,omitempty"`
 	// CheckedAt (unix ms) is when the daemon last read this forge
@@ -846,7 +858,11 @@ type TerminalExit struct {
 }
 
 type VersionResult struct {
-	API     int      `json:"api"`
+	API int `json:"api"`
+	// APIMin is the oldest client API whose meanings the daemon still
+	// honours (MinClientVersion); a daemon from before it sends none,
+	// which counts as API. A client checks both with Compatible.
+	APIMin  int      `json:"api_min,omitempty"`
 	Daemon  string   `json:"daemon"`
 	Methods []string `json:"methods"`
 	// Recovering counts the sessions the daemon is still reattaching after
@@ -861,8 +877,9 @@ type VersionResult struct {
 	Home string `json:"home,omitempty"`
 }
 
-// StatusResult is a board snapshot; follow up with subscribe and apply
-// events with rev > Rev.
+// StatusResult is a board snapshot. Subscribe first, then take it, and apply
+// only events with rev > Rev: an event published between a snapshot and a
+// later subscribe is never delivered.
 type StatusResult struct {
 	Rev       int64                           `json:"rev"`
 	Projects  []ProjectSummary                `json:"projects"`
@@ -1659,7 +1676,8 @@ type WorkspaceFileParams struct {
 // WorkspacePurgeParams explicitly confirms deletion of archived
 // workspaces' history and snapshots. It leaves branches intact.
 //
-// Workspace names one archive; without Confirm the call is refused.
+// Workspace names one archive; without Confirm the call is refused with
+// CodeConfirm.
 // Without Workspace a filter picks the archives: All, or those archived
 // before ArchivedBefore, optionally of one Project. A filter without
 // Confirm only reports what would go. ArchivedBefore is a point in time,

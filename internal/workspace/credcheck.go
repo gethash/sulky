@@ -34,10 +34,7 @@ func RemoteAccess(ctx context.Context, dir string) (state, detail string) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, AccessTimeout)
 	defer cancel()
-	// GIT_TERMINAL_PROMPT=0 (gitExec) does not stop an askpass program, so
-	// those are off too: nothing may ask the person while a check waits.
-	env := []string{"LC_ALL=C", "GIT_SSH_COMMAND=" + BatchSSH(sshBase(dir, os.Getenv)), "GIT_ASKPASS=", "SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never"}
-	_, errOut, err := gitExecCtx(ctx, dir, "", env, "ls-remote", "--quiet", "--exit-code", "origin", "HEAD")
+	_, errOut, err := gitExecCtx(ctx, dir, "", remoteEnv(dir), "ls-remote", "--quiet", "--exit-code", "origin", "HEAD")
 	if err == nil {
 		return AccessOK, ""
 	}
@@ -45,6 +42,28 @@ func RemoteAccess(ctx context.Context, dir string) (state, detail string) {
 		return AccessOK, ""
 	}
 	return classifyAccess(errOut, err)
+}
+
+// remoteEnv is the environment of every git call of sulky that talks to a
+// remote (push, fetch, clone, the access check): nothing may ask the
+// person, whatever the machine has set up. GIT_TERMINAL_PROMPT=0 (gitExec)
+// alone does not stop an askpass program, Git Credential Manager or ssh,
+// so those are off too; a missing credential fails at once, and the
+// person stores it by running the git command once in a terminal. LC_ALL=C
+// makes git report in English, for the readers of its messages.
+func remoteEnv(dir string) []string {
+	return []string{"LC_ALL=C", "GIT_SSH_COMMAND=" + BatchSSH(sshBase(dir, os.Getenv)), "GIT_ASKPASS=", "SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never"}
+}
+
+// credentialHint is what to add to the failure of a remote git call when
+// it failed for want of a credential: sulky never asks for one, so the
+// person stores it by running the command once in a terminal. Empty for
+// every other failure.
+func credentialHint(detail string, err error, dir string) string {
+	if state, _ := classifyAccess(detail, err); state != AccessMissing && state != AccessPassphrase {
+		return ""
+	}
+	return " (sulky never asks for credentials: run the git command once in a terminal in " + dir + " to store them)"
 }
 
 // sshBase is the ssh command git would use for dir: the person's

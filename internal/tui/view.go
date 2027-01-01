@@ -75,7 +75,7 @@ func setLook(dark bool, p colorprofile.Profile) {
 	cYellow = pick("#7D6000", "#F5C26B")
 	cCyan = pick("#00727A", "#6CD4DD")
 	cSignal = pick("#B84200", "#FF6A1A")
-	cBlue = pick("#2C6A8D", "#609EC3")
+	cBlue = pick("#2C6A8D", "#64A1EE")
 
 	sDim = lipgloss.NewStyle().Foreground(cDim)
 	sErr = lipgloss.NewStyle().Foreground(cRed)
@@ -124,6 +124,11 @@ func stateText(state string, inbox bool) string {
 func rowWord(it item, st string) string {
 	if st == attention.SetupFailed && startFailed(it.ws) {
 		return "start failed"
+	}
+	// A resting workspace whose work landed says so wherever its word
+	// stands (pane head, Board, Activity), as its row in the list does.
+	if (st == stateIdle || st == attention.Stopped) && wsLanded(it.ws) {
+		return "landed"
 	}
 	return stateText(st, false)
 }
@@ -282,7 +287,7 @@ func (m *Model) body(h int) string {
 		body = strings.Join(m.activityLines(m.actView(), m.width, h), "\n")
 	case viewTerminals:
 		body = m.termsView(h)
-	case viewSubagents, viewSubagent, viewRewind, viewOutline, viewQuestion:
+	case viewSubagents, viewSubagent, viewRewind, viewOutline, viewTasks, viewQuestion:
 		if m.beside() {
 			body = m.splitView(h)
 		} else if m.overlayFrom == viewOverview && m.width >= 100 {
@@ -308,6 +313,9 @@ func (m *Model) overlayView(w, h int) string {
 	if m.view == viewOutline {
 		return m.outlineView(w, h)
 	}
+	if m.view == viewTasks {
+		return m.tasksView(w, h)
+	}
 	if m.view == viewSubagent && m.focus != nil {
 		return m.focusView(w, h)
 	}
@@ -331,8 +339,8 @@ func (m *Model) header() string {
 	switch {
 	case !m.connected:
 		lead += sErr.Render("daemon not reachable – retrying")
-	case len(m.inbox) > 0:
-		lead += sSignal.Render(fmt.Sprintf("needs you %d", len(m.inbox)))
+	case m.needsYouCount() > 0:
+		lead += sSignal.Render(fmt.Sprintf("needs you %d", m.needsYouCount()))
 	default:
 		lead += sOK.Render("nothing waits for you")
 	}
@@ -363,8 +371,8 @@ func (m *Model) footer() string {
 	case m.mode == inputConfirm && len(m.confirmLines) > 0:
 		return m.confirmBlockView()
 	case m.mode == inputConfirm:
-		out := truncate(sAccent.Render(m.confirmText+"  [y/N]"), m.width)
-		if m.confirmFoot != "" { // a y-only confirm names its keys under the question
+		out := truncate(sAccent.Render(m.confirmText), m.width)
+		if m.confirmFoot != "" { // every question names its keys under itself
 			out += "\n" + truncate(m.confirmFoot, m.width)
 		}
 		return out
@@ -779,7 +787,7 @@ func (m *Model) overview(h int) string {
 	rightW := m.width - leftW - 1
 	right := ""
 	switch {
-	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline || m.view == viewQuestion:
+	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline || m.view == viewTasks || m.view == viewQuestion:
 		right = m.overlayView(rightW, h)
 	default:
 		if it, ok := m.selectedAny(); ok {
@@ -812,7 +820,7 @@ func (m *Model) overview(h int) string {
 func (m *Model) listView(w, h int) string {
 	var lines []string
 	selLine, selEnd := 0, 0
-	inboxShown, boardShown := false, false
+	inboxShown, reviewShown, boardShown := false, false, false
 	// Without colors reverse video is gone too: mark the selection with a
 	// gutter instead.
 	gutter := noColor()
@@ -824,8 +832,18 @@ func (m *Model) listView(w, h int) string {
 	marked := len(m.markedProjects()) > 0 && m.view == viewOverview
 	for i, it := range m.items {
 		if it.section == "inbox" && !inboxShown {
-			lines = append(lines, sSection.Render(fmt.Sprintf("Needs you (%d)", len(m.inbox))))
+			lines = append(lines, sSection.Render(fmt.Sprintf("Needs you (%d)", m.needsYouCount())))
 			inboxShown = true
+		}
+		if it.section == "review" && !reviewShown {
+			if inboxShown {
+				lines = append(lines, "")
+			} else {
+				lines = append(lines, sSection.Render("Needs you")+sDim.Render("  nothing waits for you"), "")
+				inboxShown = true
+			}
+			lines = append(lines, sSection.Render(fmt.Sprintf("Review (%d)", m.reviewCount())))
+			reviewShown = true
 		}
 		if it.section == "board" && !boardShown {
 			if inboxShown {
@@ -856,10 +874,10 @@ func (m *Model) listView(w, h int) string {
 			rows = m.archHeadRows(it)
 		case it.archived:
 			rows = m.archivedRows(it, rw)
-		case it.section == "inbox" && it.wsProposal != nil:
+		case it.section == "review" && it.wsProposal != nil:
 			rows = m.wsProposalRows(it, w)
 			selRows = 2
-		case it.section == "inbox":
+		case it.section == "inbox" || it.section == "review":
 			rows = inboxRows(it, rw, m.now())
 			selRows = 2
 		default:
@@ -953,7 +971,7 @@ func entryTitle(title, project, rest string, w int) (string, string) {
 	return truncate(title, max(8, w-lipgloss.Width(meta))), meta
 }
 
-// proposalRows is an agent's pull request proposal in Needs you: the
+// proposalRows is an agent's pull request proposal in Review: the
 // label, the workspace and its age; then the proposed title.
 func proposalRows(it item, w int, now time.Time) []string {
 	rest := ""
@@ -1384,7 +1402,7 @@ func nextStep(it item, now time.Time) (text string, keys bool) {
 	}
 	switch {
 	case s.State == attention.External:
-		return "R takes it back into sulky", true
+		return "R reclaims it", true
 	case s.EndedAt != 0 && s.State == attention.Error:
 		return "the agent crashed – p brings it back with your prompt · R just brings it back · s dismiss", false
 	}
@@ -1396,6 +1414,10 @@ func nextStep(it item, now time.Time) (text string, keys bool) {
 	case attention.Stalled:
 		return "no output for " + ago(s.StateSince, now) + " · c cancel · s stop", false
 	case attention.Running:
+		// Which step of its checklist the agent is on (board 936).
+		if step := tasksStep(s.Plan); step != "" {
+			return step + " · p prompt · c cancel", true
+		}
 		return "p prompt · c cancel", true
 	}
 	return "", false
@@ -1453,6 +1475,8 @@ func (m *Model) contextKeys() string {
 			keys = []string{hint(scopeRewind, "enter", "rewind")}
 			nav = []string{hint(scopeRewind, "j", "what", "goes", "back"), hint(scopeRewind, "esc", "back", "to", "the", "prompts")}
 		}
+	case viewTasks:
+		nav = []string{hint(scopeTasks, "j"), hint(scopeTasks, "esc")}
 	case viewOutline:
 		keys = []string{hint(scopeOutline, "enter")}
 		nav = []string{hint(scopeOutline, "j"), hint(scopeOutline, "esc")}
@@ -1590,7 +1614,7 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 		keys = slices.Insert(keys, 1, "← fold the group")
 	}
 	nav = []string{hint(scopeAnyView, "?"), k("1")} // first, so a narrow terminal still shows them
-	if len(m.inbox) > 0 {
+	if m.needsYouCount() > 0 {
 		nav = append(nav, k("n"))
 	}
 	if len(m.items) > 0 {
@@ -1666,6 +1690,8 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 		line += sDim.Render(" · waiting on " + plural(n, "subagent"))
 	}
 	if s != nil {
+		// The agent's checklist, after the facts about the run (board 936).
+		line += sDim.Render(tasksHead(s.Plan))
 		if l := stopLabel(*s); l != "" {
 			line += sDim.Render(" · stop ") + l
 		}
@@ -2449,7 +2475,7 @@ func helpBand(blocks [][]string, cols, colW int) []string {
 
 // viewScopes are the views help can be opened from and their keys' scope.
 var viewScopes = map[view]keyScope{viewOverview: scopeOverview, viewBoard: scopeBoard, viewGit: scopeGit, viewActivity: scopeActivity, viewDiff: scopeDiff, viewOptions: scopeOptions,
-	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewPlan: scopePlan, viewPrune: scopePrune, viewQuestion: scopeQuestion}
+	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewTasks: scopeTasks, viewPlan: scopePlan, viewPrune: scopePrune, viewQuestion: scopeQuestion}
 
 // helpScope is the scope of the keys help was opened over: the view's, or
 // History's or the Timeline's in the diff view while it shows.

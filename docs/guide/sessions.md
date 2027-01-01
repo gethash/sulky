@@ -48,6 +48,8 @@ Policies are `[[project.<id>.policy]]` blocks. For every approval request sulky 
 
 - `kind` matches the ACP tool kind: `read`, `edit`, `delete`, `move`, `search`, `execute`, `think`, `fetch`, `switch_mode` (leaving plan mode), `other`. Empty or `"*"` matches any kind.
 - `command` is a regular expression on the shell command. A rule with `command` never matches a request that has no command.
+  - Codex often runs a command inside a shell, `/bin/zsh -lc "git push"`, or sends it as a list of words. sulky reads the script inside such a wrapper: `^git push` matches all three forms.
+  - A deny or ask rule matches the script or the command as written; an allow rule matches only the script, and the chained-command check below looks at the script.
 - `path` is a regular expression on the file paths and URLs the tool touches, after cleaning (`/repo/../etc` is `/etc`).
   - An **allow** rule must match **every** path.
   - A deny or ask rule applies as soon as **one** path matches.

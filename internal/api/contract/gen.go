@@ -283,7 +283,13 @@ func Swift() ([]byte, error) {
 	w("// Generated from internal/api by `make api` (internal/api/contract). Do not edit.\n")
 	w("// The sulky daemon API: JSON-RPC 2.0 as NDJSON over $SULKY_HOME/run/sulky.sock.\n\n")
 	w("import Foundation\n\n")
-	w("public enum SulkyAPI {\n    /// api.Version: additions keep it, removals and changed meanings bump it.\n    public static let version = %d\n}\n\n", api.Version)
+	w("public enum SulkyAPI {\n"+
+		"    /// api.Version: additions keep it, removals and changed meanings bump it.\n"+
+		"    public static let version = %d\n"+
+		"    /// api.MinDaemonVersion: the oldest daemon API this client works with.\n"+
+		"    /// A daemon is compatible when its api is at least this and its api_min\n"+
+		"    /// (its api when absent) at most `version` (APIRange.compatible).\n"+
+		"    public static let minDaemonVersion = %d\n}\n\n", api.Version, api.MinDaemonVersion)
 	w("%s\n", swiftPrelude)
 
 	for _, t := range m.types {
@@ -359,7 +365,7 @@ func Swift() ([]byte, error) {
 	}
 	w("}\n")
 
-	w("\n/// JSON-RPC error codes of the daemon besides the standard ones.\npublic enum ErrorCode {\n")
+	w("\n/// Every JSON-RPC error code of the daemon, its own and the standard ones.\npublic enum ErrorCode {\n")
 	for _, c := range ErrorCodes {
 		w("    /// %s\n    public static let %s = %d\n", c.Doc, c.Name, c.Code)
 	}

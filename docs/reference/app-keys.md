@@ -163,6 +163,7 @@ Send to Agent (`b`, also in the peek and in `z`'s menu) is for an agent's pull r
 |---|---|---|---|---|---|
 | diff | ⌘D | d | main | Diff | diff |
 | readPlan | ⌃⌘P | – | main | Read Plan | – |
+| showTasks | ⌃⌘L | – | main | Show Tasks | – |
 | commit | ⇧⌘C | C | main | Commit… | commit |
 | push | ⇧⌘P | P | main | Push and Open Pull Requests… | push and PR |
 | fetch | – | – | main | Fetch | – |
@@ -349,7 +350,7 @@ These keys are handled by the view they act in, not by the register, so the test
 | ⌘K | terminal drawer | clear |
 | → / ← | sidebar | unfold / fold a project; on a workspace ← goes to its project |
 | Space | sidebar, on a project | fold or unfold it (elsewhere Space is Peek) |
-| ↩ | sidebar | on a project: open its folder (main's view in the Inbox; the selection stays on the project row; ⌘↓ is Project Detail, the Board narrowed to it); on a row the session and the composer |
+| ↩ | sidebar | on a project: open its folder (main's view in the Inbox; the selection stays on the project row; ⌘↓ is Narrow to Project, the Board narrowed to it); on a row its conversation and the composer |
 | ← → or ↩ (Space with single keys on) | Needs you: a planner's group row | fold / unfold it; ↑ ↓ skip a folded group's children, ← on a child folds the group and selects its row |
 | Esc | Board, Git or Activity narrowed to a project | every project again |
 | ↑ / ↓, ↩, → / ←, Esc | Subagents popover (`v`), list or timeline | move; open the subagent in its lane (a click on a timeline tick: at that step; the agent's row: its transcript); fold a level (list only); close |

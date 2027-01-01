@@ -53,7 +53,7 @@ type Finding struct {
 }
 
 // limitWords are what an error has to mention to be listed as
-// UNCLASSIFIED: the fold's own words (attention.IsLimitError) and the
+// UNCLASSIFIED: the fold's own words (acp.Error.IsLimit) and the
 // others a provider uses.
 var limitWords = regexp.MustCompile(`(?i)limit|quota|\b429\b|too many requests|exhausted|credits`)
 
@@ -258,6 +258,6 @@ func Report(w io.Writer, fs []Finding) {
 		fmt.Fprintln(w, "no limit seen yet: the hand test's rate-limit items stay open")
 	}
 	if count[Unclassified] > 0 {
-		fmt.Fprintln(w, "UNCLASSIFIED lines are what internal/attention (IsLimitError, limitText) misses: add their wording to the fold and to docs/spikes/<harness>.md")
+		fmt.Fprintln(w, "UNCLASSIFIED lines are what internal/attention (Error.IsLimit, limitText) misses: add their wording to the fold and to docs/spikes/<harness>.md")
 	}
 }

@@ -440,7 +440,7 @@ workspace web archived
 a fresh web/main starts empty
 
 $ sulky ws archive web/feat
-sulky: session <id> is still active (awaiting_input) – stop it first, or archive with --stop
+sulky: the agent is still active (awaiting_input) – stop it first, or archive with --stop
 [exit 1]
 
 $ sulky s stop web/feat
@@ -575,7 +575,7 @@ $ sulky ws purge --archived-before <age> --project web
 no archive to purge
 
 $ sulky ws purge --all --project nope
-sulky: unknown project "nope"
+sulky: no project "nope"
 [exit 1]
 
 $ sulky ws purge --all --project web
@@ -916,10 +916,10 @@ its workspaces, worktrees and branches stay on disk; adding the project again wi
 
 $ sulky project add fresh --repo e=$EMPTY
 project fresh added (harness claude); main workspace: fresh/main
-! fresh/e: e has no commits yet: a new workspace needs a first commit; a direct workspace works now
+! fresh/e: e has no commits yet – make a first commit, or start a direct workspace
 
 $ sulky ws new fresh first --no-session
-sulky: e has no commits yet: make a first commit, or start a direct workspace
+sulky: e has no commits yet – make a first commit, or start a direct workspace
 [exit 1]
 
 $ sulky ws new fresh first --place direct --no-session

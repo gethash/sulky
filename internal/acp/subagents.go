@@ -154,7 +154,7 @@ func (u *SessionUpdate) Spawn() SpawnInfo {
 	if len(u.Meta) > 0 && json.Unmarshal(u.Meta, &meta) == nil && meta.Claude.Response != nil {
 		r := meta.Claude.Response
 		info.Session, info.Status = r.AgentID, r.Status
-		if r.Status == "completed" {
+		if r.Status == ToolCompleted {
 			info.Report = rawText(u.RawOutput)
 		}
 		if r.AgentType != "" {

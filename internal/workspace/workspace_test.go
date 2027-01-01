@@ -455,3 +455,43 @@ func BenchmarkSyncProjects(b *testing.B) {
 		})
 	}
 }
+
+// A `git worktree add` that fails after git made the branch and the
+// worktree (a post-checkout hook that exits 1) must leave neither behind:
+// the name can be used again, and the new branch counts as sulky's own.
+func TestCreateRollsBackFailedWorktreeAdd(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	site := filepath.Join(tmp, "site")
+	os.MkdirAll(site, 0o755)
+	gitInit(t, site)
+	hook := filepath.Join(site, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	layout := paths.Layout{Home: filepath.Join(tmp, "home")}
+	layout.Ensure()
+	st, _ := store.Open(layout.DB())
+	defer st.Close()
+	m := &Manager{Layout: layout, Store: st}
+	m.SyncProjects(&config.Config{Project: map[string]config.Project{"p": {Name: "P", Harness: "claude", Repo: []config.Repo{{Name: "site", Path: site}}}}})
+
+	if _, err := m.Create("p", "feat", CreateOptions{}); err == nil {
+		t.Fatal("a failing post-checkout hook did not fail the create")
+	}
+	if out, _ := exec.Command("git", "-C", site, "branch", "--list", "sulky/feat").Output(); strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("the new branch stayed: %q", out)
+	}
+	if out, _ := exec.Command("git", "-C", site, "worktree", "list", "--porcelain").Output(); strings.Count(string(out), "worktree ") != 1 {
+		t.Fatalf("the half-made worktree stayed registered:\n%s", out)
+	}
+
+	os.Remove(hook)
+	w, err := m.Create("p", "feat", CreateOptions{})
+	if err != nil {
+		t.Fatalf("the name is not free after the rollback: %v", err)
+	}
+	if len(w.Repos) != 1 || !w.Repos[0].CreatedBranch {
+		t.Fatalf("the branch of the second create is not sulky's own: %+v", w.Repos)
+	}
+}

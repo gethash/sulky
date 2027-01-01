@@ -13,7 +13,7 @@ func TestRedactLog(t *testing.T) {
 		{`using sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX now`, `using [redacted] now`},
 		{`push with ghp_ABCDEFGHIJKLMNOPQRSTuvwx1234 failed`, `push with [redacted] failed`},
 		{`gho_ABCDEFGHIJKLMNOPQRSTUV ghs_ABCDEFGHIJKLMNOPQRSTUV ghu_ABCDEFGHIJKLMNOPQRSTUV ghr_ABCDEFGHIJKLMNOPQRSTUV`, `[redacted] [redacted] [redacted] [redacted]`},
-		{`url=https://x/?t=github_pat_11ABCDEFG_abcdefghijklmnop`, `url=https://x/?t=[redacted]`},
+		{`url=https://x/?t=github_pat_11ABCDEFG_abcdefghijklmnop`, `url=https://x/?t=***`},
 		{`glpat-abcdefghijKLMNOPQRST12 seen`, `[redacted] seen`},
 		{`hook xoxb-1234567890-abcdef ok`, `hook [redacted] ok`},
 		{`header="Bearer eyJhbGciOi.abc.def" next=1`, `header="Bearer [redacted]" next=1`},
@@ -33,6 +33,11 @@ func TestRedactLog(t *testing.T) {
 		{`body={"api_key":"abc","model":"haiku"}`, `body={"api_key":"[redacted]","model":"haiku"}`},
 		{`{"token" : "a b c", "secret":"x\"y"}`, `{"token" : "[redacted]", "secret":"[redacted]"}`},
 		{`msg="frame {\"password\":\"hunter2\",\"user\":\"me\"}"`, `msg="frame {\"password\":\"[redacted]\",\"user\":\"me\"}"`},
+		// URLs: user info and query values, as forge.Redact does for API
+		// results (ntfy's ?auth= in Go's error for a failed post).
+		{`err="Post \"https://ntfy.sh/t?auth=QmFzaWM\": dial tcp: refused"`, `err="Post \"https://ntfy.sh/t?auth=***\": dial tcp: refused"`},
+		{`Post "https://u:pw@ntfy.example/t?auth=QmFzaWM&x=1": EOF`, `Post "https://***@ntfy.example/t?auth=***&x=***": EOF`},
+		{`remote=https://glabtoken@gitlab.example/a/b.git next=1`, `remote=https://***@gitlab.example/a/b.git next=1`},
 		// Redacting twice changes nothing.
 		{`token=[redacted] {"key":"[redacted]"}`, `token=[redacted] {"key":"[redacted]"}`},
 	} {
@@ -59,10 +64,29 @@ func TestRedactLogLeavesOrdinaryText(t *testing.T) {
 		`sk_ABCDEFGHIJKLMNOPQRSTUVWXYZ ghx_ABCDEFGHIJKLMNOPQRSTUVWXYZ`,
 		`the bearer of news`, `msg="authorization required"`,
 		`token= x`, `msg="no key here"`,
+		// auth alone names a mode, not a secret; plain URLs pass.
+		`auth=subscription auth_mode=api_key author=me authors=2`,
+		`url=https://ntfy.sh/topic remote=ssh://git@github.com/a/b.git origin=git@github.com:a/b.git file=file:///tmp/x`,
 	} {
 		if got := redactLog(in); got != in {
 			t.Errorf("redactLog(%q) changed it to %q", in, got)
 		}
+	}
+}
+
+// TestRedactArgs: a configured command shows its shape, not its secrets.
+func TestRedactArgs(t *testing.T) {
+	in := []string{"npx", "-y", "@acme/mcp", "--token", "plainsecret", "--api-key=sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX",
+		"--port", "8080", "--tokens=3", "ghp_ABCDEFGHIJKLMNOPQRSTuvwx1234", "-e", "GITHUB_TOKEN=envsecret",
+		"--url=https://u:urlsecret@mcp.example/sse?key=qsecret", "--key"}
+	want := []string{"npx", "-y", "@acme/mcp", "--token", redacted, "--api-key=" + redacted,
+		"--port", "8080", "--tokens=3", redacted, "-e", "GITHUB_TOKEN=" + redacted,
+		"--url=https://***@mcp.example/sse?key=***", "--key"}
+	if got := redactArgs(in); !slices.Equal(got, want) {
+		t.Errorf("redactArgs\n got  %q\n want %q", got, want)
+	}
+	if redactArgs(nil) != nil {
+		t.Error("nil argv became non-nil")
 	}
 }
 

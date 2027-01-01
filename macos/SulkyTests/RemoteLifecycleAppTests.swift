@@ -76,6 +76,9 @@ struct RemoteLifecycleAppTests {
     @Test func logErrorsBecomeStates() {
         let none = SulkyError.rpc(RPCError(code: ErrorCode.app, message: "this daemon writes no log file: it was started without --log (sulky install and the app start it with --log)"))
         #expect(LogWindowModel.state(for: none) == .noLogFile)
+        let byID = SulkyError.rpc(RPCError(code: ErrorCode.app, message: "no log here",
+                                           data: .object(["error_message": .object(["id": .string(LogErrors.noLogFileID)])])))
+        #expect(LogWindowModel.state(for: byID) == .noLogFile)
         #expect(LogWindowModel.state(for: .rpc(RPCError(code: RPCCode.methodNotFound, message: "no such method"))) == .olderDaemon)
         guard case .failed = LogWindowModel.state(for: .disconnected(reason: "closed")) else {
             Issue.record("a dropped connection is a failure with its reason")

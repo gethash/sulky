@@ -308,7 +308,7 @@ func projectShowCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "show <project>",
 		Short: "Show a project's settings",
-		Long:  long("As config.toml has them, with the rules and MCP servers; MCP env and headers as names only."),
+		Long:  long("As config.toml has them, with the rules and MCP servers; MCP env and headers as names only, secrets in an MCP URL or command hidden."),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var pc api.ProjectConfig

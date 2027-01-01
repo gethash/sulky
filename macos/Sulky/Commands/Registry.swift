@@ -419,6 +419,10 @@ extension AppCommand {
                    }),
         AppCommand(id: .readPlan, title: LocalizedStringResource("Read Plan", comment: "Menu"), symbol: "doc.text", shortcut: Shortcut("p", [.command, .control]), menu: .workspace,
                    isEnabled: { m in m.canReadPlan(m.planTarget) }, perform: { $0.readPlanOfSelection() }),
+        // The agent's checklist (board 414): the Tasks chip's popover.
+        AppCommand(id: .showTasks, title: LocalizedStringResource("Show Tasks", comment: "Menu: the Tasks chip's popover (⌃⌘L)"), symbol: "checklist", shortcut: Shortcut("l", [.command, .control]), menu: .workspace,
+                   isEnabled: { m in !m.tasks(of: m.selectedRef).entries.isEmpty },
+                   perform: { m in m.view = .inbox; m.showAgent = false; m.showSubagents = false; m.showTasks.toggle() }),
         AppCommand(id: .commit, title: LocalizedStringResource("Commit…", comment: "Menu"), help: HelpRow(.workspace, 3, LocalizedStringResource("commit", comment: "Help overlay")),
                    shortcut: Shortcut("c", [.command, .shift]), key: "C", menu: .workspace,
                    // Any workspace with git, the project folder's too.

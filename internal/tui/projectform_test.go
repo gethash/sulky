@@ -26,7 +26,7 @@ func TestProjectForm(t *testing.T) {
 		key  string
 		want []string
 	}{
-		{"", []string{"Project options · shop", "agent Claude Code · approvals = \"ask\"", "Agent workspaces  ‹ propose ›", "waits in Needs you until you start it (y) or decline it (x)", "enter save"}},
+		{"", []string{"Project options · shop", "agent Claude Code · approvals = \"ask\"", "Agent workspaces  ‹ propose ›", "waits in Review until you start it (y) or decline it (x)", "enter save"}},
 		{"l", []string{"‹ start ›", "with approvals = \"ask\", an agent whose tools run without asking (OpenCode) still proposes"}},
 		{"l", []string{"‹ off ›", "agents get no tools to start workspaces"}},
 		{"l", []string{"‹ propose ›"}},
@@ -88,7 +88,7 @@ func TestProjectFormLimit(t *testing.T) {
 		want []string
 	}{
 		{"", []string{"Workspace limit   ‹ 3 ›", "counts under start only: with propose"}},
-		{"l", []string{"an agent starts at most 3 at once; the next waits in Needs you"}}, // agent_workspaces → start
+		{"l", []string{"an agent starts at most 3 at once; the next waits in Review"}}, // agent_workspaces → start
 		{"j", nil},
 		{"l", []string{"‹ 4 ›", "at most 4 at once"}},
 		{"l", nil},

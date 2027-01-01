@@ -123,7 +123,7 @@ final class MemoryStore: KeyValueStore {
         // A UI test of the bundled daemon's controls (Settings › Projects'
         // Add Folder…, Open in Terminal) runs them against its throwaway
         // daemon: the app is not external, its socket is the test's.
-        if AppRuntime.isUITesting, let test = ProcessInfo.processInfo.environment["SULKY_TEST_SOCKET"], !test.isEmpty { return test }
+        if let test = AppRuntime.hooks.value("SULKY_TEST_SOCKET") { return test }
         return SulkyClient.defaultSocketPath(environment: [:])
     }
 

@@ -192,3 +192,66 @@ path = %[4]q
 		e.waitEnded("claude")
 	}
 }
+
+// TestGuardedStopRefusedFallsBackToAsk: in a guarded project a stop the
+// agent cannot take (here one of its options is missing, like Codex's ask
+// without collaboration_mode) leaves the ask mode in its place, at start
+// and at reclaim, with a warning: not the mode the agent starts in (the
+// fake agent's auto, which does not ask).
+func TestGuardedStopRefusedFallsBackToAsk(t *testing.T) {
+	e := newEnv(t)
+	dir := t.TempDir()
+	gitRepo(t, filepath.Join(dir, "g"))
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command   = [%[1]q]
+auth      = "provider"
+ask_mode  = "default"
+ask_modes = ["default", "plan"]
+stops     = { plan = ["plan"], ask = ["collaboration_mode=ask", "default"], edits = ["acceptEdits"], auto = ["auto"] }
+
+[project.g]
+harness   = "fake"
+approvals = "ask"
+stop      = "ask"
+[[project.g.repo]]
+name = "g"
+path = %[2]q
+`, fakeBin, filepath.Join(dir, "g")))
+	e.startDaemon()
+	warned := func(ws []string) bool {
+		for _, w := range ws {
+			if strings.Contains(w, `stop "ask" not set`) && strings.Contains(w, `mode "default" instead`) {
+				return true
+			}
+		}
+		return false
+	}
+	// The live options: a new process starts without the last run's.
+	mode := func() string {
+		var v api.SessionOptionsResult
+		if e.call(api.MSessionOptions, api.Target{Workspace: "g"}, &v) != nil {
+			return ""
+		}
+		return current(v, "mode")
+	}
+	var started store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "g"}, &started)
+	if !warned(started.Warnings) {
+		t.Fatalf("start warnings: %q", started.Warnings)
+	}
+	e.waitState("g", attention.AwaitingInput)
+	e.eventually(5*time.Second, "started in the ask mode", func() bool { return mode() == "default" })
+
+	e.must(api.MSessionStop, api.Target{Workspace: "g"}, nil)
+	e.waitEnded("g")
+	var rr struct {
+		Session store.Session `json:"session"`
+	}
+	e.must(api.MSessionReclaim, api.Target{Workspace: "g"}, &rr)
+	if !warned(rr.Session.Warnings) {
+		t.Fatalf("reclaim warnings: %q", rr.Session.Warnings)
+	}
+	e.waitState("g", attention.AwaitingInput)
+	e.eventually(5*time.Second, "reclaimed in the ask mode", func() bool { return mode() == "default" })
+}

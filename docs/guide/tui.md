@@ -12,7 +12,7 @@ A project is a scope, not a place: Board, Git and Activity show every project or
 
 Line 1 says it all: `sulky_ · needs you 5   1 Inbox  2 Board  3 Git  4 Activity   │ shop`. It shows:
 
-- what needs you (or `nothing waits for you`);
+- what needs you (or `nothing waits for you`); proposals waiting in Review are not counted;
 - the views with their keys (the shown one bold);
 - after `│`, the scope: `every project` in the Inbox, which is never narrowed, else `all projects` or the project; Activity adds its range (`all projects · last 4 hours`).
 
@@ -28,7 +28,7 @@ With `--socket` or `SULKY_SOCKET` (a socket forwarded over SSH, or the app's Ope
 
 `o` opens the files with an editor of this machine over SSH when the TUI knows the SSH host (`SULKY_SSH_HOST`, which the app sets in the TUIs and terminals it opens) and an editor here has a remote form (VS Code, Grok Build, Windsurf, Zed; `[editor] remote` picks one): `opened the worktree in VS Code on devbox · code --remote ssh-remote+devbox …/shop/cart-tax`. Otherwise it prints where the files are, `o: the files are on devbox – open them there: /home/berk/.sulky/worktrees/shop/cart-tax`.
 
-Attached files go as their content when they fit: images (PNG, JPEG, GIF, WebP) up to 5 MB and text up to 1 MB, 20 MB together. Everything else, a folder too (packed as `<name>.tar`), uploads to the workspace's `.sulky/uploads` as soon as it is attached, one line each with its bar, and the prompt names the uploaded paths; `enter` while uploads run holds the message until the last one commits, `ctrl+x` removes a file. Uploads need the workspace, so the new-workspace form attaches only what goes as content. A file that cannot go stays here with a red dot and the reason.
+Attached files go as their content when they fit: images (PNG, JPEG, GIF, WebP) up to 5 MB and text up to 1 MB, 20 MB together. Everything else, a folder too (packed as `<name>.tar`), uploads to the workspace's `.sulky/uploads` as soon as it is attached, one line each with its bar, and the prompt names the uploaded paths; `enter` while uploads run holds the message until the last one commits, `ctrl+x` removes a file (on a daemon on another machine only the one attached last, and its upload stops). Uploads need the workspace, so the new-workspace form attaches only what goes as content. A file that cannot go stays here with a red dot and the reason.
 
 A TUI the app opened uses the app's connection. When the app quits the socket goes with it; the TUI says so, names the ways back, and follows within 2 s when the reopened app brings the socket back.
 
@@ -38,7 +38,7 @@ A TUI the app opened uses the app's connection. When the app quits the socket go
 
 #### Needs you and Projects
 
-On the left are **Needs you** (the inbox: one entry per thing that waits for you, with the state in capitals, the workspace's title, its project and age, and on the second line what it wants) and **Projects**: each project as a line with `▼` and its counts in the colour of its most urgent state, a facts line, then one row per workspace with its title and what it says first.
+On the left are **Needs you** (the inbox: one entry per thing that waits for you, with the state in capitals, the workspace's title, its project and age, and on the second line what it wants), **Review** (what an agent proposes and waits for your look, not your answer: a new workspace or a pull request, each a PROPOSED row; the section is there only while one waits) and **Projects**: each project as a line with `▼` and its counts in the colour of its most urgent state, a facts line, then one row per workspace with its title and what it says first.
 
 The facts line is what your own checkout is doing: `on main · 3 changed · PR 1 · run :10040`. It reads `clean` when nothing changed, `on 2 branches · 4 changed` when the project's repos stand on different branches, and `no git` for a project without a git repo; the count is the changed files in the project folder.
 
@@ -57,9 +57,9 @@ A worktree whose work landed reads `landed` in its row: every git repo has nothi
 
 **Your folder.** A project's main is its folder, not an agent's workspace, and it stays out of Projects while nothing ever ran in it. Once an agent has talked there it is a row, first under the project, named `your folder` (Needs you and the Board call it that too, and the Board shows a fresh one as well). `enter` on the project line keeps narrowing to the project's Board, where the folder is a pane like the others. A project's other workspaces follow newest first; the ones an agent started follow their starter, newest first too.
 
-`space` on a project line folds it to that line (`►`) and back; `tab` jumps between Needs you and Projects.
+`space` on a project line folds it to that line (`►`) and back; `tab` jumps from Needs you to Review to Projects and round again, skipping a section with no rows. With nothing that needs you the header says `nothing waits for you`, Needs you says so too, and Review still shows below it.
 
-**A planner's group in Needs you.** When two or more entries that wait for you (a question, an approval, an error, a rate limit, a failed setup, a stall) are on workspaces the same planner started, they stand in one line drawn like a project line: `► Plan the checkout rework  ● 2 approval · 2 waiting`, the planner's title in bold, then the counts by state in the colour of the most urgent one. The line sits where its most urgent entry would. It is folded by default; `→`, `enter` or `space` open it (`▼`) and its entries follow two cells in, each as it was, while the counts stay on the line. `←` on the line folds it, `←` on an entry folds its group and selects the line. `j` and `k` skip a folded group's entries, `n` reaches every entry (it opens the group and selects that one), and the keys act on an entry only, never on the line. Which groups are open is remembered until you quit. Finished work to review (a turn, a pull request, a proposal) never joins a group, a planner with one waiting entry has no line, and the header's `needs you 9` and `Needs you (9)` still count every entry. While the line is selected the right pane keeps showing what it showed. A long title is cut with `…` inside the title, never the counts.
+**A planner's group in Needs you.** When two or more entries that wait for you (a question, an approval, an error, a rate limit, a failed setup, a stall) are on workspaces the same planner started, they stand in one line drawn like a project line: `► Plan the checkout rework  ● 2 approval · 2 waiting`, the planner's title in bold, then the counts by state in the colour of the most urgent one. The line sits where its most urgent entry would. It is folded by default; `→`, `enter` or `space` open it (`▼`) and its entries follow two cells in, each as it was, while the counts stay on the line. `←` on the line folds it, `←` on an entry folds its group and selects the line. `j` and `k` skip a folded group's entries, `n` reaches every entry (it opens the group and selects that one), and the keys act on an entry only, never on the line. Which groups are open is remembered until you quit. Finished work to review (a turn, a pull request, a proposal) never joins a group, a planner with one waiting entry has no line, and the header's `needs you 9` and `Needs you (9)` still count every entry that needs you (proposals stand in Review and are not counted). While the line is selected the right pane keeps showing what it showed. A long title is cut with `…` inside the title, never the counts.
 
 #### Order and groups of projects
 
@@ -82,7 +82,7 @@ Direct workspaces say under their row who else works in the same folder, and a t
 
 #### The selected workspace
 
-On the right is the selected workspace: its title, state and age; a chip line with the agent and model, the branch with commits ahead and `+`/`−` lines (`direct main` for a workspace in the project folder), the pull request in words (`PR #12 passing`), the dev server, overlaps with other workspaces and the number of subagents; then what waits for you and its keys, then the transcript.
+On the right is the selected workspace: its title, state and age, and `tasks 3/8` when the agent keeps a checklist (done of all); a chip line with the agent and model, the branch with commits ahead and `+`/`−` lines (`direct main` for a workspace in the project folder), the pull request in words (`PR #12 passing`), the dev server, overlaps with other workspaces and the number of subagents; then what waits for you and its keys, then the transcript.
 
 Money (`API key $4.37`) and a mode that turns approvals off in a project with `approvals = "ask"` show in yellow. The harness version and billing are in the header of `m`.
 
@@ -152,7 +152,7 @@ Up to four panes side by side, the most urgent first (as the inbox orders them: 
 
 ### Git
 
-One row per repo of every workspace with a branch: workspace, repo, `branch → base`, commits ahead and behind, `+`/`−` lines, the pull request with its checks (`#12 open · checks passing`) and a state (`ahead`, `not committed`, `landed`).
+One row per repo of every workspace with a branch: workspace (by its short name, as the app's Git view does, not its title), repo, `branch → base`, commits ahead and behind, `+`/`−` lines, the pull request with its checks (`#12 open · checks passing`) and a state (`ahead`, `not committed`, `landed`).
 
 Overlapping changes come first, each with the files two workspaces both change, then branches behind origin or whose open pull request has commits the local branch lacks (`branch moved`, with `· 2 new` when the forge has counted them), then the rest, then what landed (`landed – w cleans up` once the whole workspace has) and, narrowed to a project, orphaned folders.
 
@@ -207,7 +207,8 @@ The terminal picker and the subagent views name their own keys.
 
 - After an action, the footer shows the result (`✓ allowed once: …`) and gives the keys back after five seconds or with the next key.
 - Errors stay until the next key.
-- When an entry leaves Needs you because you answered it, the selection stays with its workspace; `n` takes you to the next waiting entry.
+- Every question has one foot line under it that names its keys: `y/enter archive   esc cancel` where enter confirms, `y push   esc cancel · enter does not confirm` where only `y` does (pushes, pull requests, Git clean-up, forced archives, purges, the stop switch and everything that turns approvals off: leaving plan mode, or a mode picked in the options). Any other key cancels. The line never says `[y/N]`.
+- When an entry leaves Needs you because you answered it, the selection stays with its workspace; `n` takes you to the next entry that needs you (Review rows are skipped).
 
 ## Writing to the agent
 
@@ -218,7 +219,7 @@ The terminal picker and the subagent views name their own keys.
 - A waiting agent gets the answer at once. While a turn runs (also one waiting for an approval or stalled), the prompt is queued and goes out when the turn ends.
 - An idle workspace starts its agent with the prompt. A leading `@opencode …` (or another harness) picks the harness for this start only; it means nothing to an agent that runs. During setup the agent starts once the setup is done; but if the workspace's first prompt from `N` still waits for the setup, `p` refuses rather than replace it.
 - After a crash, `p` brings the agent back with its conversation (reclaim, as `R` does) and the prompt follows once it can take it; the harness stays the one that crashed.
-- A handed-off session needs `R` first.
+- A handed-off run needs `R` first.
 - If a prompt cannot be sent, the composer opens again with your text and attachments and says why.
 
 ### New workspace
@@ -245,7 +246,7 @@ Prompts and commit messages are written in a composer that grows to six lines.
 
 - `enter` sends, `alt+enter` (or `ctrl+j`) starts a new line, and so does `shift+enter` in terminals that tell it from `enter`, `esc` cancels;
 - The first line of a commit message is its subject;
-- `ctrl+o` attaches a file (an image, a spec; a path dragged in from the Finder works); attached files are named above the composer, `ctrl+x` removes them;
+- `ctrl+o` attaches a file (an image, a spec; a path dragged in from the Finder works); attached files are named above the composer, `ctrl+x` removes them (for a composer on another machine the one attached last; the new-workspace form always clears all);
 - After `/` the composer suggests the agent's slash commands and skills; `tab` completes;
 - A prompt's first line names the session's context after the label (`context 61%`, from 90 % `context 93% · next turn may compact`, after a compaction since your last prompt `context 21% · compacted 14:02`); on a narrow line the rule shrinks first, then the context goes;
 - `Z` in the lists sends the agent's `/compact` without opening the composer, only while the agent offers the command and no turn runs (during a turn it says `Z waits until the turn ends`).
@@ -288,7 +289,7 @@ The line above it shows what the commit will take: the number of files, the `cop
 
 ### Proposals
 
-A pull request an agent proposed is a PROPOSED row in Needs you, with the agent's title; its pane shows the title and the start of the description.
+A pull request an agent proposed is a PROPOSED row in Review, with the agent's title; its pane shows the title and the start of the description.
 
 - `P` opens it (pushes, then the pull request with the agent's title, description and draft flag); after `y` the status line says `opening pull request “…”…` until the answer (`pushing <workspace>…` for `P` on a workspace without a proposal);
 - `x` declines it and asks for an optional reason the agent gets after its turn.
@@ -304,17 +305,17 @@ If opening pull requests for several repos fails part-way, the result line inclu
 
 ### Workspaces an agent proposes
 
-A workspace a planning agent proposed ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) is a PROPOSED row in Needs you too: the proposed title, then `new workspace on OpenCode · Qwen 3.6 27B · Plan: <prompt>` (`the project's agent` when it names none). The stop it starts in stands after the model unless it is Ask or left to the project: Plan dim, Edits and Auto in yellow, like a session's.
+A workspace a planning agent proposed ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)) is a PROPOSED row in Review too: the proposed title, then `new workspace on OpenCode · Qwen 3.6 27B · Plan: <prompt>` (`the project's agent` when it names none). The stop it starts in stands after the model unless it is Ask or left to the project: Plan dim, Edits and Auto in yellow, like a session's.
 
 The planner's pane lists each proposal under its chips: the title, the agent and model (`API key $` in yellow where the harness bills per key), the stop, the place (`new branch from <the planner's branch>`) and up to four lines of the prompt. In a project that starts agent workspaces by itself, a proposal in Edits or Auto that asks less than the project's stop says why it waits: `waits for you: Auto asks less than this project’s Ask`.
 
-The keys act on the selected Needs you row, and on the planner's row in Projects, where they take its oldest proposal (the footer names it: `y start “Coupon tests” (the oldest of 2)`; after `y` the status line says how many more wait; `x` there answers a pending approval or declines a pull request proposal of the planner first):
+The keys act on the selected Review row, and on the planner's row in Projects, where they take its oldest proposal (the footer names it: `y start “Coupon tests” (the oldest of 2)`; after `y` the status line says how many more wait; `x` there answers a pending approval or declines a pull request proposal of the planner first):
 
 - `y` starts it as proposed (an agent that is not installed is refused before anything is sent);
 - `m` opens a form with the agent, the model and the mode (Plan, Ask, Edits, Auto) for this start only (`←`/`→` on Agent lists that agent's models; Mode offers `default`, the project's, only when the proposal names no stop, and another agent keeps the stop; `enter` starts, `esc` sends nothing). In a project with `approvals = "ask"` the Mode row offers `plan` and `ask` only (and `default`), and says so; `y` on an Edits or Auto proposal there is refused with `m picks plan or ask`;
 - `x` declines it with an optional reason the planner gets after its turn.
 
-- `Y` starts every open proposal of that planner, on a PROPOSED row or on the planner's row, while it has two or more open (the footer then reads `y start · Y all 3 · …`). One question lists them, a row each with the agent, the model, the stop when it is not Ask and `API key $`, then `✓`: `start all 3? [y/N]`. A row that cannot start says why in red (`✕ Codex is not installed`, `✕ shop asks before edits and commands`, a planner that was archived) and stays out: `start 2, skip 1?`. `y` (or `enter`) sends one `workspace.accept_proposals` for the rest and the status line says `started 3 workspaces`, or `started 2, ! 1 failed: Fix cart rounding – shop asks before edits and commands`; a proposal that did not start stays in Needs you. Nothing is selected afterwards: the started workspaces stand under their planner in Projects.
+- `Y` starts every open proposal of that planner, on a PROPOSED row or on the planner's row, while it has two or more open (the footer then reads `y start · Y all 3 · …`). One question lists them, a row each with the agent, the model, the stop when it is not Ask and `API key $`, then `✓`: `start all 3?` with `y/enter start 3   esc cancel` under it. A row that cannot start says why in red (`✕ Codex is not installed`, `✕ shop asks before edits and commands`, a planner that was archived) and stays out: `start 2, skip 1?`. `y` (or `enter`) sends one `workspace.accept_proposals` for the rest and the status line says `started 3 workspaces`, or `started 2, ! 1 failed: Fix cart rounding – shop asks before edits and commands`; a proposal that did not start stays in Review. Nothing is selected afterwards: the started workspaces stand under their planner in Projects.
 
 After `y` the new workspace is selected in Projects.
 
@@ -345,7 +346,7 @@ At the foot are the request's options, numbered in the order of their kinds:
 
 `1`–`4` answer with that option (inside the pager only: on a row they are the views).
 
-The two that turn approvals off ask first in a project with `approvals = "ask"`: `approvals off for this workspace – asks to confirm – go ahead?`, answered with `y` or `enter`; any other key cancels and leaves the pager open.
+The two that turn approvals off ask first in a project with `approvals = "ask"`: `approvals off for this workspace – asks to confirm – go ahead?`, only `y` goes ahead (the foot reads `2 Exit Plan, Auto · y go ahead   esc cancel · enter does not confirm`); any other key, `enter` too, cancels and leaves the pager open.
 
 `x` sends the plan back: one line for the reason, then `enter` answers Keep Planning and sends the words as a prompt the agent reads after its turn (an empty line sends Keep Planning alone); `esc` cancels.
 
@@ -404,7 +405,7 @@ A workspace without a run, or a run without snapshots (an older daemon), shows t
 
 #### History
 
-In the diff view `h` shows History under the file list, in the turn rail's place: the commits of the current file's repo as a graph, newest first, each with its subject, age, author or the session that made it, and its refs (the branch, its upstream, the base, tags); the working tree's changes stand on top.
+In the diff view `h` shows History under the file list, in the turn rail's place: the commits of the current file's repo as a graph, newest first, each with its subject, age, author or the run that made it, and its refs (the branch, its upstream, the base, tags); the working tree's changes stand on top.
 
 `s` switches the scope: Branch (its own commits since the base), Branch + base (the base's too, the ones it gained since marked `○` as incoming) and All (every local branch).
 
@@ -414,7 +415,7 @@ Keys:
 - `c` shows the commit against the merge-base with the base;
 - `y` copies its hash;
 - `o` opens it on the forge;
-- `t` opens the workspace of the session that made it and names the turn.
+- `t` opens the workspace of the run that made it and names the turn.
 
 `]`/`[` change the file, and History follows its repo.
 
@@ -443,6 +444,10 @@ Both reload when a commit, checkout, fetch or push moves the refs and after a re
 A commit names its session only when it carries sulky's trailers (the agent committed it; see [`commit_trailer`](../reference/configuration.md#projectid)); any other shows its author.
 
 The keys are under [History and Timeline](../reference/tui-keys.md#history-h).
+
+### The agent's tasks with L
+
+`L` lists the agent's own checklist (Claude Code's todos, Antigravity's steps) over the pane as `z` does: `✓` for done in dim, `●` for the entry it works on, `○` for the rest, long entries wrapped. The list follows the agent while it stays open; `↑`/`↓` (or `j`/`k`) scroll, `esc`, `L` or `q` close. While a turn runs, the line of keys under the header starts with the step (`step 4 of 8`). Without a checklist `L` says “no tasks from the agent”.
 
 ### Outline with T
 
@@ -476,17 +481,17 @@ In a folder another workspace works in, and in a folder without git, only the co
 
 `w` archives any workspace in the Inbox and the Board, your folder included, after a confirm that shows the daemon's dry run (`workspace.archive_check`) above the footer: a line with `✓` in green for each check that passes (`✓ agent waits – w stops it   ✓ web clean`), `!` for what archiving would discard (`! web: uncommitted changes – archiving discards them`), and which branches go and which stay (`web: sulky/coupon-api landed in PR #41, sulky deletes it · api: fix/coupon-limits stays`).
 
-- All clear: `archive? [y/N]`. Something would be lost: `archive anyway (--force)? [y/N]`, and `y` archives with force.
-- An agent that waits for you is stopped first, without another question. One in the middle of a turn shows a yellow `! agent working – w stops it mid-turn` and asks `stop and archive? [y/N]`; the turn breaks off where it is. Afterwards the status line adds `· agent stopped`.
+- All clear: `archive?` and `y/enter archive   esc cancel`. Something would be lost: `archive anyway (--force)?` and `y archive --force   esc cancel · enter does not confirm`: only `y` archives with force.
+- An agent that waits for you is stopped first, without another question. One in the middle of a turn shows a yellow `! agent working – w stops it mid-turn` and asks `stop and archive?` (`y/enter stop and archive   esc cancel`); the turn breaks off where it is. Afterwards the status line adds `· agent stopped`.
 - A refusal names the reason and what clears it: `✕ an approval waits – answer it first, then w again`, or `✕ handed off to your terminal – reclaim it first`; any key closes it, nothing happens.
 - A worktree whose work landed says `landed in main – clean up with w` under its transcript (`landed in PR #9` when a merged pull request is what landed it); its `w` also deletes the branches sulky made for it, as `sulky ws archive --delete-branch` does. The daemon checks again (its landed rule, live from the forge); a branch it does not count as landed stays, and force never deletes one.
 - A direct workspace says that the folder and its branch stay as they are: only the workspace goes, and no teardown runs.
-- Your folder (main) asks `clear the folder conversation in shop?  nothing in the folder is touched:`, then `clear? [y/N]` (`stop and clear?` while the agent works): the folders stay as they are, its runs move to archived, and your next prompt starts a fresh conversation; the status line reads `cleared the folder conversation in shop – see archived · a fresh one starts with your next prompt`. The archived conversation restores as a direct workspace in the project folder, under another name.
+- Your folder (main) asks `clear the folder conversation in shop?  nothing in the folder is touched:`, then `clear?` with `y/enter clear   esc cancel` (`stop and clear?` while the agent works): the folders stay as they are, its runs move to archived, and your next prompt starts a fresh conversation; the status line reads `cleared the folder conversation in shop – see archived · a fresh one starts with your next prompt`. The archived conversation restores as a direct workspace in the project folder, under another name.
 - Afterwards the workspace leaves the project's rows for its archived line: `archived Coupon endpoint – its history stays under archived`. The Git view keeps its own `w`, which only cleans up landed workspaces (and stops their agent as archive does).
 
 #### Several at once
 
-`M` marks the selected workspace in Projects (an accent `*` before its title; `M` again unmarks, `esc` clears every mark); the footer then reads `3 marked · w archive them`. `w` runs one dry run per marked workspace and shows them together: `archive 2, keep Tax on discounted items? [y/N] · F all 3 (--force)`. `y` archives the ones that pass, `F` all of them with force; one that fails does not stop the rest, and what stays is still marked (`archived 2 workspaces – Tax on discounted items stays marked`).
+`M` marks the selected workspace in Projects (an accent `*` before its title; `M` again unmarks, `esc` clears every mark); the footer then reads `3 marked · w archive them`. `w` runs one dry run per marked workspace and shows them together: `archive 2, keep Tax on discounted items?  F all 3 (--force)`. `y` or `enter` archives the ones that pass, `F` all of them with force; when only forced ones are left, the question says `anyway (--force)` and only `y` confirms; one that fails does not stop the rest, and what stays is still marked (`archived 2 workspaces – Tax on discounted items stays marked`).
 
 `M` marks a project line the same way, for `N` (see [One prompt in several projects](#one-prompt-in-several-projects)): the footer reads `2 marked · N new workspace in them`, and `w` says that only workspaces are archived.
 
@@ -509,7 +514,7 @@ Each open project in Projects ends with a dim `► archived · 7` line (`50+` wh
   - A name an active workspace holds opens a small form with the next free one (`the name tax-export is taken by an active workspace`); a branch checked out in another workspace refuses, saying where.
   - The restored workspace is selected; the archived workspace's last runs stand above `restored from archive · archived Dec 3`, right away (before any agent runs) and then above its own runs.
 
-- `D` opens the purge confirmation. Only `y` deletes the selected archive’s sessions, turn history and snapshots. Branches and their commits stay.
+- `D` opens the purge confirmation. Only `y` deletes the selected archive’s conversations, turn history and snapshots (`y purge   esc cancel · enter does not confirm`). Branches and their commits stay.
 - `M` marks an archived row (an accent `*`; `M` again unmarks, `esc` clears every mark); the footer reads `3 archives marked · D purge them`. Marks hold while the lists reload and fall away for an archive that is gone. `D` then asks once, whatever row is selected, with a line per marked archive (the day, its runs when its pane was loaded, each branch's status; past what fits, `… and 4 more`):
 
   ```
@@ -517,8 +522,9 @@ Each open project in Projects ends with a dim `► archived · 7` line (`50+` wh
     Export tax per order     archived Dec 3  · 2 runs · sulky/tax-export kept
     Try a faster cart        archived Nov 28 · 1 run  · sulky/spike-x deleted
     …
-    removes their sessions, turn history and snapshots; branches and their commits stay
-  purge 3?  [y/N]
+    removes their conversations, turn history and snapshots; branches and their commits stay
+  purge 3?
+  y purge   esc cancel · enter does not confirm
   ```
 
   `y` purges them one after the other, never all-or-nothing: the status line reads `purged history for 3 archives`, a purge that fails is named (`not purged: Try a faster cart: …`) and its archive stays listed and marked. `enter` does not confirm.
@@ -545,12 +551,13 @@ Below the report is a purge section, off by default: `[ ] also purge histories a
 
 ```
 archive 4 workspaces? landed branches are deleted; restore brings a workspace back
-purge history for 3 archives? their sessions, turn history and snapshots go for good
+purge history for 3 archives? their conversations, turn history and snapshots go for good
   branches and their commits stay
-prune 4 and purge 3?  [y/N]
+prune 4 and purge 3?
+y prune and purge   esc cancel · enter does not confirm
 ```
 
-With archives to purge only `y` confirms, as for `D`; without, `y` or `enter` does. The prune archives only the workspaces the report showed as going: one that could go only since the report was read (an agent that started waiting, a workspace shown as kept) stays, and its agent keeps running; one of the shown that no longer qualifies (new changes, an agent at work again) is still kept. Prune runs first, then the purges one after the other, never all-or-nothing. The status line counts what went (`pruned: 4 archived · purged history for 3 archives`) or names what failed in red (`… · not purged: Cart icons: some repositories of shop/c…`); an archive that failed to purge stays archived. `esc` closes the screen.
+With archives to purge only `y` confirms, as for `D`; without, the foot reads `y/enter prune   esc cancel` and `y` or `enter` does. The prune archives only the workspaces the report showed as going: one that could go only since the report was read (an agent that started waiting, a workspace shown as kept) stays, and its agent keeps running; one of the shown that no longer qualifies (new changes, an agent at work again) is still kept. Prune runs first, then the purges one after the other, never all-or-nothing. The status line counts what went (`pruned: 4 archived · purged history for 3 archives`) or names what failed in red (`… · not purged: Cart icons: some repositories of shop/c…`); an archive that failed to purge stays archived. `esc` closes the screen.
 
 ## Subagents and terminals
 

@@ -17,8 +17,6 @@ type GitHub struct {
 	Client *http.Client
 }
 
-func (g *GitHub) Name() string { return "github" }
-
 func (g *GitHub) Handles(host string) bool {
 	return slices.ContainsFunc(g.Hosts, func(h string) bool { return strings.EqualFold(h, host) })
 }
@@ -142,7 +140,10 @@ func (g *GitHub) BranchHead(ctx context.Context, r Repo, branch string) (string,
 }
 
 // Compare counts the commits of to that from does not have (ahead_by);
-// per_page=1 keeps the answer small, the count does not depend on it.
+// per_page=1 keeps the commits list short, the count does not depend on
+// it. The files list GitHub also sends cannot be switched off, so a very
+// large comparison may still exceed the body cap; the caller remembers
+// such a failure instead of asking again at once.
 func (g *GitHub) Compare(ctx context.Context, r Repo, from, to string) (int, error) {
 	if err := checkCompare(from, to); err != nil {
 		return 0, err
@@ -156,19 +157,40 @@ func (g *GitHub) Compare(ctx context.Context, r Repo, from, to string) (int, err
 	return out.AheadBy, nil
 }
 
+// maxCheckPages caps how many pages of 100 check runs Checks reads (1,000
+// runs), so a commit with an absurd number of runs does not cost a
+// request per page forever. Beyond it a failure seen so far still wins;
+// otherwise the answer is pending.
+const maxCheckPages = 10
+
 // Checks combines GitHub's two kinds of checks on a commit: check runs
 // (GitHub Actions and apps) and commit statuses (older integrations).
 func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error) {
 	base := fmt.Sprintf("/repos/%s/%s/commits/%s", url.PathEscape(r.Owner), url.PathEscape(r.Name), url.PathEscape(sha))
-	var runs struct {
-		TotalCount int `json:"total_count"`
-		CheckRuns  []struct {
-			Status     string `json:"status"`
-			Conclusion string `json:"conclusion"`
-		} `json:"check_runs"`
+	type checkRun struct {
+		Status     string `json:"status"`
+		Conclusion string `json:"conclusion"`
 	}
-	if err := g.do(ctx, http.MethodGet, base+"/check-runs?per_page=100", nil, &runs); err != nil {
-		return "", err
+	var all []checkRun
+	truncated := false
+	for page := 1; ; page++ {
+		var runs struct {
+			TotalCount int        `json:"total_count"`
+			CheckRuns  []checkRun `json:"check_runs"`
+		}
+		if err := g.do(ctx, http.MethodGet, fmt.Sprintf("%s/check-runs?per_page=100&page=%d", base, page), nil, &runs); err != nil {
+			return "", err
+		}
+		all = append(all, runs.CheckRuns...)
+		if len(all) >= runs.TotalCount || len(runs.CheckRuns) == 0 {
+			break
+		}
+		if page == maxCheckPages {
+			// Runs beyond the cap are unseen and may hide a failure or a
+			// pending run, so the answer below is never passed.
+			truncated = true
+			break
+		}
 	}
 	var status struct {
 		State      string `json:"state"`
@@ -178,7 +200,7 @@ func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error)
 		return "", err
 	}
 	failed, pending, passed := false, false, false
-	for _, c := range runs.CheckRuns {
+	for _, c := range all {
 		switch {
 		case c.Status != "completed":
 			pending = true
@@ -198,10 +220,6 @@ func (g *GitHub) Checks(ctx context.Context, r Repo, sha string) (string, error)
 			failed = true
 		}
 	}
-	// per_page=100 reads only the first page: a total_count above the
-	// list length means runs sulky has not seen, which may hide a
-	// failure or a pending run, so the answer is not passed.
-	truncated := runs.TotalCount > len(runs.CheckRuns)
 	switch {
 	case failed:
 		return ChecksFailure, nil

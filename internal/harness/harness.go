@@ -106,24 +106,20 @@ func PinnedPackage(cmd []string) (name, version string) {
 
 // AgentLabel names a harness's agent in an Assisted-by trailer: the one
 // sulky's commits add and the one its git hooks add to the agent's own.
-func AgentLabel(harnessName string) string {
-	switch harnessName {
-	case "claude":
-		return "Claude"
-	case "opencode":
-		return "OpenCode"
-	case "codex":
-		return "Codex"
-	case "antigravity":
-		return "Antigravity"
+//
+// The label is the harness's agent_label (built in, or inherited by a
+// harness that runs a built-in adapter), else its name.
+func AgentLabel(harnessName string, h config.Harness) string {
+	if h.AgentLabel != "" {
+		return h.AgentLabel
 	}
 	return harnessName
 }
 
 // AssistedBy is the value of the Assisted-by trailer for an agent and its
 // model as the agent names it: "Claude haiku", or the agent alone.
-func AssistedBy(harnessName, modelName string) string {
-	return strings.TrimSpace(AgentLabel(harnessName) + " " + modelName)
+func AssistedBy(harnessName string, h config.Harness, modelName string) string {
+	return strings.TrimSpace(AgentLabel(harnessName, h) + " " + modelName)
 }
 
 // ResumeHint fills the harness's resume template ({cwd}, {id}).

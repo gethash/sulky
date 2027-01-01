@@ -168,7 +168,7 @@ struct ProjectActivity: View {
         // VoiceOver says what ←→ ↑↓ or a click selected.
         .onChange(of: selected) { old, new in
             guard old != nil, let new, let tape = tapes.first(where: { $0.lane.workspaceId == new.lane }), let e = event(new, tapes) else { return }
-            let words = [shortName(tape.lane.workspace)] + (across ? [projectName(of: tape)] : []) + [ActivityWords.event(e, in: tape)]
+            let words = [laneTitle(tape.lane)] + (across ? [projectName(of: tape)] : []) + [ActivityWords.event(e, in: tape)]
             AccessibilityNotification.Announcement(words.joined(separator: ", ")).post()
         }
         .focusable()
@@ -221,6 +221,12 @@ struct ProjectActivity: View {
         }
         return r.lanes.sorted { (rank($0), -last($0), $0.workspace) < (rank($1), -last($1), $1.workspace) }
             .map { ActivityTape($0, to: r.to) }
+    }
+
+    /// A lane's name as its label shows it: the title, or the short name
+    /// of an archived lane.
+    private func laneTitle(_ lane: ActivityLane) -> String {
+        row(of: lane)?.workspace.displayTitle ?? shortName(lane.workspace)
     }
 
     private func row(of lane: ActivityLane) -> BoardRow? {
@@ -393,7 +399,7 @@ struct ProjectActivity: View {
     @ViewBuilder private func detailPane(_ tapes: [ActivityTape]) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
             if let s = selected, let tape = tapes.first(where: { $0.lane.workspaceId == s.lane }), let e = event(s, tapes) {
-                EventDetail(tape: tape, event: e, project: across ? projectName(of: tape) : nil, entries: entries(for: e), commits: commits(for: e, in: tape))
+                EventDetail(tape: tape, title: laneTitle(tape.lane), event: e, project: across ? projectName(of: tape) : nil, entries: entries(for: e), commits: commits(for: e, in: tape))
             } else {
                 Text("Select a turn or commit – ←→ move between events, ↑↓ between workspaces", comment: "Activity: the empty detail pane")
                     .font(.style(.meta)).foregroundStyle(Palette.dim)
@@ -577,6 +583,8 @@ private struct LaneRow: View {
 /// commit.
 private struct EventDetail: View {
     let tape: ActivityTape
+    /// The workspace's title, as the lane's label says it.
+    let title: String
     let event: ActivityTape.Event
     /// Across every project: the lane's project, named beside the workspace.
     let project: String?
@@ -609,7 +617,7 @@ private struct EventDetail: View {
 
     private var head: some View {
         var runs = TextRuns()
-        runs.add(shortName(tape.lane.workspace), Palette.ink, font: .style(.bodyMedium))
+        runs.add(title, Palette.ink, font: .style(.bodyMedium))
         let lead = project.map { " · \($0) · " } ?? "  "
         runs.add(lead + ActivityWords.event(event, in: tape) + " · " + String(localized: "←→ move between events", comment: "Activity: hint"),
                  Palette.dim, font: .style(.meta))

@@ -73,16 +73,17 @@ struct PlanReaderTests {
         #expect(AppCommand.command(.readPlanCard).key == " " && AppCommand.command(.readPlanCard).scope == .planCard)
     }
 
-    @Test func onlyTheChecklistIsPinnedAboveTheCards() {
+    /// The markdown plan is the Plan chip and a transcript row; the checklist
+    /// (`Session.plan`) is the Tasks chip, and one never stands for the other.
+    @Test func theChecklistAndTheMarkdownPlanAreTwoThings() {
         var s = Fixtures.session("s1", state: SessionState.awaitingInput, since: Fixtures.ago(60))
-        #expect(!PlanList.shows(s, turnRunning: false))
+        #expect(PlanReader.plan(of: s) == nil && TaskProgress(s.plan).total == 0)
         s.lastPlan = Fixtures.lastPlan(decided: PlanDecision(kind: "allow_once", name: "Exit Plan, Keep Asking", at: Fixtures.ago(60)))
-        #expect(!PlanList.shows(s, turnRunning: false) && !PlanList.shows(s, turnRunning: true),
-                "the markdown plan is the header's chip and a transcript row, never pinned")
         #expect(PlanReader.plan(of: s) != nil, "the chip and the row read it")
+        #expect(TaskProgress(s.plan).total == 0, "a markdown plan is no checklist")
         s.lastPlan = nil
         s.plan = Fixtures.plan
-        #expect(PlanList.shows(s, turnRunning: true) && !PlanList.shows(s, turnRunning: false), "the checklist only while a turn runs")
+        #expect(PlanReader.plan(of: s) == nil && TaskProgress(s.plan).total == Fixtures.plan.count, "a checklist is no markdown plan")
     }
 
     @Test func headerMetaLeavesOutWhatIsNotKnown() {

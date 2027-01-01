@@ -155,3 +155,99 @@ path = %q
 		t.Fatalf("the person's requests did not ask the forge: %d requests", got)
 	}
 }
+
+// TestPruneForgeDeadline: prune asks the forge about merged pull requests
+// four at a time under one overall deadline, so a forge that hangs does
+// not hold it for 15 seconds per pull request. What could not be asked
+// counts as not merged: nothing is archived, not even with apply. Once the
+// forge answers again the same prune finds every merged workspace.
+func TestPruneForgeDeadline(t *testing.T) {
+	e := newEnv(t)
+	gh := forgetest.New()
+	srv := httptest.NewServer(gh)
+	defer srv.Close()
+
+	tmp := t.TempDir()
+	site := filepath.Join(tmp, "site")
+	gitRepo(t, site)
+	git := func(dir string, args ...string) {
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	os.WriteFile(filepath.Join(site, "index.html"), []byte("v1\n"), 0o644)
+	git(site, "add", ".")
+	git(site, "commit", "-qm", "index")
+	bare := filepath.Join(tmp, "origin.git")
+	gh.SetBare("site", bare)
+	git(tmp, "init", "-q", "--bare", bare)
+	git(site, "remote", "add", "origin", "https://gh.test/acme/site.git")
+	git(site, "remote", "set-url", "--push", "origin", bare)
+
+	os.WriteFile(filepath.Join(e.layout.Home, "keys.json"), []byte(`{"forge:github":"`+forgetest.Token+`"}`), 0o600)
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos = false
+
+[forge.github]
+api_url = %q
+hosts   = ["gh.test"]
+
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "site"
+path = %q
+`, srv.URL, fakeBin, site))
+	e.extraEnv = []string{"SULKY_TEST_PR_CHECK=1h", "SULKY_TEST_FORGE_ASK=1s"}
+	e.startDaemon()
+
+	for _, name := range []string{"a", "b", "c"} {
+		var w store.Workspace
+		e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: name}, &w)
+		os.WriteFile(filepath.Join(w.Path, name+".txt"), []byte(name+"\n"), 0o644)
+		var cr api.WorkspaceCommitResult
+		e.must(api.MWorkspaceCommit, api.WorkspaceCommitParams{Workspace: "web/" + name, Message: "Add " + name}, &cr)
+		var pr api.WorkspacePRResult
+		e.must(api.MWorkspacePR, api.WorkspacePRParams{Workspace: "web/" + name}, &pr)
+		if len(pr.PRs) != 1 || !pr.PRs[0].Created {
+			t.Fatalf("pr of %s: %+v", name, pr)
+		}
+	}
+
+	// All three pull requests merged, but the forge hangs on every read.
+	gh.SetMerged(true)
+	gh.SetGetDelay(4 * time.Second) // past the 1 s deadline; short so requests left in flight end soon
+	start := time.Now()
+	var res api.WorkspacePruneResult
+	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{Apply: true}, &res)
+	if took := time.Since(start); took > 8*time.Second {
+		t.Fatalf("prune took %s against a hanging forge, want about the 1 s deadline", took)
+	}
+	if len(res.Items) != 0 {
+		t.Fatalf("prune acted on pull requests it could not read: %+v", res.Items)
+	}
+	var wss []store.Workspace
+	e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "web"}, &wss)
+	if n := len(wss); n < 3 {
+		t.Fatalf("a hanging forge archived workspaces: %d left", n)
+	}
+
+	// The forge answers again: the same prune now finds all three.
+	gh.SetGetDelay(0)
+	res = api.WorkspacePruneResult{}
+	e.must(api.MWorkspacePrune, api.WorkspacePruneParams{}, &res)
+	if len(res.Items) != 3 {
+		t.Fatalf("prune after the forge answers: %+v", res.Items)
+	}
+	for _, it := range res.Items {
+		if it.Reason != "pull request merged" || it.Keep != "" {
+			t.Fatalf("prune item: %+v", it)
+		}
+	}
+}

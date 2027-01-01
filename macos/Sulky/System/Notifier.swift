@@ -18,7 +18,7 @@ final class Notifier: NSObject {
     /// Notification Center, or a file in a UI test of the system's own
     /// (`AppRuntime.testSystem`).
     private static func defaultCenter() -> NotificationCenterLike {
-        if AppRuntime.testSystem, let file = ProcessInfo.processInfo.environment["SULKY_TEST_NOTIFY_FILE"], !file.isEmpty {
+        if AppRuntime.testSystem, let file = AppRuntime.hooks.value("SULKY_TEST_NOTIFY_FILE") {
             return FileNotificationCenter(path: file)
         }
         return SystemNotificationCenter()

@@ -20,10 +20,10 @@ func TestStartAll(t *testing.T) {
 	for _, want := range []string{
 		"start 3 proposed workspaces?  Plan the cart rework proposed them, nothing has started yet:",
 		"Coupon tests       OpenCode · Sonnet 5.5 · Plan · API key $   ✓",
-		"Fix cart rounding  Codex · GPT-5.5 Codex · Edits",
-		"Facet docs         Claude Code · Haiku 4.5",
-		"start all 3?  [y/N]",
-		"y start 3",
+		"Fix cart rounding  Codex · gpt-5.5 · Edits",
+		"Facet docs         Claude Code · Haiku 5.5",
+		"start all 3?",
+		"y/enter start 3   esc cancel",
 	} {
 		if !strings.Contains(foot, want) {
 			t.Errorf("missing %q:\n%s", want, foot)
@@ -49,7 +49,7 @@ func TestStartAllSkipsWhatCannotStart(t *testing.T) {
 	projectConfig(t, m, func(c *api.ProjectConfig) { c.Approvals = "" })
 	key(t, m, "Y")
 	foot := ansi.Strip(m.footer())
-	if !strings.Contains(foot, "✕ Codex is not installed") || !strings.Contains(foot, "start 2, skip 1?  [y/N]") || !strings.Contains(foot, "y start 2") {
+	if !strings.Contains(foot, "✕ Codex is not installed") || !strings.Contains(foot, "start 2, skip 1?") || !strings.Contains(foot, "y/enter start 2   esc cancel") {
 		t.Fatalf("footer:\n%s", foot)
 	}
 	key(t, m, "y")
@@ -178,13 +178,13 @@ func TestNewWorkspaceInAGroup(t *testing.T) {
 		"project  ‹ group sites (3) ›   blog, website, docs · ← → projects, then groups",
 		"place    new branch from each default branch   fixed with several projects",
 		"branch sulky/round-shipping · from the prompt · the same name in each · ctrl+r name",
-		"! blog     Codex · GPT-5.5 Codex",
+		"! blog     Codex · gpt-5.5",
 		"name taken · skipped",
 		"taken by an active workspace – next free name here: round-shipping-2",
 		"✓ website  OpenCode · Sonnet 5.5 · Plan · API key $   ready · from main",
 		"✕ docs     Claude Code · Opus 5.5",
-		"no commits · skipped",
-		"the repo has no commit yet – nothing to branch from",
+		"no commits yet · skipped",
+		"has no commits yet – make a first commit, or start a direct workspace",
 		"new workspace in 3 projects",
 		"enter start in 1 · alt+enter new line · ctrl+r name · esc cancel",
 	} {
@@ -213,7 +213,7 @@ func TestNewWorkspaceInAGroup(t *testing.T) {
 	want := []string{
 		"✓ started “round-shipping” in website – OpenCode · Sonnet 5.5 · Plan",
 		"! blog: name taken – next free: round-shipping-2 – not started",
-		"! docs: repo without commits – not started",
+		"! docs: no commits yet – not started",
 	}
 	if m.flash != strings.Join(want, "\n") || !m.flashErr {
 		t.Errorf("flash %q", m.flash)

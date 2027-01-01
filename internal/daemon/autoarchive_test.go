@@ -5,11 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/terminal"
 )
 
 // TestAutoArchiveLanded: a project with archive_landed archives a workspace
@@ -167,4 +169,82 @@ path = %[4]q
 	if s := e.session("auto/busy"); s.EndedAt != 0 {
 		t.Errorf("the sweep stopped the agent: %+v", s)
 	}
+}
+
+// TestAutoArchiveKeepsRunningTerminal: a landed, rested workspace with a
+// running terminal (a dev server, the person's shell) stays – archive
+// would end it – while one landed after it in the same pass goes; once
+// the terminal is ended, the next sweep takes it.
+func TestAutoArchiveKeepsRunningTerminal(t *testing.T) {
+	e := newEnv(t)
+	e.extraEnv = []string{"SULKY_TEST_PR_CHECK=200ms"} // the sweep follows each pull request pass
+	repo := filepath.Join(t.TempDir(), "auto")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos = false
+
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.auto]
+harness        = "fake"
+archive_landed = "now"
+[[project.auto.repo]]
+name = "auto"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+
+	// land commits in a workspace and merges its branch into the base;
+	// before sets up what must be there before it lands.
+	land := func(name string, before func()) store.Workspace {
+		t.Helper()
+		var w store.Workspace
+		e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "auto", Name: name}, &w)
+		if before != nil {
+			before()
+		}
+		os.WriteFile(filepath.Join(w.Repos[0].Path, name+".txt"), []byte(name+"\n"), 0o644)
+		e.must(api.MWorkspaceCommit, api.WorkspaceCommitParams{Workspace: "auto/" + name, Message: "Add " + name}, nil)
+		if out, err := exec.Command("git", "-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "merge", "-q", "--no-ff", "-m", "Merge "+name, w.Repos[0].Branch).CombinedOutput(); err != nil {
+			t.Fatalf("merge: %v %s", err, out)
+		}
+		return w
+	}
+	archived := func(name string) bool {
+		t.Helper()
+		var list []store.Workspace
+		e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "auto", Archived: true}, &list)
+		return slices.ContainsFunc(list, func(w store.Workspace) bool { return w.Name == name })
+	}
+
+	var term terminal.Info
+	land("dev", func() {
+		e.must(api.MTerminalOpen, api.TerminalOpenParams{Workspace: "auto/dev", Name: "server", Command: "sleep 600"}, &term)
+	})
+	e.eventually(10*time.Second, "dev: landed in the git facts", func() bool {
+		var st api.StatusResult
+		e.must(api.MStatus, nil, &st)
+		for _, r := range st.Rows {
+			if r.Workspace.Ref() == "auto/dev" && len(r.Workspace.Repos) == 1 {
+				return r.Workspace.Repos[0].Landed && r.Workspace.Repos[0].OwnCommits
+			}
+		}
+		return false
+	})
+	land("ship", nil)
+	e.eventually(15*time.Second, "the workspace without a terminal archived", func() bool { return archived("ship") })
+	if archived("dev") {
+		t.Fatal("the sweep archived a workspace whose terminal runs")
+	}
+	var terms []terminal.Info
+	e.must(api.MTerminalList, api.WorkspaceRef{Workspace: "auto/dev"}, &terms)
+	if !slices.ContainsFunc(terms, func(i terminal.Info) bool { return i.ID == term.ID && i.Running }) {
+		t.Fatalf("the terminal was ended: %+v", terms)
+	}
+
+	e.must(api.MTerminalKill, api.TerminalID{ID: term.ID}, nil)
+	e.eventually(15*time.Second, "the workspace archived once its terminal ended", func() bool { return archived("dev") })
 }

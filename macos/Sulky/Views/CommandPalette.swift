@@ -238,7 +238,7 @@ struct PaletteItem: Identifiable {
         if !q.isEmpty {
             out += best(projects(model, q), limit: 3)
             out += best(settings(q), limit: 3)
-            out += hits.prefix(4).map(transcript)
+            out += hits.prefix(4).map { transcript($0, title: model.title(of: $0.workspace)) }
         }
         return out
     }
@@ -349,14 +349,16 @@ struct PaletteItem: Identifiable {
         }
     }
 
-    static func transcript(_ hit: SearchHit) -> PaletteItem {
+    /// A transcript hit; `title` names its workspace as every list outside
+    /// the Git view does (board 808).
+    static func transcript(_ hit: SearchHit, title workspace: String) -> PaletteItem {
         var title = AttributedString("“…")
         title.foregroundColor = Palette.dim
         title.append(hit.highlighted)
         var end = AttributedString("…”")
         end.foregroundColor = Palette.dim
         title.append(end)
-        return PaletteItem(id: "t:\(hit.id)", group: .transcripts, title: title, trailing: "\(shortName(hit.workspace)) · \(age(since: hit.ts))",
+        return PaletteItem(id: "t:\(hit.id)", group: .transcripts, title: title, trailing: "\(workspace) · \(age(since: hit.ts))",
                            perform: { m in
                                m.openHit(hit)
                                m.bringMainForward()

@@ -120,11 +120,12 @@ func Commit(w store.Workspace, message string, trailers, exclude []string) ([]Re
 	return out, nil
 }
 
-// commitRepo is Commit in one repo. It holds the repo's lock throughout:
-// main and direct workspaces share a project folder, and two commits
-// there must not interleave their add, reset and commit (index.lock).
+// commitRepo is Commit in one repo. It holds the checkout's lock
+// throughout: main and direct workspaces share a project folder, and two
+// commits there must not interleave their add, reset and commit
+// (index.lock).
 func commitRepo(r store.WorkspaceRepo, full string, exclude []string) (RepoCommit, error) {
-	defer lockRepo(r.Path)()
+	defer lockCheckout(r.Path)()
 	rc := RepoCommit{Repo: r.RepoID}
 	st, err := gitOut(r.Path, "status", "--porcelain")
 	if err != nil {
@@ -225,15 +226,17 @@ const maxActivityCommits = 500
 // main workspace: HEAD's), newest first, at most maxActivityCommits of
 // them, without a time window. It is the log Commits reads; the daemon's
 // activity cache keeps it per repo and applies the window itself, so a
-// repeated request whose refs did not move reads no git log.
-func ActivityLog(r store.WorkspaceRepo) []CommitInfo {
+// repeated request whose refs did not move reads no git log. A log that
+// could not be read is an error, never an empty log, so the cache does not
+// keep it.
+func ActivityLog(r store.WorkspaceRepo) ([]CommitInfo, error) {
 	rng := "HEAD"
 	if r.Branch != "" {
 		rng = r.Base + ".." + tip(r)
 	}
 	o, err := gitOut(r.Path, "log", "--format=%H%x00%ct%x00%s", fmt.Sprintf("--max-count=%d", maxActivityCommits), rng, "--")
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("%s: git log: %v: %s", r.RepoID, err, strings.TrimSpace(o))
 	}
 	var out []CommitInfo
 	for _, l := range lines(o) {
@@ -247,7 +250,7 @@ func ActivityLog(r store.WorkspaceRepo) []CommitInfo {
 		}
 		out = append(out, CommitInfo{Repo: r.RepoID, SHA: f[0], Subject: f[2], Time: ct * 1000})
 	}
-	return out
+	return out, nil
 }
 
 // ActivityIn keeps the commits of a log in [from, to), newest first: the
@@ -293,7 +296,8 @@ func ActivityRange(r store.WorkspaceRepo) (base, tipSHA string, ok bool) {
 // first older commit it meets. A branch merged into its local base has
 // no own commits left.
 func Commits(r store.WorkspaceRepo, from, to time.Time) []CommitInfo {
-	return ActivityIn(ActivityLog(r), from, to)
+	log, _ := ActivityLog(r) // a log that cannot be read shows no commits
+	return ActivityIn(log, from, to)
 }
 
 // BranchCommit is one of a workspace branch's own commits with the files
@@ -538,24 +542,25 @@ func pushRejected(out string) bool {
 
 // Push publishes the worktree branch to origin and sets the upstream. It
 // never forces: a rejected push is a *PushRejected, any other failure a
-// plain error.
+// plain error. The refspec names the branch in full on both sides: a bare
+// branch name is the refspec itself, and "+main", a valid branch name,
+// would force-push main.
 func Push(r store.WorkspaceRepo) error {
 	if r.Branch == "" {
 		return fmt.Errorf("%s: no branch", r.RepoID)
 	}
-	o, e, err := gitExec(r.Path, "", pushEnv, "push", "-u", "origin", r.Branch)
+	ref := "refs/heads/" + r.Branch
+	// remoteEnv reports in English, so pushRejected can read it.
+	o, e, err := gitExec(r.Path, "", remoteEnv(r.Path), "push", "-u", "origin", ref+":"+ref)
 	if err != nil {
 		detail := strings.TrimSpace(o + e)
 		if pushRejected(detail) {
 			return &PushRejected{Repo: r.RepoID, Branch: r.Branch, Detail: detail, err: err}
 		}
-		return fmt.Errorf("%s: git push: %v: %s", r.RepoID, err, detail)
+		return fmt.Errorf("%s: git push: %v: %s%s", r.RepoID, err, detail, credentialHint(detail, err, r.Path))
 	}
 	return nil
 }
-
-// pushEnv makes git push report in English, so pushRejected can read it.
-var pushEnv = []string{"LC_ALL=C"}
 
 // RemoteOnly says how origin's copy of the branch differs from the local
 // one after a rejected push: commits is how many commits origin has that
@@ -574,14 +579,9 @@ func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) 
 	}
 	remote := "refs/remotes/origin/" + r.Branch
 	if err := func() error {
-		lock := r.Path
-		if _, common, ok := gitDirs(r.Path); ok {
-			lock = common
-		}
-		defer lockRepo(lock)()
-		if o, err := gitOut(r.Path, "-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules", "--refmap=", "origin",
-			"+refs/heads/"+r.Branch+":"+remote); err != nil {
-			return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+		defer lockRepo(r.Path)()
+		if o, err := gitRemoteOut(r.Path, fetchArgs("+refs/heads/"+r.Branch+":"+remote)...); err != nil {
+			return fmt.Errorf("%s: git fetch: %v: %s%s", r.RepoID, err, strings.TrimSpace(o), credentialHint(o, err, r.Path))
 		}
 		return nil
 	}(); err != nil {
@@ -609,6 +609,23 @@ func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) 
 	return commits, strings.TrimSpace(rest) == "", nil
 }
 
+// fetchArgs is the git call of both of sulky's fetches (Fetch, RemoteOnly)
+// for one refspec: no hook, no submodule, the configured refspec switched
+// off, and no pruning even where fetch.prune or remote.origin.prune is set.
+func fetchArgs(refspec string) []string {
+	return append(slices.Clip(hooksOff), "fetch", "--no-recurse-submodules", "--no-prune", "--no-prune-tags", "--refmap=", "origin", refspec)
+}
+
+// gitRemoteOut is gitOut for a call that talks to a remote: with remoteEnv,
+// so nothing prompts.
+func gitRemoteOut(dir string, args ...string) (string, error) {
+	out, errOut, err := gitExec(dir, "", remoteEnv(dir), args...)
+	if err != nil {
+		return out + errOut, err
+	}
+	return out, nil
+}
+
 // ErrNoOrigin is what Fetch returns for a repo without a remote "origin"
 // (wrapped: test it with errors.Is).
 var ErrNoOrigin = errors.New(`no remote "origin"`)
@@ -616,7 +633,8 @@ var ErrNoOrigin = errors.New(`no remote "origin"`)
 // Fetch brings refs/remotes/origin/* up to date and nothing else: it never
 // moves a local branch, never touches the index or a working tree, runs no
 // hook (core.hooksPath is switched off, so not reference-transaction
-// either), does not descend into submodules and never prunes. The refspec
+// either), does not descend into submodules and never prunes, whatever
+// fetch.prune or remote.origin.prune say. The refspec
 // is fixed (heads into refs/remotes/origin/*, the configured mapping
 // switched off with an empty --refmap), so a remote.origin.fetch that
 // points at refs/heads changes nothing. Tags follow as git's default has
@@ -628,13 +646,9 @@ func Fetch(r store.WorkspaceRepo) error {
 	if _, err := gitOut(r.Path, "remote", "get-url", "origin"); err != nil {
 		return fmt.Errorf("%s: %w", r.RepoID, ErrNoOrigin)
 	}
-	lock := r.Path
-	if _, common, ok := gitDirs(r.Path); ok {
-		lock = common
-	}
-	defer lockRepo(lock)()
-	if o, err := gitOut(r.Path, "-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules", "--refmap=", "origin", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
-		return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
+	defer lockRepo(r.Path)()
+	if o, err := gitRemoteOut(r.Path, fetchArgs("+refs/heads/*:refs/remotes/origin/*")...); err != nil {
+		return fmt.Errorf("%s: git fetch: %v: %s%s", r.RepoID, err, strings.TrimSpace(o), credentialHint(o, err, r.Path))
 	}
 	forgetMissing(r.Path) // commits it brought are no longer missing
 	return nil
