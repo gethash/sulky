@@ -81,6 +81,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 316 | The outline: a rail of turns, a list to jump | — |
 | 317 | Questions with choices: the card above the composer | — |
 | 318 | A question in the inbox, the peek, the Board and a notification | — |
+| 319 | Who asks: an MCP server, Claude Code, a page to open | — |
 
 ## 4 · Composer, harnesses & money
 
@@ -220,5 +221,6 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 934 | ⇧⇥: the stop switch | — |
 | 935 | H, R, s: hand off, reclaim, stop | — |
 | 936 | L: the agent’s tasks | — |
+| 937 | Who asks in the TUI: an MCP server, a yes/no, a page to open | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).
