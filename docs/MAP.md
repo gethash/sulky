@@ -120,11 +120,11 @@ Where: `internal/daemon/`
 - `service_test.go` – logs, binary update
 - `agentws_test.go` – agent workspaces, starting all of a planner's proposals
 - `createmany_test.go` – one workspace in a sidebar group: taken names, repos without commits, the dry run
-- `archivestop_test.go` – archive and prune stopping the agent, archiving main
+- `archivestop_test.go` – archive and prune stopping the agent, archiving main; an approval opened during archive's checks refuses the stop (`SULKY_TEST_ARCHIVE_GATE`)
 - `hostrepos_test.go` – `fs.dirs`, `project.inspect_path`, `project.clone` from a local bare repo: progress, hooks and filters of the person's global git config never run, refused URLs and targets, cancel and timeout remove the partial folder
-- `projectremove_test.go` – project.remove refused by an open approval; sessions of a project taken out by hand in `system.check`
+- `projectremove_test.go` – project.remove refused by an open approval, a failed one's stopped sessions in `error.data`; sessions of a project taken out by hand in `system.check`
 - `uploads_test.go` – uploads: chunks, offsets, hash, `upload_max` and quota, names, symlinked `.sulky`, `info/exclude`, the prompt with a PDF as a link, archive, purge, the sweeps (`SULKY_TEST_UPLOAD_STALE`)
-- `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps, and the rest rule
+- `autoarchive_test.go`, `autoarchive_internal_test.go` – `archive_landed`: what the sweep archives and keeps (a running terminal keeps it), and the rest rule
 - `storebatch_test.go` – batched store writes: approvals stored before announced, rows after a burst, a restart with an indexed log, a slow replay
 - `nocommits_test.go` – a repo without commits: `repo_no_commits` for new, dry run, proposals and accepts, direct works, `project.branches` and `project.check` say so
 

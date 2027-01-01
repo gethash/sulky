@@ -1057,11 +1057,27 @@ func midTurn(state string) bool {
 // StopWait is how long archive waits for a session it stopped to end.
 var StopWait = 15 * time.Second
 
-// stopForArchive stops session id and waits until it has ended; archive
+// stopForArchive stops session s and waits until it has ended; archive
 // and project.remove use it. The caller holds the workspace lock; Stop
 // takes none, and nothing that ends a session after a stop waits for it.
-func (d *Daemon) stopForArchive(ctx context.Context, id string) error {
-	if err := d.sup.Stop(id); err != nil {
+// The caller checked s before something slow (git status), and a prompt
+// or an approval takes no workspace lock, so the stop decides again on
+// the live state as it stops: an open approval refuses it, and with
+// idleOnly (auto-archive) so does a turn or a prompt on its way.
+func (d *Daemon) stopForArchive(ctx context.Context, s store.Session, idleOnly bool) error {
+	id := s.ID
+	err := d.sup.StopIf(id, func(state string, busy bool) error {
+		live := s
+		live.State = state
+		switch c := sessionCheck(live, true); {
+		case c.Kind == "session":
+			return errors.New(c.Reason)
+		case idleOnly && (c.MidTurn || busy):
+			return fmt.Errorf("agent working: session %s is in a turn", id)
+		}
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("stop session %s: %w", id, err)
 	}
 	deadline := time.Now().Add(StopWait)
@@ -1114,15 +1130,20 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 		if c.Kind != "stop" {
 			continue
 		}
-		if c.MidTurn && opt.By == store.ArchivedByAuto {
+		auto := opt.By == store.ArchivedByAuto
+		if c.MidTurn && auto {
 			// The sweep stops only an agent that waits for its next prompt.
 			return res, fmt.Errorf("agent working: %s", c.Reason)
+		}
+		if err := d.archiveHold(ctx); err != nil {
+			return res, err
 		}
 		s, err := d.store.LatestSession(w.ID)
 		if err != nil {
 			return res, err
 		}
-		if err := d.stopForArchive(ctx, s.ID); err != nil {
+		// The checks are seconds old: the stop looks at the agent again.
+		if err := d.stopForArchive(ctx, s, auto); err != nil {
 			return res, fmt.Errorf("%w – archive refused", err)
 		}
 		res.Stopped = s.ID
@@ -1182,6 +1203,28 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 		d.publishWS(m)
 	}
 	return res, nil
+}
+
+// archiveHold is a test's hold between archive's checks and the agent's
+// stop: with SULKY_TEST_ARCHIVE_GATE=<path> set, archive creates
+// <path>.reached and goes on once <path> exists.
+func (d *Daemon) archiveHold(ctx context.Context) error {
+	if d.archiveGate == "" {
+		return nil
+	}
+	if err := os.WriteFile(d.archiveGate+".reached", nil, 0o600); err != nil {
+		return err
+	}
+	for {
+		if _, err := os.Stat(d.archiveGate); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 // lastLines returns the last n non-empty lines of terminal output, joined.

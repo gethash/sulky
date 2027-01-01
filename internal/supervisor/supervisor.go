@@ -163,6 +163,9 @@ type liveSession struct {
 	// folded, so a second one (the person and a held prompt at once) is
 	// refused like one during a turn.
 	prompting bool
+	// stopping: StopIf decided to stop the session and its terminate is
+	// not queued yet; a prompt then would reach the agent before it.
+	stopping bool
 
 	// indexed is the seq up to which the store held the session's index
 	// rows when it was attached (session.last_event_seq): the replay folds
@@ -2079,6 +2082,10 @@ func (s *Supervisor) promptPrepared(l *liveSession, text string, atts []prepared
 		return fmt.Errorf("the prompt is too large (%d MB)", len(b)>>20)
 	}
 	l.mu.Lock()
+	if l.stopping {
+		l.mu.Unlock()
+		return fmt.Errorf("session %s is being stopped", l.id)
+	}
 	if l.prompting || l.state.PromptOpen() {
 		l.mu.Unlock()
 		return &BusyError{ID: l.id, State: attention.Running}
@@ -2252,6 +2259,36 @@ func (s *Supervisor) Stop(id string) error {
 	}
 	_ = s.cancel(l)
 	return l.sendMsg(shim.ClientMsg{Op: "terminate"})
+}
+
+// StopIf is Stop for a caller that decided from an earlier look at the
+// session (the store, read before a slow check): refuse gets the live
+// state under the session's lock – the status with its overlays, and busy
+// when a prompt is on its way or its turn runs – and the stop goes ahead
+// only if it returns nil, else StopIf returns its error. No prompt goes out
+// between that look and the stop; one sent meanwhile is refused. A session
+// that is not live (or has ended) runs no agent to race: Stop decides.
+func (s *Supervisor) StopIf(id string, refuse func(state string, busy bool) error) error {
+	l, err := s.get(id)
+	if err != nil {
+		return s.Stop(id)
+	}
+	l.mu.Lock()
+	if !l.state.Ended {
+		st, _ := l.status()
+		if err := refuse(st, l.prompting || l.state.PromptOpen()); err != nil {
+			l.mu.Unlock()
+			return err
+		}
+		l.stopping = true
+	}
+	l.mu.Unlock()
+	// Once Stop has queued the terminate, a later prompt queues behind it.
+	err = s.Stop(id)
+	l.mu.Lock()
+	l.stopping = false
+	l.mu.Unlock()
+	return err
 }
 
 // Decide answers an open approval. decision: allow_once | allow_always |

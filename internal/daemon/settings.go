@@ -375,15 +375,17 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 	// Every session stops before config.toml changes: a stop that fails
 	// leaves the project in place, in every list, rather than hidden with
 	// an agent still running.
-	var stopped []string
+	// What it stopped before a failure goes along as error.data: the
+	// stopped agents stay stopped, and the person must learn which.
+	res := api.ProjectRemoveResult{Project: q.Project}
 	for _, s := range active {
 		if err := d.stopForRemove(ctx, s); err != nil {
-			if len(stopped) > 0 {
-				return nil, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(stopped, ", "))
+			if len(res.Stopped) > 0 {
+				return res, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(res.Stopped, ", "))
 			}
 			return nil, fmt.Errorf("project %s not removed: %w", q.Project, err)
 		}
-		stopped = append(stopped, s.ID)
+		res.Stopped = append(res.Stopped, s.ID)
 	}
 	table := "project." + q.Project
 	err = config.Edit(d.opts.Layout.Config(), func(cfg []byte) ([]byte, error) {
@@ -402,11 +404,14 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 		return config.RemoveFromSidebarText(out, q.Project)
 	})
 	if err != nil {
+		if len(res.Stopped) > 0 {
+			return res, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(res.Stopped, ", "))
+		}
 		return nil, err
 	}
 	reloadErr := d.reload()
-	note := "its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back"
-	return api.ProjectRemoveResult{Project: q.Project, Stopped: stopped, Note: note}, reloadErr
+	res.Note = "its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back"
+	return res, reloadErr
 }
 
 // stopForRemove stops s under its workspace's lock, checked again there:
@@ -427,7 +432,7 @@ func (d *Daemon) stopForRemove(ctx context.Context, s store.Session) error {
 	if c := sessionCheck(s, true); c.Kind == "session" {
 		return errors.New(c.Reason)
 	}
-	if err := d.stopForArchive(ctx, s.ID); err != nil {
+	if err := d.stopForArchive(ctx, s, false); err != nil {
 		return err
 	}
 	// held prompts would otherwise go out if the project comes back

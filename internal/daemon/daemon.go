@@ -213,6 +213,10 @@ type Daemon struct {
 	clones       cloneRuns
 	cloneTimeout time.Duration
 	uploads      *uploads // the files clients are sending to workspaces (uploads.go)
+
+	// archiveGate is SULKY_TEST_ARCHIVE_GATE, for tests only: archive
+	// holds between its checks and the agent's stop (archiveHold).
+	archiveGate string
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. Shims are left
@@ -290,6 +294,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	// tests: how long an attach's replay may read nothing, and a pause
 	// before each replayed envelope, for a replay that outlasts that limit
+	d.archiveGate = os.Getenv("SULKY_TEST_ARCHIVE_GATE")
 	if t, err := time.ParseDuration(os.Getenv("SULKY_TEST_CLONE_TIMEOUT")); err == nil && t > 0 {
 		d.cloneTimeout = t // tests: a clone that hangs ends soon
 	}

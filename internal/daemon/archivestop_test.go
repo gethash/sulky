@@ -2,9 +2,11 @@ package daemon_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
@@ -173,6 +175,66 @@ path = %q
 	}
 	if s := e.session("web/busy"); s.EndedAt != 0 {
 		t.Fatal("prune stopped an agent mid-turn")
+	}
+}
+
+// TestArchiveStopLooksAgain: archive decides to stop an agent that waits
+// for you, then reads each repo's status, which can take seconds; an
+// approval the agent opens in between (a prompt takes no workspace lock)
+// refuses the stop, as one open at the checks would, and nothing is
+// stopped or archived. The daemon holds between the checks and the stop
+// for the test (SULKY_TEST_ARCHIVE_GATE).
+func TestArchiveStopLooksAgain(t *testing.T) {
+	e := newEnv(t)
+	gate := filepath.Join(t.TempDir(), "gate")
+	e.extraEnv = []string{"SULKY_TEST_ARCHIVE_GATE=" + gate}
+	repo := filepath.Join(t.TempDir(), "web")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[notify]
+macos = false
+
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "web"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "waits", Prompt: "hello"}, nil)
+	e.waitSession("web/waits")
+	s := e.waitState("web/waits", attention.AwaitingInput)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- e.call(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: "web/waits", Stop: true}, nil)
+	}()
+	e.eventually(10*time.Second, "archive at its gate", func() bool {
+		_, err := os.Stat(gate + ".reached")
+		return err == nil
+	})
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/waits"}, Text: "PERMIT"}, nil)
+	e.waitApproval("web/waits")
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "approval") {
+		t.Fatalf("archive after an approval opened during its checks: %v", err)
+	}
+	var now store.Session
+	e.must(api.MSessionGet, api.Target{Session: s.ID}, &now)
+	if now.EndedAt != 0 || now.State != attention.NeedsApproval {
+		t.Fatalf("the agent was stopped through its approval: %+v", now)
+	}
+	var list []store.Workspace
+	e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "web", Archived: true}, &list)
+	if len(list) != 0 {
+		t.Fatalf("archived: %+v", list)
 	}
 }
 
