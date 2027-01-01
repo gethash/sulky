@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -42,6 +44,14 @@ type ShimSpec struct {
 // the exit of its process.
 var ShimLinger = 10 * time.Second
 
+// killGrace is how long a killed process group has after SIGHUP and
+// SIGTERM before SIGKILL.
+const killGrace = 3 * time.Second
+
+// inputMax bounds the input waiting for a process that does not read its
+// terminal (the PTY itself takes about 1 KB on macOS).
+const inputMax = 1 << 20
+
 type shimMsg struct {
 	Type string `json:"type"` // info | out | exit
 	Info *Info  `json:"info,omitempty"`
@@ -63,10 +73,12 @@ type tshim struct {
 	spec ShimSpec
 	ptmx *os.File
 	cmd  *exec.Cmd
+	in   *inputQueue
 
 	mu      sync.Mutex
 	info    Info
-	buf     replayBuf // the replay buffer: recent output, addressed by offsets
+	killed  chan struct{} // made by the first kill; closed once its SIGKILL went
+	buf     replayBuf     // the replay buffer: recent output, addressed by offsets
 	clients map[*tclient]struct{}
 	acked   chan struct{}
 	ackOnce sync.Once
@@ -115,7 +127,7 @@ func RunShim(specPath string) error {
 	if err != nil {
 		return err
 	}
-	s := &tshim{spec: spec, ptmx: ptmx, cmd: cmd, clients: map[*tclient]struct{}{}, acked: make(chan struct{})}
+	s := &tshim{spec: spec, ptmx: ptmx, cmd: cmd, in: newInputQueue(ptmx, inputMax), clients: map[*tclient]struct{}{}, acked: make(chan struct{})}
 	s.info = spec.Info
 	s.info.PID, s.info.Running, s.info.StartedAt = cmd.Process.Pid, true, time.Now().UnixMilli()
 	go s.accept(ln)
@@ -123,6 +135,14 @@ func RunShim(specPath string) error {
 	select {
 	case <-s.acked:
 	case <-time.After(ShimLinger):
+	}
+	// The leader may have gone on SIGTERM while members of its group that
+	// ignore it live on: stay until the kill's SIGKILL went.
+	s.mu.Lock()
+	killed := s.killed
+	s.mu.Unlock()
+	if killed != nil {
+		<-killed
 	}
 	s.mu.Lock()
 	for c := range s.clients {
@@ -180,10 +200,12 @@ func (s *tshim) read(c *tclient) {
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
 			continue
 		}
+		// Input is only queued: a process that does not read its terminal
+		// must not keep this loop from the kill, resize and ack behind it.
 		switch m.Op {
 		case "write":
 			if s.running() {
-				_, _ = s.ptmx.Write(m.Data)
+				s.in.push(m.Data)
 			}
 		case "resize":
 			if s.running() {
@@ -244,6 +266,7 @@ func (s *tshim) pump() {
 	if ws, ok := s.cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
 		code = 128 + int(ws.Signal())
 	}
+	s.in.close()
 	s.ptmx.Close()
 	s.mu.Lock()
 	s.info.Running = false
@@ -255,18 +278,131 @@ func (s *tshim) pump() {
 	s.mu.Unlock()
 }
 
-// kill sends SIGHUP and SIGTERM to the process group, SIGKILL after 3s.
+// kill sends SIGHUP and SIGTERM to the process group, SIGKILL after
+// killGrace. SIGKILL goes to the group even when the leader has gone by
+// then: a member that ignores SIGTERM and SIGHUP (a dev server's worker, a
+// watcher) would otherwise outlive the kill. The group id cannot be
+// reused while a member lives, and ESRCH once none does is harmless.
 func (s *tshim) kill() {
-	if !s.running() {
+	s.in.close() // input for a process that is going only delays it
+	s.mu.Lock()
+	if !s.info.Running {
+		s.mu.Unlock()
 		return
 	}
+	first := s.killed == nil
+	if first {
+		s.killed = make(chan struct{})
+	}
+	killed := s.killed
+	s.mu.Unlock()
 	pgid := s.cmd.Process.Pid // pty.Start makes the child a session leader
 	_ = syscall.Kill(-pgid, syscall.SIGHUP)
 	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	if !first {
+		return
+	}
 	go func() {
-		time.Sleep(3 * time.Second)
-		if s.running() {
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
-		}
+		time.Sleep(killGrace)
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		close(killed)
 	}()
+}
+
+// inputQueue feeds the PTY from its own goroutine, so the goroutine that
+// reads a client's ops never blocks on a process that does not read its
+// terminal. It holds at most max bytes (one push larger than that still
+// goes into an empty queue: a big paste). Input beyond it is dropped, the
+// newest first, as a full tty input queue drops what is typed into it:
+// the process still gets the start of the input, in order, rather than a
+// hole in the middle of a paste. The queue only fills when the process
+// has not read for a long while; the drop is logged once per episode.
+type inputQueue struct {
+	mu       sync.Mutex
+	bufs     [][]byte
+	n        int // bytes queued, the one being written included
+	max      int
+	closed   bool
+	dropping bool
+	wake     chan struct{}
+	done     chan struct{} // closed when the writer goroutine ended
+}
+
+func newInputQueue(w io.Writer, max int) *inputQueue {
+	q := &inputQueue{max: max, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	go q.run(w)
+	return q
+}
+
+// push queues b and reports whether it was taken: false when the queue
+// is full or closed.
+func (q *inputQueue) push(b []byte) bool {
+	if len(b) == 0 {
+		return true
+	}
+	q.mu.Lock()
+	if q.closed {
+		q.mu.Unlock()
+		return false
+	}
+	if q.n > 0 && q.n+len(b) > q.max {
+		if !q.dropping {
+			q.dropping = true
+			log.Printf("terminal input: %d bytes wait for the process to read them; dropping input until it does", q.n)
+		}
+		q.mu.Unlock()
+		return false
+	}
+	q.dropping = false
+	q.bufs = append(q.bufs, b)
+	q.n += len(b)
+	q.mu.Unlock()
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+// close drops what waits and ends the writer once its current write
+// returned (a PTY write returns when the process reads or is gone).
+func (q *inputQueue) close() {
+	q.mu.Lock()
+	q.closed = true
+	q.bufs, q.n = nil, 0
+	q.mu.Unlock()
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (q *inputQueue) run(w io.Writer) {
+	defer close(q.done)
+	for {
+		q.mu.Lock()
+		if q.closed {
+			q.mu.Unlock()
+			return
+		}
+		if len(q.bufs) == 0 {
+			q.mu.Unlock()
+			<-q.wake
+			continue
+		}
+		b := q.bufs[0]
+		q.bufs[0] = nil
+		q.bufs = q.bufs[1:]
+		q.mu.Unlock()
+		_, err := w.Write(b)
+		q.mu.Lock()
+		if !q.closed {
+			q.n -= len(b)
+		}
+		q.mu.Unlock()
+		if err != nil { // EIO: the process side is gone
+			q.close()
+			return
+		}
+	}
 }

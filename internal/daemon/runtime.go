@@ -856,7 +856,9 @@ func (d *Daemon) registerTerminals() {
 		if err != nil {
 			return nil, err
 		}
-		t.Kill()
+		if err := t.Kill(); err != nil {
+			return nil, err
+		}
 		return t.Info(), nil
 	})
 }
