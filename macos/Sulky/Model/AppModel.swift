@@ -491,6 +491,9 @@ struct ResultAction {
     var questionDrafts: [String: QuestionDraft] = [:]
     /// Bumped by ⇥ on the question card: its Other field takes focus.
     var questionOtherFocus = 0
+    /// How a page an MCP server asked for opens (board 319): the browser;
+    /// tests put a recorder here and never open one.
+    @ObservationIgnored var openPage: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// The projects with a `project.fetch` in flight: their Fetch buttons
     /// read “Fetching…” and Workspace › Fetch is off meanwhile.
     var fetching: Set<String> = []

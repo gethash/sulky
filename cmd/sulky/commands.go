@@ -1224,6 +1224,10 @@ func attachSession(t api.Target, history int) error {
 				var a store.Approval
 				remarshal(e.Data, &a)
 				p.flush()
+				if a.Question != nil {
+					fmt.Printf("⏸ question %s: %s\n  → sulky answer %s | sulky answer %s --decline\n", a.ID, answerHead(a), a.ID, a.ID)
+					break
+				}
 				fmt.Printf("⏸ approval %s: %s  %s\n  → sulky approve %s | sulky deny %s\n", a.ID, a.Title, a.Detail, a.ID, a.ID)
 			}
 		}
@@ -1388,7 +1392,9 @@ func answerCmd() *cobra.Command {
 		Long: long("Without an id it lists the open questions with their fields and options. An answer names an option "+
 			"by its number, its label or its value; a bare answer is the first field's, `field=answer` names the field "+
 			"(repeat it for a multiple choice). --other gives the first field's free text (Other, a note); "+
-			"--decline skips the question.",
+			"--decline skips the question. An MCP server's or the harness's question says who asks. A confirmation "+
+			"(`confirm:`) is answered with no words, which continues it; a page to open (`link:`) is answered the same "+
+			"way once you opened it, and sulky prints its URL but never opens it.",
 			"Stopping the turn (`sulky s cancel`) cancels a question instead."),
 		Example: examples(
 			"sulky answer",
@@ -1409,7 +1415,13 @@ func answerCmd() *cobra.Command {
 						continue
 					}
 					n++
-					fmt.Printf("%s  %s  %s\n", a.ID, ago(a.RequestedAt), a.Title)
+					fmt.Printf("%s  %s  %s\n", a.ID, ago(a.RequestedAt), answerHead(a))
+					if l := a.Question.Link; l != nil && a.Question.Message != "" {
+						fmt.Printf("    %s\n", a.Question.Message)
+					}
+					if a.Question.Confirm || a.Question.Link != nil {
+						continue // its one synthetic field is no choice to make
+					}
 					for _, f := range a.Question.Fields {
 						fmt.Printf("    %s (%s%s): %s\n", f.ID, f.Kind, map[bool]string{true: ", required"}[f.Required], f.Question)
 						for i, o := range f.Options {
@@ -1436,9 +1448,19 @@ func answerCmd() *cobra.Command {
 			}
 			p := api.ApprovalAnswerParams{ID: args[0], Action: acp.ElicitDecline}
 			if !decline {
-				answers, err := cliAnswers(q, args[1:], other)
-				if err != nil {
-					return err
+				answers := map[string]any{}
+				if q.Confirm || q.Link != nil {
+					if len(args) > 1 || other != "" {
+						return fmt.Errorf("a confirmation or a page takes no answer: `sulky answer %s` goes on, --decline declines", args[0])
+					}
+					if q.Link != nil {
+						fmt.Printf("open this page yourself (sulky never opens it): %s\n", q.Link.URL)
+					}
+				} else {
+					var err error
+					if answers, err = cliAnswers(q, args[1:], other); err != nil {
+						return err
+					}
 				}
 				p.Action, p.Answers = acp.ElicitAccept, answers
 			}
@@ -1457,6 +1479,23 @@ func answerCmd() *cobra.Command {
 	c.Flags().BoolVar(&decline, "decline", false, "skip the question without an answer")
 	c.Flags().StringVar(&other, "other", "", "the first field's free `text` (Other, a note)")
 	return c
+}
+
+// answerHead is a question's line in the listing of `sulky answer`: who
+// asks where it is not the agent, and what: the question, "confirm: …" or
+// "link: <url> (<host>)".
+func answerHead(a store.Approval) string {
+	head := a.Title
+	switch q := a.Question; {
+	case q.Link != nil:
+		head = fmt.Sprintf("link: %s (%s)", q.Link.URL, q.Link.Host)
+	case q.Confirm:
+		head = "confirm: " + cmp.Or(q.Message, a.Title)
+	}
+	if who := a.Question.Asker(""); who != "" {
+		head = who + ": " + head
+	}
+	return head
 }
 
 // cliAnswers turns `field=answer` words (a bare answer is the first

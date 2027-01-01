@@ -15,17 +15,114 @@ struct QuestionCard: View {
     var showKeys = true
 
     var body: some View {
+        let asker = QuestionAsker(approval.question ?? Question())
+        switch asker.kind {
+        case .choose: choose(asker)
+        case .confirm: confirm(asker)
+        case .link: link(asker)
+        }
+    }
+
+    // MARK: Choose
+
+    private func choose(_ asker: QuestionAsker) -> some View {
         let d = model.draft(for: approval)
-        AskCardFrame(state: SessionState.needsApproval, label: Text("Choose", comment: "Question card label: the agent asks a question with choices"),
-                     meta: meta(d), approval: true, accessory: accessory) {
+        return AskCardFrame(state: SessionState.needsApproval, label: Text(asker.label),
+                            meta: meta(d), approval: true, accessory: accessory(asker)) {
+            // An MCP server's own words above the form, when they are more
+            // than the field's question.
+            if !asker.message.isEmpty, asker.message != QuestionForm.text(of: d.field) { QuestionMessage(text: asker.message) }
             if d.count > 1 { steps(d) }
             QuestionHeader(field: d.field, isMulti: d.isMulti)
             QuestionForm(approval: approval, showKeys: showKeys, followsFocusKey: true)
             CardActions(actions: actions(d), showKeys: showKeys)
             if let hint = hint { hintLine(hint) }
         }
-        .accessibilityLabel(Text("Choose: \(approval.question?.text ?? ""), asked \(age(since: approval.requestedAt)) ago", comment: "Question card for VoiceOver"))
+        .accessibilityLabel(Text(verbatim: spoken(asker, text: approval.question?.text ?? "")))
         .accessibilityIdentifier("question.card")
+    }
+
+    // MARK: Confirm
+
+    /// A yes/no an MCP server or the harness asks (board 319): its message,
+    /// Decline x and Continue ↩; no options, no Other field.
+    private func confirm(_ asker: QuestionAsker) -> some View {
+        AskCardFrame(state: SessionState.needsApproval, label: Text(asker.label), meta: plainMeta(), approval: true,
+                     accessory: accessory(asker)) {
+            QuestionMessage(text: asker.subject(question: approval.title), medium: false)
+            CardActions(actions: [decline, CardAction(title: LocalizedStringResource("Continue", comment: "Question card: go on with what the MCP server or the harness asked"),
+                                                      key: "↩", role: .primary, identifier: "question.continue") { model.sendOrNext(approval) }],
+                        showKeys: showKeys)
+        }
+        .accessibilityLabel(Text(verbatim: spoken(asker, text: asker.subject(question: approval.title))))
+        .accessibilityIdentifier("question.card")
+    }
+
+    // MARK: Link
+
+    /// A page an MCP server wants opened (board 319): its message, the host
+    /// and the whole URL, Decline x and Open in Browser ↩. Nothing opens
+    /// until the click; the daemon hears of it after the page was opened.
+    private func link(_ asker: QuestionAsker) -> some View {
+        let host = model.askHost
+        var meta = plainMeta()
+        if let host { meta.append(String(localized: "on \(host)", comment: "Window title: the daemon runs on another machine")) }
+        return AskCardFrame(state: SessionState.needsApproval, label: Text(asker.label), meta: meta, approval: true,
+                            accessory: accessory(asker)) {
+            if !asker.message.isEmpty { QuestionMessage(text: asker.message) }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "globe").font(.style(.body)).foregroundStyle(Palette.dim).accessibilityHidden(true)
+                    Text(verbatim: asker.host).font(.style(.bodyMedium)).fontWeight(.semibold).foregroundStyle(Palette.ink).lineLimit(1)
+                        .accessibilityIdentifier("question.host")
+                }
+                Text(verbatim: asker.url).font(.system(size: 11, design: .monospaced)).foregroundStyle(Palette.dim)
+                    .lineLimit(1).truncationMode(.tail).padding(.leading, 22)
+                    .help(asker.url)
+                    .accessibilityIdentifier("question.url")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, Space.s2)
+            .padding(.horizontal, 10)
+            .background(Palette.fill1, in: RoundedRectangle(cornerRadius: Radius.row))
+            Group {
+                if let host {
+                    Text("The daemon runs on \(host): this sign-in reports back to \(host), not to this Mac. It may not finish when opened here.",
+                         comment: "Question card: a page to open while the daemon runs on another machine; the machine twice")
+                } else {
+                    Text("Opens in your browser. sulky waits for the page to say it is done.", comment: "Question card: a page to open")
+                }
+            }
+            .font(.style(.meta)).foregroundStyle(Palette.dim)
+            .accessibilityIdentifier("question.hint")
+            CardActions(actions: [decline, CardAction(title: LocalizedStringResource("Open in Browser", comment: "Header chip popover"), key: "↩", role: .primary,
+                                                      identifier: "question.open") { model.sendOrNext(approval) }],
+                        showKeys: showKeys)
+        }
+        .accessibilityLabel(Text(verbatim: spoken(asker, text: asker.message)
+                                 + " " + String(localized: "Link to \(asker.host).", comment: "VoiceOver: a page an MCP server asks you to open")))
+        .accessibilityIdentifier("question.card")
+    }
+
+    /// Decline x: the confirmation's and the page's Skip.
+    private var decline: CardAction {
+        CardAction(title: LocalizedStringResource("Decline", comment: "Question card: turn down a confirmation or a page to open"), key: "x",
+                   identifier: "question.decline", leads: true) { Task { await model.skip(approval) } }
+    }
+
+    /// “Choose, linear asks, MCP server: Which team gets the issue?, asked 2m ago”.
+    private func spoken(_ asker: QuestionAsker, text: String) -> String {
+        let ago = String(localized: "asked \(age(since: approval.requestedAt)) ago", comment: "Approval card")
+        if asker.isAgent {
+            return String(localized: "Choose: \(text), asked \(age(since: approval.requestedAt)) ago", comment: "Question card for VoiceOver")
+        }
+        return asker.labelWords + ", " + asker.spokenAsker(harness: harness) + ": " + text + (asker.kind == .link ? "" : ", " + ago)
+    }
+
+    private func plainMeta() -> [String] {
+        var m = [String(localized: "asked \(age(since: approval.requestedAt)) ago", comment: "Approval card")]
+        if !approval.subagent.isEmpty { m.append(String(localized: "asked by the subagent “\(approval.subagent)”", comment: "Approval card")) }
+        return m
     }
 
     private func meta(_ d: QuestionDraft) -> [String] {
@@ -36,9 +133,13 @@ struct QuestionCard: View {
         return m
     }
 
-    /// The harness beside the label when it is not Claude Code, whose
-    /// questions the card was drawn after.
-    private var accessory: AnyView? {
+    /// At the trailing end of the head: who asks when it is not the agent
+    /// (“linear asks · MCP server”); else the harness beside the label when
+    /// it is not Claude Code, whose questions the card was drawn after.
+    private func accessory(_ asker: QuestionAsker) -> AnyView? {
+        if let head = asker.head(harness: harness) {
+            return AnyView(head.text.font(.style(.meta)).lineLimit(1).accessibilityIdentifier("question.asker"))
+        }
         guard !harness.isEmpty, harness != "claude" else { return nil }
         return AnyView(Text(verbatim: harnessName(harness)).font(.style(.meta)).foregroundStyle(Palette.dim))
     }
@@ -97,6 +198,23 @@ struct QuestionCard: View {
     private func hintLine(_ t: Text) -> some View {
         t.font(.style(.meta)).foregroundStyle(Palette.dim)
             .accessibilityIdentifier("question.hint")
+    }
+}
+
+/// What an MCP server or the harness said with its request: in 600 above
+/// a form or a page, in 13 pt ink for a confirmation.
+struct QuestionMessage: View {
+    let text: String
+    var medium = true
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.style(medium ? .bodyMedium : .body))
+            .fontWeight(medium ? .semibold : .regular)
+            .foregroundStyle(Palette.ink)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("question.message")
     }
 }
 

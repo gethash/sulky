@@ -3,6 +3,8 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +26,11 @@ import (
 // into the free-text field, ←/→ go between questions, ↩ goes on and sends
 // after the last, x skips the whole request, esc closes the form and the
 // question stays open.
+//
+// An MCP server or Claude Code itself asks the same way, named: "linear
+// asks · MCP server". Two asks have no fields (board 937): a confirmation
+// (↩ continues, x declines) and a page to open (o opens it in the
+// browser and answers; nothing opens on its own).
 
 // questionOf is the item's first approval when it is a question.
 func questionOf(it item) (store.Approval, bool) {
@@ -31,6 +38,34 @@ func questionOf(it item) (store.Approval, bool) {
 		return it.approvals[0], true
 	}
 	return store.Approval{}, false
+}
+
+// sessionHarness is the harness of the item's session, "" without one.
+func sessionHarness(it item) string {
+	if it.session == nil {
+		return ""
+	}
+	return it.session.Harness
+}
+
+// questionWord is the Inbox's label of an open question.
+func questionWord(a store.Approval) string {
+	switch q := a.Question; {
+	case q.Link != nil:
+		return "OPEN PAGE"
+	case q.Confirm:
+		return "CONFIRM"
+	}
+	return "CHOOSE"
+}
+
+// withWho puts who asks before the words: "linear: Which team?"; the
+// agent's own questions (who "") stay as they are.
+func withWho(who, text string) string {
+	if who == "" {
+		return text
+	}
+	return who + ": " + text
 }
 
 // questionOptions is a field's options in one line: "1 Per order · 2 Per
@@ -55,15 +90,31 @@ func questionOptions(f acp.QuestionField) string {
 // questionRowText is the question as the Inbox's second line says it:
 // "Where should tax be rounded? · 3 options", "3 questions · Which
 // regions first?".
-func questionRowText(a store.Approval) string {
-	fs := a.Question.Fields
-	if len(fs) > 1 {
-		return fmt.Sprintf("%d questions · %s", len(fs), questionText(fs[0]))
+//
+// A question somebody else asks says who: "linear: Which team gets the
+// issue? · 3 options"; a confirmation "linear: Create the issue?"; a page
+// "linear: linear.app".
+func questionRowText(a store.Approval, harness string) string {
+	q, who := a.Question, a.Question.Asker(harness)
+	fs := q.Fields
+	switch {
+	case q.Link != nil:
+		return withWho(who, q.Link.Host)
+	case q.Confirm:
+		return withWho(who, cmp.Or(q.Message, a.Title))
+	case len(fs) > 1:
+		return withWho(who, fmt.Sprintf("%d questions · %s", len(fs), askedText(q)))
 	}
 	if n := len(fs[0].Options); n > 0 {
-		return fmt.Sprintf("%s · %d %s", questionText(fs[0]), n, pluralWord(n, "option"))
+		return withWho(who, fmt.Sprintf("%s · %d %s", askedText(q), n, pluralWord(n, "option")))
 	}
-	return questionText(fs[0])
+	return withWho(who, askedText(q))
+}
+
+// askedText is what the question asks: an MCP server's message above its
+// fields, else the first field's question.
+func askedText(q *acp.Question) string {
+	return cmp.Or(q.Message, questionText(q.Fields[0]))
 }
 
 func questionText(f acp.QuestionField) string {
@@ -257,6 +308,9 @@ func (m *Model) questionKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, flash("this question is no longer open – esc closes", true)
 	}
+	if f.q.Confirm || f.q.Link != nil {
+		return m.questionSyntheticKey(key)
+	}
 	if f.editing {
 		id := f.textID()
 		switch key {
@@ -326,6 +380,30 @@ func (m *Model) questionKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// questionSyntheticKey takes the keys of a confirmation and a page: ↩
+// continues a confirmation; o opens a page and answers; x declines; esc
+// closes the form and the question stays open.
+func (m *Model) questionSyntheticKey(key string) (tea.Model, tea.Cmd) {
+	f := m.qf
+	switch key {
+	case "esc", "q":
+		return m, m.questionClose()
+	case "x":
+		it, _ := m.questionLive()
+		return m, m.questionSkip(it)
+	case "enter":
+		if f.q.Confirm {
+			return m, m.questionSend(map[string]any{}, nil)
+		}
+		return m, flash("o opens the page in your browser and answers – nothing opens on its own", true)
+	case "o":
+		if f.q.Link != nil {
+			return m, m.questionOpenLink()
+		}
+	}
+	return m, nil
+}
+
 // questionStep goes to the previous or next question.
 func (m *Model) questionStep(d int) tea.Cmd {
 	f := m.qf
@@ -368,17 +446,66 @@ func (m *Model) questionNext() tea.Cmd {
 		f.err = err.Error()
 		return nil
 	}
-	id, title := f.approvalID, ""
+	return m.questionSend(answers, nil)
+}
+
+// questionSend answers the open form: accept with the answers (none for a
+// confirmation or a page). before runs first and can stop the answer by
+// returning an error (the browser that did not open).
+func (m *Model) questionSend(answers map[string]any, before func() error) tea.Cmd {
+	f := m.qf
+	id, title, lead := f.approvalID, "", "chose "
+	switch {
+	case f.q.Confirm:
+		lead = "continued"
+	case f.q.Link != nil:
+		lead = "opened "
+	}
 	if it, ok := m.itemByRef(f.ref); ok {
 		title = wsTitle(it.ws)
 	}
 	return func() tea.Msg {
+		if before != nil {
+			if err := before(); err != nil {
+				return flashMsg{err.Error(), true}
+			}
+		}
 		var a store.Approval
 		if err := m.call(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: id, Action: acp.ElicitAccept, Answers: answers}, &a); err != nil {
 			return flashMsg{err.Error(), true}
 		}
-		return questionDoneMsg{text: "chose " + cmp.Or(a.Answer, "nothing") + " – " + title}
+		switch {
+		case f.q.Confirm:
+			return questionDoneMsg{text: lead + " – " + title}
+		case f.q.Link != nil:
+			return questionDoneMsg{text: lead + f.q.Link.Host + " – " + title}
+		}
+		return questionDoneMsg{text: lead + cmp.Or(a.Answer, "nothing") + " – " + title}
 	}
+}
+
+// questionOpenLink is o on a page: it opens the URL in the browser on
+// this machine, and only if that worked answers accept. Nothing opens
+// without the key.
+func (m *Model) questionOpenLink() tea.Cmd {
+	l := m.qf.q.Link
+	open := m.openURL
+	return m.questionSend(map[string]any{}, func() error {
+		if err := open(l.URL); err != nil {
+			return fmt.Errorf("could not open %s: %v", l.URL, err)
+		}
+		return nil
+	})
+}
+
+// openBrowser opens a URL in the person's browser: open on macOS,
+// xdg-open elsewhere.
+func openBrowser(url string) error {
+	opener := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		opener = "open"
+	}
+	return exec.Command(opener, url).Run()
 }
 
 // questionSkip declines the item's question (x, in the form or on the row).
@@ -387,7 +514,11 @@ func (m *Model) questionSkip(it item) tea.Cmd {
 	if !ok {
 		return flash("no question waits here", true)
 	}
-	text := "skipped: " + a.Title + " (" + wsTitle(it.ws) + ")"
+	verb := "skipped"
+	if a.Question.Confirm || a.Question.Link != nil {
+		verb = "declined"
+	}
+	text := verb + ": " + a.Title + " (" + wsTitle(it.ws) + ")"
 	harness := ""
 	if it.session != nil {
 		harness = it.session.Harness
@@ -415,19 +546,41 @@ func (m *Model) questionSkip(it item) tea.Cmd {
 type questionDoneMsg struct{ text string }
 
 // questionBlock is the question in the pane's head: ⏸ Choose and the
-// question, the options in one dim line, the keys.
-func questionBlock(a store.Approval, w int) string {
-	fs := a.Question.Fields
-	block := sSignal.Render("⏸ ") + sBold.Render("Choose") + " " + wrap(questionText(fs[0]), max(1, w-lipgloss.Width("⏸ Choose "))) + "\n"
+// question (who asks before it when it is not the agent), the options in
+// one dim line, the keys. A confirmation reads "⏸ Confirm <message>", a
+// page "⏸ Open a page <host>", each with who asks on the next line.
+func questionBlock(a store.Approval, harness string, w int) string {
+	q := a.Question
+	fs, who := q.Fields, q.Asker(harness)
+	subagent := ""
 	if a.Subagent != "" {
-		block += sDim.Render(truncate("asked by a subagent: "+a.Subagent, w)) + "\n"
+		subagent = sDim.Render(truncate("asked by a subagent: "+a.Subagent, w)) + "\n"
 	}
+	keys := sBold.Render("a answer") + " · x skip · p prompt"
+	switch {
+	case q.Confirm:
+		head := sSignal.Render("⏸ ") + sBold.Render("Confirm") + " " + wrap(cmp.Or(q.Message, a.Title), max(1, w-lipgloss.Width("⏸ Confirm "))) + "\n"
+		if who != "" {
+			head += sDim.Render(truncate(who+" asks", w)) + "\n"
+		}
+		return head + subagent + sBold.Render("a answer") + " · x decline · p prompt"
+	case q.Link != nil:
+		head := sSignal.Render("⏸ ") + sBold.Render("Open a page") + " " + sBold.Render(q.Link.Host) + "\n"
+		head += sDim.Render(truncate(withWho(who, q.Message), w)) + "\n"
+		return head + subagent + sBold.Render("a open") + " · x decline · p prompt"
+	}
+	lead := ""
+	if who != "" {
+		lead = who + " asks: "
+	}
+	block := sSignal.Render("⏸ ") + sBold.Render("Choose") + " " + sDim.Render(lead) +
+		wrap(askedText(q), max(1, w-lipgloss.Width("⏸ Choose "+lead))) + "\n" + subagent
 	line := questionOptions(fs[0])
 	if len(fs) > 1 {
 		line = fmt.Sprintf("%d questions · ", len(fs)) + line
 	}
 	block += sDim.Render(truncate(line, w)) + "\n"
-	return block + sBold.Render("a answer") + " · x skip · p prompt"
+	return block + keys
 }
 
 // questionView is the form, w by h, in the pane's place.
@@ -437,13 +590,36 @@ func (m *Model) questionView(w, h int) string {
 		return ""
 	}
 	it, open := m.questionLive()
-	title := sBold.Render("Choose") + sDim.Render(" · "+wsTitle(it.ws))
+	word := "Choose"
+	switch {
+	case f.q.Confirm:
+		word = "Confirm"
+	case f.q.Link != nil:
+		word = "Open a page"
+	}
+	title := sBold.Render(word) + sDim.Render(" · "+wsTitle(it.ws))
 	out := []string{truncate(title, w)}
 	if !open {
 		return fit(strings.Join(append(out, "", sDim.Render("this question is no longer open – esc closes")), "\n"), w, h)
 	}
+	who := askLine(&f.q, f.harness)
+	if f.q.Confirm || f.q.Link != nil {
+		out = append(out, truncate(sDim.Render(who), w), "")
+		out = append(out, strings.Split(wrap(f.q.Message, w), "\n")...)
+		if l := f.q.Link; l != nil {
+			out = append(out, "", truncate("host   "+sBold.Render(l.Host), w))
+			out = append(out, hardWrapped("link   ", l.URL, w)...)
+			out = append(out, "", truncate(sDim.Render("opens in your browser; nothing opens on its own"), w))
+			if m.machine.known && m.remote() {
+				out = append(out, strings.Split(sDim.Render(wrap("over ssh: the page reports back to "+m.hostWords()+", not here", w)), "\n")...)
+			}
+		}
+		if f.err != "" {
+			out = append(out, "", sAccent.Render(truncate(f.err, w)))
+		}
+		return fit(strings.Join(out, "\n"), w, h)
+	}
 	fl := f.field()
-	who := agentName(f.harness) + " asks"
 	switch {
 	case fl.Required:
 		out = append(out, truncate(sDim.Render(who+" · ")+sBold.Render("answer needed"), w))
@@ -468,7 +644,16 @@ func (m *Model) questionView(w, h int) string {
 		out = append(out, truncate(strings.Join(parts, " "), w))
 	}
 	out = append(out, "")
-	head := sBold.Render(questionText(fl))
+	if f.q.Message != "" { // an MCP server's words above its fields
+		out = append(out, strings.Split(wrap(sBold.Render(f.q.Message), w), "\n")...)
+		out = append(out, "")
+	}
+	head := questionText(fl)
+	if f.q.Message != "" {
+		head = sDim.Render(head)
+	} else {
+		head = sBold.Render(head)
+	}
 	if fl.Kind == acp.FieldMulti {
 		head += sDim.Render(" pick any")
 	}
@@ -543,6 +728,36 @@ func (m *Model) questionView(w, h int) string {
 	return fit(strings.Join(out, "\n"), w, h)
 }
 
+// askLine is the form's second line, who asks: "linear asks · MCP
+// server", "an MCP server asks", "Claude Code asks".
+func askLine(q *acp.Question, harness string) string {
+	who := q.Asker(harness)
+	switch {
+	case q.From == acp.QuestionFromMCP && q.Server != "":
+		return who + " asks · MCP server"
+	case who == "":
+		return agentName(harness) + " asks"
+	}
+	return who + " asks"
+}
+
+// hardWrapped lays a label and a string without spaces (a URL) on as many
+// rows as w takes, the rows after the first under the text.
+func hardWrapped(label, text string, w int) []string {
+	room := max(1, w-lipgloss.Width(label))
+	var out []string
+	for r := []rune(text); len(r) > 0; {
+		n := min(room, len(r))
+		lead := label
+		if len(out) > 0 {
+			lead = strings.Repeat(" ", lipgloss.Width(label))
+		}
+		out = append(out, lead+string(r[:n]))
+		r = r[n:]
+	}
+	return out
+}
+
 // answered: the field has an answer in the form.
 func (f *questionForm) answered(fl acp.QuestionField) bool {
 	if len(f.picks[fl.ID]) > 0 || strings.TrimSpace(f.texts[fl.ID]) != "" {
@@ -556,6 +771,12 @@ func (m *Model) questionFoot() (keys, nav []string) {
 	f := m.qf
 	if f == nil {
 		return nil, nil
+	}
+	switch {
+	case f.q.Confirm:
+		return []string{"↩ continue"}, []string{"x decline", "esc close, it stays open"}
+	case f.q.Link != nil:
+		return []string{"o open in the browser and answer"}, []string{"x decline", "esc close, it stays open"}
 	}
 	fl := f.field()
 	send := "↩ send"
@@ -591,19 +812,89 @@ func (m *Model) questionFoot() (keys, nav []string) {
 }
 
 // questionTrailLine is a question in the trail once it closed (board
-// 931): "Chose Per order · Where should tax be rounded?" with the answer
-// in bold, "Skipped · …", "Withdrawn · …" dim.
-func questionTrailLine(decision, answer, question string) string {
+// 931, 937): "Chose Per order · Where should tax be rounded?" with the
+// answer in bold, "Skipped · …", "Withdrawn · …" dim. Somebody else's
+// question says who asks ("Chose eu · linear: Which region?"); a
+// confirmation reads "Continued · linear: Create the issue?" or
+// "Declined · …", a page "Opened linear.app · waiting for the page" until
+// the page reports it is done.
+func questionTrailLine(decision, answer, question string, ask *attention.EntryAsk, harness string) string {
+	var who string
+	if ask != nil {
+		q := acp.Question{From: ask.From, Server: ask.Server}
+		who = q.Asker(harness)
+	}
+	what := withWho(who, question)
+	kind := ""
+	if ask != nil {
+		kind = ask.Kind
+	}
 	switch decision {
 	case attention.DecisionAnswered:
-		if answer == "" || answer == question {
-			return "Chose" + sDim.Render(" · "+question)
+		switch kind {
+		case attention.AskConfirm:
+			return "Continued" + sDim.Render(" · "+what)
+		case attention.AskLink:
+			host, wait := strings.CutPrefix(answer, "opened ")
+			host, waiting := strings.CutSuffix(host, ", waiting for the page")
+			if !wait {
+				host = ask.Host
+			}
+			line := "Opened " + sBold.Render(cmp.Or(host, ask.Host))
+			if waiting {
+				return line + sDim.Render(" · waiting for the page")
+			}
+			return line
 		}
-		return "Chose " + sBold.Render(answer) + sDim.Render(" · "+question)
+		if answer == "" || answer == question {
+			return "Chose" + sDim.Render(" · "+what)
+		}
+		return "Chose " + sBold.Render(answer) + sDim.Render(" · "+what)
 	case attention.DecisionDeclined:
-		return sDim.Render("Skipped · " + question)
+		switch kind {
+		case attention.AskConfirm:
+			return sDim.Render("Declined · " + what)
+		case attention.AskLink:
+			return sDim.Render("Declined · " + withWho(who, ask.Host))
+		}
+		return sDim.Render("Skipped · " + what)
 	case attention.DecisionWithdrawn:
-		return sDim.Render("Withdrawn · " + question)
+		return sDim.Render("Withdrawn · " + what)
 	}
-	return sDim.Render("Not answered · " + question)
+	return sDim.Render("Not answered · " + what)
+}
+
+// questionAskWords is an open question's line in the trail: "Choose
+// <question>", "Confirm linear: <message>", "Open a page linear: <host>".
+func questionAskWords(ask *attention.EntryAsk, harness, question string) string {
+	who, verb := "", "Choose "
+	if ask != nil {
+		q := acp.Question{From: ask.From, Server: ask.Server}
+		who = q.Asker(harness)
+		switch ask.Kind {
+		case attention.AskConfirm:
+			verb = "Confirm "
+		case attention.AskLink:
+			verb, question = "Open a page ", ask.Host
+		}
+	}
+	return verb + withWho(who, question)
+}
+
+// pairLinks takes ", waiting for the page" off the answer to a page whose
+// "the page is done" line follows it in the same entries: each done line
+// pairs with the latest answer before it still waiting.
+func pairLinks(entries []attention.Entry) {
+	const waiting, done = ", waiting for the page", ": the page is done"
+	var open []int
+	for i, e := range entries {
+		switch {
+		case e.Kind == attention.KindDecision && e.ToolKind == attention.ToolKindQuestion && strings.HasSuffix(e.Text, waiting):
+			open = append(open, i)
+		case e.Kind == attention.KindSystem && strings.HasSuffix(e.Text, done) && len(open) > 0:
+			j := open[len(open)-1]
+			open = open[:len(open)-1]
+			entries[j].Text = strings.TrimSuffix(entries[j].Text, waiting)
+		}
+	}
 }

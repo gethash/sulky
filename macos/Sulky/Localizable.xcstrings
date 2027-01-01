@@ -440,6 +440,18 @@
         }
       }
     },
+    "%@ asks": {
+      "comment": "Question card head: who asks; %@ is an MCP server's name or the harness's",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fragt"
+          }
+        }
+      }
+    },
     "%@ asks before edits and commands (approvals = “ask”) – start it in plan or ask on its card": {
       "comment": "Start All sheet: the project asks first and the agent asked for Edits or Auto",
       "extractionState": "manual",
@@ -460,6 +472,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ fragt nach einem Passwort"
+          }
+        }
+      }
+    },
+    "%@ asks you to open %@: %@": {
+      "comment": "Notification: an MCP server asks you to open a page; who, its host, what",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bittet dich, %@ zu öffnen: %@"
+          }
+        }
+      }
+    },
+    "%@ asks: %@": {
+      "comment": "Notification: an MCP server or the harness asks; who, what",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fragt: %@"
           }
         }
       }
@@ -2680,6 +2716,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@: nichts heute"
+          }
+        }
+      }
+    },
+    "%@: the page is done": {
+      "comment": "Transcript: an MCP server's page was finished (a sign-in); %@ is the server",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: die Seite ist fertig"
           }
         }
       }
@@ -9181,6 +9229,18 @@
         }
       }
     },
+    "Continued": {
+      "comment": "Tool line: a confirmation answered with Continue",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortgesetzt"
+          }
+        }
+      }
+    },
     "Conversation Only": {
       "comment": "Rewind sheet",
       "extractionState": "manual",
@@ -9748,6 +9808,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorgeschlagenen Workspace ablehnen?"
+          }
+        }
+      }
+    },
+    "Declined": {
+      "comment": "Tool line: a confirmation or a page to open turned down",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgelehnt"
           }
         }
       }
@@ -12334,6 +12406,18 @@
         }
       }
     },
+    "Link to %@.": {
+      "comment": "VoiceOver: a page an MCP server asks you to open",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link zu %@."
+          }
+        }
+      }
+    },
     "List": {
       "comment": "Subagents popover: the view as a tree (capsule List | Timeline)",
       "extractionState": "manual",
@@ -12603,6 +12687,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ wird angesehen: was darauf läuft, ob sulky da ist, ob Dienste nach dem Abmelden bleiben. Auf %2$@ ändert sich nichts."
+          }
+        }
+      }
+    },
+    "MCP server": {
+      "comment": "Question card head: the asker is an MCP server",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP-Server"
           }
         }
       }
@@ -14579,6 +14675,18 @@
         }
       }
     },
+    "Open a Page": {
+      "comment": "Question card label: an MCP server asks you to open a page",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite öffnen"
+          }
+        }
+      }
+    },
     "Open a file by a few letters": {
       "comment": "Files: ⌘P field",
       "extractionState": "manual",
@@ -14766,6 +14874,18 @@
         }
       }
     },
+    "Opened %@": {
+      "comment": "Tool line: a page an MCP server asked for was opened; %@ is its host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ geöffnet"
+          }
+        }
+      }
+    },
     "Opened a pull request": {
       "comment": "Tool line: sulky's pull_request opened one",
       "extractionState": "manual",
@@ -14838,6 +14958,18 @@
         }
       }
     },
+    "Opens in your browser. sulky waits for the page to say it is done.": {
+      "comment": "Question card: a page to open",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet sich in deinem Browser. sulky wartet, bis die Seite fertig meldet."
+          }
+        }
+      }
+    },
     "Opens the Usage window": {
       "comment": "Sidebar foot for VoiceOver",
       "extractionState": "manual",
@@ -14858,6 +14990,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öffnet den Diff von Turn %lld im Diff-Fenster"
+          }
+        }
+      }
+    },
+    "Open…": {
+      "comment": "Board card and peek: open the workspace on the page an MCP server asks you to open",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen…"
           }
         }
       }
@@ -21072,6 +21216,18 @@
         }
       }
     },
+    "The daemon runs on %@: this sign-in reports back to %@, not to this Mac. It may not finish when opened here.": {
+      "comment": "Question card: a page to open while the daemon runs on another machine; the machine twice",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Daemon läuft auf %@: Diese Anmeldung meldet sich bei %@ zurück, nicht bei diesem Mac. Sie wird womöglich nicht fertig, wenn du sie hier öffnest."
+          }
+        }
+      }
+    },
     "The daemon runs on this Mac. With an external daemon the key goes to that machine's keychain.": {
       "comment": "Settings › Harnesses: sheet note",
       "localizations": {
@@ -21681,6 +21837,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Datei ist nicht mehr im Workspace"
+          }
+        }
+      }
+    },
+    "This page's address is no web link": {
+      "comment": "Question card: a page to open that sulky will not open",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Adresse dieser Seite ist kein Web-Link"
           }
         }
       }
@@ -24265,6 +24433,18 @@
         }
       }
     },
+    "an MCP server": {
+      "comment": "Question card, row, transcript: an MCP server whose name sulky does not know; “… asks” follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein MCP-Server"
+          }
+        }
+      }
+    },
     "an agent mid-turn or an open approval keeps its workspace": {
       "comment": "Prune sheet: what the checkbox leaves alone",
       "extractionState": "manual",
@@ -25800,6 +25980,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "config.toml, Transkripte, Logs – lässt sich nicht rückgängig machen"
+          }
+        }
+      }
+    },
+    "confirm": {
+      "comment": "Notification subtitle: an MCP server or the harness asks for a yes; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bestätigen"
           }
         }
       }
@@ -30404,6 +30596,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "offen"
+          }
+        }
+      }
+    },
+    "open a page": {
+      "comment": "Notification subtitle: an MCP server asks you to open a page; the project follows",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite öffnen"
           }
         }
       }
@@ -35550,6 +35754,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "warte auf das Netzwerk – deine Agenten laufen auf %@ weiter"
+          }
+        }
+      }
+    },
+    "waiting for the page": {
+      "comment": "Tool line: the opened page has not reported that it is done",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf die Seite"
           }
         }
       }

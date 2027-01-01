@@ -123,7 +123,11 @@ struct PeekPanel: View {
     private func head(_ e: InboxEntry) -> some View {
         let session = model.row(for: e.workspace)?.session
         var meta = [e.projectName, "\(String(localized: StateStyle(e.state).word)) \(age(since: e.since))"]
-        if let q = openQuestion(e) { meta[1] = String(localized: "asked \(age(since: q.requestedAt)) ago", comment: "Approval card") }
+        if let q = openQuestion(e) {
+            meta[1] = String(localized: "asked \(age(since: q.requestedAt)) ago", comment: "Approval card")
+            // Who asks, as the card's head says it (board 319).
+            if let asks = q.question.flatMap({ QuestionAsker($0).head(harness: e.harness) }) { meta.insert(asks.plain, at: 2) }
+        }
         if let s = session {
             meta.append(harnessName(s.harness))
             if !s.modelName.isEmpty { meta.append(s.modelName) }
@@ -153,7 +157,7 @@ struct PeekPanel: View {
             case "execute": return String(localized: "run a command", comment: "Peek: the compact head's ask")
             case "edit": return String(localized: "edit a file", comment: "Peek: the compact head's ask")
             case "switch_mode": return String(localized: "approve plan", comment: "Peek: the compact head's ask")
-            case "question": return a.question.map { Ask.questionSummary($0) } ?? stripGlyph(a.title)
+            case "question": return a.question.map { Ask.questionAsk($0, harness: e.harness) } ?? stripGlyph(a.title)
             default: return stripGlyph(a.title.isEmpty ? a.toolKind : a.title)
             }
         }
@@ -220,10 +224,23 @@ struct PeekPanel: View {
             if a.toolKind == "switch_mode", let plan = model.plan(for: e.workspace) {
                 planAsk(plan)
             } else if a.isQuestion, let q = a.question {
-                if AppModel.peekCarriesCard(a), let f = q.fields.first {
-                    QuestionHeader(field: f, isMulti: f.kind == QuestionDraft.Kind.multi)
-                } else {
-                    questionAsk(q)
+                let asker = QuestionAsker(q)
+                switch asker.kind {
+                case .confirm:
+                    QuestionMessage(text: asker.subject(question: a.title), medium: false)
+                case .link:
+                    // The page itself opens only from the card in the
+                    // workspace, where the URL can be read (board 319).
+                    if !asker.message.isEmpty { QuestionMessage(text: asker.message) }
+                    Label { Text(verbatim: asker.host).foregroundStyle(Palette.ink) } icon: { Image(systemName: "globe").foregroundStyle(Palette.dim) }
+                        .accessibilityIdentifier("peek.host")
+                case .choose:
+                    if !asker.message.isEmpty, asker.message != q.fields.first.map(QuestionForm.text(of:)) { QuestionMessage(text: asker.message) }
+                    if AppModel.peekCarriesCard(a), let f = q.fields.first {
+                        QuestionHeader(field: f, isMulti: f.kind == QuestionDraft.Kind.multi)
+                    } else {
+                        questionAsk(q)
+                    }
                 }
             } else {
                 ApprovalSubject(approval: a, maxValue: 120)
@@ -310,7 +327,16 @@ struct PeekPanel: View {
         @Bindable var peek = peek
         let keys = model.settings.singleKeyShortcuts
         if let a = e.approvals.first(where: \.isOpen) {
-            if AppModel.peekCarriesCard(a) {
+            if AppModel.peekCarriesCard(a), a.question?.confirm == true {
+                // A confirmation answers in place (board 319).
+                CardActions(actions: [
+                    CardAction(title: LocalizedStringResource("Decline", comment: "Question card: turn down a confirmation or a page to open"), key: "x", identifier: "peek.decline", leads: true) {
+                        Task { await peek.skip(model) }
+                    },
+                    CardAction(title: LocalizedStringResource("Continue", comment: "Question card: go on with what the MCP server or the harness asked"), key: "↩", role: .primary,
+                               identifier: "peek.continue") { Task { await peek.answer(model, open: false) } },
+                ], showKeys: keys)
+            } else if AppModel.peekCarriesCard(a) {
                 // One question: the peek carries the card (board 318).
                 let d = model.draft(for: a)
                 QuestionForm(approval: a, showKeys: keys) { Task { await peek.answer(model, open: false) } }
@@ -322,13 +348,18 @@ struct PeekPanel: View {
                 ], showKeys: keys)
             } else if a.isQuestion {
                 // Several questions or a preview column: Answer… opens the
-                // workspace on the card.
+                // workspace on the card; so does Open… for a page, which
+                // never opens the link itself (board 319).
+                let page = a.question?.link != nil
                 CardActions(actions: [
-                    CardAction(title: LocalizedStringResource("Skip", comment: "Card reply, question card: skip the agent's question"), key: "x", identifier: "peek.skip", leads: true) {
+                    CardAction(title: page ? LocalizedStringResource("Decline", comment: "Question card: turn down a confirmation or a page to open")
+                                           : LocalizedStringResource("Skip", comment: "Card reply, question card: skip the agent's question"),
+                               key: "x", identifier: "peek.skip", leads: true) {
                         Task { await peek.skip(model) }
                     },
-                    CardAction(title: LocalizedStringResource("Answer…", comment: "Row menu, Peek, Board card: open the workspace on the agent's question"), key: "↩", role: .primary,
-                               identifier: "peek.answer") { openSession(e) },
+                    CardAction(title: page ? LocalizedStringResource("Open…", comment: "Board card and peek: open the workspace on the page an MCP server asks you to open")
+                                           : LocalizedStringResource("Answer…", comment: "Row menu, Peek, Board card: open the workspace on the agent's question"),
+                               key: "↩", role: .primary, identifier: page ? "peek.openPage" : "peek.answer") { openSession(e) },
                 ], showKeys: keys)
             } else if model.canQuickDecide(a, Decision.allowOnce) {
                 CardActions(actions: [

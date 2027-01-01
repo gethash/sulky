@@ -181,6 +181,7 @@ path = %q
 	sulky("s", "prompt", "web/feat", "QUESTION")
 	testenv.Eventually(t, 10*time.Second, "question", func() bool { return session("web/feat").State == "needs_approval" })
 	sulky("answer")
+	sulky("inbox") // a question points at sulky answer, not approve
 	sulky("answer", approvals()[0].ID, "2", "--other", "darker")
 	testenv.Eventually(t, 10*time.Second, "answer", func() bool { return strings.HasPrefix(session("web/feat").LastSummary, "answer: ") })
 	testenv.Eventually(t, 10*time.Second, "turn end", func() bool { return session("web/feat").State == "awaiting_input" })

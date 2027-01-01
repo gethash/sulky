@@ -107,7 +107,7 @@ Where: `internal/daemon/`
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
 - `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`), reclaim after a shim killed mid-turn, a setup that ended while the daemon was down (`TestSetupEndedWhileDaemonDown`, `TestSetupEndedAfterLinger`)
-- `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky declines, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
+- `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky cancels, who asks (an MCP server, the harness), a yes/no, a link and its page done, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
@@ -437,9 +437,10 @@ Where: `internal/tui/`
   - `outline_test.go`
   - `gallery_outline_test.go`: board 930
 - `plan.go` – `i`, the plan pager
-- `question.go` – a question with choices (board 931): `⏸ Choose` in the pane and CHOOSE in the Inbox, `a`'s form in the pane's place (digits, space, `o` free text, `←/→` between questions, `↩` sends with `approval.answer`), `x` skips, the trail's `Chose …`/`Skipped …` lines:
+- `question.go` – a question with choices (board 931): `⏸ Choose` in the pane and CHOOSE in the Inbox, `a`'s form in the pane's place (digits, space, `o` free text, `←/→` between questions, `↩` sends with `approval.answer`), `x` skips, the trail's `Chose …`/`Skipped …` lines. An MCP server's or Claude Code's own ask says who asks (board 937): a confirmation (`CONFIRM`, `↩` continues, `x` declines) and a page to open (`OPEN PAGE`, `o` opens it through `Model.openURL` and answers):
   - `question_test.go`
   - `gallery_questions_test.go`: board 931
+  - `gallery_ask_test.go`: board 937 (who asks, confirmation, page, the trail after)
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
   - `gallery_toolout_test.go`: board 912
@@ -556,7 +557,7 @@ Where: `internal/acp/acptest/`, `internal/forge/forgetest/`
 - `fakeagent/main.go` – driven by prompt keywords ([testing.md](testing.md#the-fake-agent))
 - `fakeagent/replay.go` and `fakeagent/replay/*.json` – the `REPLAY:<name>` scripts (embedded)
 - `fakeagent/serve.go` – `fakeagent serve`, a dev server for run scripts
-- `mcpecho/main.go` – a one-tool MCP server
+- `mcpecho/main.go` – a test MCP server: `whoami`, and `ask {variant}`, which asks its client with MCP `elicitation/create` (flat, nested, empty, url)
 - `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating or reading a pull request, oversized compares)
 - `fakegh/main.go` – the same as a process
 
@@ -585,7 +586,7 @@ Where: `internal/live/`
   - `TestClaudeLongWait`, `TestCodexLongWait`
 - `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`
 - `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open
-- `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`
+- `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`; Claude with mcpecho as MCP server "echo": its form, its yes/no and its link (`elicitation/complete`)
 
 Tests: `make live`, `make live-long`
 
@@ -712,6 +713,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `PlanCardKeys.swift` – where the Approve Plan card's Space and `1`–`4` are heard: at once, if nothing else used them, or never, by what has the keys
   - `QuestionDraft.swift` – the answers to an agent's question with choices (board 317): picks and toggles, the keyboard row, the Other text, required questions, steps, the answers `approval.answer` takes; `QuestionKeys`, the card's `1`–`9`, ↑/↓, Space, ⇥, ↩ and `x`
   - `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands
+  - `QuestionAsker.swift` – who asks a question and what for (board 319): the agent, an MCP server (named or not) or the harness; choose, confirm or link; the row's subject; “Opened <host>” and “<who>: the page is done” read from the transcript and paired; the askers of closed questions from `Entry.ask`
   - `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask
   - `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries
   - `PlanGroups.swift` – model groups
@@ -850,6 +852,7 @@ Where: `macos/Sulky/Model/`
 - `SessionModel.swift`
 - `ToolOutputs.swift` – the opened tool calls and their fetched output (`session.tool_output`), per session
 - `Said.swift` – daemon messages localized
+- `QuestionWords.swift` – the localized words of board 319: “<who> asks”, Confirm, Open a Page, the link hint (local and remote), the transcript's Opened/Continued/Declined lines
 - `Approvals.swift`
 - `Triage.swift`
 - `PeekModel.swift`
@@ -1059,7 +1062,7 @@ Tests:
   - `Fixtures.swift` – the boards' data
   - `*Scenes.swift` – by topic:
     - `PlanReaderScenes.swift` – the Plan window
-    - `QuestionScenes.swift` – boards 317 and 318: the question card in its states, its transcript lines, the inbox rows
+    - `QuestionScenes.swift` – boards 317, 318 and 319: the question card in its states (also from an MCP server, a yes/no and a page to open), its transcript lines, the inbox rows
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)

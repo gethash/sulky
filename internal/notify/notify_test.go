@@ -456,10 +456,72 @@ func TestComposeQuestion(t *testing.T) {
 		t.Errorf("actions %v titles %v", msg.Actions, msg.ActionTitles)
 	}
 
-	f.st.Apply(store.Apply{SessionID: "t", Opened: []store.Approval{{ID: "t:3", SessionID: "t", RequestSeq: 3, RPCID: "0", ToolKind: "question",
-		Title: "Which colour? (+1)", Question: &acp.Question{Fields: []acp.QuestionField{{ID: "a", Kind: acp.FieldChoice, Options: opts}, {ID: "b", Kind: acp.FieldText}}}}}})
-	if msg := n.compose(ws, store.Session{ID: "t", State: attention.NeedsApproval}); len(msg.Actions) != 0 {
+	if err := f.st.CreateSession(store.Session{ID: "t", WorkspaceID: "w", Harness: "h", AuthMode: "provider", Driver: "sulky", State: attention.NeedsApproval}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Apply(store.Apply{SessionID: "t", Opened: []store.Approval{{ID: "t:3", SessionID: "t", RequestSeq: 3, RPCID: "0", ToolKind: "question",
+		Title: "Which colour? (+1)", Question: &acp.Question{Fields: []acp.QuestionField{{ID: "a", Kind: acp.FieldChoice, Options: opts}, {ID: "b", Kind: acp.FieldText}}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if msg := n.compose(ws, store.Session{ID: "t", State: attention.NeedsApproval}); len(msg.Actions) != 0 || msg.Short != "choose" {
 		t.Errorf("two questions get buttons: %v", msg.Actions)
+	}
+
+	// A page to open: its host in the body, no button that would accept
+	// without opening it.
+	if err := f.st.CreateSession(store.Session{ID: "u", WorkspaceID: "w", Harness: "h", AuthMode: "provider", Driver: "sulky", State: attention.NeedsApproval}); err != nil {
+		t.Fatal(err)
+	}
+	link, _ := acp.ParseQuestion(acp.ElicitationParams{Mode: "url", Message: "Sign in to mcpecho to continue.", URL: "https://example.com/login"})
+	if err := f.st.Apply(store.Apply{SessionID: "u", Opened: []store.Approval{{ID: "u:4", SessionID: "u", RequestSeq: 4, RPCID: "0", ToolKind: "question",
+		Title: "Sign in to mcpecho to continue.", Question: link}}}); err != nil {
+		t.Fatal(err)
+	}
+	if msg := n.compose(ws, store.Session{ID: "u", State: attention.NeedsApproval}); len(msg.Actions) != 0 ||
+		msg.Body != "an MCP server asks you to open example.com: Sign in to mcpecho to continue.\nsulky answer u:4" || msg.Short != "open a page" ||
+		len(msg.Lines) != 1 || msg.Lines[0].ID != say.QuestionLink || msg.Lines[0].Args["host"] != "example.com" ||
+		msg.Lines[0].Args["message"] != "Sign in to mcpecho to continue." || msg.Lines[0].Args["who"] != "an MCP server" {
+		t.Errorf("link: %q actions %v lines %+v", msg.Body, msg.Actions, msg.Lines)
+	}
+
+	// Somebody else asks: the body and the line name who; a confirmation
+	// gets a Continue button, a page none.
+	ask := func(id string, q *acp.Question, harness string) Notification {
+		t.Helper()
+		if err := f.st.CreateSession(store.Session{ID: id, WorkspaceID: "w", Harness: harness, AuthMode: "provider", Driver: "sulky", State: attention.NeedsApproval}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.Apply(store.Apply{SessionID: id, Opened: []store.Approval{{ID: id + ":1", SessionID: id, RequestSeq: 1, RPCID: "0", ToolKind: "question",
+			Title: q.Text(), Question: q}}}); err != nil {
+			t.Fatal(err)
+		}
+		return n.compose(ws, store.Session{ID: id, Harness: harness, State: attention.NeedsApproval})
+	}
+	mcp := ask("m1", &acp.Question{From: acp.QuestionFromMCP, Server: "linear", Message: "Which team?", Fields: []acp.QuestionField{{ID: "team", Kind: acp.FieldChoice, Options: opts}}}, "claude")
+	if mcp.Short != "choose" || mcp.Body != "linear asks: Which team?\nsulky answer m1:1" || len(mcp.Lines) != 1 ||
+		mcp.Lines[0].ID != say.QuestionAsked || mcp.Lines[0].Args["who"] != "linear" || mcp.Lines[0].Args["question"] != "Which team?" ||
+		!slices.Equal(mcp.Actions, []string{"answer:0", "answer:1"}) {
+		t.Errorf("mcp choice: %+v", mcp)
+	}
+	conf, _ := acp.ParseQuestion(acp.ElicitationParams{Message: "Create the issue?", RequestedSchema: []byte(`{"type":"object","properties":{}}`)})
+	conf.From, conf.Server = acp.QuestionFromMCP, "linear"
+	c := ask("m2", conf, "claude")
+	if c.Short != "confirm" || c.Body != "linear asks: Create the issue?\nsulky answer m2:1" || len(c.Lines) != 1 ||
+		c.Lines[0].ID != say.QuestionConfirm || c.Lines[0].Args["message"] != "Create the issue?" || c.Lines[0].Args["who"] != "linear" ||
+		!slices.Equal(c.Actions, []string{"answer:0"}) || c.ActionTitles["answer:0"] != "Continue" {
+		t.Errorf("confirm: %+v", c)
+	}
+	conf2, _ := acp.ParseQuestion(acp.ElicitationParams{Message: "Continue?", RequestedSchema: []byte(`{"type":"object","properties":{}}`)})
+	conf2.From = acp.QuestionFromHarness
+	if c := ask("m3", conf2, "claude"); c.Body != "Claude Code asks: Continue?\nsulky answer m3:1" || c.Lines[0].Args["who"] != "Claude Code" {
+		t.Errorf("harness confirm: %+v", c)
+	}
+	page, _ := acp.ParseQuestion(acp.ElicitationParams{Mode: "url", Message: "Sign in to linear.", URL: "https://linear.app/oauth"})
+	page.From, page.Server = acp.QuestionFromMCP, "linear"
+	if l := ask("m4", page, "claude"); len(l.Actions) != 0 || l.Short != "open a page" ||
+		l.Body != "linear asks you to open linear.app: Sign in to linear.\nsulky answer m4:1" ||
+		l.Lines[0].ID != say.QuestionLink || l.Lines[0].Args["who"] != "linear" {
+		t.Errorf("mcp link: %+v", l)
 	}
 }
 

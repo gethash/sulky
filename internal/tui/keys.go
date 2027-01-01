@@ -231,10 +231,10 @@ var keyTable = []keyRow{
 	{show: "1–9", keys: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "pick that option; in a multiple choice, toggle it", foot: "1–9 pick"},
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "move the cursor line over the options", foot: "↑/↓ move"},
 	{show: "space", keys: []string{"space"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "pick the option under the cursor; in a multiple choice, toggle it", foot: "space toggle"},
-	{show: "o", keys: []string{"o"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "type your own answer or a note (the question's free text; ↩ or esc ends typing)", foot: "o other"},
+	{show: "o", keys: []string{"o"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "type your own answer or a note (the question's free text; ↩ or esc ends typing); on a page to open: open it in the browser and answer", foot: "o other"},
 	{show: "h/l ←/→", keys: []string{"h", "l", "left", "right"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the previous / next question, when the agent asks several", foot: "←/→ question"},
-	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the next question; after the last, send the answers (a required question waits for its answer)", foot: "↩ send"},
-	{show: "x", keys: []string{"x"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "skip the whole request: the agent hears you did not answer (OpenCode then ends its turn)", foot: "x skip"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the next question; after the last, send the answers (a required question waits for its answer); on a confirmation: continue", foot: "↩ send"},
+	{show: "x", keys: []string{"x"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "skip the whole request: the agent hears you did not answer (OpenCode then ends its turn); on a confirmation or a page: decline", foot: "x skip"},
 	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "close the form; the question stays open", foot: "esc close"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "the prompt to go back before; then what goes back", foot: "↑/↓ prompt"},

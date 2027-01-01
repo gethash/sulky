@@ -132,7 +132,7 @@ func (e *liveEnv) checkHeld(id string, call attention.SulkyCall, status string, 
 	e.denyAll(id) // no second wait: the turn ends with the agent's word
 }
 
-// buildMCPEcho builds the repo's mcpecho test server (one tool, whoami,
+// buildMCPEcho builds the repo's mcpecho test server (tools whoami and ask,
 // logging its calls to $MCP_LOG) and returns its path.
 func buildMCPEcho(t *testing.T) string {
 	t.Helper()

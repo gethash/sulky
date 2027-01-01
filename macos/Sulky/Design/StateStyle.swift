@@ -61,12 +61,14 @@ struct StateStyle {
     }
 
     /// The ask label of an approval: Approve plan for Claude's plan exit.
-    static func askLabel(state: String, toolKind: String = "") -> LocalizedStringResource? {
+    static func askLabel(state: String, toolKind: String = "", question: Question? = nil) -> LocalizedStringResource? {
         if state == SessionState.needsApproval, toolKind == "switch_mode" {
             return LocalizedStringResource("Approve plan", comment: "Ask label: the agent asks to leave plan mode")
         }
-        // “Question” is the cyan waiting state's word (board 318).
+        // “Question” is the cyan waiting state's word (board 318); a
+        // confirmation and a page to open have words of their own (board 319).
         if state == SessionState.needsApproval, toolKind == "question" {
+            if let question { return QuestionAsker(question).label }
             return LocalizedStringResource("Choose", comment: "Ask label: the agent asks a question with choices")
         }
         return StateStyle(state).ask

@@ -203,6 +203,16 @@ import SwiftUI
         return out
     }
 
+    /// Who asked each question and which opened pages are done (board 319),
+    /// for the lines of their decisions: the transcript's permission entries
+    /// say it (closed questions too); an open approval's question adds the
+    /// message.
+    var questionLines: QuestionLines {
+        var askers = QuestionAsker.askers(entries: entries)
+        for a in approvals { if let q = a.question { askers[a.requestSeq] = QuestionAsker(q) } }
+        return QuestionLines(askers: askers, finished: QuestionAsker.finishedPages(entries: entries, askers: askers), harness: session?.harness ?? "")
+    }
+
     /// The ring's stops while the session can change them (not handed off,
     /// not ended); empty for a daemon without stops.
     var stops: [Stop] {

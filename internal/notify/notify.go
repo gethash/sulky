@@ -10,6 +10,7 @@ package notify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -524,16 +525,46 @@ func (n *Notifier) forget(sessionID string) {
 	delete(n.local, sessionID)
 }
 
-// composeQuestion words the notification of a question (board 318): the
-// question, and a button per option where it is one single choice of at
-// most three options; any other form is answered in sulky.
-func composeQuestion(msg *Notification, a store.Approval) {
+// composeQuestion words the notification of a question (board 318, 937):
+// the question, and a button per option where it is one single choice of
+// at most three options; any other form is answered in sulky. An MCP
+// server's or the harness's question says who asks. A confirmation gets a
+// Continue button (declining is in sulky); a page to open gets no button:
+// the person opens it from sulky, where its host shows, and only then
+// accepts.
+func composeQuestion(msg *Notification, a store.Approval, harness string) {
+	q := a.Question
+	who := q.Asker(harness)
 	msg.Short = "choose"
 	msg.Tags = []string{"question"}
-	msg.Body = "Choose: " + a.Title + "\nsulky answer " + a.ID
-	msg.Lines = []say.Message{*say.New(say.QuestionAsked, "question", a.Title)}
 	msg.ApprovalID = a.ID
-	if f := a.Question.Fields; len(f) == 1 && f[0].Kind == acp.FieldChoice && len(f[0].Options) <= 3 {
+	hint := "\nsulky answer " + a.ID
+	switch {
+	case q.Link != nil:
+		text := cmp.Or(q.Message, a.Title)
+		msg.Short = "open a page"
+		msg.Body = "Open " + q.Link.Host + ": " + text + hint
+		if who != "" {
+			msg.Body = who + " asks you to open " + q.Link.Host + ": " + text + hint
+		}
+		msg.Lines = []say.Message{*say.New(say.QuestionLink, "host", q.Link.Host, "message", text, "who", who)}
+		return
+	case q.Confirm:
+		text := cmp.Or(q.Message, a.Title)
+		msg.Short = "confirm"
+		msg.Body = asks(who, text) + hint
+		msg.Lines = []say.Message{*say.New(say.QuestionConfirm, "message", text, "who", who)}
+		action := api.ActionAnswer + "0"
+		msg.Actions = []string{action}
+		msg.ActionTitles = map[string]string{action: "Continue"}
+		return
+	}
+	msg.Body = asks(who, a.Title) + hint
+	if who == "" {
+		msg.Body = "Choose: " + a.Title + hint
+	}
+	msg.Lines = []say.Message{*say.New(say.QuestionAsked, "question", a.Title, "who", who)}
+	if f := q.Fields; len(f) == 1 && f[0].Kind == acp.FieldChoice && len(f[0].Options) <= 3 {
 		msg.ActionTitles = map[string]string{}
 		for i, o := range f[0].Options {
 			action := api.ActionAnswer + strconv.Itoa(i)
@@ -541,6 +572,14 @@ func composeQuestion(msg *Notification, a store.Approval) {
 			msg.ActionTitles[action] = o.Label
 		}
 	}
+}
+
+// asks puts who asks before the words: "linear asks: Create it?".
+func asks(who, text string) string {
+	if who == "" {
+		return text
+	}
+	return who + " asks: " + text
 }
 
 func (n *Notifier) compose(ws store.Workspace, s store.Session) Notification {
@@ -552,7 +591,7 @@ func (n *Notifier) compose(ws store.Workspace, s store.Session) Notification {
 		msg.Body = "Approval needed"
 		msg.Lines = []say.Message{*say.New(say.ApprovalNeeded)}
 		if aps, err := n.Store.Approvals(true, s.ID); err == nil && len(aps) > 0 && aps[0].Question != nil {
-			composeQuestion(&msg, aps[0])
+			composeQuestion(&msg, aps[0], s.Harness)
 		} else if err == nil && len(aps) > 0 {
 			msg.Body = fmt.Sprintf("Approval needed: %s", aps[0].Title)
 			detail := ""

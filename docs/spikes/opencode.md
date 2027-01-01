@@ -240,6 +240,8 @@ Probed 2026-12-28 with `opencode acp` 2.5.1, `opencode/deepseek-v4.1-flash-free`
 - **Answers, probed 2026-12-29** (`spike/m0 -elicit`): `accept` with `{"q0": "Red"}` completes the tool call and the turn goes on. **`decline` and `cancel` both fail the tool call and end the turn with `stopReason: cancelled`**, like a refused request.
 - **A harness that dies with the question open** (SIGKILL 15 s after the prompt): after `session/resume` nothing asks again; asked, OpenCode says the question was cancelled. An open permission request (`OPENCODE_CONFIG_CONTENT` with `bash: ask`) behaves the same: not asked again, the command never ran.
 
+- **MCP servers' elicitations** (probed 2027-01-01, `spike/m0 -mcp echo=<mcpecho> -caps '{"elicitation":{"form":{},"url":{}}}'`, the test server's `ask` tool). OpenCode's MCP client announces `elicitation: {form: {}, url: {}}` but **forwards nothing and answers nothing**: the Code Mode `execute` call stayed `in_progress` and the turn hung until the probe's 240 s timeout. An MCP server that asks for input blocks an OpenCode turn.
+
 ## Resume (OpenCode 2.5.1)
 
 Probed 2026-12-29 with `spike/m0 -resume`, `opencode/deepseek-v4.1-flash-free`: one turn ("remember the word kiwi"), a new process, `session/resume`, a follow-up prompt.

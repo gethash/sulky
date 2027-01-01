@@ -39,6 +39,11 @@ const (
 	// form, or a URL to open); sulky answers forms of choices and short
 	// fields (ParseForm) and declines the rest.
 	MethodElicitationCreate = "elicitation/create"
+	// MethodElicitationComplete tells the client that the page of an
+	// accepted url elicitation is done (a sign-in finished); Claude's
+	// adapter sends it, Codex' does not (docs/spikes/*.md "MCP servers'
+	// elicitations").
+	MethodElicitationComplete = "elicitation/complete"
 	// MethodCancelRequest withdraws a request the sender made before it
 	// was answered (an agent's elicitation, when its turn is cancelled).
 	MethodCancelRequest = "$/cancel_request"
@@ -81,9 +86,19 @@ type ClientCapabilities struct {
 	Meta map[string]any `json:"_meta,omitempty"`
 }
 
-// ElicitationCapabilities: Form ({}) takes elicitation/create in mode form.
+// ElicitationCapabilities: Form ({}) takes elicitation/create in mode
+// form, URL ({}) in mode url: a page for the person to open. Without URL,
+// Claude's adapter answers every url request cancel itself and signs in
+// no MCP server that needs OAuth (docs/spikes/claude-code.md).
 type ElicitationCapabilities struct {
 	Form *struct{} `json:"form,omitempty"`
+	URL  *struct{} `json:"url,omitempty"`
+}
+
+// ElicitationCompleteParams is elicitation/complete: the url elicitation
+// whose page is done.
+type ElicitationCompleteParams struct {
+	ElicitationID string `json:"elicitationId"`
 }
 
 // ClientSessionCapabilities: Cursors ({}) asks for cursor_update.
@@ -96,11 +111,11 @@ type ClientSessionCapabilities struct {
 const MetaChildSessionUpdates = "opencode/child-session-updates"
 
 // SulkyClientCapabilities is what sulky announces in initialize: plan
-// updates, session cursors, subagents as child sessions and questions as
-// forms. It reads no files and runs no terminals for the agent.
+// updates, session cursors, subagents as child sessions, questions as
+// forms and pages to open. It reads no files and runs no terminals for the agent.
 func SulkyClientCapabilities() ClientCapabilities {
 	return ClientCapabilities{Plan: &struct{}{}, Session: &ClientSessionCapabilities{Cursors: &struct{}{}},
-		Subagents: &struct{}{}, Elicitation: &ElicitationCapabilities{Form: &struct{}{}},
+		Subagents: &struct{}{}, Elicitation: &ElicitationCapabilities{Form: &struct{}{}, URL: &struct{}{}},
 		Meta: map[string]any{MetaChildSessionUpdates: true}}
 }
 
@@ -985,6 +1000,42 @@ func (tc ToolCallInfo) claudeMCPTool() (server, tool string, ok bool) {
 		return "", "", false
 	}
 	return server, tool, true
+}
+
+// MCPServer returns the MCP server an open tool call runs a tool of, as
+// MCPTool does, and also for Claude's tool_call frames, which name no
+// server: their title "<server>: <tool>" does, checked against the name
+// mcp__<server>__<tool> (docs/spikes/claude-code.md "MCP servers'
+// elicitations"). "" when the call is no MCP tool's or says no server.
+func (tc ToolCallInfo) MCPServer() string {
+	if server, _, _, ok := tc.MCPTool(); ok {
+		return server
+	}
+	name, ok := strings.CutPrefix(tc.ToolName(), "mcp__")
+	if !ok {
+		return ""
+	}
+	server, tool, ok := strings.Cut(tc.Title, ": ")
+	if !ok || server == "" || tool == "" || name != MCPNamePart(server)+"__"+tool {
+		return ""
+	}
+	return server
+}
+
+// MCPQuestion reads Codex' permission request for an MCP server's
+// elicitation it does not send as elicitation/create (a message-only
+// form, or a page to open for a client without elicitation.url): rawInput
+// {serverName, description} (docs/spikes/codex.md "MCP servers'
+// elicitations").
+func (tc ToolCallInfo) MCPQuestion() (server, message string, ok bool) {
+	var in struct {
+		Server  string `json:"serverName"`
+		Message string `json:"description"`
+	}
+	if json.Unmarshal(tc.RawInput, &in) != nil || in.Server == "" || in.Message == "" {
+		return "", "", false
+	}
+	return in.Server, in.Message, true
 }
 
 // MCPNamePart is a server's or tool's name as the harnesses put it into a
