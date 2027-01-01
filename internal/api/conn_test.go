@@ -160,9 +160,7 @@ func TestHandlerPanicIsAnError(t *testing.T) {
 	var logs lockedBuffer
 	s := NewServer(bus.New(), slog.New(slog.NewTextHandler(&logs, nil)))
 	s.Handle("boom", func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
-		var m map[string]int
-		m["x"] = 1 // a nil map: panics
-		return nil, nil
+		panic("boom")
 	})
 	s.Handle("ping", func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) { return "pong", nil })
 	sock := serveServer(t, s)
