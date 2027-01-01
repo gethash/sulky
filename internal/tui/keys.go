@@ -23,6 +23,7 @@ const (
 	scopeRewind    keyScope = "rewind"
 	scopeOutline   keyScope = "outline"
 	scopeTurn      keyScope = "a turn of the outline"
+	scopeTasks     keyScope = "tasks"
 	scopePlan      keyScope = "plan"
 	scopeWalk      keyScope = "tool calls"
 	scopeOutput    keyScope = "tool output"
@@ -104,6 +105,7 @@ var keyTable = []keyRow{
 	{show: "N", keys: []string{"N"}, scopes: inList, section: "Workspace", what: "new workspace: project, place (new branch, existing branch, direct), first prompt; ← → also pick a sidebar group, with project lines marked (M) the marked ones: a new branch in each", foot: "N new workspace"},
 	{show: "e", keys: []string{"e"}, scopes: inList, section: "Workspace", what: "rename the workspace (empty: the agent's title); on a group header, the group", foot: "e rename"},
 	{show: "t", keys: []string{"t"}, scopes: inList, section: "Workspace", what: "the workspace's terminals", foot: "t terminals"},
+	{show: "L", keys: []string{"L"}, scopes: inList, section: "Workspace", what: "the agent's tasks: its own checklist, done ones ticked, the one it works on marked; the pane's head counts them", foot: "L tasks"},
 	{show: "r", keys: []string{"r"}, scopes: inList, section: "Workspace", what: "start or attach the run script (dev server)"},
 	{show: "u", keys: []string{"u"}, scopes: inList, section: "Workspace", what: "run the setup again; after a failed start, start the agent again", foot: "u rerun setup"},
 	{show: "d", keys: []string{"d"}, scopes: inList, section: "Workspace", what: "the diff: with an agent's run, all its turns on a turn rail (t/T), else the branch against its base; hunks name their turn", foot: "d diff"},
@@ -229,10 +231,10 @@ var keyTable = []keyRow{
 	{show: "1–9", keys: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "pick that option; in a multiple choice, toggle it", foot: "1–9 pick"},
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "move the cursor line over the options", foot: "↑/↓ move"},
 	{show: "space", keys: []string{"space"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "pick the option under the cursor; in a multiple choice, toggle it", foot: "space toggle"},
-	{show: "o", keys: []string{"o"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "type your own answer or a note (the question's free text; ↩ or esc ends typing)", foot: "o other"},
+	{show: "o", keys: []string{"o"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "type your own answer or a note (the question's free text; ↩ or esc ends typing); on a page to open: open it in the browser and answer", foot: "o other"},
 	{show: "h/l ←/→", keys: []string{"h", "l", "left", "right"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the previous / next question, when the agent asks several", foot: "←/→ question"},
-	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the next question; after the last, send the answers (a required question waits for its answer)", foot: "↩ send"},
-	{show: "x", keys: []string{"x"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "skip the whole request: the agent hears you did not answer (OpenCode then ends its turn)", foot: "x skip"},
+	{show: "enter", keys: []string{"enter"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "the next question; after the last, send the answers (a required question waits for its answer); on a confirmation: continue", foot: "↩ send"},
+	{show: "x", keys: []string{"x"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "skip the whole request: the agent hears you did not answer (OpenCode then ends its turn); on a confirmation or a page: decline", foot: "x skip"},
 	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeQuestion}, section: "Question (a)", what: "close the form; the question stays open", foot: "esc close"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeRewind}, section: "Rewind (z)", what: "the prompt to go back before; then what goes back", foot: "↑/↓ prompt"},
@@ -249,6 +251,9 @@ var keyTable = []keyRow{
 	{show: "b pgup", keys: []string{"b", "pgup"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: a page up"},
 	{show: "g/G", keys: []string{"g", "G"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: top / end", foot: "g/G top/end"},
 	{show: "esc/q", keys: []string{"esc", "q"}, scopes: []keyScope{scopeTurn}, section: "Outline (T)", what: "in the pager: back to the outline", foot: "esc back to the outline"},
+
+	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeTasks}, section: "Tasks (L)", what: "scroll a line, when the list is taller than the pane", foot: "↑/↓ scroll"},
+	{show: "esc/L/q", keys: []string{"esc", "L", "q"}, scopes: []keyScope{scopeTasks}, section: "Tasks (L)", what: "close", foot: "esc close"},
 
 	{show: "j/k ↑/↓", keys: []string{"j", "k", "down", "up"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "the previous / next call or command run (3 or more calls that are not edits are one node), finished step of the running turn or ended thought; the pane follows the cursor", foot: "↑/↓ call"},
 	{show: "enter l/→", keys: []string{"enter", "l", "right"}, scopes: []keyScope{scopeWalk}, section: "Tool calls (O)", what: "open the call: a command shows its $ lines and facts, then the last 10 lines of output under it (“… n more” above them); on an open call with more, the whole output in the pager; enter closes an open one that has no more; on a command run or a step, its calls come into view, on a thought all of it (enter again closes it)", foot: "enter/→ open"},

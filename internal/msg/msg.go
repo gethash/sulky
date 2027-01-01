@@ -144,7 +144,9 @@ const (
 	ArrangeGroupTwice     = "arrange_group_twice"
 	// Notifications, one Message per line of the body.
 	ApprovalNeeded  = "approval_needed"   // title, detail
-	QuestionAsked   = "question_asked"    // question: what the agent asks
+	QuestionAsked   = "question_asked"    // question: what the agent asks; who: the MCP server or harness that asks, absent for the agent
+	QuestionConfirm = "question_confirm"  // message: what to go on with; who: who asks
+	QuestionLink    = "question_link"     // host: the page's host; message: what the server says; who: who asks
 	WaitingForInput = "waiting_for_input" // summary
 	RateLimited     = "rate_limited"      // error, resets_at (unix seconds)
 	Stalled         = "stalled"

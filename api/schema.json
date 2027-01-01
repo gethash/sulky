@@ -1109,6 +1109,16 @@
         "approval": {
           "type": "string"
         },
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "attachments": {
           "items": {
             "type": "string"
@@ -1227,6 +1237,24 @@
         "kind",
         "text"
       ],
+      "type": "object"
+    },
+    "EntryAsk": {
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [],
       "type": "object"
     },
     "EntryFrom": {
@@ -4573,6 +4601,9 @@
         "after_turn": {
           "type": "boolean"
         },
+        "confirm": {
+          "type": "boolean"
+        },
         "fields": {
           "items": {
             "$ref": "#/$defs/QuestionField"
@@ -4581,6 +4612,25 @@
             "array",
             "null"
           ]
+        },
+        "from": {
+          "type": "string"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionLink"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
         }
       },
       "required": [
@@ -4629,6 +4679,24 @@
         "id",
         "kind",
         "question"
+      ],
+      "type": "object"
+    },
+    "QuestionLink": {
+      "properties": {
+        "elicitation_id": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "host"
       ],
       "type": "object"
     },

@@ -41,6 +41,32 @@ nonisolated struct TrailPath: Shape {
     }
 }
 
+/// “linear: the page is done”: the page an MCP server asked for reported
+/// back (board 319), a green dot like a finished step.
+struct PageDoneRow: View {
+    let who: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+            Dot(color: Palette.green)
+            Text("\(who): the page is done", comment: "Transcript: an MCP server's page was finished (a sign-in); %@ is the server")
+                .font(.style(.meta)).foregroundStyle(Palette.dim)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("transcript.pageDone")
+    }
+}
+
+/// What a question's lines need beyond their text (board 319): who asked
+/// (by the request's seq), the opened pages that reported done, and the
+/// session's harness, which names Claude Code's own questions.
+struct QuestionLines: Equatable {
+    var askers: [Int: QuestionAsker] = [:]
+    var finished: Set<Int> = []
+    var harness = ""
+}
+
 /// The hairline itself: `line-strong` (its -hc value under Increase
 /// Contrast), 1 px, never coloured by state, never moving, not read.
 struct TrailLine: View {
@@ -238,7 +264,7 @@ struct TranscriptBlockView: View {
             EmptyView()
         case .plan(let item, let trail):
             // The plan line: a node on the turn's spine, folding open in place.
-            PlanList(entries: [], markdown: item.markdown, outcome: item.outcome,
+            PlanList(markdown: item.markdown, outcome: item.outcome,
                      read: item.canRead && readPlan != nil ? { readPlan?(()) } : nil)
                 .spineBelow(trail)
                 .joinedOnTrail(trail)
@@ -246,6 +272,8 @@ struct TranscriptBlockView: View {
         case .other(let e):
             if !StartWarnings.lines(of: e, known: startWarnings).isEmpty {
                 StartWarningRow(text: stripGlyph(e.text))
+            } else if e.kind == "system", let who = QuestionAsker.pageDoneWho(e.text) {
+                PageDoneRow(who: who)
             } else {
                 Text(verbatim: stripGlyph(e.text)).font(.style(.meta)).foregroundStyle(Palette.dim)
             }
@@ -315,6 +343,7 @@ struct ToolLine: View {
     @Environment(\.inSubagent) private var inSubagent
     @Environment(\.waitingRequests) private var waitingRequests
     @Environment(\.questionTexts) private var questionTexts
+    @Environment(\.questionLines) private var questionLines
     @Environment(\.editHunks) private var editHunks
     @Environment(\.editPatches) private var editPatches
     @Environment(\.editLines) private var editLines
@@ -603,7 +632,7 @@ struct ToolLine: View {
                     .foregroundStyle(Palette.dim)
             } else if questionWords != nil {
                 // A question's close: its own symbol (board 317).
-                Image(systemName: toolSymbol("question"))
+                Image(systemName: questionSymbol)
                     .font(.system(size: 11))
                     .frame(width: 13)
                     .foregroundStyle(Palette.dim)
@@ -663,29 +692,58 @@ struct ToolLine: View {
     /// title (“sulky: wait”, “execute”).
     private var words: SulkyWords? { entry.sulkyWords(modelName: { modelNames[$0]?[$1] }) }
 
+    /// Who asked this question entry, from the session's approvals: by the
+    /// request's seq, which a permission entry has as its own and a
+    /// decision's approval id ends with. The agent's own choice for an
+    /// entry no approval is known for (older entries, an older daemon).
+    private var asker: QuestionAsker {
+        let seq = entry.kind == "permission" ? entry.seq : QuestionAsker.requestSeq(of: entry)
+        return questionLines.askers[seq] ?? QuestionAsker(Question())
+    }
+
+    /// The SF Symbol of a question's line: a list for a choice, a check for
+    /// a confirmation, a globe for a page (board 319).
+    private var questionSymbol: String {
+        switch asker.kind {
+        case .choose: toolSymbol("question")
+        case .confirm: "checkmark.circle"
+        case .link: "globe"
+        }
+    }
+
     /// A question with choices and how it closed (board 317): “Choose
     /// Where should tax be rounded? · waiting for you”, “Chose Per order
     /// · Where should tax be rounded?”, “Skipped · …”, “Withdrawn · …”.
+    /// One an MCP server or the harness asks names who first (“linear:
+    /// …”); a confirmation reads “Continued · linear: …”, a page “Opened
+    /// mcp.linear.app · waiting for the page” until its done line (board 319).
     private var questionWords: (runs: TextRuns, plain: String)? {
         guard entry.toolKind == "question", entry.kind == "permission" || entry.kind == "decision" else { return nil }
         var runs = TextRuns()
+        let asker = asker
+        let harness = questionLines.harness
         let first = stripGlyph(entry.text.components(separatedBy: "\n").first ?? entry.text)
         if entry.kind == "permission" {
-            runs.add(String(localized: "Choose", comment: "Question card label: the agent asks a question with choices") + " ", Palette.ink)
-            runs.add(first, Palette.ink)
+            runs.add(asker.labelWords + " ", Palette.ink)
+            runs.add(asker.attributing(asker.subject(question: first), harness: harness), Palette.ink)
             runs.add(" · " + waitingWords, Palette.dim)
             return (runs, runs.plain)
         }
-        let kind = first.components(separatedBy: ": ").first ?? ""
-        let rest = first.range(of: ": ").map { String(first[$0.upperBound...]) } ?? first
-        let seq = Int(entry.approval.split(separator: ":").last ?? "") ?? 0
-        let question = questionTexts[seq] ?? (kind == "answered" ? "" : rest)
-        switch kind {
-        case "answered":
+        let (outcome, rest) = asker.outcome(of: first)
+        // What it asked: the permission entry's line; without it the
+        // decision's own words for a closing that names it, else the
+        // message of a confirmation or a page.
+        var asked = questionTexts[QuestionAsker.requestSeq(of: entry)] ?? ""
+        switch outcome {
+        case .declined, .withdrawn, .unanswered: if asked.isEmpty { asked = rest }
+        default: if asked.isEmpty { asked = asker.message }
+        }
+        switch outcome {
+        case .chose(let words):
             runs.add(String(localized: "Chose", comment: "Tool line: a question answered") + " ", Palette.dim)
             // A note beside a pick (` · “…”`) in dim, the picks in ink
             // (board 317).
-            var left = Substring(rest)
+            var left = Substring(words)
             while let open = left.range(of: " · “") {
                 runs.add(String(left[..<open.lowerBound]), Palette.ink)
                 let close = left[open.upperBound...].range(of: "”")?.upperBound ?? left.endIndex
@@ -693,14 +751,28 @@ struct ToolLine: View {
                 left = left[close...]
             }
             runs.add(String(left), Palette.ink)
-        case "declined":
-            runs.add(String(localized: "Skipped", comment: "Tool line: a question skipped"), Palette.ink)
-        case "withdrawn":
+            if asked == words { asked = "" }
+        case .continued:
+            runs.add(String(localized: "Continued", comment: "Tool line: a confirmation answered with Continue"), Palette.ink)
+        case .opened(let host, let waiting):
+            let parts = String(localized: "Opened %@", comment: "Tool line: a page an MCP server asked for was opened; %@ is its host").components(separatedBy: "%@")
+            runs.add(parts.first ?? "", Palette.dim)
+            runs.add(host, Palette.ink)
+            runs.add(parts.count > 1 ? parts[1...].joined(separator: "%@") : "", Palette.dim)
+            // The page's own done line takes the waiting away.
+            if waiting, !questionLines.finished.contains(entry.seq) {
+                runs.add(" · " + String(localized: "waiting for the page", comment: "Tool line: the opened page has not reported that it is done"), Palette.dim)
+            }
+            return (runs, runs.plain)
+        case .declined:
+            runs.add(asker.kind == .choose ? String(localized: "Skipped", comment: "Tool line: a question skipped")
+                     : String(localized: "Declined", comment: "Tool line: a confirmation or a page to open turned down"), Palette.ink)
+        case .withdrawn:
             runs.add(String(localized: "Withdrawn", comment: "Tool line: the agent took its question back"), Palette.ink)
-        default:
+        case .unanswered:
             runs.add(String(localized: "Not answered", comment: "Tool line: a question closed without an answer (a cancelled turn)"), Palette.ink)
         }
-        if !question.isEmpty, question != rest || kind != "answered" { runs.add(" · " + question, Palette.dim) }
+        if !asked.isEmpty { runs.add(" · " + asker.attributing(asked, harness: harness), Palette.dim) }
         return (runs, runs.plain)
     }
 
@@ -1299,6 +1371,8 @@ extension EnvironmentValues {
     /// What each question asks, by its request's seq (the permission
     /// entry's): a question's decision line names it.
     @Entry var questionTexts: [Int: String] = [:]
+    /// Who asked each question and which links' pages are done (board 319).
+    @Entry var questionLines = QuestionLines()
     /// Opens a subagent's lane (by `Subagent.id`).
     @Entry var openSubagent: EnvironmentAction<String>? = nil
     /// The subagent whose lane is open beside this transcript: its head

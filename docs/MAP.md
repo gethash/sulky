@@ -107,7 +107,7 @@ Where: `internal/daemon/`
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
 - `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`), reclaim after a shim killed mid-turn, a setup that ended while the daemon was down (`TestSetupEndedWhileDaemonDown`, `TestSetupEndedAfterLinger`)
-- `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky declines, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
+- `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky cancels, who asks (an MCP server, the harness), a yes/no, a link and its page done, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
@@ -433,13 +433,15 @@ Where: `internal/tui/`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
 - `rewind.go` – `z`; the prompts of turns older than the loaded transcript come from `session.outline`
+- `tasks.go` – `L`, the agent's checklist over the pane (board 936), the header's `tasks n/m` and the running step; reads `Session.plan` from the status row, nothing fetched
 - `outline.go` – `T`, the outline of the run over the pane (`session.outline`: turns oldest first with their facts, the reply's headings under each, a selection kept by turn number) and the pager that reads one turn (`session.transcript` paged back to the turn's start, scrolled to a heading's message):
   - `outline_test.go`
   - `gallery_outline_test.go`: board 930
 - `plan.go` – `i`, the plan pager
-- `question.go` – a question with choices (board 931): `⏸ Choose` in the pane and CHOOSE in the Inbox, `a`'s form in the pane's place (digits, space, `o` free text, `←/→` between questions, `↩` sends with `approval.answer`), `x` skips, the trail's `Chose …`/`Skipped …` lines:
+- `question.go` – a question with choices (board 931): `⏸ Choose` in the pane and CHOOSE in the Inbox, `a`'s form in the pane's place (digits, space, `o` free text, `←/→` between questions, `↩` sends with `approval.answer`), `x` skips, the trail's `Chose …`/`Skipped …` lines. An MCP server's or Claude Code's own ask says who asks (board 937): a confirmation (`CONFIRM`, `↩` continues, `x` declines) and a page to open (`OPEN PAGE`, `o` opens it through `Model.openURL` and answers):
   - `question_test.go`
   - `gallery_questions_test.go`: board 931
+  - `gallery_ask_test.go`: board 937 (who asks, confirmation, page, the trail after)
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
   - `gallery_toolout_test.go`: board 912
@@ -557,7 +559,7 @@ Where: `internal/acp/acptest/`, `internal/forge/forgetest/`
 - `fakeagent/main.go` – driven by prompt keywords ([testing.md](testing.md#the-fake-agent))
 - `fakeagent/replay.go` and `fakeagent/replay/*.json` – the `REPLAY:<name>` scripts (embedded)
 - `fakeagent/serve.go` – `fakeagent serve`, a dev server for run scripts
-- `mcpecho/main.go` – a one-tool MCP server
+- `mcpecho/main.go` – a test MCP server: `whoami`, and `ask {variant}`, which asks its client with MCP `elicitation/create` (flat, nested, empty, url)
 - `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating or reading a pull request, oversized compares)
 - `fakegh/main.go` – the same as a process
 
@@ -586,7 +588,7 @@ Where: `internal/live/`
   - `TestClaudeLongWait`, `TestCodexLongWait`
 - `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`
 - `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open
-- `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`
+- `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`; Claude with mcpecho as MCP server "echo": its form, its yes/no and its link (`elicitation/complete`)
 
 Tests: `make live`, `make live-long`
 
@@ -671,6 +673,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
   - `TranscriptBlank.swift` – a blank transcript (rows, none in view) reported once per stretch with its geometry and the events before it, and its end (`TranscriptBlankWatch`); it only logs (`transcript.blank`, also posted for tests), it never scrolls
+  - `HangTrail.swift` – what the app did before its main thread stopped answering, in two rings (notes; the transcript's scroll geometry, repeats counted) and its report (`HangTrail`); when an unanswered ping is a stall, reported again and ended (`StallWatch`)
   - `TranscriptOutline.swift` – the transcript's outline (board 316): which turn is current (the pinned prompt's rule), the jump target, the rail's ticks and their pitch, the panel's facts and dots, stepping; `PlanOutline` for the plan window's headings, `OutlineCursor` for the keyboard
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
@@ -714,6 +717,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `PlanCardKeys.swift` – where the Approve Plan card's Space and `1`–`4` are heard: at once, if nothing else used them, or never, by what has the keys
   - `QuestionDraft.swift` – the answers to an agent's question with choices (board 317): picks and toggles, the keyboard row, the Other text, required questions, steps, the answers `approval.answer` takes; `QuestionKeys`, the card's `1`–`9`, ↑/↓, Space, ⇥, ↩ and `x`
   - `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands
+  - `QuestionAsker.swift` – who asks a question and what for (board 319): the agent, an MCP server (named or not) or the harness; choose, confirm or link; the row's subject; “Opened <host>” and “<who>: the page is done” read from the transcript and paired; the askers of closed questions from `Entry.ask`
   - `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask
   - `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries
   - `PlanGroups.swift` – model groups
@@ -729,6 +733,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
+  - `TaskProgress.swift` – the agent's checklist counted: done of all, the entry in progress, the step (board 414)
   - `LastActivity.swift` – when a workspace last moved, stale after seven days
   - `WorkspaceFacts.swift` – the workspace hover card's lines
   - `HoverCardLayout.swift` – a hover card's delay, grace and place beside its anchor
@@ -814,7 +819,8 @@ Where: `macos/Sulky/Components/`
 - `ToolGlyphHost.swift` – the running icon's layer host: frames drawn once per loop and look, one shared 30 fps clock that runs only while an icon is visible (`ToolGlyphClock`)
 - `AnimationVisibility.swift` – when a layer animation may tick (window visible and unoccluded, in the viewport, display awake), shared by the activity line and the tool icons
 - `SourceChips.swift`
-- `PlanList.swift`
+- `PlanList.swift` – a markdown plan's line in the transcript (disclosure, title, length, outcome, Read Plan)
+- `TasksPopover.swift` – the Tasks chip's popover: every entry of the agent's checklist with its state (board 414)
 - `ApprovalBar.swift` – approval and ask cards (an ask card's command with a note under it)
 - `QuestionCard.swift` – an agent's question with choices above the composer (board 317): steps, Skip and Send Answer; `QuestionForm`, the option rows, preview and Other field it shares with the peek (board 318)
 - `SuggestedRule.swift`
@@ -850,6 +856,7 @@ Where: `macos/Sulky/Model/`
 - `SessionModel.swift`
 - `ToolOutputs.swift` – the opened tool calls and their fetched output (`session.tool_output`), per session
 - `Said.swift` – daemon messages localized
+- `QuestionWords.swift` – the localized words of board 319: “<who> asks”, Confirm, Open a Page, the link hint (local and remote), the transcript's Opened/Continued/Declined lines
 - `Approvals.swift`
 - `Triage.swift`
 - `PeekModel.swift`
@@ -989,6 +996,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap (a larger file uploads unread), content, upload, folder or refusal, TIFF/HEIC to PNG with ImageIO
 - `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (begin/put/commit/abort/delete; the app's client, a stand-in in tests) and `UploadSource`
 - `Perf.swift` – signposts
+- `HangWatch.swift` – a ping a second from a utility queue to the main thread; a stall of 2.5 s goes to the system log (category `hang`) with the `HangTrail` the transcript's follow state feeds; it changes nothing the app does
 - `Support/`:
   - `Info.plist`
   - `*.entitlements`
@@ -999,7 +1007,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
   - `release.sh`
   - `xcb.sh` – quiet xcodebuild
   - `xcresult.py`
-  - `real-transcripts.py` – workspaces' transcripts and outlines from the running daemon, for the opt-in `realTranscriptsSwitchBack`
+  - `real-transcripts.py` – workspaces' transcripts, outlines and subagents from the running daemon, for the opt-in `realTranscriptsSwitchBack`, `quickSwitchesSettle` and `realSwitchWithSubagents`
   - `vm.sh`, `vm-provision.sh` – the macOS VM
   - `gen-design.py` – tokens to colorsets, the mark's dots to `DotMark`
   - `app-icon.py` – the app icon's PNGs from the mark
@@ -1021,7 +1029,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `ToolGlyphHostTests.swift` – the running tool icon: shared clock and visibility, frames reused after one loop, per-appearance frames, ticks that leave layout and constraints alone
   - `TranscriptProfileTests.swift` – opt-in staged streaming-follow, let-go, idle and hidden-window CPU, footprint and wakeup measurements without a daemon
   - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
-  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment); a long turn that folds as it ends, a switch between two long sessions and switching back to a workspace in the app's order (the other session's entries first, then the snapshot, the outline and the earlier runs) leave rows drawn in view; opt-in, the same with real transcripts (`realTranscriptsSwitchBack`)
+  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment); a long turn that folds as it ends, a switch between two long sessions and switching back to a workspace in the app's order (the other session's entries first, then the snapshot, the outline and the earlier runs) leave rows drawn in view; opt-in, the same with real transcripts (`realTranscriptsSwitchBack`); quick switches through several workspaces at changing heights while entries load above and output streams settle, a `MainWatchdog` sampling a stuck main thread (`quickSwitchesSettle`, real transcripts opt-in); opt-in, one real switch in the whole session view with the sessions' subagents (`realSwitchWithSubagents`)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
   - `QuestionCardTests.swift` – a question's row, the Board card's option buttons
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
@@ -1058,7 +1066,7 @@ Tests:
   - `Fixtures.swift` – the boards' data
   - `*Scenes.swift` – by topic:
     - `PlanReaderScenes.swift` – the Plan window
-    - `QuestionScenes.swift` – boards 317 and 318: the question card in its states, its transcript lines, the inbox rows
+    - `QuestionScenes.swift` – boards 317, 318 and 319: the question card in its states (also from an MCP server, a yes/no and a page to open), its transcript lines, the inbox rows
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
@@ -1083,6 +1091,7 @@ Where: `macos/SulkyTests/Live/`
 - `RemoteFetchLiveTests.swift` – files of a daemon's machine fetched in pieces: the copy and its mode, the cache hit, a cancelled fetch, `session.image`, the image limit, the copies cleared with the connection (board 611)
 - `QuestionLiveTests.swift` – a question's keys and Send Answer, several questions, Skip, the Board card's option button
 - `PerfSelectTests.swift`
+- `TranscriptSwitchStressTests.swift` – opt-in (`SULKY_STRESS=1`): the whole main window clicked quickly through five workspaces of `MIXED` transcripts at changing heights while another session streams; no main-thread stall, the transcript drawn
 
 Tests: none.
 

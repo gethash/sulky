@@ -141,6 +141,8 @@ Probed 2026-12-28 with `agy acp` 1.6.2 (default model), `spike/m0`, one prompt a
 - **Answers, probed 2026-12-29** (`spike/m0 -elicit`): `accept` with `{"q1": "1"}` completes the tool call and agy uses "red". `decline` and `cancel` also complete it; agy reads both as "User Skipped" and ends the turn with `end_turn`. **An accepted label instead of the number** (`{"q1": "green"}`) is read as skipped too, without an error: an answer must send the option's `const`.
 - **A harness that dies with the question open** (SIGKILL 20 s after the prompt): after `session/resume` nothing asks again; asked, agy says the question was cancelled. An open permission request behaves the same: not asked again, the command never ran.
 
+- **MCP servers' elicitations** (probed 2027-01-01 with agy 1.6.6, `spike/m0 -mcp echo=<mcpecho> -caps '{"elicitation":{"form":{},"url":{}}}' -opt thought_level=low`, the test server's `ask` tool). agy's MCP client announces `elicitation: {form: {}, url: {}}` but **answers every request `cancel` itself**, form and url alike; nothing reaches the ACP client. Its MCP permission request names the server: title "MCP Tool ask", `rawInput: {"Arguments":{…},"ServerName":"echo","ToolName":"ask"}`.
+
 ## Resume (agy 1.6.2)
 
 Probed 2026-12-29 with `spike/m0 -resume`, default model: one turn ("remember the word kiwi", mode `plan`), a new process, `session/resume`, a follow-up prompt.

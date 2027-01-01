@@ -51,15 +51,12 @@ struct SessionView: View {
                                 TranscriptView()
                             }
                         }
-                        // 2-window.md › Bottom of the detail: the plan while a
-                        // turn runs, the cards, the result line, the composer –
-                        // always docked, a widened lane or not; a draft and its
-                        // attachments belong to one workspace. The activity
-                        // line stands at the end of the running turn's spine,
-                        // in the transcript.
-                        // The agent's plan pinned above the cards
-                        // and the composer while a turn runs.
-                        PlanRow()
+                        // 2-window.md › Bottom of the detail: the cards, the
+                        // result line, the composer – always docked, a widened
+                        // lane or not; a draft and its attachments belong to one
+                        // workspace. The activity line stands at the end of the
+                        // running turn's spine, in the transcript; the agent's
+                        // checklist is the header's Tasks chip.
                         // The live strip of the turn's subagents.
                         SubagentStrip(row: row)
                         SessionCard(row: row)
@@ -288,6 +285,7 @@ struct TranscriptView: View {
                 .environment(\.turnFolds, model.session.turnFolds)
                 .environment(\.waitingRequests, Set(model.session.openApprovals.map(\.requestSeq)))
                 .environment(\.questionTexts, model.session.questionTexts)
+                .environment(\.questionLines, model.session.questionLines)
                 .environment(\.openSubagent, EnvironmentAction(id: ObjectIdentifier(model)) { model.focusSubagent($0) })
                 .environment(\.subagentInLane, model.lanes.open)
                 .environment(\.subagentHeadFocus, EnvironmentAction(id: ObjectIdentifier(model)) { model.headFocused($0.id, $0.focused) })
@@ -691,6 +689,7 @@ struct TranscriptView: View {
             note("content \(Int(old.contentHeight)) → \(Int(m.geometry.contentHeight))")
         }
         contentOffset = m.contentOffset
+        HangWatch.shared.geometry(content: m.geometry.contentHeight, viewport: m.geometry.viewportHeight, offset: m.geometry.offset)
         defer { publish() }
         let near = m.geometry.nearTop
         if nearTop != near { nearTop = near }
@@ -801,9 +800,11 @@ struct TranscriptView: View {
         watchBlank()
     }
 
-    /// Something that may explain a blank view, kept for its report.
+    /// Something that may explain a blank view or a stall (`HangWatch`),
+    /// kept for their reports.
     func note(_ what: String) {
         blank.record(what, at: ProcessInfo.processInfo.systemUptime)
+        HangWatch.shared.note(what)
     }
 
     /// A view that went blank is checked a moment later, once the layout
@@ -1230,23 +1231,6 @@ struct SessionCard: View {
 // MARK: - Composer
 
 // The composer is `Composer` in Components/Composer.swift.
-
-/// The agent's live checklist of the shown session, pinned above the cards
-/// and the composer while a turn runs; nothing otherwise. The markdown plan
-/// is the header's Plan chip and a row at the end of its turn in the
-/// transcript.
-struct PlanRow: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if let s = model.session.session, PlanList.shows(s, turnRunning: model.session.turnRunning) {
-            PlanList(entries: s.plan)
-                .id(s.id)
-                .padding(.horizontal, Space.s6)
-                .padding(.bottom, 6)
-        }
-    }
-}
 
 /// The activity line of the shown session while a turn runs, under the
 /// running turn, off its spine (ActivityLine).

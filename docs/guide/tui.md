@@ -82,7 +82,7 @@ Direct workspaces say under their row who else works in the same folder, and a t
 
 #### The selected workspace
 
-On the right is the selected workspace: its title, state and age; a chip line with the agent and model, the branch with commits ahead and `+`/`−` lines (`direct main` for a workspace in the project folder), the pull request in words (`PR #12 passing`), the dev server, overlaps with other workspaces and the number of subagents; then what waits for you and its keys, then the transcript.
+On the right is the selected workspace: its title, state and age, and `tasks 3/8` when the agent keeps a checklist (done of all); a chip line with the agent and model, the branch with commits ahead and `+`/`−` lines (`direct main` for a workspace in the project folder), the pull request in words (`PR #12 passing`), the dev server, overlaps with other workspaces and the number of subagents; then what waits for you and its keys, then the transcript.
 
 Money (`API key $4.37`) and a mode that turns approvals off in a project with `approvals = "ask"` show in yellow. The harness version and billing are in the header of `m`.
 
@@ -444,6 +444,10 @@ Both reload when a commit, checkout, fetch or push moves the refs and after a re
 A commit names its session only when it carries sulky's trailers (the agent committed it; see [`commit_trailer`](../reference/configuration.md#projectid)); any other shows its author.
 
 The keys are under [History and Timeline](../reference/tui-keys.md#history-h).
+
+### The agent's tasks with L
+
+`L` lists the agent's own checklist (Claude Code's todos, Antigravity's steps) over the pane as `z` does: `✓` for done in dim, `●` for the entry it works on, `○` for the rest, long entries wrapped. The list follows the agent while it stays open; `↑`/`↓` (or `j`/`k`) scroll, `esc`, `L` or `q` close. While a turn runs, the line of keys under the header starts with the step (`step 4 of 8`). Without a checklist `L` says “no tasks from the agent”.
 
 ### Outline with T
 

@@ -101,7 +101,13 @@ extension Message {
                 : String(localized: "Approval needed: \(title)", comment: "Notification: the tool the agent wants to run")
             return arg("detail").isEmpty ? head : head + "\n" + arg("detail")
         case "question_asked":
-            return String(localized: "Choose: \(arg("question"))", comment: "Notification: the agent's question with choices")
+            // An older daemon says no “who”: the agent's own question.
+            return arg("who").isEmpty ? String(localized: "Choose: \(arg("question"))", comment: "Notification: the agent's question with choices")
+                : String(localized: "\(arg("who")) asks: \(arg("question"))", comment: "Notification: an MCP server or the harness asks; who, what")
+        case "question_confirm":
+            return Self.askedWords(who: arg("who"), arg("message"))
+        case "question_link":
+            return Self.openWords(who: arg("who"), host: arg("host"), arg("message"))
         case "waiting_for_input":
             return arg("summary").isEmpty ? String(localized: "Waiting for input", comment: "Notification")
                 : String(localized: "Waiting for input: \(arg("summary"))", comment: "Notification: what the agent asked")
@@ -148,7 +154,11 @@ extension Message {
         case "waiting_for_input":
             return arg("summary")
         case "question_asked":
-            return arg("question")
+            return arg("who").isEmpty ? arg("question") : String(localized: "\(arg("who")) asks: \(arg("question"))", comment: "Notification: an MCP server or the harness asks; who, what")
+        case "question_confirm":
+            return Self.askedWords(who: arg("who"), arg("message"))
+        case "question_link":
+            return Self.openWords(who: arg("who"), host: arg("host"), arg("message"))
         case "rate_limited":
             guard let resets = Int(arg("resets_at")) else { return arg("error") }
             let at = Date(timeIntervalSince1970: TimeInterval(resets)).formatted(date: .omitted, time: .shortened)
@@ -167,6 +177,17 @@ extension Message {
             // An error or a failed setup: sulky's own words by id, else the text.
             return id == "error" ? args["error"] : text
         }
+    }
+
+    /// “linear asks: Enable the plugin?” (board 319).
+    private static func askedWords(who: String, _ message: String) -> String {
+        who.isEmpty ? message : String(localized: "\(who) asks: \(message)", comment: "Notification: an MCP server or the harness asks; who, what")
+    }
+
+    /// “linear asks you to open mcp.linear.app: Authenticate with …”.
+    private static func openWords(who: String, host: String, _ message: String) -> String {
+        who.isEmpty ? [host, message].filter { !$0.isEmpty }.joined(separator: ": ")
+            : String(localized: "\(who) asks you to open \(host): \(message)", comment: "Notification: an MCP server asks you to open a page; who, its host, what")
     }
 
     /// A missing forge token points to Settings, not to the CLI: the

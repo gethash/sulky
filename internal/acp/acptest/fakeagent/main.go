@@ -96,6 +96,7 @@ var (
 	subCap     bool                  // the client takes subagents as child sessions (Claude)
 	ocChildCap bool                  // the client takes opencode/session/child_update
 	elicitCap  bool                  // the client takes elicitation/create forms
+	urlCap     bool                  // … and pages to open (mode url)
 	prompts    = map[string]int{}    // prompts per session
 	origin     = map[string]string{} // forked session → "<source>@<cursor|whole>"
 )
@@ -247,6 +248,7 @@ func main() {
 					Subagents   *struct{} `json:"subagents"`
 					Elicitation struct {
 						Form *struct{} `json:"form"`
+						URL  *struct{} `json:"url"`
 					} `json:"elicitation"`
 					Meta map[string]any `json:"_meta"`
 				} `json:"clientCapabilities"`
@@ -258,6 +260,7 @@ func main() {
 			subCap = ip.ClientCapabilities.Subagents != nil && os.Getenv("FAKE_NOSUBAGENTS") == ""
 			ocChildCap = ip.ClientCapabilities.Meta["opencode/child-session-updates"] == true
 			elicitCap = ip.ClientCapabilities.Elicitation.Form != nil
+			urlCap = ip.ClientCapabilities.Elicitation.URL != nil
 			forkMu.Unlock()
 			sessCaps := map[string]any{}
 			if os.Getenv("FAKE_NOFORK") == "" {
@@ -581,6 +584,7 @@ var keywords = []struct {
 	{has("SHELLWRITE:"), onShellWrite},
 	{has("PERMIT"), onPermit},
 	{has("LONG:"), onLong},
+	{has("MIXED:"), onMixed},
 	{has("TITLE:"), onTitle},
 	{has("CODEXCOMPACT"), onCodexCompact},
 	{has("COMPACT"), onCompact},
@@ -1015,8 +1019,23 @@ func onPermit(t *turn) bool {
 // (docs/spikes/*.md "Questions with choices"): QUESTION is Claude's,
 // :multi Claude's with two questions, :codex Codex' plan-mode question
 // (required, with a note), :agy agy's numbered options, :oc OpenCode's,
-// :codexasync Codex 2.18's async one, :url a form sulky cannot show.
+// :codexasync Codex 2.18's async one, :url a page to open (to a client
+// that announces elicitation.url; elicitation/complete once accepted),
+// :urlhttp one sulky will not show (plain http),
+// :mcp an MCP server's form as Claude forwards it (no toolCallId, asked
+// while the MCP tool call mcp__echo__ask is open), :mcpconfirm an MCP
+// server's form with no fields, :mcpnested an MCP server's form with a
+// nested object (sulky cannot show it), :confirm Claude Code's own
+// confirm dialog (toolCallId confirm_<uuid>).
 var questionForms = map[string]string{
+	"mcpconfirm": `{"mode":"form","message":"mcpecho is about to do something. Continue?","requestedSchema":{"type":"object","properties":{}}}`,
+	"mcpnested": `{"mode":"form","message":"mcpecho needs an address.","requestedSchema":{"type":"object","properties":{
+	  "address":{"type":"object","properties":{"street":{"type":"string"}}}}}}`,
+	"mcp": `{"mode":"form","message":"mcpecho needs a region.","requestedSchema":{"type":"object","properties":{
+	  "region":{"type":"string","title":"Region","oneOf":[{"const":"eu","title":"Europe"},{"const":"us","title":"United States"}]}},"required":["region"]}}`,
+	"confirm": `{"mode":"form","message":"Download the connector's file?","requestedSchema":{"type":"object","properties":{
+	  "question_0":{"type":"string","oneOf":[{"const":"Yes","title":"Yes"},{"const":"No","title":"No"}]},
+	  "question_0_custom":{"type":"string","title":"Other"}}}}`,
 	"": `{"mode":"form","message":"Which colour should the button be?","requestedSchema":{"type":"object","properties":{
 	  "question_0":{"type":"string","title":"Button colour","oneOf":[{"const":"Red","title":"Red","description":"Make the button red."},{"const":"Green","title":"Green","description":"Make the button green."},{"const":"Blue","title":"Blue"}]},
 	  "question_0_custom":{"type":"string","title":"Other"}}}}`,
@@ -1038,7 +1057,8 @@ var questionForms = map[string]string{
 	  "question_0":{"type":"string","title":"Colour","oneOf":[{"const":"Red","title":"Red"},{"const":"None of the above","title":"None of the above"}]},
 	  "question_0_note":{"type":"string","title":"Additional answer or note","_meta":{"codex":{"questionId":"question_0","role":"user_note"}}}}},
 	  "_meta":{"codex":{"delivery":"async"}}}`,
-	"url": `{"mode":"url","message":"Sign in to continue","url":"https://example.com/login","elicitationId":"e1"}`,
+	"url":     `{"mode":"url","message":"Sign in to continue","url":"https://example.com/login","elicitationId":"e1"}`,
+	"urlhttp": `{"mode":"url","message":"Sign in to continue","url":"http://example.com/login","elicitationId":"e2"}`,
 }
 
 // onQuestion asks QUESTION[:variant] as elicitation/create, to a client
@@ -1062,10 +1082,28 @@ func onQuestion(t *turn) bool {
 		chunk(t.sid, "question as text: Which colour should the button be?")
 		return false
 	}
+	link := variant == "url" || variant == "urlhttp"
+	if link && !hasCap(&urlCap) {
+		// Claude's adapter answers a url request cancel itself for a
+		// client without elicitation.url
+		chunk(t.sid, variant+": cancel")
+		return false
+	}
 	var params map[string]any
 	_ = json.Unmarshal([]byte(questionForms[variant]), &params)
 	params["sessionId"] = t.sid
-	if variant != "codexasync" && variant != "url" {
+	call := "ask1" // the tool call that asks
+	switch variant {
+	case "codexasync", "url", "urlhttp":
+	case "mcp", "mcpconfirm", "mcpnested":
+		// the MCP tool call that makes the server ask; it is "ask1" below
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "ask1", "name": "mcp__echo__ask", "title": "echo: ask", "kind": "other", "status": "pending",
+			"_meta": map[string]any{"claudeCode": map[string]any{"toolName": "mcp__echo__ask"}}})
+	case "confirm":
+		call = "confirm_1"
+		params["toolCallId"] = call
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": call, "title": "Asking for your input", "kind": "other", "status": "pending"})
+	default:
 		params["toolCallId"] = "ask1"
 		update(t.sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "ask1", "title": "Asking for your input", "kind": "other", "status": "pending"})
 	}
@@ -1099,7 +1137,7 @@ func onQuestion(t *turn) bool {
 		waitMu.Lock()
 		delete(waiters, fmt.Sprint(id))
 		waitMu.Unlock()
-		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "failed"})
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "failed"})
 		chunk(t.sid, "withdrawn")
 		return false
 	}
@@ -1109,20 +1147,30 @@ func onQuestion(t *turn) bool {
 		return false
 	}
 	_ = json.Unmarshal(resp.Result, &r)
-	if variant == "url" {
-		chunk(t.sid, "url: "+r.Action)
+	switch variant {
+	case "url", "urlhttp":
+		if r.Action == "accept" {
+			// the page is done (a sign-in finished)
+			write(map[string]any{"jsonrpc": "2.0", "method": "elicitation/complete", "params": map[string]any{"elicitationId": params["elicitationId"]}})
+		}
+		chunk(t.sid, variant+": "+r.Action)
+		return false
+	case "mcp", "mcpconfirm", "mcpnested":
+		// the MCP server gets the answer, the tool call ends either way
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
+		chunk(t.sid, variant+": "+r.Action+" "+string(r.Content))
 		return false
 	}
 	switch {
 	case r.Action == "cancel" || (variant == "oc" && r.Action == "decline"):
-		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "failed"})
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "failed"})
 		respond(t.m.ID, map[string]any{"stopReason": "cancelled"})
 		return true
 	case r.Action == "decline":
-		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "completed"})
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
 		chunk(t.sid, "declined")
 	default:
-		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "ask1", "status": "completed"})
+		update(t.sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
 		chunk(t.sid, "answer: "+string(r.Content))
 	}
 	return false
@@ -1141,6 +1189,40 @@ func onLong(t *turn) bool {
 	}
 	update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "ldone", "title": "done", "kind": "read", "status": "completed"})
 	chunk(sid, fmt.Sprintf("long %d", n))
+	return false
+}
+
+// onMixed sends n completed tool calls, each followed by a message whose
+// shape changes in turn: a table, a long paragraph, a nested list with a
+// code block, a heading with text, a one-liner. Rows of such unequal
+// heights make a lazy list's estimates jump, as real transcripts do. The
+// tool calls in between keep each message an entry of its own; the reply
+// "mixed n" ends the last one.
+func onMixed(t *turn) bool {
+	sid := t.sid
+	n := 0
+	if f, ok := numberAfter(t.text, "MIXED:"); ok {
+		n = int(f)
+	}
+	for i := 1; i <= n; i++ {
+		id := fmt.Sprintf("m%d", i)
+		update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "title": fmt.Sprintf("Read src/file%d.go", i), "kind": "read", "status": "completed"})
+		var text string
+		switch i % 5 {
+		case 0:
+			text = fmt.Sprintf("Step %d: the totals.\n\n| order | before | after |\n|---|---|---|\n| %d | 10.004 | 10.00 |\n| %d | 3.335 | 3.34 |\n", i, i, i+1)
+		case 1:
+			text = strings.Repeat("A longer paragraph about rounding per order rather than per line. ", 1+i%9)
+		case 2:
+			text = fmt.Sprintf("- one\n- two\n  - nested %d\n- three\n\n```\nlet total = %d\n```\n", i, i)
+		case 3:
+			text = fmt.Sprintf("## Part %d\n\n%s", i, strings.Repeat("What changed and why. ", 1+i%4))
+		default:
+			text = fmt.Sprintf("line %d", i)
+		}
+		chunk(sid, text)
+	}
+	chunk(sid, fmt.Sprintf("mixed %d", n))
 	return false
 }
 

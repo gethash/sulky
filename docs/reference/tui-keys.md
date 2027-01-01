@@ -53,6 +53,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `N` | new workspace: project, place (new branch, existing branch, direct), first prompt; ← → also pick a sidebar group, with project lines marked (M) the marked ones: a new branch in each | Inbox, Board |
 | `e` | rename the workspace (empty: the agent's title); on a group header, the group | Inbox, Board |
 | `t` | the workspace's terminals | Inbox, Board |
+| `L` | the agent's tasks: its own checklist, done ones ticked, the one it works on marked; the pane's head counts them | Inbox, Board |
 | `r` | start or attach the run script (dev server) | Inbox, Board |
 | `u` | run the setup again; after a failed start, start the agent again | Inbox, Board |
 | `d` | the diff: with an agent's run, all its turns on a turn rail (t/T), else the branch against its base; hunks name their turn | Inbox, Board |
@@ -235,10 +236,10 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `1–9` | pick that option; in a multiple choice, toggle it | question |
 | `j/k ↑/↓` | move the cursor line over the options | question |
 | `space` | pick the option under the cursor; in a multiple choice, toggle it | question |
-| `o` | type your own answer or a note (the question's free text; ↩ or esc ends typing) | question |
+| `o` | type your own answer or a note (the question's free text; ↩ or esc ends typing); on a page to open: open it in the browser and answer | question |
 | `h/l ←/→` | the previous / next question, when the agent asks several | question |
-| `enter` | the next question; after the last, send the answers (a required question waits for its answer) | question |
-| `x` | skip the whole request: the agent hears you did not answer (OpenCode then ends its turn) | question |
+| `enter` | the next question; after the last, send the answers (a required question waits for its answer); on a confirmation: continue | question |
+| `x` | skip the whole request: the agent hears you did not answer (OpenCode then ends its turn); on a confirmation or a page: decline | question |
 | `esc/q` | close the form; the question stays open | question |
 
 ## Rewind (z)
@@ -263,6 +264,13 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `b pgup` | in the pager: a page up | a turn of the outline |
 | `g/G` | in the pager: top / end | a turn of the outline |
 | `esc/q` | in the pager: back to the outline | a turn of the outline |
+
+## Tasks (L)
+
+| Keys | What | Where |
+|---|---|---|
+| `j/k ↑/↓` | scroll a line, when the list is taller than the pane | tasks |
+| `esc/L/q` | close | tasks |
 
 ## Tool calls (O)
 

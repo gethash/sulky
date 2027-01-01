@@ -331,6 +331,8 @@ struct ResultAction {
     /// The Agent popover opens with its first menu focused.
     var agentFocusesMenu = false
     var showSubagents = false
+    /// The Tasks chip's popover (⌃⌘L, Workspace › Show Tasks).
+    var showTasks = false
     /// The subagent lane beside the transcript (SubagentLane):
     /// the open subagent, its parents folded to rails, widened or not.
     /// Per workspace: another workspace or a new run closes it.
@@ -489,6 +491,9 @@ struct ResultAction {
     var questionDrafts: [String: QuestionDraft] = [:]
     /// Bumped by ⇥ on the question card: its Other field takes focus.
     var questionOtherFocus = 0
+    /// How a page an MCP server asked for opens (board 319): the browser;
+    /// tests put a recorder here and never open one.
+    @ObservationIgnored var openPage: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// The projects with a `project.fetch` in flight: their Fetch buttons
     /// read “Fetching…” and Workspace › Fetch is off meanwhile.
     var fetching: Set<String> = []
@@ -1214,6 +1219,7 @@ struct ResultAction {
         session.clear()
         showAgent = false
         showSubagents = false
+        showTasks = false
         closeLane()
         focusedHead = nil
         subagentListSelection = nil
@@ -1255,6 +1261,7 @@ struct ResultAction {
             showAgent = false
             agentFocusesMenu = false
             showSubagents = false
+            showTasks = false
             closeLane()
             focusedHead = nil
             subagentListSelection = nil

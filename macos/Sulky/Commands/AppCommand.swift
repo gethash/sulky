@@ -263,6 +263,8 @@ enum CommandID: String, CaseIterable, Sendable {
     case sendAnswer, skipQuestion, questionRowUp, questionRowDown, toggleQuestionRow, questionOtherField
     // Read Plan: Workspace › Read Plan (⌃⌘P) and Space on the Approve Plan card.
     case readPlan, readPlanCard
+    // The Tasks chip's popover: Workspace › Show Tasks (⌃⌘L).
+    case showTasks
     // Inbox
     case peek, splitAll, splitApprove, splitAsk, splitReview, snooze, acknowledge, sendToAgent
     // Workspace

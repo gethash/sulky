@@ -3,10 +3,12 @@ package daemon_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
@@ -168,18 +170,111 @@ func TestQuestionLifecycle(t *testing.T) {
 	e.waitSummary("web", `answer: {"button_colour":"None of the above","button_colour_note":"teal"}`)
 }
 
-// TestQuestionsSulkyCannotShow: a form sulky cannot show (mode url) is
-// declined at once and opens no approval; a question the agent withdraws
-// ($/cancel_request) closes as withdrawn; OpenCode's decline ends its turn.
-func TestQuestionsSulkyCannotShow(t *testing.T) {
+// TestQuestionFromMCPServer: an MCP server's form, which Claude forwards
+// without the server's name while the MCP tool call is open, carries who
+// asks and the server through the store, the inbox and the approval list;
+// Claude Code's own confirm dialog reads as the harness's.
+func TestQuestionFromMCPServer(t *testing.T) {
+	e := questionsEnv(t)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "QUESTION:mcp"}, nil)
+	q := e.waitQuestion("web")
+	if q.Question.From != acp.QuestionFromMCP || q.Question.Server != "echo" || q.Title != "mcpecho needs a region." {
+		t.Fatalf("question: %+v %+v", q, q.Question)
+	}
+	found := false
+	for _, x := range e.inbox() {
+		for _, a := range x.Approvals {
+			found = found || a.ID == q.ID && a.Question != nil && a.Question.Server == "echo"
+		}
+	}
+	if !found {
+		t.Fatalf("server not in the inbox: %+v", e.inbox())
+	}
+	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept", Answers: map[string]any{"region": "eu"}}, nil)
+	e.waitSummary("web", `mcp: accept {"region":"eu"}`)
+	if a := e.approval(q.ID); a.Question == nil || a.Question.Server != "echo" || a.Decision != attention.DecisionAnswered {
+		t.Errorf("stored: %+v", a)
+	}
+
+	// A form with no fields: a confirmation, accepted with no answers.
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "QUESTION:mcpconfirm"}, nil)
+	q = e.waitQuestion("web")
+	if !q.Question.Confirmation() || q.Question.Server != "echo" || q.Title != "mcpecho is about to do something. Continue?" {
+		t.Fatalf("confirmation: %+v %+v", q, q.Question)
+	}
+	var got store.Approval
+	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept"}, &got)
+	if got.Decision != attention.DecisionAnswered {
+		t.Errorf("confirmation answered: %+v", got)
+	}
+	e.waitSummary("web", "mcpconfirm: accept")
+
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "QUESTION:confirm"}, nil)
+	q = e.waitQuestion("web")
+	if q.Question.From != acp.QuestionFromHarness || q.Question.Server != "" {
+		t.Fatalf("confirm dialog: %+v", q.Question)
+	}
+}
+
+// TestQuestionLink: a page to open (elicitation/create mode url) is a
+// question with its link; the daemon opens nothing, the person's accept
+// goes to the agent, and the transcript waits for the page until
+// elicitation/complete.
+func TestQuestionLink(t *testing.T) {
 	e := questionsEnv(t)
 	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "QUESTION:url"}, nil)
-	e.waitSummary("web", "url: decline")
+	q := e.waitQuestion("web")
+	if l := q.Question.Link; l == nil || l.URL != "https://example.com/login" || l.Host != "example.com" || q.Title != "Sign in to continue" {
+		t.Fatalf("link: %+v %+v", q, q.Question.Link)
+	}
+	var got store.Approval
+	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept"}, &got)
+	if got.Decision != attention.DecisionAnswered || got.Answer != "opened example.com" {
+		t.Errorf("answered: %+v", got)
+	}
+	e.waitSummary("web", "url: accept")
+	var tr api.SessionTranscriptResult
+	e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}}, &tr)
+	var waiting, done bool
+	for _, en := range tr.Entries {
+		waiting = waiting || en.Kind == attention.KindDecision && en.Text == "answered: opened example.com, waiting for the page"
+		done = done || en.Kind == attention.KindSystem && en.Text == "example.com: the page is done"
+	}
+	if !waiting || !done {
+		t.Errorf("transcript (waiting %v, done %v): %+v", waiting, done, tr.Entries)
+	}
+}
+
+// TestQuestionsSulkyCannotShow: a form sulky cannot show (a plain http
+// link, a nested field) is answered cancel at once, as the person never saw it,
+// opens no approval and is named in the transcript with who asked; a
+// question the agent withdraws ($/cancel_request) closes as withdrawn;
+// OpenCode's decline ends its turn.
+func TestQuestionsSulkyCannotShow(t *testing.T) {
+	e := questionsEnv(t)
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "QUESTION:urlhttp"}, nil)
+	e.waitSummary("web", "urlhttp: cancel")
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "QUESTION:mcpnested"}, nil)
+	e.waitSummary("web", "mcpnested: cancel")
 	s := e.session("web")
 	var all []store.Approval
 	e.must(api.MApprovalList, api.ApprovalListParams{All: true, Session: s.ID}, &all)
 	if len(all) != 0 {
-		t.Errorf("a url form became an approval: %+v", all)
+		t.Errorf("a form sulky cannot show became an approval: %+v", all)
+	}
+	var tr api.SessionTranscriptResult
+	e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}}, &tr)
+	var notes []string
+	for _, en := range tr.Entries {
+		if en.Kind == attention.KindSystem && strings.Contains(en.Text, "cannot show") {
+			notes = append(notes, en.Text)
+		}
+	}
+	if want := []string{
+		"an MCP server asked for something sulky cannot show (link of scheme http): Sign in to continue",
+		"echo asked for something sulky cannot show (field address: type object): mcpecho needs an address.",
+	}; !slices.Equal(notes, want) {
+		t.Errorf("transcript notes %q, want %q", notes, want)
 	}
 
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "QUESTION:withdraw"}, nil)

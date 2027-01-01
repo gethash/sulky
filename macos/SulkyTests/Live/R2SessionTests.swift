@@ -169,8 +169,8 @@ struct R2SessionTests {
         }
     }
 
-    /// The agent's plan (`PLAN:3`): `Session.plan` with three entries,
-    /// pinned only while a turn runs.
+    /// The agent's plan (`PLAN:3`): `Session.plan` with three entries, the
+    /// header's Tasks chip (board 414), which stays after the turn.
     @Test func planListShowsEntries() async throws {
         try await withApp { d, model, api in
             try await startSession(api, workspace: "web/a", prompt: "PLAN:3")
@@ -181,14 +181,15 @@ struct R2SessionTests {
             }
             let s = try #require(model.session.session)
             #expect(s.plan.map(\.content) == ["step 1", "step 2", "step 3"])
-            #expect(PlanList.shows(s, turnRunning: true))
-            #expect(PlanList.rows(s.plan).shown.count == 3 && PlanList.rows(s.plan).more == 0)
+            let progress = model.tasks(of: "web/a")
+            #expect(progress.done == 3 && progress.total == 3 && progress.allDone && !progress.hasOpen)
             try await waitUntil("the turn ended") { model.session.session?.state == SessionState.awaitingInput }
-            #expect(!PlanList.shows(try #require(model.session.session), turnRunning: model.session.turnRunning), "pinned only while a turn runs")
+            #expect(model.tasks(of: "web/a").total == 3, "the chip stays after the turn")
             // A turn without a plan keeps it.
             #expect(await model.session.send("hello", attachments: []))
             try await waitUntil("echo") { model.session.entries.contains { $0.text == "echo: hello" } }
             #expect(model.session.session?.plan.count == 3)
+            #expect(AppCommand.command(.showTasks).isEnabled(model))
         }
     }
 

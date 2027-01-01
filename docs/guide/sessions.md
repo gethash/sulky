@@ -97,7 +97,9 @@ sulky answer k3v7q2m4x8ab:17 --decline             # skip it
 
 An answer names an option by its number, label or value; `--other` fills the first question's free text (Claude's "Other", Codex' note). Skipping tells the agent you did not answer; Claude, Codex and Antigravity go on without it, while OpenCode ends its turn (sulky says so beside Skip, `skip_ends_turn`). Cancelling the turn cancels the question. Codex asks in plan mode without holding its turn: the question stays open after the turn ends, and your answer starts a short run of Codex' own that replies to it. A notification offers the options as buttons when the question is one choice of at most three options; in the app any other question has Answer…, which opens its card, and both have Skip.
 
-A question sulky cannot show (a page to open, nested fields) is skipped at once and named in the transcript. A question still open when the harness exits is gone: no harness asks it again after a reclaim.
+Not every question is the agent's: an MCP server the agent calls may ask too, and Claude Code asks through the same card for some of its own dialogs. The card, the inbox row, the notification and the TUI then say who asks ("linear asks · MCP server", "Claude Code asks", or "an MCP server asks" when sulky cannot tell which). A server that only wants a yes says so in a message: Continue or Decline (`sulky answer <id>` continues). A server may ask you to open a page, mostly to sign in: the card shows the host and the whole link, and only Open in Browser (the TUI's `o`) opens it; nothing opens on its own, and a notification has no button for it. `sulky answer <id>` prints the link for you to open and answers. The transcript then waits for the page until the server says it is done. With a daemon on another machine the sign-in reports back to that machine, so opening the page on your Mac may not finish; the card says so.
+
+A question sulky cannot show (nested fields, a link that is not https) is cancelled at once and named in the transcript with who asked and why. A question still open when the harness exits is gone: no harness asks it again after a reclaim.
 
 ## Mode, model and effort
 

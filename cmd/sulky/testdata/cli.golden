@@ -248,6 +248,11 @@ $ sulky answer
   3  Blue
   question_0_custom: Other
 
+$ sulky inbox
+1. APPROVAL  web/feat  <age>  session:<id>
+  [question] Which colour should the button be?
+  → sulky answer <id>:<n>  sulky answer <id>:<n> --decline
+
 $ sulky answer <id>:<n> 2 --other darker
 answered: Green · “darker” (<id>:<n>)
 

@@ -64,6 +64,7 @@ const (
 	viewSubagent  // one subagent's transcript
 	viewRewind    // z: rewind to before an earlier prompt
 	viewOutline   // T: the run's turns, each read in a pager
+	viewTasks     // L: the agent's task list
 	viewPlan      // i: the agent's plan, full screen
 	viewPrune     // W: prune workspaces and purge old archives
 	viewQuestion  // a on a question: the small form in the pane's place
@@ -247,7 +248,10 @@ type Model struct {
 	// are looked up on this machine.
 	sshHost   string
 	editorEnv func() (path string, appDirs []string)
-	picker    *picker
+	// openURL opens a page in the browser on this machine (o on an MCP
+	// server's page to open; tests never open one).
+	openURL func(url string) error
+	picker  *picker
 	// harnesses: harness.list, for what a workspace proposal would start
 	// (its agent's billing and model names); asked once one is in the inbox.
 	harnesses      []api.HarnessInfo
@@ -320,6 +324,7 @@ type Model struct {
 	rew         *rewindPick
 	qf          *questionForm // viewQuestion
 	outl        *outlinePick
+	tasks       *tasksPick // viewTasks
 	// subTimeline: the subagent list shows the turn over time (t); the
 	// choice stays while sulky ui runs.
 	subTimeline bool
@@ -395,6 +400,7 @@ func New(dial Dialer, execFn ExecFunc, opts ...Option) *Model {
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
 		machine:   machine{localID: localID},
 		editorEnv: func() (string, []string) { return editor.LocalPath(), editor.AppDirs() },
+		openURL:   openBrowser,
 	}
 	for _, o := range opts {
 		o(m)
@@ -1913,6 +1919,8 @@ func (m *Model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.rewindKey(key)
 	case viewOutline:
 		return m.outlineKey(key)
+	case viewTasks:
+		return m.tasksKey(key)
 	case viewPlan:
 		return m.planKey(k)
 	case viewPrune:
@@ -2170,7 +2178,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if it.archived || it.archHead {
 		switch key {
-		case "y", "Y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "T", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
+		case "y", "Y", "a", "A", "x", "m", "p", "Z", "e", "v", "z", "T", "L", "c", "shift+tab", "s", "H", "C", "P", "b", "u", "t", "r", "o", "w", "i", "I":
 			return m, flash("archived – read only: "+hints(scopeArchived, "d", "R", "D"), true)
 		}
 		return m, nil
@@ -2197,7 +2205,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 		return m, m.argsOpen(it)
 	case "O":
 		return m, m.walkStart(it)
-	case "m", "p", "Z", "e", "v", "z", "T", "c", "shift+tab", "s", "H", "R":
+	case "m", "p", "Z", "e", "v", "z", "T", "L", "c", "shift+tab", "s", "H", "R":
 		return m, m.agentKey(key, it)
 	case "C", "P", "b", "u", "t", "r", "o", "d", "w":
 		return m, m.workspaceKey(key, it)
@@ -2295,6 +2303,8 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 		return m.openRewind(it)
 	case "T":
 		return m.openOutline(it)
+	case "L":
+		return m.openTasks(it)
 	case "c":
 		if !active {
 			return nil

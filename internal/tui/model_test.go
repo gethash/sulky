@@ -176,6 +176,7 @@ func newTestModel(dial Dialer) *Model {
 	m := New(dial, nil)
 	m.after = testAfter
 	m.now = func() time.Time { return galleryNow } // the staged data's clock
+	m.openURL = func(string) error { return errors.New("no browser in tests") }
 	return m
 }
 

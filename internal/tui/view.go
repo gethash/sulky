@@ -287,7 +287,7 @@ func (m *Model) body(h int) string {
 		body = strings.Join(m.activityLines(m.actView(), m.width, h), "\n")
 	case viewTerminals:
 		body = m.termsView(h)
-	case viewSubagents, viewSubagent, viewRewind, viewOutline, viewQuestion:
+	case viewSubagents, viewSubagent, viewRewind, viewOutline, viewTasks, viewQuestion:
 		if m.beside() {
 			body = m.splitView(h)
 		} else if m.overlayFrom == viewOverview && m.width >= 100 {
@@ -312,6 +312,9 @@ func (m *Model) overlayView(w, h int) string {
 	}
 	if m.view == viewOutline {
 		return m.outlineView(w, h)
+	}
+	if m.view == viewTasks {
+		return m.tasksView(w, h)
 	}
 	if m.view == viewSubagent && m.focus != nil {
 		return m.focusView(w, h)
@@ -784,7 +787,7 @@ func (m *Model) overview(h int) string {
 	rightW := m.width - leftW - 1
 	right := ""
 	switch {
-	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline || m.view == viewQuestion:
+	case m.view == viewSubagents || m.view == viewSubagent || m.view == viewRewind || m.view == viewOutline || m.view == viewTasks || m.view == viewQuestion:
 		right = m.overlayView(rightW, h)
 	default:
 		if it, ok := m.selectedAny(); ok {
@@ -949,8 +952,8 @@ func inboxRows(it item, w int, now time.Time) []string {
 	if it.setup && startFailed(it.ws) {
 		word = "START FAILED"
 	}
-	if _, ok := questionOf(it); ok && state == attention.NeedsApproval {
-		word = "CHOOSE"
+	if a, ok := questionOf(it); ok && state == attention.NeedsApproval {
+		word = questionWord(a)
 	}
 	label := stateStyle(state).Bold(true).Render(cell(word, inboxLabelW))
 	return []string{label + " " + title + sDim.Render(meta), strings.Repeat(" ", inboxLabelW+1) + sDim.Render(oneLine(text))}
@@ -994,7 +997,7 @@ func inboxText(it item, now time.Time) string {
 	switch s.State {
 	case attention.NeedsApproval:
 		if a, ok := questionOf(it); ok {
-			return questionRowText(a)
+			return questionRowText(a, sessionHarness(it))
 		}
 		if len(it.approvals) > 0 {
 			if a := it.approvals[0]; a.Subagent != "" {
@@ -1411,6 +1414,10 @@ func nextStep(it item, now time.Time) (text string, keys bool) {
 	case attention.Stalled:
 		return "no output for " + ago(s.StateSince, now) + " · c cancel · s stop", false
 	case attention.Running:
+		// Which step of its checklist the agent is on (board 936).
+		if step := tasksStep(s.Plan); step != "" {
+			return step + " · p prompt · c cancel", true
+		}
 		return "p prompt · c cancel", true
 	}
 	return "", false
@@ -1468,6 +1475,8 @@ func (m *Model) contextKeys() string {
 			keys = []string{hint(scopeRewind, "enter", "rewind")}
 			nav = []string{hint(scopeRewind, "j", "what", "goes", "back"), hint(scopeRewind, "esc", "back", "to", "the", "prompts")}
 		}
+	case viewTasks:
+		nav = []string{hint(scopeTasks, "j"), hint(scopeTasks, "esc")}
 	case viewOutline:
 		keys = []string{hint(scopeOutline, "enter")}
 		nav = []string{hint(scopeOutline, "j"), hint(scopeOutline, "esc")}
@@ -1681,6 +1690,8 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 		line += sDim.Render(" · waiting on " + plural(n, "subagent"))
 	}
 	if s != nil {
+		// The agent's checklist, after the facts about the run (board 936).
+		line += sDim.Render(tasksHead(s.Plan))
 		if l := stopLabel(*s); l != "" {
 			line += sDim.Render(" · stop ") + l
 		}
@@ -1707,7 +1718,7 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 	plan, planAsked := planAsk(it)
 	for _, a := range it.approvals {
 		if a.Question != nil && len(a.Question.Fields) > 0 {
-			head = append(head, questionBlock(a, w))
+			head = append(head, questionBlock(a, sessionHarness(it), w))
 			continue
 		}
 		mcp, isMCP := mcpCallOf(a)
@@ -2464,7 +2475,7 @@ func helpBand(blocks [][]string, cols, colW int) []string {
 
 // viewScopes are the views help can be opened from and their keys' scope.
 var viewScopes = map[view]keyScope{viewOverview: scopeOverview, viewBoard: scopeBoard, viewGit: scopeGit, viewActivity: scopeActivity, viewDiff: scopeDiff, viewOptions: scopeOptions,
-	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewPlan: scopePlan, viewPrune: scopePrune, viewQuestion: scopeQuestion}
+	viewTerminals: scopeTerminals, viewSubagents: scopeSubagents, viewSubagent: scopeSubagent, viewRewind: scopeRewind, viewOutline: scopeOutline, viewTasks: scopeTasks, viewPlan: scopePlan, viewPrune: scopePrune, viewQuestion: scopeQuestion}
 
 // helpScope is the scope of the keys help was opened over: the view's, or
 // History's or the Timeline's in the diff view while it shows.
