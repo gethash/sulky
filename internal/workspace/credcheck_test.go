@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gethash/sulky/internal/store"
 )
 
 // repoWithOrigin makes a clone whose origin is a local bare repository
@@ -145,5 +147,74 @@ func TestClassifyAccess(t *testing.T) {
 	_, d := classifyAccess("git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.", fail)
 	if !strings.HasPrefix(d, "git@github.com: Permission denied (publickey).") || !strings.Contains(d, "ssh-add") {
 		t.Errorf("detail %q", d)
+	}
+}
+
+// askpassTrap is a server that wants credentials and an askpass program
+// that records being run.
+func askpassTrap(t *testing.T) (url, askpass, marker string) {
+	t.Helper()
+	dir := t.TempDir()
+	marker = filepath.Join(dir, "asked")
+	askpass = filepath.Join(dir, "askpass.sh")
+	if err := os.WriteFile(askpass, []byte("#!/bin/sh\ntouch "+marker+"\necho x\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="x"`)
+		http.Error(w, "no", http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/x.git", askpass, marker
+}
+
+// TestRemoteCallsNeverPrompt: push and both fetches of sulky run no askpass
+// program (core.askpass here; the person's GIT_ASKPASS is cleared the same
+// way) and fail with the hint to store the credential in a terminal.
+func TestRemoteCallsNeverPrompt(t *testing.T) {
+	t.Parallel()
+	clone, _ := repoWithOrigin(t)
+	url, askpass, marker := askpassTrap(t)
+	for _, args := range [][]string{
+		{"config", "core.askpass", askpass},
+		{"remote", "set-url", "origin", url},
+		{"checkout", "-q", "-b", "sulky/x"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", clone}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	r := store.WorkspaceRepo{RepoID: "p/r", Path: clone, Branch: "sulky/x", Base: "main"}
+	for name, run := range map[string]func() error{
+		"push":  func() error { return Push(r) },
+		"fetch": func() error { return Fetch(r) },
+		"remote only": func() error {
+			_, _, err := RemoteOnly(r)
+			return err
+		},
+	} {
+		err := run()
+		if err == nil || !strings.Contains(err.Error(), "run the git command once in a terminal") {
+			t.Errorf("%s: want the credential hint, got %v", name, err)
+		}
+		if _, statErr := os.Stat(marker); statErr == nil {
+			t.Fatalf("%s: the askpass program was asked", name)
+		}
+	}
+}
+
+// TestCloneNeverPrompts: a clone is given the same environment, so the
+// person's GIT_ASKPASS is not run either. Sequential: it sets the
+// environment.
+func TestCloneNeverPrompts(t *testing.T) {
+	url, askpass, marker := askpassTrap(t)
+	t.Setenv("GIT_ASKPASS", askpass)
+	dir := filepath.Join(t.TempDir(), "c")
+	err := Clone(context.Background(), CloneOptions{Remote: url, Dir: dir})
+	if err == nil || !strings.Contains(err.Error(), "run the git command once in a terminal") {
+		t.Fatalf("want the credential hint, got %v", err)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the askpass program was asked")
 	}
 }

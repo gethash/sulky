@@ -217,6 +217,39 @@ func TestValidateErrors(t *testing.T) {
 	}
 }
 
+// TestValidateDaemonSettings: a hand-edited [daemon] or [notify] value the
+// daemon would replace by its default is refused, as the API refuses it.
+func TestValidateDaemonSettings(t *testing.T) {
+	for bad, want := range map[string]string{
+		"[daemon]\nstalled_after = \"10 minutes\"\n": "daemon.stalled_after",
+		"[daemon]\nstalled_after = \"-5m\"\n":        "daemon.stalled_after",
+		"[daemon]\nconflict_check = \"-5s\"\n":       "daemon.conflict_check",
+		"[daemon]\nconflict_check = \"often\"\n":     "daemon.conflict_check",
+		"[daemon]\nport_range = [30000, 20000]\n":    "daemon.port_range",
+		"[daemon]\nport_range = [80, 9000]\n":        "daemon.port_range",
+		"[daemon]\nport_range = [20000]\n":           "daemon.port_range",
+		"[daemon]\nport_range = [20000, 70000]\n":    "daemon.port_range",
+		"[daemon]\nport_block = 5000\n":              "daemon.port_block",
+		"[daemon]\nport_block = -1\n":                "daemon.port_block",
+		"[daemon]\nport_range = [20000, 20004]\n":    "smaller than one block",
+		"[notify]\nmin_interval = \"soon\"\n":        "notify.min_interval",
+		"[notify]\nntfy_url = \"ntfy.sh/topic\"\n":   "notify.ntfy_url",
+	} {
+		if _, err := Parse([]byte(bad)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err %v, want %q", bad, err, want)
+		}
+	}
+	for _, good := range []string{
+		"[daemon]\nstalled_after = \"20m\"\nconflict_check = \"0\"\nport_range = [30000, 30099]\nport_block = 20\n",
+		"[daemon]\nconflict_check = \"5s\"\nport_range = []\n",
+		"[notify]\nmin_interval = \"0s\"\nntfy_url = \"https://ntfy.sh/my-topic\"\n",
+	} {
+		if _, err := Parse([]byte(good)); err != nil {
+			t.Errorf("%q: %v", good, err)
+		}
+	}
+}
+
 func TestCloneDir(t *testing.T) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -492,6 +525,45 @@ func TestLimitsCommand(t *testing.T) {
 	}
 	if h := cfg.Harness["antigravity"]; len(h.LimitsCommand) != 0 || h.HasLimits() {
 		t.Errorf("limits_command = [] keeps %q", h.LimitsCommand)
+	}
+}
+
+// A harness of one's own that runs a built-in adapter is another account of
+// that agent: it inherits what describes the adapter (not the settings),
+// whatever the version pin or the path of the command; the person's own
+// agent_label wins.
+func TestInheritAdapter(t *testing.T) {
+	cfg, err := Parse([]byte(`
+[harness.claude-work]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.1.0"]
+[harness.claude-loose]
+command = ["npx", "--yes", "@agentclientprotocol/claude-agent-acp"]
+agent_label = "Mine"
+[harness.agy-two]
+command = ["/home/x/.local/bin/agy", "acp"]
+[harness.oc-two]
+command = ["/opt/opencode", "acp"]
+[harness.other]
+command = ["other-agent"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cw := cfg.Harness["claude-work"]
+	if cw.AgentLabel != "Claude" || !cw.ReportsLimits || cw.AccountOrder != 1 || cw.Resume != "" || cw.Stops != nil {
+		t.Errorf("claude-work: %+v", cw)
+	}
+	if h := cfg.Harness["claude-loose"]; h.AgentLabel != "Mine" || !h.ReportsLimits {
+		t.Errorf("claude-loose: %+v", h)
+	}
+	if h := cfg.Harness["agy-two"]; h.AgentLabel != "Antigravity" || h.AccountOrder != 3 || h.UpdateCommand != "agy update" || h.HasLimits() {
+		t.Errorf("agy-two: %+v", h)
+	}
+	if h := cfg.Harness["oc-two"]; h.AgentLabel != "OpenCode" || !h.WarnAnthropicModels || h.AccountOrder != 0 {
+		t.Errorf("oc-two: %+v", h)
+	}
+	if h := cfg.Harness["other"]; h.AgentLabel != "" || h.ReportsLimits || h.AccountOrder != 0 || h.UpdateCommand != "" {
+		t.Errorf("other: %+v", h)
 	}
 }
 

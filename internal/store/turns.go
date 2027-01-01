@@ -283,12 +283,10 @@ func (s *Store) IndexPassState(sessionID string) (PassState, error) {
 	return p, err
 }
 
-// SetIndexPassState records it.
-func (s *Store) SetIndexPassState(sessionID string, p PassState) error {
-	_, err := s.db.Exec(`INSERT INTO session_turn_state(session_id, closes_runs, status, root) VALUES(?,?,?,?)
-		ON CONFLICT(session_id) DO UPDATE SET closes_runs=excluded.closes_runs, status=excluded.status, root=excluded.root`, sessionID, p.ClosesRuns, p.Status, p.Root)
-	return err
-}
+// passStateUpsert records a PassState; AddSearchPass runs it in the
+// transaction of the docs and the progress.
+const passStateUpsert = `INSERT INTO session_turn_state(session_id, closes_runs, status, root) VALUES(?,?,?,?)
+	ON CONFLICT(session_id) DO UPDATE SET closes_runs=excluded.closes_runs, status=excluded.status, root=excluded.root`
 
 // TurnTokens are the tokens of a group of turns, as the prompts' answers
 // reported them.

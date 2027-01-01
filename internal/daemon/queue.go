@@ -5,16 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // defaultResetGrace is how long after the limit's announced end a held
@@ -24,7 +23,7 @@ const defaultResetGrace = 10 * time.Second
 // resetGrace is defaultResetGrace, or SULKY_TEST_RESET_GRACE in tests: a
 // fake agent's clock is ours.
 func resetGrace() time.Duration {
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_RESET_GRACE")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_RESET_GRACE"); v > 0 {
 		return v
 	}
 	return defaultResetGrace
@@ -52,11 +51,11 @@ type queuedParams struct {
 // goes behind them, also when no limit is left to wait for.
 func (d *Daemon) queuePrompt(s store.Session, q api.SessionPromptParams, from *attention.EntryFrom) (store.Session, error) {
 	if s.EndedAt != 0 {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: "the session has ended; reclaim it first"}
+		return s, invalid("the session has ended; reclaim it first")
 	}
 	held := len(s.PromptsQueued) > 0
 	if s.State == attention.RateLimited && s.RateLimitResetsAt == 0 {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: "the agent did not say when the limit ends, so the prompt cannot wait for it; send it later"}
+		return s, invalid("the agent did not say when the limit ends, so the prompt cannot wait for it; send it later")
 	}
 	var at time.Time
 	if s.State == attention.RateLimited {
@@ -76,7 +75,7 @@ func (d *Daemon) queuePrompt(s store.Session, q api.SessionPromptParams, from *a
 // it then. With prompts held already it goes behind them.
 func (d *Daemon) queueAfterTurn(s store.Session, q api.SessionPromptParams, from *attention.EntryFrom) (store.Session, error) {
 	if s.EndedAt != 0 {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: "the session has ended; reclaim it first"}
+		return s, invalid("the session has ended; reclaim it first")
 	}
 	if len(s.PromptsQueued) == 0 {
 		err := d.sup.PromptFrom(s.ID, q.Text, q.Attachments, from)
@@ -94,10 +93,10 @@ func (d *Daemon) queueAfterTurn(s store.Session, q api.SessionPromptParams, from
 // the limit again; the others, and then this one, follow turn by turn.
 func (d *Daemon) releaseHeld(s store.Session, q api.SessionPromptParams, from *attention.EntryFrom) (store.Session, error) {
 	if s.EndedAt != 0 {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: "the session has ended; reclaim it first"}
+		return s, invalid("the session has ended; reclaim it first")
 	}
 	if err := d.sup.CheckAttachments(s.ID, q.Attachments); err != nil {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+		return s, invalidErr(err)
 	}
 	waiting, err := d.store.SessionHeldPrompts(s.ID)
 	if err != nil {
@@ -137,7 +136,7 @@ func (d *Daemon) releaseHeld(s store.Session, q api.SessionPromptParams, from *a
 // cost the agent one more turn, not four.
 func (d *Daemon) queueNotice(s store.Session, text string) error {
 	if s.EndedAt != 0 {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: "the session has ended; reclaim it first"}
+		return invalid("the session has ended; reclaim it first")
 	}
 	if len(s.PromptsQueued) == 0 {
 		err := d.sup.PromptFrom(s.ID, text, nil, nil)
@@ -152,7 +151,7 @@ func (d *Daemon) queueNotice(s store.Session, text string) error {
 	}
 	_, err = d.store.HoldNotice(store.HeldPrompt{ID: ids.New(), SessionID: s.ID, Params: params, NotBefore: time.Now().Unix(), AfterTurn: true}, text, maxQueued)
 	if errors.Is(err, store.ErrQueueFull) {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("the session holds %d prompts already; drop one first", maxQueued)}
+		return invalid("the session holds %d prompts already; drop one first", maxQueued)
 	}
 	if err != nil {
 		return err
@@ -167,7 +166,7 @@ func (d *Daemon) holdPrompt(s store.Session, q api.SessionPromptParams, afterTur
 	// Refused now rather than hours later, when nobody watches: the files
 	// are read again when the prompt goes out.
 	if err := d.sup.CheckAttachments(s.ID, q.Attachments); err != nil {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+		return s, invalidErr(err)
 	}
 	params, err := json.Marshal(queuedParams{Text: q.Text, Attachments: q.Attachments, From: from})
 	if err != nil {
@@ -175,7 +174,7 @@ func (d *Daemon) holdPrompt(s store.Session, q api.SessionPromptParams, afterTur
 	}
 	err = d.store.HoldPrompt(store.HeldPrompt{ID: ids.New(), SessionID: s.ID, Params: params, NotBefore: notBefore, AfterTurn: afterTurn}, maxQueued)
 	if errors.Is(err, store.ErrQueueFull) {
-		return s, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("the session holds %d prompts already; drop one first", maxQueued)}
+		return s, invalid("the session holds %d prompts already; drop one first", maxQueued)
 	}
 	if err != nil {
 		return s, err
@@ -222,7 +221,7 @@ func (d *Daemon) requeue(ctx context.Context, c *api.Conn, p json.RawMessage) (a
 		return nil, err
 	}
 	if q.ID == "" {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "name the held prompt (id)"}
+		return nil, invalid("name the held prompt (id)")
 	}
 	s, err := d.resolveSession(q.Target)
 	if err != nil {
@@ -231,7 +230,7 @@ func (d *Daemon) requeue(ctx context.Context, c *api.Conn, p json.RawMessage) (a
 	if q.Text != nil && *q.Text == "" {
 		for _, h := range s.PromptsQueued {
 			if h.ID == q.ID && h.Attachments == 0 {
-				return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "the prompt would have nothing to send; drop it instead"}
+				return nil, invalid("the prompt would have nothing to send; drop it instead")
 			}
 		}
 	}

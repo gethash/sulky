@@ -97,8 +97,8 @@ func TestAPIContract(t *testing.T) {
 	if want := apiMethods(t); !slices.Equal(v.Methods, want) {
 		t.Fatalf("served methods differ from types.go\nserved: %v\nwant:   %v", v.Methods, want)
 	}
-	if v.API != api.Version {
-		t.Fatalf("api version %d", v.API)
+	if v.API != api.Version || v.APIMin != api.MinClientVersion {
+		t.Fatalf("api version %d, api_min %d", v.API, v.APIMin)
 	}
 }
 

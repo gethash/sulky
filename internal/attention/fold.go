@@ -232,7 +232,10 @@ type State struct {
 	seenPaths map[string][]string
 
 	terminateRequested bool
-	promptID           string
+	// processRan: a started was folded, so the next one starts a new
+	// process epoch whether or not the log holds the exit in between.
+	processRan bool
+	promptID   string
 	// sysErr: the agent reported that the open prompt's turn failed
 	// (acp.SessionUpdate.SystemError); its answer ends the turn as failed.
 	sysErr bool
@@ -536,7 +539,7 @@ func (s *State) noteToolInfo(u *acp.SessionUpdate) {
 	if u.ToolCallID == "" {
 		return
 	}
-	if u.Status == "completed" || u.Status == "failed" {
+	if u.Ended() {
 		delete(s.toolInfo, u.ToolCallID)
 		return
 	}
@@ -634,7 +637,7 @@ func (s *State) noteSeen(u *acp.SessionUpdate, r *Result) {
 		s.noteKind(u.ToolCallID, u.Kind)
 		kind = u.Kind
 	}
-	ended := u.Status == "completed" || u.Status == "failed"
+	ended := u.Ended()
 	if ended {
 		delete(s.seenKinds, u.ToolCallID)
 	}
@@ -651,8 +654,8 @@ func (s *State) noteSeen(u *acp.SessionUpdate, r *Result) {
 			have = append(have, l.Path)
 		}
 	}
-	if u.Status != "completed" {
-		if len(have) > 0 && u.Status != "failed" {
+	if u.Status != acp.ToolCompleted {
+		if len(have) > 0 && u.Status != acp.ToolFailed {
 			s.seenPaths[u.ToolCallID] = have
 		} else {
 			delete(s.seenPaths, u.ToolCallID)
@@ -710,6 +713,19 @@ func (s *State) closeApproval(key, decision string, r *Result) {
 	r.Closed[a.ID] = decision
 }
 
+// approvalKeys lists the open requests in the order they were made, so a
+// close of several at once reports its subagents in a stable order.
+func (s *State) approvalKeys() []string {
+	keys := make([]string, 0, len(s.Approvals))
+	for k := range s.Approvals {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		return cmp.Or(cmp.Compare(s.Approvals[a].RequestSeq, s.Approvals[b].RequestSeq), cmp.Compare(a, b))
+	})
+	return keys
+}
+
 // Fold applies one envelope.
 func (s *State) Fold(e eventlog.Envelope) Result {
 	if e.Seq <= s.LastSeq {
@@ -765,9 +781,21 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 		// and the new one names its own session: frames from it are not a
 		// child's until sulky's requests or session/new say which it is.
 		s.agentsGone(e.TS, r)
-		if s.Ended {
+		if s.processRan && !s.Ended {
+			// The last process ended unlogged (a killed shim, a crash, a
+			// power loss): it took its turn and its requests with it, as
+			// a logged exit would. Left open, its prompt would keep the
+			// session busy and its request ids would be answered to the
+			// new process.
+			s.endTurn(r)
+			for _, k := range s.approvalKeys() {
+				s.closeApproval(k, "cancelled", r)
+			}
+		}
+		if s.processRan || s.Ended {
 			s.newEpoch(e.TS, r)
 		}
+		s.processRan = true
 		s.root = ""
 		s.childOf, s.spawnOf, s.agentKinds = map[string]string{}, map[string]string{}, map[string]string{}
 		s.toolInfo, s.rejected, s.reviews = map[string]acp.ToolCallInfo{}, map[string]bool{}, nil
@@ -805,7 +833,7 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 		s.Ended = true
 		s.ExitCode = sys.Code
 		s.endTurn(r)
-		for k := range s.Approvals {
+		for _, k := range s.approvalKeys() {
 			s.closeApproval(k, "cancelled", r)
 		}
 		s.agentsGone(e.TS, r)
@@ -1381,7 +1409,8 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 				}
 			}
 		}
-		for k, a := range s.Approvals {
+		for _, k := range s.approvalKeys() {
+			a := s.Approvals[k]
 			// A background subagent's request and an async question
 			// outlive the turn that started them; a failed or cancelled
 			// turn takes everything along.
@@ -1420,10 +1449,10 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 	if (u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update") && s.rejected[u.ToolCallID] {
 		// A call the person rejected did not do its work, however the
 		// agent ends it (OpenCode: execute completed).
-		if u.Status == "completed" {
-			u.Status = "failed"
+		if u.Status == acp.ToolCompleted {
+			u.Status = acp.ToolFailed
 		}
-		if u.Status == "failed" {
+		if u.Status == acp.ToolFailed {
 			delete(s.rejected, u.ToolCallID)
 		}
 	}
@@ -1586,6 +1615,15 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.setStatus(Running, e.TS, r)
 		}
 	}
+	if es, ok := u.StepsEntries(); ok {
+		// Antigravity keeps its checklist with a tool: the session's plan,
+		// not a tool row (Claude's adapter hides its task tools the same way).
+		r.Index.Kind = KindPlan
+		if acp.Subagent(u.Meta) == (acp.SubagentMark{}) {
+			s.setChecklist(es, "", r)
+		}
+		return
+	}
 	switch u.SessionUpdate {
 	case "agent_message_chunk":
 		s.foldMessageChunk(&u, r)
@@ -1692,7 +1730,7 @@ func (s *State) foldToolCall(u *acp.SessionUpdate, r *Result) {
 func (s *State) foldToolCallUpdate(u *acp.SessionUpdate, r *Result) {
 	r.Index.Kind = KindToolUpdate
 	title := u.Title
-	if title == "" && u.Status == "failed" {
+	if title == "" && u.Status == acp.ToolFailed {
 		// The failure names its call: Claude's last update carries
 		// no title. toolInfo still holds the call's latest one
 		// (noteToolInfo drops it only below).
@@ -1738,6 +1776,13 @@ func (s *State) foldPlan(u *acp.SessionUpdate, ts int64, r *Result) {
 			return
 		}
 	}
+	s.setChecklist(es, id, r)
+}
+
+// setChecklist replaces the checklist with es (nil or empty clears it); id
+// is the plan_update's planId, "" for the legacy plan and Antigravity's
+// update_steps.
+func (s *State) setChecklist(es []acp.PlanEntry, id string, r *Result) {
 	if len(es) > 0 && s.PlanMarkdown != "" && s.planMDTurn != s.TurnStartSeq {
 		s.setPlanMarkdown("", "", r) // a later turn's checklist
 	}
@@ -1804,7 +1849,7 @@ func (s *State) noteCompaction(u *acp.SessionUpdate, ts int64, r *Result) {
 		}
 		s.compacts[u.ToolCallID] = true
 	}
-	if !done && s.compacts[u.ToolCallID] && u.Status == "completed" {
+	if !done && s.compacts[u.ToolCallID] && u.Status == acp.ToolCompleted {
 		done = true
 	}
 	if done {
@@ -1882,10 +1927,6 @@ func (s *State) parentOf(m acp.SubagentMark) string {
 	}
 	return ""
 }
-
-// IsLimitError reports whether a prompt error is a rate/usage limit, in
-// any harness's shape (acp.Error.IsLimit).
-func IsLimitError(e *acp.Error) bool { return e.IsLimit() }
 
 // approvalDetail is what an approval asks to run or touch: the command,
 // path or URL in its rawInput, a plan's heading and length, else the

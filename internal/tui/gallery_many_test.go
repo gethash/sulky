@@ -38,6 +38,7 @@ func (g *galleryConn) acceptMany(b []byte) api.WorkspaceAcceptProposalsResult {
 			}
 			if st := e.Review.Stop; g.configs[e.ProjectID].Approvals == "ask" && (st == "edits" || st == "auto") {
 				item.Error = e.ProjectID + " asks before edits and commands"
+				item.ErrorMsg = msg.New(msg.ProjectAsks, "project", e.ProjectID)
 				break
 			}
 			b, _ := json.Marshal(api.WorkspaceAcceptProposalParams{Proposal: id})

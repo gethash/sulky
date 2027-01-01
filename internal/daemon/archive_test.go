@@ -727,3 +727,28 @@ path = %q
 		t.Fatal("snapshot ref remains")
 	}
 }
+
+// An archived workspace whose branch was deleted and made again for a new
+// workspace of the same name: its history does not list the new
+// workspace's commits, and the archive list does not say "kept".
+func TestArchivedHistoryIgnoresRecreatedBranch(t *testing.T) {
+	e, _ := restoreEnv(t)
+	var first, second store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &first)
+	commitIn(t, first, "x.txt")
+	e.must(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: "web/feat", DeleteBranch: true, Force: true}, nil)
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &second)
+	if second.Repos[0].Branch != first.Repos[0].Branch {
+		t.Fatalf("the new workspace did not take the old branch name: %q %q", second.Repos[0].Branch, first.Repos[0].Branch)
+	}
+	commitIn(t, second, "y.txt")
+
+	var res api.WorkspaceCommitsResult
+	e.must(api.MWorkspaceCommits, api.WorkspaceCommitsParams{Workspace: first.ID}, &res)
+	if len(res) != 1 || len(res[0].Commits) != 0 || !strings.Contains(res[0].Note, "made again") {
+		t.Fatalf("the archived workspace's commits: %+v", res)
+	}
+	if w, ok := e.archivedByID(first.ID); !ok || w.Repos[0].BranchState != "deleted" {
+		t.Fatalf("archive list state: %+v %v", w.Repos, ok)
+	}
+}

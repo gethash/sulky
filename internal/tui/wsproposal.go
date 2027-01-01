@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 )
 
@@ -257,7 +259,7 @@ func (m *Model) startProposal(it item, harness, model string, changed bool, stop
 	return func() tea.Msg {
 		var w store.Workspace
 		if err := m.call(api.MWorkspaceAcceptProposal, params, &w); err != nil {
-			if strings.Contains(err.Error(), "asks before edits and commands") {
+			if ae := (*api.Error)(nil); errors.As(err, &ae) && ae.Msg != nil && ae.Msg.ID == msg.ProjectAsks {
 				return flashMsg{cmp.Or(it.projectID, it.project) + " asks before edits and commands – m picks plan or ask", true}
 			}
 			return flashMsg{err.Error(), true}

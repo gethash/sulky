@@ -4,12 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/forge"
@@ -29,7 +27,7 @@ func (d *Daemon) registerGitHistory() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -50,9 +48,6 @@ func (d *Daemon) workspaceHistory(ctx context.Context, c *api.Conn, p json.RawMe
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
-	invalid := func(format string, a ...any) error {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf(format, a...)}
-	}
 	scope := workspace.LogScope(q.Scope)
 	switch scope {
 	case "":
@@ -64,7 +59,7 @@ func (d *Daemon) workspaceHistory(ctx context.Context, c *api.Conn, p json.RawMe
 	if q.Cursor != "" && q.Repo == "" {
 		return nil, invalid("a cursor belongs to one repo: name it with repo")
 	}
-	w, err := d.resolveWSHistory(q.Workspace)
+	w, err := d.resolveWSAny(q.Workspace)
 	if err != nil {
 		return nil, err
 	}

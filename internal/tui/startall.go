@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/msg"
 )
 
 // Y: start every open proposal of one planner. One question lists them
@@ -136,7 +137,7 @@ func startedText(res api.WorkspaceAcceptProposalsResult, named map[string]propos
 		}
 		why := cmp.Or(it.Error, "not started")
 		n := named[it.Proposal]
-		if strings.Contains(why, "asks before edits and commands") {
+		if it.ErrorMsg != nil && it.ErrorMsg.ID == msg.ProjectAsks {
 			why = cmp.Or(n.project, "the project") + " asks before edits and commands"
 		}
 		failed = append(failed, cmp.Or(n.title, it.Proposal)+" – "+why)

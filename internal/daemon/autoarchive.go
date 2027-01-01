@@ -3,9 +3,11 @@ package daemon
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/terminal"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -15,7 +17,9 @@ import (
 // stops an agent that only waits for its next prompt (sessions do not end
 // after a turn, so without that nothing would ever go); it never stops a
 // turn, an open approval or a handed-off session, and it never purges. A
-// branch goes only under the Landed rule, as in prune.
+// branch goes only under the Landed rule, as in prune. A running terminal
+// (a dev server, the person's shell) keeps the workspace: archive would
+// end it, and what runs there is no activity the rest rule sees.
 
 func (d *Daemon) kickSweep() {
 	select {
@@ -96,12 +100,19 @@ func (d *Daemon) sweepLanded(ctx context.Context) {
 		if err != nil || !restedLong(w, sessions, after, time.Now()) {
 			continue
 		}
+		if slices.ContainsFunc(d.terms.List(w.ID), func(i terminal.Info) bool { return i.Running }) {
+			continue
+		}
 		take, stop := sweepStop(sessions)
 		if !take {
 			continue
 		}
 		// Never "never committed": an unused workspace is not landed work.
-		reason, heads := d.pruneReason(ctx, w, time.Duration(math.MaxInt64), true)
+		var heads map[string]string
+		if hasWorktree(w) {
+			heads = d.mergedHeads(ctx, w, true)
+		}
+		reason := d.pruneReason(w, time.Duration(math.MaxInt64), heads)
 		if reason != pruneMergedPR && reason != pruneMergedBranch {
 			continue
 		}

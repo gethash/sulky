@@ -3,9 +3,13 @@ package terminal
 import (
 	"bytes"
 	"fmt"
+	"io"
+	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -61,6 +65,58 @@ func TestDetachAndRecover(t *testing.T) {
 	}
 	// The shim goes once the exit is acknowledged; nothing to recover.
 	waitFor(t, "shim gone", func() bool { return len(NewManager(m.Dir, nil).Recover()) == 0 })
+}
+
+// TestRecoverAfterLinger: a process that ends while no client is attached,
+// and whose shim then goes after its linger, still comes back with its
+// exit code from the file the shim left; once recovered, the file is gone.
+func TestRecoverAfterLinger(t *testing.T) {
+	m := newManager(t)
+	m.Linger = 100 * time.Millisecond
+	gate := filepath.Join(m.Dir, "gate")
+	term, err := m.Start(Spec{WorkspaceID: "w", Name: "setup", Command: []string{"/bin/sh", "-c", fmt.Sprintf(`while [ ! -e %s ]; do sleep 0.02; done; exit 3`, gate)}, Dir: "/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !term.Running() {
+		t.Fatal("ended before the gate")
+	}
+	m.Detach() // the daemon stops; nobody acknowledges the exit
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "shim gone after its linger", func() bool {
+		socks, _ := filepath.Glob(filepath.Join(m.Dir, "*.sock"))
+		return len(socks) == 0
+	})
+
+	m2 := NewManager(m.Dir, m.Spawn)
+	got := m2.Recover()
+	if len(got) != 1 || got[0].ID != "w:setup" || got[0].Running || got[0].ExitCode == nil || *got[0].ExitCode != 3 || got[0].EndedAt == 0 {
+		t.Fatalf("recovered %+v", got)
+	}
+	t2, err := m2.Get("w:setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, err := t2.Wait(time.Second); err != nil || code != 3 {
+		t.Fatalf("wait: %d %v", code, err)
+	}
+	_, sub := t2.Subscribe()
+	if code := <-sub.Exit; code != 3 {
+		t.Fatalf("subscriber's exit %d", code)
+	}
+	t2.Kill()
+	if err := t2.Write([]byte("x")); err == nil {
+		t.Fatal("write to an ended terminal must fail")
+	}
+	m2.Detach()
+	if left, _ := filepath.Glob(filepath.Join(m.Dir, "*")); len(left) != 1 || left[0] != gate {
+		t.Fatalf("left in the dir: %v", left)
+	}
+	if again := NewManager(m.Dir, nil).Recover(); len(again) != 0 {
+		t.Fatalf("recovered twice: %+v", again)
+	}
 }
 
 func waitFor(t *testing.T, what string, cond func() bool) {
@@ -191,11 +247,37 @@ func TestConcurrentStartSameTerminal(t *testing.T) {
 	}
 }
 
-// outputFrom calls the unexported Term.outputFrom under the lock.
+// outputFrom reads the buffered output from offset on under the lock.
 func outputFrom(t *Term, offset int64) ([]byte, int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.outputFrom(offset)
+	return t.buf.from(offset)
+}
+
+// Subscribe is SubscribeFrom(0) without the offsets.
+func (t *Term) Subscribe() ([]byte, *Sub) {
+	snap, _, _, s := t.SubscribeFrom(0)
+	return snap, s
+}
+
+// Offset is where the next output will start (bytes written so far).
+func (t *Term) Offset() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.buf.total
+}
+
+// Close kills all terminals.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	var ws []string
+	for _, t := range m.terms {
+		ws = append(ws, t.Info().WorkspaceID)
+	}
+	m.mu.Unlock()
+	for _, w := range ws {
+		m.KillWorkspace(w)
+	}
 }
 
 // Output is addressed by offsets: chunks are coalesced and follow each
@@ -383,6 +465,204 @@ func TestReplayBufferFullTerminal(t *testing.T) {
 	t2.Kill()
 	if _, err := t2.Wait(5 * time.Second); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A process that never reads its terminal: the input piles up beyond what
+// the PTY takes, and the shim must still read the kill behind it. Every
+// write returns at once, since the shim only queues it.
+func TestKillWhileInputBlocked(t *testing.T) {
+	m := newManager(t)
+	m.sendTimeout = 2 * time.Second
+	term, err := m.Start(Spec{WorkspaceID: "w", Name: "run", Command: []string{"/bin/sleep", "60"}, Dir: "/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lines: in canonical mode a PTY blocks its writer on complete lines
+	// the process does not read, about 1 KB of them on macOS.
+	piece := bytes.Repeat([]byte("xxxxxxx\n"), 512)
+	for i := 0; i < 64; i++ { // 256 KB
+		if err := term.Write(piece); err != nil {
+			t.Fatalf("write %d: %v", i, err)
+		}
+	}
+	if err := term.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := term.Wait(5 * time.Second); err != nil || code < 128 {
+		t.Fatalf("killed: %d %v", code, err)
+	}
+	if term.Running() {
+		t.Fatal("still running")
+	}
+}
+
+// A kill's SIGKILL reaches a member of the process group that ignores
+// SIGTERM and SIGHUP, also once the leader went on SIGTERM.
+func TestKillEndsStubbornChild(t *testing.T) {
+	m := newManager(t)
+	// The child tells its pid once it ignores the signals, then lets go of
+	// the terminal, so the leader's end is the PTY's end.
+	term, err := m.Start(Spec{WorkspaceID: "w", Name: "run", Command: []string{"/bin/sh", "-c",
+		`sh -c 'trap "" TERM HUP; echo "child $$"; exec sleep 60 </dev/null >/dev/null 2>&1' & wait`}, Dir: "/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pid int
+	waitFor(t, "the child's pid", func() bool {
+		_, err := fmt.Sscanf(strings.TrimSpace(string(term.Output())), "child %d", &pid)
+		return err == nil
+	})
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	if err := term.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := term.Wait(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the stubborn child gone", func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
+}
+
+// A write that times out closes the connection, where it may have left
+// half a line, and the terminal reattaches: a later kill reaches the
+// shim. A proxy between manager and shim stands in for a shim that
+// stopped reading: on its first connection it passes only the shim's
+// messages on, on later ones both ways.
+func TestFailedSendReattaches(t *testing.T) {
+	m := newManager(t)
+	real, err := m.Start(Spec{WorkspaceID: "w", Name: "run", Command: []string{"/bin/sleep", "60"}, Dir: "/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Detach() // the proxy is the shim's only client
+
+	dir, err := os.MkdirTemp("/tmp", "sktp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	ln, err := net.Listen("unix", filepath.Join(dir, "p.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	first := make(chan net.Conn, 1)
+	go func() {
+		for n := 0; ; n++ {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			up, err := net.Dial("unix", real.sock)
+			if err != nil {
+				c.Close()
+				continue
+			}
+			go func() { _, _ = io.Copy(c, up); c.Close(); up.Close() }()
+			if n == 0 {
+				first <- c
+				continue
+			}
+			go func() { _, _ = io.Copy(up, c); up.Close() }()
+		}
+	}()
+
+	m2 := NewManager(dir, nil)
+	m2.sendTimeout = 200 * time.Millisecond
+	if got := m2.Recover(); len(got) != 1 || !got[0].Running {
+		t.Fatalf("recovered %+v", got)
+	}
+	term, err := m2.Get("w:run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1 := <-first
+	var werr error
+	for i := 0; i < 1000 && werr == nil; i++ {
+		werr = term.Write(bytes.Repeat([]byte("x"), 4<<10))
+	}
+	if werr == nil {
+		t.Fatal("writes to a shim that does not read never failed")
+	}
+	// Closed: reading the first connection ends instead of waiting for
+	// the rest of a line.
+	_ = c1.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.Copy(io.Discard, c1); err != nil {
+		t.Fatalf("the connection with the failed write is still open: %v", err)
+	}
+	if err := term.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := term.Wait(5 * time.Second); err != nil || code < 128 {
+		t.Fatalf("kill after the reattach: %d %v", code, err)
+	}
+	if got, _ := m2.Get("w:run"); got != term {
+		t.Fatal("the reattach replaced the terminal")
+	}
+}
+
+// After a reattach the shim's replay fills in what went by: only the part
+// past the buffer, or, when more went by than the replay holds, the
+// replay from its offset on.
+func TestCatchUp(t *testing.T) {
+	term := &Term{subs: map[*Sub]struct{}{}}
+	term.buf.append([]byte("abcdef"))
+	_, _, _, sub := term.SubscribeFrom(6)
+	next := func() Chunk {
+		term.mu.Lock()
+		sub.flush()
+		term.mu.Unlock()
+		return <-sub.C
+	}
+	term.mu.Lock()
+	term.catchUp([]byte("cdefgh"), 8)
+	term.mu.Unlock()
+	if c := next(); c.Offset != 6 || string(c.Data) != "gh" || string(term.Output()) != "abcdefgh" {
+		t.Fatalf("caught up %d %q, buffer %q", c.Offset, c.Data, term.Output())
+	}
+	term.mu.Lock()
+	term.catchUp([]byte("xyz"), 20)
+	term.mu.Unlock()
+	if c := next(); c.Offset != 17 || string(c.Data) != "xyz" || string(term.Output()) != "xyz" || term.Offset() != 20 {
+		t.Fatalf("after a gap %d %q, buffer %q at %d", c.Offset, c.Data, term.Output(), term.Offset())
+	}
+	sub.Close()
+}
+
+// The input queue keeps the order, takes no more than its bound (one
+// piece over it only into an empty queue), and its writer ends after a
+// close once the write under way returned.
+func TestInputQueue(t *testing.T) {
+	pr, pw := io.Pipe()
+	q := newInputQueue(pw, 10)
+	for _, c := range []struct {
+		in string
+		ok bool
+	}{{"aaaa", true}, {"bbbb", true}, {"cccc", false}, {"dd", true}, {"e", false}} {
+		if got := q.push([]byte(c.in)); got != c.ok {
+			t.Fatalf("push %q: %v, want %v", c.in, got, c.ok)
+		}
+	}
+	got := make([]byte, 10)
+	if _, err := io.ReadFull(pr, got); err != nil || string(got) != "aaaabbbbdd" {
+		t.Fatalf("read %q %v", got, err)
+	}
+	big := bytes.Repeat([]byte("f"), 20)
+	waitFor(t, "an empty queue", func() bool { return q.push(big) })
+	got = make([]byte, 20)
+	if _, err := io.ReadFull(pr, got); err != nil || !bytes.Equal(got, big) {
+		t.Fatalf("read %q %v", got, err)
+	}
+	waitFor(t, "an empty queue", func() bool { return q.push([]byte("g")) })
+	q.close() // the writer is blocked writing "g"
+	if q.push([]byte("h")) {
+		t.Fatal("a closed queue took input")
+	}
+	pr.Close()
+	select {
+	case <-q.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer still running after close")
 	}
 }
 

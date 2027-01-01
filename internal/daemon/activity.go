@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/flight"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/workspace"
 )
@@ -20,21 +20,31 @@ const maxActivityWindow = 31 * 24 * time.Hour
 // activityLogCache keeps the activity log of each repo: the commits of its
 // range (workspace.ActivityLog), newest first, with the range they were read
 // at. The Activity tab asks project.activity at least once a second and
-// every answer used to run one git log per repo (~20 ms); the log changes
+// the cache spares a git log per repo (~20 ms) on each answer; the log changes
 // only when the range's refs move, so a repeated request whose refs did not
 // move reads the cache and applies the window itself — no git log. The
 // window is not part of the key: it slides with every request (to is "now"),
 // and keying on it would miss every time. The daemon serves many
 // connections at once, so the map is guarded; one entry per repo path, the
-// newest range read for it.
+// newest range read for it. The git log runs outside the mutex, so one slow
+// repo never holds up another's requests; concurrent misses for one range
+// share one log (reads), and a log that failed is not kept.
 type activityLogCache struct {
-	mu sync.Mutex
-	m  map[string]activityLogEntry
+	mu    sync.Mutex
+	m     map[string]activityLogEntry
+	reads flight.Group[activityLogRead]
+	// read is workspace.ActivityLog; tests stand in.
+	read func(store.WorkspaceRepo) ([]workspace.CommitInfo, error)
 }
 
 type activityLogEntry struct {
 	base, tip string
 	log       []workspace.CommitInfo
+}
+
+type activityLogRead struct {
+	log []workspace.CommitInfo
+	err error
 }
 
 // activityCommits are the repo's commits in [from, to): the cached log when
@@ -46,17 +56,41 @@ func (d *Daemon) activityCommits(r store.WorkspaceRepo, from, to time.Time) []wo
 	if !ok {
 		return workspace.Commits(r, from, to)
 	}
-	d.actLogs.mu.Lock()
-	defer d.actLogs.mu.Unlock()
-	if d.actLogs.m == nil {
-		d.actLogs.m = map[string]activityLogEntry{}
+	return workspace.ActivityIn(d.actLogs.log(r, base, tip), from, to)
+}
+
+// log is the repo's activity log at the range base..tip: the cached one,
+// or one read now (without the mutex) and kept when it could be read.
+func (c *activityLogCache) log(r store.WorkspaceRepo, base, tip string) []workspace.CommitInfo {
+	c.mu.Lock()
+	e, ok := c.m[r.Path]
+	c.mu.Unlock()
+	if ok && e.base == base && e.tip == tip {
+		return e.log
 	}
-	if e, ok := d.actLogs.m[r.Path]; ok && e.base == base && e.tip == tip {
-		return workspace.ActivityIn(e.log, from, to)
-	}
-	log := workspace.ActivityLog(r)
-	d.actLogs.m[r.Path] = activityLogEntry{base: base, tip: tip, log: log}
-	return workspace.ActivityIn(log, from, to)
+	res := c.reads.Do(r.Path+"\x00"+base+"\x00"+tip, func() activityLogRead {
+		c.mu.Lock()
+		e, ok := c.m[r.Path]
+		c.mu.Unlock()
+		if ok && e.base == base && e.tip == tip {
+			return activityLogRead{log: e.log} // stored by a read that just ended
+		}
+		read := c.read
+		if read == nil {
+			read = workspace.ActivityLog
+		}
+		log, err := read(r)
+		if err == nil {
+			c.mu.Lock()
+			if c.m == nil {
+				c.m = map[string]activityLogEntry{}
+			}
+			c.m[r.Path] = activityLogEntry{base: base, tip: tip, log: log}
+			c.mu.Unlock()
+		}
+		return activityLogRead{log: log, err: err}
+	})
+	return res.log
 }
 
 // projectActivity serves the app's Activity tab: per workspace the time
@@ -80,9 +114,9 @@ func (d *Daemon) projectActivity(ctx context.Context, c *api.Conn, p json.RawMes
 	}
 	switch {
 	case !from.Before(to):
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "from must be before to"}
+		return nil, invalid("from must be before to")
 	case to.Sub(from) > maxActivityWindow:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "the window is longer than 31 days"}
+		return nil, invalid("the window is longer than 31 days")
 	}
 	spans, err := d.store.StateSpans(q.Project, from.UnixMilli(), to.UnixMilli())
 	if err != nil {

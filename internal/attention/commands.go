@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -144,7 +146,7 @@ func (f *CommandFacts) noteCommand(e eventlog.Envelope, fr *Frame, r Result) boo
 		c = &cmdCall{}
 		f.cmds[id] = c
 	}
-	if u.Status == "pending" {
+	if u.Status == acp.ToolPending {
 		c.pending = true
 	}
 	if hasCommand {
@@ -162,7 +164,7 @@ func (f *CommandFacts) noteCommand(e eventlog.Envelope, fr *Frame, r Result) boo
 		c.command = cutText(command)
 		c.cwd = cmp.Or(in.cwd, c.cwd)
 	}
-	if c.agy && u.Status == "in_progress" && c.pending && c.start == 0 {
+	if c.agy && u.Status == acp.ToolInProgress && c.pending && c.start == 0 {
 		c.start = e.TS
 	}
 	if exit, final := exitOf(u); final {
@@ -214,7 +216,7 @@ func (f *CommandFacts) notePermission(r Result) {
 // its call began to run, and returns the calls it moved.
 func (f *CommandFacts) noteAnswer(e eventlog.Envelope, r Result) []string {
 	var moved []string
-	for approval := range r.Closed {
+	for _, approval := range slices.Sorted(maps.Keys(r.Closed)) {
 		if call, ok := f.askedFor[approval]; ok {
 			delete(f.askedFor, approval)
 			f.answered[call] = e.TS
@@ -231,10 +233,10 @@ type commandIn struct {
 	agy     bool
 }
 
-// commandInput reads a command from a frame's rawInput: Claude, Codex and
-// OpenCode `command` (Codex also as an argv array, and wrapped in a shell:
-// `/bin/zsh -lc "<script>"`), Antigravity `CommandLine`; with `cwd` where
-// the harness names one.
+// commandInput reads a command from a frame's rawInput (acp.CommandOf),
+// with `cwd` where the harness names one. Codex' shell wrapper comes off
+// (its command as a string or an argv array); a string another harness
+// sends stays as the agent wrote it.
 func commandInput(u acp.SessionUpdate) (commandIn, bool) {
 	var raw struct {
 		Command     json.RawMessage `json:"command"`
@@ -251,108 +253,16 @@ func commandInput(u acp.SessionUpdate) (commandIn, bool) {
 	}
 	_ = json.Unmarshal(u.Meta, &meta)
 	codex := u.Name == "exec_command" || meta.Info != nil
-	in := commandIn{cwd: raw.CWD}
+	in := commandIn{cwd: raw.CWD, agy: raw.CommandLine != ""}
 	if meta.Info != nil && in.cwd == "" {
 		in.cwd = meta.Info.CWD
 	}
-	var argv []string
-	switch {
-	case raw.CommandLine != "":
-		in.command, in.agy = raw.CommandLine, true
-	case json.Unmarshal(raw.Command, &in.command) == nil && in.command != "":
-		if codex {
-			if words := shellWords(in.command); len(words) == 3 && shellScript(words[0], words[1]) {
-				in.command = words[2]
-			}
-		}
-	case json.Unmarshal(raw.Command, &argv) == nil && len(argv) > 0:
-		if len(argv) == 3 && shellScript(argv[0], argv[1]) {
-			in.command = argv[2]
-		} else {
-			quoted := make([]string, len(argv))
-			for i, a := range argv {
-				quoted[i] = quoteWord(a)
-			}
-			in.command = strings.Join(quoted, " ")
-		}
-	default:
-		return commandIn{}, false
+	command, script := acp.CommandOf(u.RawInput)
+	in.command = command
+	if !in.agy && (codex || bytes.HasPrefix(bytes.TrimSpace(raw.Command), []byte("["))) {
+		in.command = script
 	}
 	return in, strings.TrimSpace(in.command) != ""
-}
-
-// shellScript: a shell and its -c flag (-c, -lc, -ic …), whose next word is
-// the script.
-func shellScript(shell, flag string) bool {
-	switch filepath.Base(shell) {
-	case "sh", "bash", "zsh":
-	default:
-		return false
-	}
-	return len(flag) >= 2 && flag[0] == '-' && strings.HasSuffix(flag, "c") &&
-		!strings.ContainsFunc(flag[1:], func(r rune) bool { return r < 'a' || r > 'z' })
-}
-
-// shellWords splits s into words as a POSIX shell would for quotes and
-// backslashes (no expansion); nil when a quote is left open.
-func shellWords(s string) []string {
-	var words []string
-	var cur strings.Builder
-	in := false
-	for i := 0; i < len(s); i++ {
-		ch := s[i]
-		switch {
-		case ch == '\'':
-			j := strings.IndexByte(s[i+1:], '\'')
-			if j < 0 {
-				return nil
-			}
-			cur.WriteString(s[i+1 : i+1+j])
-			i += j + 1
-			in = true
-		case ch == '"':
-			in = true
-			for i++; ; i++ {
-				if i >= len(s) {
-					return nil
-				}
-				if s[i] == '"' {
-					break
-				}
-				if s[i] == '\\' && i+1 < len(s) && strings.IndexByte("\"\\$`\n", s[i+1]) >= 0 {
-					i++
-				}
-				cur.WriteByte(s[i])
-			}
-		case ch == '\\' && i+1 < len(s):
-			i++
-			cur.WriteByte(s[i])
-			in = true
-		case ch == ' ' || ch == '\t' || ch == '\n':
-			if in {
-				words, in = append(words, cur.String()), false
-				cur.Reset()
-			}
-		default:
-			cur.WriteByte(ch)
-			in = true
-		}
-	}
-	if in {
-		words = append(words, cur.String())
-	}
-	return words
-}
-
-// quoteWord quotes an argv word so that a shell reads it back as one word.
-func quoteWord(a string) string {
-	plain := a != "" && !strings.ContainsFunc(a, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:,@%+", r))
-	})
-	if plain {
-		return a
-	}
-	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 }
 
 // cdPrefix is a command's leading `cd <dir> &&`, the dir bare or quoted.
@@ -387,7 +297,7 @@ func exitOf(u acp.SessionUpdate) (exit *int, final bool) {
 		} `json:"terminal_exit"`
 	}
 	_ = json.Unmarshal(u.Meta, &meta)
-	final = u.Status == "completed" || u.Status == "failed" || meta.Exit != nil
+	final = u.Ended() || meta.Exit != nil
 	if !final {
 		return nil, false
 	}
@@ -396,7 +306,7 @@ func exitOf(u acp.SessionUpdate) (exit *int, final bool) {
 	}
 	var str string
 	if isJSONString(u.RawOutput) && json.Unmarshal(u.RawOutput, &str) == nil {
-		if m := exitFirstLine.FindStringSubmatch(str); m != nil && u.Status == "failed" {
+		if m := exitFirstLine.FindStringSubmatch(str); m != nil && u.Status == acp.ToolFailed {
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				return &n, true
 			}

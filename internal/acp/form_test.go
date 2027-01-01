@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -203,4 +204,16 @@ func FuzzParseQuestion(f *testing.F) {
 		}
 		_ = q.AnswerText(map[string]any{q.Fields[0].ID: "x"})
 	})
+}
+
+// With several bad keys the error names the same one every time.
+func TestValidateAnswerReportsFirstBadKeySorted(t *testing.T) {
+	codex := parseFixture(t, "codex")
+	bad := map[string]any{"z_nope": "x", "a_nope": "x", "m_nope": "x"}
+	for i := 0; i < 20; i++ {
+		_, err := codex.ValidateAnswer(bad)
+		if err == nil || !strings.Contains(err.Error(), `"a_nope"`) {
+			t.Fatalf("err %v", err)
+		}
+	}
 }

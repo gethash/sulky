@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -42,7 +41,7 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 		return out, err
 	}
 	if q.BeforeFirst && q.AfterTurn != 0 {
-		return out, &api.Error{Code: acp.CodeInvalidParams, Message: "before_first goes back to before the first turn: leave after_turn out"}
+		return out, invalid("before_first goes back to before the first turn: leave after_turn out")
 	}
 	to := fmt.Sprintf("the end of turn %d", q.AfterTurn)
 	if q.BeforeFirst {
@@ -51,7 +50,7 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 	var target map[string]string
 	if files {
 		if q.AfterTurn <= 0 && !q.BeforeFirst {
-			return out, &api.Error{Code: acp.CodeInvalidParams, Message: "files need after_turn (the turn whose end the files go back to) or before_first"}
+			return out, invalid("files need after_turn (the turn whose end the files go back to) or before_first")
 		}
 		if err := d.forkSharedRefusal(ws); err != nil {
 			return out, err
@@ -69,17 +68,18 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 		}
 	}
 	if q.FilesOnly {
-		if src.EndedAt == 0 && (src.State == attention.Running || src.State == attention.NeedsApproval || src.State == attention.Stalled) {
-			return out, &api.Error{Code: api.CodeConfirm, Message: "a turn is running – cancel it first, the agent could write while the files go back"}
-		}
-		err := d.rewindFiles(ws, src, to, target, &out)
-		return out, err
+		return out, d.rewindFilesOnly(ctx, ws.ID, src, to, target, &out)
 	}
 	req := supervisor.ForkRequest{Source: src.ID, AfterTurn: q.AfterTurn, BeforeFirst: q.BeforeFirst}
 	if files {
 		req.BeforeStart = func() error {
 			w, err := d.store.Workspace(ws.ID)
 			if err != nil {
+				return err
+			}
+			// A session in a folder it shares may have started while
+			// the source stopped.
+			if err := d.forkSharedRefusal(w); err != nil {
 				return err
 			}
 			return d.rewindFiles(w, src, to, target, &out)
@@ -92,6 +92,37 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 	out.Session, out.Method = &res.Session, res.Method
 	out.Note = strings.TrimSpace(strings.Join([]string{out.Note, res.Note}, " "))
 	return out, nil
+}
+
+// rewindFilesOnly rewinds the files and leaves the conversation: under
+// the workspace's lock, so no agent starts or comes back meanwhile, and
+// only while no agent of the workspace works – the one that does may be
+// a newer session than src – nor one in a folder it shares.
+func (d *Daemon) rewindFilesOnly(ctx context.Context, wsID string, src store.Session, to string, target map[string]string, out *api.SessionForkResult) error {
+	unlock, err := d.sup.LockWorkspace(ctx, wsID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	ws, err := d.store.Workspace(wsID)
+	if err != nil {
+		return err
+	}
+	if err := d.forkSharedRefusal(ws); err != nil {
+		return err
+	}
+	// A prompt takes no workspace lock, but the snapshot before it goes
+	// out takes this one: a prompt not on its way at the look below waits
+	// for the rewind.
+	mu := d.snapLock(wsID)
+	mu.Lock()
+	defer mu.Unlock()
+	if s, err := d.store.LatestSession(wsID); err == nil && s.EndedAt == 0 &&
+		(midTurn(s.State) || s.State == attention.NeedsApproval || d.sup.Busy(s.ID)) {
+		// Cancelling lifts it, confirm cannot: no CodeConfirm.
+		return &api.Error{Code: api.CodeApp, Message: fmt.Sprintf("run %s is in a turn – cancel it first, the agent could write while the files go back", s.ID)}
+	}
+	return d.rewindFilesLocked(ws, src, to, target, out)
 }
 
 // turnSnapshot is the snapshot taken when the session's turn that ended
@@ -151,6 +182,12 @@ func (d *Daemon) rewindFiles(ws store.Workspace, src store.Session, to string, t
 	mu := d.snapLock(ws.ID)
 	mu.Lock()
 	defer mu.Unlock()
+	return d.rewindFilesLocked(ws, src, to, target, out)
+}
+
+// rewindFilesLocked is rewindFiles for a caller that holds the
+// workspace's snapshot lock.
+func (d *Daemon) rewindFilesLocked(ws store.Workspace, src store.Session, to string, target map[string]string, out *api.SessionForkResult) error {
 	p, err := d.project(ws)
 	if err != nil {
 		return err

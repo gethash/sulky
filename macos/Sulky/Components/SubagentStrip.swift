@@ -211,12 +211,19 @@ struct SubagentTile: View {
     @ViewBuilder private var now: some View {
         switch tile.now {
         case .call(_, let text):
-            let p = StripWords.call(text)
+            let p = StripWords.call(text, kind: symbolKind)
             HStack(spacing: 6) {
                 Image(systemName: toolSymbol(symbolKind))
                     .font(.system(size: 10))
                     .frame(width: 11)
-                Text(verbatim: p.verb).fixedSize()
+                if !p.verb.isEmpty {
+                    // Its whole width first, yet cut where it alone is
+                    // too wide: the tile never grows past its frame.
+                    Text(verbatim: p.verb)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                }
                 if !p.arg.isEmpty {
                     // Its paths short, cut further where the tile is narrow.
                     let levels = paths.textLevels(p.arg)
@@ -316,10 +323,14 @@ enum StripWords {
         t.task.isEmpty ? String(localized: "Subagent", comment: "Subagent without a task") : t.task
     }
 
-    /// A call's title as the transcript's tool line splits it: “Bash” and
-    /// “grep -rn lineTax src”.
-    static func call(_ text: String) -> (verb: String, arg: String) {
-        let p = ToolLine.split(stripGlyph(text))
+    /// A call's title as verb and argument: “Bash” and “grep -rn lineTax
+    /// src”. A command is its whole title, as the activity line shows it.
+    /// The strip shows calls, never decisions, so a “ · ” in a command or
+    /// pattern stays in the argument.
+    static func call(_ text: String, kind: String = "") -> (verb: String, arg: String) {
+        let t = stripGlyph(text)
+        if kind == "execute" { return ("", t) }
+        let p = ToolLineParts.splitCall(t)
         return (p.verb, p.arg)
     }
 

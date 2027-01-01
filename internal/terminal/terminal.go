@@ -94,6 +94,14 @@ func (b *replayBuf) from(offset int64) ([]byte, int64) {
 	return append([]byte(nil), tail[offset-first:]...), offset
 }
 
+// shimDialTimeout bounds connecting to a terminal shim and reading its
+// hello; stopWait is how long the daemon waits for a killed terminal's
+// read loop to end.
+const (
+	shimDialTimeout = 5 * time.Second
+	stopWait        = 5 * time.Second
+)
+
 // BatchWindow is how long output is gathered before it goes to a
 // subscriber: a busy dev server writes many small chunks, and each is a
 // notification to every client. maxBatch sends earlier.
@@ -129,16 +137,18 @@ type Spec struct {
 
 type Term struct {
 	m    *Manager
-	conn net.Conn
+	sock string // the shim's socket, redialled when the connection is lost
 
-	encMu sync.Mutex
-	enc   *json.Encoder
+	sendMu sync.Mutex // one message on the connection at a time
 
-	mu   sync.Mutex
-	info Info
-	buf  replayBuf // the replay buffer: recent output, addressed by offsets
-	subs map[*Sub]struct{}
-	done chan struct{}
+	mu    sync.Mutex
+	conn  net.Conn      // to the shim; a reattach replaces it
+	lost  chan struct{} // while the connection is being replaced; closed after
+	ended bool          // the connection went for good: nothing more to send
+	info  Info
+	buf   replayBuf // the replay buffer: recent output, addressed by offsets
+	subs  map[*Sub]struct{}
+	done  chan struct{}
 }
 
 // Sub receives output of one terminal.
@@ -169,6 +179,12 @@ type Manager struct {
 	Spawn func(specPath string) error
 	// OnExit is called after a terminal's process ended.
 	OnExit func(Info)
+	// Linger is how long the shims it starts wait for the acknowledgement
+	// of an exit (0: ShimLinger); tests shorten it.
+	Linger time.Duration
+
+	// sendTimeout bounds a write to a shim (0: defaultSendTimeout).
+	sendTimeout time.Duration
 
 	mu       sync.Mutex
 	terms    map[string]*Term
@@ -233,10 +249,12 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 		if !restart {
 			return old, nil
 		}
-		old.Kill()
+		if err := old.Kill(); err != nil {
+			return nil, fmt.Errorf("terminal %s: stop: %w", id, err)
+		}
 		select {
 		case <-old.done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopWait):
 			return nil, fmt.Errorf("terminal %s did not stop", id)
 		}
 	}
@@ -258,7 +276,7 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 	_, _ = rand.Read(rnd)
 	k := key(id) + "-" + hex.EncodeToString(rnd)
 	spec := ShimSpec{Info: Info{ID: id, WorkspaceID: s.WorkspaceID, Name: s.Name, Command: s.Command},
-		Dir: s.Dir, Env: s.Env, Rows: s.Rows, Cols: s.Cols, Socket: filepath.Join(m.Dir, k+".sock")}
+		Dir: s.Dir, Env: s.Env, Rows: s.Rows, Cols: s.Cols, Socket: filepath.Join(m.Dir, k+".sock"), Linger: m.Linger}
 	b, _ := json.Marshal(spec)
 	specPath := filepath.Join(m.Dir, k+".json")
 	if err := os.WriteFile(specPath, b, 0o600); err != nil {
@@ -270,7 +288,7 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 	}
 	var conn net.Conn
 	var err error
-	for deadline := time.Now().Add(5 * time.Second); ; {
+	for deadline := time.Now().Add(shimDialTimeout); ; {
 		if conn, err = net.Dial("unix", spec.Socket); err == nil || time.Now().After(deadline) {
 			break
 		}
@@ -279,52 +297,184 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 	if err != nil {
 		return nil, fmt.Errorf("terminal %s: shim did not come up: %w", id, err)
 	}
-	return m.attach(conn)
+	return m.attach(conn, spec.Socket)
 }
 
-// attach reads a shim's first message (its info) and registers the term.
-func (m *Manager) attach(conn net.Conn) (*Term, error) {
-	t := &Term{m: m, conn: conn, enc: json.NewEncoder(conn), subs: map[*Sub]struct{}{}, done: make(chan struct{})}
-	sc := bufio.NewScanner(conn)
+// handshake reads what a shim sends a new client first: its info and the
+// replay buffer (replay.Type is "" when that is not one). On an error it
+// closes conn.
+func handshake(conn net.Conn) (sc *bufio.Scanner, info Info, replay shimMsg, err error) {
+	sc = bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64<<10), 2*BufferSize+(1<<20))
-	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(shimDialTimeout))
 	if !sc.Scan() {
 		conn.Close()
-		return nil, fmt.Errorf("terminal shim: no info: %v", sc.Err())
+		return nil, info, replay, fmt.Errorf("terminal shim: no info: %v", sc.Err())
 	}
 	var first shimMsg
 	if err := json.Unmarshal(sc.Bytes(), &first); err != nil || first.Type != "info" || first.Info == nil {
 		conn.Close()
-		return nil, fmt.Errorf("terminal shim: unexpected %q", sc.Bytes())
+		return nil, info, replay, fmt.Errorf("terminal shim: unexpected %q", sc.Bytes())
 	}
-	t.info = *first.Info
 	// The replay buffer always follows: read it here, so a reattached
 	// terminal has its output at once.
 	if !sc.Scan() {
 		conn.Close()
-		return nil, fmt.Errorf("terminal shim: no replay: %v", sc.Err())
+		return nil, info, replay, fmt.Errorf("terminal shim: no replay: %v", sc.Err())
 	}
 	_ = conn.SetReadDeadline(time.Time{})
-	var replay shimMsg
-	if json.Unmarshal(sc.Bytes(), &replay) == nil && replay.Type == "out" {
+	if json.Unmarshal(sc.Bytes(), &replay) != nil || replay.Type != "out" {
+		replay = shimMsg{}
+	}
+	return sc, *first.Info, replay, nil
+}
+
+// attach reads a shim's first messages (info and replay) and registers
+// the term.
+func (m *Manager) attach(conn net.Conn, sock string) (*Term, error) {
+	sc, info, replay, err := handshake(conn)
+	if err != nil {
+		return nil, err
+	}
+	t := &Term{m: m, sock: sock, conn: conn, info: info, subs: map[*Sub]struct{}{}, done: make(chan struct{})}
+	if replay.Type == "out" {
 		// A shim older than the total: offsets start at its buffer.
 		t.buf = replayBuf{buf: replay.Data, total: max(replay.Total, int64(len(replay.Data)))}
 	}
-	m.mu.Lock()
-	// After a restart two shims may serve one id: a lingering ended one and
-	// the one started after it. The running one is the terminal.
-	if cur := m.terms[t.info.ID]; cur == nil || !cur.Running() || t.info.Running {
-		m.terms[t.info.ID] = t
-	}
-	m.mu.Unlock()
-	go t.read(sc)
+	m.register(t)
+	go t.read(conn, sc)
 	return t, nil
 }
 
-// read follows the shim: output into the buffer and to subscribers, the
-// exit to waiters and OnExit, then acknowledges it so the shim may go.
-func (t *Term) read(sc *bufio.Scanner) {
-	exited := false
+// register makes t the terminal of its id. After a restart two shims may
+// serve one id: a lingering ended one and the one started after it. The
+// running one is the terminal.
+func (m *Manager) register(t *Term) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur := m.terms[t.info.ID]; cur == nil || !cur.Running() || t.info.Running {
+		m.terms[t.info.ID] = t
+	}
+}
+
+// ended makes a terminal from the exit file a shim left behind when it
+// went before any client acknowledged the exit: it has no shim and no
+// output, only how its process ended.
+func (m *Manager) ended(path string) (*Term, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var info Info
+	if err := json.Unmarshal(b, &info); err != nil {
+		return nil, err
+	}
+	if info.ID == "" || info.ExitCode == nil {
+		return nil, fmt.Errorf("terminal exit file %s: no exit", path)
+	}
+	info.Running = false
+	t := &Term{m: m, info: info, ended: true, subs: map[*Sub]struct{}{}, done: make(chan struct{})}
+	close(t.done)
+	m.register(t)
+	return t, nil
+}
+
+func (m *Manager) isDetached() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.detached
+}
+
+// read follows the shim over conn, and over the connections that replace
+// it when it is lost while the shim still runs: a write that failed
+// closed it (send), or the shim dropped a client that could not keep up.
+// Only a shim that is gone ends the terminal without its exit.
+func (t *Term) read(conn net.Conn, sc *bufio.Scanner) {
+	for {
+		exited := t.follow(sc)
+		conn.Close()
+		if exited || t.m.isDetached() {
+			break
+		}
+		var err error
+		if conn, sc, err = t.reattach(); err != nil {
+			if !t.m.isDetached() {
+				t.finish(-1)
+			}
+			break
+		}
+	}
+	t.mu.Lock()
+	t.ended = true
+	if t.lost != nil { // senders waiting for a reattach that will not come
+		close(t.lost)
+		t.lost = nil
+	}
+	t.mu.Unlock()
+}
+
+// reattach dials the shim again after the connection was lost and
+// catches up on the output that went by meanwhile. Senders wait for it.
+func (t *Term) reattach() (net.Conn, *bufio.Scanner, error) {
+	t.mu.Lock()
+	if t.lost == nil {
+		t.lost = make(chan struct{})
+	}
+	t.mu.Unlock()
+	conn, err := net.DialTimeout("unix", t.sock, shimDialTimeout)
+	if err != nil {
+		return nil, nil, err
+	}
+	sc, info, replay, err := handshake(conn)
+	if err != nil {
+		return nil, nil, err
+	}
+	t.mu.Lock()
+	t.info = info
+	// A shim older than the total gives no offsets to line its replay up
+	// with: what went by while the connection was down is not caught up.
+	if replay.Type == "out" && replay.Total > 0 {
+		t.catchUp(replay.Data, replay.Total)
+	}
+	t.conn = conn
+	close(t.lost)
+	t.lost = nil
+	t.mu.Unlock()
+	if t.m.isDetached() { // Detach may have closed the old connection only
+		conn.Close()
+		return nil, nil, errors.New("terminal: detached")
+	}
+	return conn, sc, nil
+}
+
+// catchUp adds what the shim's replay (data, ending at offset total) has
+// beyond the buffer. When more went by than the replay holds, the buffer
+// starts over from it and a subscriber's next chunk shows the gap. Caller
+// holds t.mu.
+func (t *Term) catchUp(data []byte, total int64) {
+	first := total - int64(len(data))
+	switch {
+	case t.buf.total >= first && t.buf.total < total:
+		off := t.buf.total
+		missed := data[off-first:]
+		t.buf.append(missed)
+		for s := range t.subs {
+			s.add(off, missed)
+		}
+	case t.buf.total < first:
+		t.buf = replayBuf{buf: append([]byte(nil), data...), total: total}
+		for s := range t.subs {
+			s.flush()
+			s.add(first, data)
+		}
+	}
+}
+
+// follow reads the shim's messages until the connection ends: output
+// into the buffer and to subscribers, the exit to waiters and OnExit,
+// then acknowledges it so the shim may go. It reports whether the exit
+// came.
+func (t *Term) follow(sc *bufio.Scanner) (exited bool) {
 	for sc.Scan() {
 		var msg shimMsg
 		if json.Unmarshal(sc.Bytes(), &msg) != nil {
@@ -348,18 +498,15 @@ func (t *Term) read(sc *bufio.Scanner) {
 		case "exit":
 			exited = true
 			t.finish(msg.Code)
-			t.send(clientMsg{Op: "ack"})
+			// The exit file goes too: a shim past its linger no longer
+			// takes the ack, and the next daemon would show the exit again.
+			_ = os.Remove(exitPath(t.sock))
+			// Not on this goroutine: a send waits for a reattach, which
+			// only this goroutine does.
+			go t.send(clientMsg{Op: "ack"})
 		}
 	}
-	t.m.mu.Lock()
-	detached := t.m.detached
-	t.m.mu.Unlock()
-	if !exited && !detached {
-		// The shim went without telling the exit (killed): nothing more
-		// comes from it.
-		t.finish(-1)
-	}
-	t.conn.Close()
+	return exited
 }
 
 func (t *Term) finish(code int) {
@@ -388,18 +535,65 @@ func (t *Term) finish(code int) {
 	}
 }
 
+// defaultSendTimeout bounds a write to a shim.
+const defaultSendTimeout = 5 * time.Second
+
+// send writes one message to the shim. A write that fails or times out
+// may have left half a line on the connection, and the shim would skip
+// the next message glued to it (a lost kill or ack): the connection is
+// closed instead, and read reattaches. A send that finds a reattach under
+// way waits for it.
 func (t *Term) send(m clientMsg) error {
-	t.encMu.Lock()
-	defer t.encMu.Unlock()
-	_ = t.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	return t.enc.Encode(m)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	timeout := defaultSendTimeout
+	if t.m.sendTimeout > 0 {
+		timeout = t.m.sendTimeout
+	}
+	t.sendMu.Lock()
+	defer t.sendMu.Unlock()
+	t.mu.Lock()
+	conn, lost := t.conn, t.lost
+	t.mu.Unlock()
+	if conn == nil { // one recovered from its exit file: no shim to talk to
+		return errors.New("terminal: no shim")
+	}
+	if lost != nil {
+		select {
+		case <-lost:
+		case <-time.After(timeout):
+			return errors.New("terminal: reattaching to its shim")
+		}
+		t.mu.Lock()
+		conn = t.conn
+		t.mu.Unlock()
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(timeout))
+	if _, err := conn.Write(b); err != nil {
+		t.mu.Lock()
+		if t.conn == conn && t.lost == nil && !t.ended {
+			t.lost = make(chan struct{})
+		}
+		t.mu.Unlock()
+		conn.Close()
+		return err
+	}
+	return nil
 }
 
 // Recover reattaches to the terminal shims left in Dir (the daemon
 // restarted); a socket nobody serves any more is removed with its spec.
+// A shim that went before any client acknowledged its process's exit
+// left that exit in a file: it comes back as an ended terminal without
+// output, and the file goes with it. Without one (a shim older than the
+// file, or one that was killed) the terminal is gone.
 func (m *Manager) Recover() []Info {
 	socks, _ := filepath.Glob(filepath.Join(m.Dir, "*.sock"))
 	var out []Info
+	served := map[string]bool{} // exit files their lingering shims still own
 	for _, s := range socks {
 		conn, err := net.Dial("unix", s)
 		if err != nil {
@@ -407,7 +601,21 @@ func (m *Manager) Recover() []Info {
 			_ = os.Remove(strings.TrimSuffix(s, ".sock") + ".json")
 			continue
 		}
-		t, err := m.attach(conn)
+		served[exitPath(s)] = true
+		t, err := m.attach(conn, s)
+		if err != nil {
+			continue
+		}
+		out = append(out, t.Info())
+	}
+	exits, _ := filepath.Glob(filepath.Join(m.Dir, "*.exit"))
+	for _, e := range exits {
+		if served[e] {
+			continue
+		}
+		t, err := m.ended(e)
+		_ = os.Remove(e)
+		_ = os.Remove(strings.TrimSuffix(e, ".exit") + ".json")
 		if err != nil {
 			continue
 		}
@@ -460,21 +668,8 @@ func (m *Manager) KillWorkspace(workspaceID string) {
 		t.Kill()
 		select {
 		case <-t.done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopWait):
 		}
-	}
-}
-
-// Close kills all terminals (tests; the daemon detaches instead).
-func (m *Manager) Close() {
-	m.mu.Lock()
-	var ws []string
-	for _, t := range m.terms {
-		ws = append(ws, t.Info().WorkspaceID)
-	}
-	m.mu.Unlock()
-	for _, w := range ws {
-		m.KillWorkspace(w)
 	}
 }
 
@@ -489,7 +684,12 @@ func (m *Manager) Detach() {
 	}
 	m.mu.Unlock()
 	for _, t := range ts {
-		t.conn.Close()
+		t.mu.Lock()
+		conn := t.conn
+		t.mu.Unlock()
+		if conn != nil {
+			conn.Close()
+		}
 	}
 }
 
@@ -506,9 +706,6 @@ func (t *Term) Info() Info {
 }
 
 func (t *Term) Running() bool { return t.Info().Running }
-
-// Done is closed when the process has exited.
-func (t *Term) Done() <-chan struct{} { return t.done }
 
 // Write sends input to the terminal.
 func (t *Term) Write(p []byte) error {
@@ -527,23 +724,24 @@ func (t *Term) Resize(rows, cols uint16) error {
 }
 
 // Kill ends the terminal's process group: SIGHUP and SIGTERM, SIGKILL after
-// 3s (done by the shim).
-func (t *Term) Kill() {
+// 3s (done by the shim). An error says the kill did not reach the shim.
+func (t *Term) Kill() error {
 	if !t.Running() {
-		return
+		return nil
 	}
-	_ = t.send(clientMsg{Op: "kill"})
+	err := t.send(clientMsg{Op: "kill"})
+	if err != nil && t.Running() {
+		// The failed write closed the connection; this send waits for the
+		// reattach and goes out on the new one.
+		err = t.send(clientMsg{Op: "kill"})
+	}
+	return err
 }
 
-// Subscribe returns the buffered output so far and a subscription for new
-// output. If the terminal already exited, Exit receives the code at once.
-func (t *Term) Subscribe() ([]byte, *Sub) {
-	snap, _, _, s := t.SubscribeFrom(0)
-	return snap, s
-}
-
-// SubscribeFrom is Subscribe with the replay from offset on (see
-// outputFrom); next is where the first chunk on C starts.
+// SubscribeFrom returns the buffered output from offset on (see
+// replayBuf.from), where it starts, and a subscription for new output;
+// next is where the first chunk on C starts. If the terminal already
+// exited, Exit receives the code at once.
 func (t *Term) SubscribeFrom(offset int64) (snap []byte, start, next int64, s *Sub) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -610,19 +808,6 @@ func (t *Term) Output() []byte {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.buf.snapshot()
-}
-
-// outputFrom returns the buffered output from offset on and where it
-// starts (see replayBuf.from).
-func (t *Term) outputFrom(offset int64) ([]byte, int64) {
-	return t.buf.from(offset)
-}
-
-// Offset is where the next output will start (bytes written so far).
-func (t *Term) Offset() int64 {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.buf.total
 }
 
 // Wait blocks until the process exits or the timeout passes.

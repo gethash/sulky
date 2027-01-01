@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -26,6 +25,7 @@ import (
 	"github.com/gethash/sulky/internal/shim"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/terminal"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -35,8 +35,16 @@ var (
 	TeardownTimeout = 5 * time.Minute
 )
 
-func (d *Daemon) initRuntime() {
+// initRuntime reattaches the terminals and returns watchSetups, which
+// follows the setups of workspaces still setting up again. Run calls it
+// once the sessions are reattached: a setup that ended while no daemon
+// watched starts its held session at once, and that start needs the
+// daemon's context and the sessions as Recover left them.
+func (d *Daemon) initRuntime() (watchSetups func()) {
 	d.terms = terminal.NewManager(filepath.Join(d.opts.Layout.RunDir(), "t"), d.spawnTerminalShim)
+	if v := testhook.Duration("SULKY_TEST_TSHIM_LINGER"); v > 0 {
+		d.terms.Linger = v // tests: an ended terminal's shim goes soon without a daemon
+	}
 	d.loadTerminalTitles()
 	d.terms.OnExit = func(i terminal.Info) {
 		if w, err := d.store.Workspace(i.WorkspaceID); err == nil {
@@ -47,15 +55,23 @@ func (d *Daemon) initRuntime() {
 	if n := len(d.terms.Recover()); n > 0 {
 		d.log.Info("reattached terminals", "count", n)
 	}
-	// A setup still running in its shim is followed again; one whose shim
-	// is gone never finished.
+	// A setup still running in its shim, or one that ended while no daemon
+	// watched (its shim left the exit behind), is followed again; one
+	// whose shim is gone without its exit never finished.
+	var watch []func()
 	if wss, err := d.store.WorkspacesInState(store.WSSettingUp); err == nil {
 		for _, w := range wss {
 			if t, err := d.terms.Get(terminal.ID(w.ID, "setup")); err == nil {
-				d.watchSetup(w, t, d.setupGeneration(w.ID), d.config().Project[w.ProjectID].Setup)
+				gen, script := d.setupGeneration(w.ID), d.config().Project[w.ProjectID].Setup
+				watch = append(watch, func() { d.watchSetup(w, t, gen, script) })
 				continue
 			}
 			d.setWSState(w.ID, store.WSError, "setup interrupted by a daemon restart – run `sulky ws setup "+w.Ref()+"`")
+		}
+	}
+	return func() {
+		for _, fn := range watch {
+			fn()
 		}
 	}
 }
@@ -188,7 +204,7 @@ func appendPath(env []string, dir string) []string {
 func (d *Daemon) project(w store.Workspace) (config.Project, error) {
 	p, ok := d.config().Project[w.ProjectID]
 	if !ok {
-		return p, fmt.Errorf("project %q not in config", w.ProjectID)
+		return p, noProject(w.ProjectID)
 	}
 	return p, nil
 }
@@ -213,7 +229,7 @@ func (d *Daemon) createWorkspace(q api.WorkspaceCreateParams) (store.Workspace, 
 func (d *Daemon) createWorkspaceBy(q api.WorkspaceCreateParams, spawnedBy string) (store.Workspace, error) {
 	p, ok := d.config().Project[q.Project]
 	if !ok {
-		return store.Workspace{}, &api.Error{Code: api.CodeNotFound, Message: "unknown project " + q.Project}
+		return store.Workspace{}, noProject(q.Project)
 	}
 	derived := q.Name == ""
 	opt, err := d.createOptions(&q, p)
@@ -290,15 +306,14 @@ func (d *Daemon) nameTaken(err error, projectID, name string) error {
 	if ferr != nil {
 		return err
 	}
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v: choose another name, e.g. %s", err, free),
-		Msg: msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", free)}
+	return invalidMsg(fmt.Sprintf("%v: choose another name, e.g. %s", err, free), msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", free))
 }
 
 // previewWorkspace is workspace.create's dry run.
 func (d *Daemon) previewWorkspace(q api.WorkspaceCreateParams) (store.Workspace, error) {
 	p, ok := d.config().Project[q.Project]
 	if !ok {
-		return store.Workspace{}, &api.Error{Code: api.CodeNotFound, Message: "unknown project " + q.Project}
+		return store.Workspace{}, noProject(q.Project)
 	}
 	named := q.Name != ""
 	opt, err := d.createOptions(&q, p)
@@ -445,9 +460,6 @@ func (d *Daemon) startPending(w store.Workspace) {
 	req := startRequest(cur, q.SessionStartParams)
 	req.From = q.From
 	ctx := d.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	go func() {
 		// Start publishes the session; a refusal (an unknown harness, a
 		// missing key, an attachment it cannot take) has no session to
@@ -510,7 +522,7 @@ func (d *Daemon) setupEnded(wsID string) int64 {
 // workspace, or reads its working tree, resolves it here. An archived one
 // (by its id, or a ref only archived workspaces have) is refused with a
 // hint to restore it; only reads of its history take it
-// (resolveWSHistory).
+// (resolveWSAny).
 func (d *Daemon) resolveWS(ref string) (store.Workspace, error) {
 	w, err := d.ws.Resolve(ref)
 	if errors.Is(err, store.ErrNotFound) {
@@ -565,7 +577,7 @@ func (d *Daemon) registerRuntime() {
 		if q.Stop {
 			t, err := d.terms.Get(id)
 			if err != nil {
-				return nil, errors.New("run script is not running")
+				return nil, invalid("run script is not running")
 			}
 			t.Kill()
 			_, _ = t.Wait(5 * time.Second)
@@ -576,10 +588,10 @@ func (d *Daemon) registerRuntime() {
 			return nil, err
 		}
 		if proj.Run == "" {
-			return nil, fmt.Errorf("project %s has no run script (run = \"…\" in config.toml)", w.ProjectID)
+			return nil, invalid("project %s has no run script (run = \"…\" in config.toml)", w.ProjectID)
 		}
 		if w.State == store.WSSettingUp {
-			return nil, errors.New("setup is still running")
+			return nil, invalid("setup is still running")
 		}
 		t, err := d.terms.Start(terminal.Spec{WorkspaceID: w.ID, Name: "run", Command: shellCommand(proj.Run), Dir: w.Path, Env: d.envFor(w)}, q.Restart)
 		if err != nil {
@@ -652,7 +664,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -666,7 +678,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -680,7 +692,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -693,7 +705,7 @@ func (d *Daemon) registerWorkspaceViews() {
 			return nil, err
 		}
 		if q.Context < 0 {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("context %d: lines of context cannot be negative (0: git's default)", q.Context)}
+			return nil, invalid("context %d: lines of context cannot be negative (0: git's default)", q.Context)
 		}
 		var path string
 		if q.Path != "" {
@@ -713,7 +725,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -752,9 +764,9 @@ func onlyRepo(w store.Workspace, name string) (store.Workspace, error) {
 	if name == "" {
 		return w, nil
 	}
-	r, err := workspace.ResolveRepo(w, name)
+	r, err := resolveRepo(w, name)
 	if err != nil {
-		return w, &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+		return w, err
 	}
 	w.Repos = []store.WorkspaceRepo{r}
 	return w, nil
@@ -764,11 +776,10 @@ func onlyRepo(w store.Workspace, name string) (store.Workspace, error) {
 // each repo diffed; an absolute one must lie inside one of them, which
 // alone is diffed then. Neither may leave its repo.
 func diffPath(w store.Workspace, p string) (store.Workspace, string, error) {
-	invalid := func(err error) error { return &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()} }
 	if !filepath.IsAbs(p) {
 		c, err := workspace.CleanDiffPath(p)
 		if err != nil {
-			return w, "", invalid(err)
+			return w, "", invalidErr(err)
 		}
 		return w, c, nil
 	}
@@ -782,7 +793,7 @@ func diffPath(w store.Workspace, p string) (store.Workspace, string, error) {
 			return w, c, nil
 		}
 	}
-	return w, "", invalid(fmt.Errorf("path %q: in none of the repos diffed", p))
+	return w, "", invalid("path %q: in none of the repos diffed", p)
 }
 
 func (d *Daemon) registerTerminals() {
@@ -808,7 +819,7 @@ func (d *Daemon) registerTerminals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -834,7 +845,7 @@ func (d *Daemon) registerTerminals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -852,11 +863,13 @@ func (d *Daemon) registerTerminals() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
 			return nil, err
 		}
-		t.Kill()
+		if err := t.Kill(); err != nil {
+			return nil, err
+		}
 		return t.Info(), nil
 	})
 }
@@ -878,19 +891,19 @@ func (d *Daemon) openTerminal(ctx context.Context, c *api.Conn, p json.RawMessag
 	}
 	script := scriptTerminal(q.Name)
 	if script && q.Command != "" {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%q is the name of the project's %s script; pick another name", q.Name, q.Name)}
+		return nil, invalid("%q is the name of the project's %s script; pick another name", q.Name, q.Name)
 	}
 	if !script && !terminalName.MatchString(q.Name) {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("terminal name %q: letters, digits and . _ + - only, at most 40", q.Name)}
+		return nil, invalid("terminal name %q: letters, digits and . _ + - only, at most 40", q.Name)
 	}
 	if t, err := d.terms.Get(terminal.ID(w.ID, q.Name)); err == nil && (t.Running() || script) {
 		if t.Running() && q.Command != "" {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("the terminal %q still runs in %s", q.Name, w.Ref())}
+			return nil, invalid("the terminal %q still runs in %s", q.Name, w.Ref())
 		}
 		return t.Info(), nil // existing (also finished setup/run terminals for their output)
 	}
 	if script {
-		return nil, fmt.Errorf("no %q terminal in %s", q.Name, w.Ref())
+		return nil, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no %q terminal in %s", q.Name, w.Ref())}
 	}
 	// Any other name is a login shell of its own (the drawer's +), or
 	// runs command in one and ends with its exit code (the composer's !).
@@ -916,7 +929,7 @@ func (d *Daemon) attachTerminal(ctx context.Context, c *api.Conn, p json.RawMess
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
-	t, err := d.terms.Get(q.ID)
+	t, err := d.term(q.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -924,7 +937,6 @@ func (d *Daemon) attachTerminal(ctx context.Context, c *api.Conn, p json.RawMess
 	stop := make(chan struct{})
 	var once sync.Once
 	a := &attachment{stop: func() { once.Do(func() { close(stop) }) }}
-	c.OnClose(a.stop)
 	d.attachMu.Lock()
 	if d.attached == nil {
 		d.attached = map[*api.Conn]map[string]*attachment{}
@@ -937,6 +949,9 @@ func (d *Daemon) attachTerminal(ctx context.Context, c *api.Conn, p json.RawMess
 	}
 	d.attached[c][q.ID] = a
 	d.attachMu.Unlock()
+	// after the attachment is recorded: on a connection already gone the
+	// hook runs at once and stops it
+	d.connOnce(c, "attach", func() { d.stopAttachments(c) })
 	go func() {
 		defer sub.Close()
 		defer func() {
@@ -1055,11 +1070,27 @@ func midTurn(state string) bool {
 // StopWait is how long archive waits for a session it stopped to end.
 var StopWait = 15 * time.Second
 
-// stopForArchive stops session id and waits until it has ended; archive
+// stopForArchive stops session s and waits until it has ended; archive
 // and project.remove use it. The caller holds the workspace lock; Stop
 // takes none, and nothing that ends a session after a stop waits for it.
-func (d *Daemon) stopForArchive(ctx context.Context, id string) error {
-	if err := d.sup.Stop(id); err != nil {
+// The caller checked s before something slow (git status), and a prompt
+// or an approval takes no workspace lock, so the stop decides again on
+// the live state as it stops: an open approval refuses it, and with
+// idleOnly (auto-archive) so does a turn or a prompt on its way.
+func (d *Daemon) stopForArchive(ctx context.Context, s store.Session, idleOnly bool) error {
+	id := s.ID
+	err := d.sup.StopIf(id, func(state string, busy bool) error {
+		live := s
+		live.State = state
+		switch c := sessionCheck(live, true); {
+		case c.Kind == "session":
+			return errors.New(c.Reason)
+		case idleOnly && (c.MidTurn || busy):
+			return fmt.Errorf("agent working: session %s is in a turn", id)
+		}
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("stop session %s: %w", id, err)
 	}
 	deadline := time.Now().Add(StopWait)
@@ -1112,15 +1143,20 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 		if c.Kind != "stop" {
 			continue
 		}
-		if c.MidTurn && opt.By == store.ArchivedByAuto {
+		auto := opt.By == store.ArchivedByAuto
+		if c.MidTurn && auto {
 			// The sweep stops only an agent that waits for its next prompt.
 			return res, fmt.Errorf("agent working: %s", c.Reason)
+		}
+		if err := d.archiveHold(ctx); err != nil {
+			return res, err
 		}
 		s, err := d.store.LatestSession(w.ID)
 		if err != nil {
 			return res, err
 		}
-		if err := d.stopForArchive(ctx, s.ID); err != nil {
+		// The checks are seconds old: the stop looks at the agent again.
+		if err := d.stopForArchive(ctx, s, auto); err != nil {
 			return res, fmt.Errorf("%w – archive refused", err)
 		}
 		res.Stopped = s.ID
@@ -1182,6 +1218,28 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 	return res, nil
 }
 
+// archiveHold is a test's hold between archive's checks and the agent's
+// stop: with SULKY_TEST_ARCHIVE_GATE=<path> set, archive creates
+// <path>.reached and goes on once <path> exists.
+func (d *Daemon) archiveHold(ctx context.Context) error {
+	if d.archiveGate == "" {
+		return nil
+	}
+	if err := os.WriteFile(d.archiveGate+".reached", nil, 0o600); err != nil {
+		return err
+	}
+	for {
+		if _, err := os.Stat(d.archiveGate); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 // lastLines returns the last n non-empty lines of terminal output, joined.
 func lastLines(b []byte, n int) string {
 	var lines []string
@@ -1195,3 +1253,35 @@ func lastLines(b []byte, n int) string {
 
 // attachment is one terminal stream to one client.
 type attachment struct{ stop func() }
+
+// stopAttachments ends every terminal stream of a connection that closed.
+func (d *Daemon) stopAttachments(c *api.Conn) {
+	d.attachMu.Lock()
+	as := make([]*attachment, 0, len(d.attached[c]))
+	for _, a := range d.attached[c] {
+		as = append(as, a)
+	}
+	d.attachMu.Unlock()
+	for _, a := range as {
+		a.stop()
+	}
+}
+
+// connOnce registers fn to run when c closes, once per connection and key:
+// a connection lives for days and attaches and resizes terminals all the
+// time, and a close hook per call would pile up for as long.
+func (d *Daemon) connOnce(c *api.Conn, key string, fn func()) {
+	k := connHookKey{c, key}
+	if _, loaded := d.connHooks.LoadOrStore(k, struct{}{}); loaded {
+		return
+	}
+	c.OnClose(func() {
+		d.connHooks.Delete(k)
+		fn()
+	})
+}
+
+type connHookKey struct {
+	c   *api.Conn
+	key string
+}

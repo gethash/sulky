@@ -124,3 +124,40 @@ func TestLeftoverSessions(t *testing.T) {
 		t.Fatalf("leftovers after the stop: %+v", it)
 	}
 }
+
+// TestProjectRemovePartial: a remove that fails after it stopped the
+// project's agents – here config.toml holds the project as an inline
+// table, which the edit cannot take out – says which it stopped in
+// error.data (ProjectRemoveResult.Stopped), and the project stays.
+func TestProjectRemovePartial(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "web")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`project.web = { harness = "fake", repo = [{ name = "web", path = %q }] }
+
+[notify]
+macos = false
+
+[harness.fake]
+command = [%q]
+auth    = "provider"
+`, repo, fakeBin))
+	e.startDaemon()
+
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web", Prompt: "hello"}, nil)
+	sess := e.waitState("web", attention.AwaitingInput)
+	var res api.ProjectRemoveResult
+	err := e.call(api.MProjectRemove, api.ProjectRemoveParams{Project: "web", Confirm: true}, &res)
+	if err == nil || !strings.Contains(err.Error(), "not removed") {
+		t.Fatalf("remove of an inline project: %v", err)
+	}
+	if res.Project != "web" || len(res.Stopped) != 1 || res.Stopped[0] != sess.ID {
+		t.Fatalf("error data: %+v (%v)", res, err)
+	}
+	var s store.Session
+	e.must(api.MSessionGet, api.Target{Session: sess.ID}, &s)
+	if s.EndedAt == 0 {
+		t.Fatal("the stopped session did not end")
+	}
+	e.must(api.MProjectConfig, api.ProjectRef{Project: "web"}, nil)
+}

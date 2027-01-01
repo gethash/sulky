@@ -471,7 +471,7 @@ With landed workspaces in a project, a line “2 landed · Archive 2” stands a
 
 ### Clean up
 
-Settings › Projects › Clean up (`archive_landed`) lets the daemon archive landed work by itself: Never (the default), Right away, After 1 day or After 7 days; a custom age set in config.toml (`36h`) shows as it is. It takes only a worktree workspace whose branches all landed, with no uncommitted changes and nothing happening for that long. An agent that only waits for its next prompt is stopped; one in the middle of a turn, waiting for an approval or handed off keeps the workspace. Its branch is deleted under the same rule as the sheet's Delete branch, Restore brings it back and nothing is purged. The archived row's tooltip and the history's head say “archived automatically”.
+Settings › Projects › Clean up (`archive_landed`) lets the daemon archive landed work by itself: Never (the default), Right away, After 1 day or After 7 days; a custom age set in config.toml (`36h`) shows as it is. It takes only a worktree workspace whose branches all landed, with no uncommitted changes, no running terminal and nothing happening for that long. An agent that only waits for its next prompt is stopped; one in the middle of a turn, waiting for an approval or handed off keeps the workspace. Its branch is deleted under the same rule as the sheet's Delete branch, Restore brings it back and nothing is purged. The archived row's tooltip and the history's head say “archived automatically”.
 
 ### Main and direct workspaces
 

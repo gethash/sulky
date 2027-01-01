@@ -570,7 +570,7 @@ $ sulky ws purge --archived-before <age> --project web
 no archive to purge
 
 $ sulky ws purge --all --project nope
-sulky: unknown project "nope"
+sulky: no project "nope"
 [exit 1]
 
 $ sulky ws purge --all --project web

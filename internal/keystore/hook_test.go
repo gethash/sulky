@@ -7,34 +7,50 @@ import (
 	"testing"
 )
 
-// TestTestKeyFile: the SULKY_TEST_KEYFILE hook is honoured only for files
-// under a temp dir; anywhere else a release binary keeps using the keychain.
-func TestTestKeyFile(t *testing.T) {
-	if _, ok := HookKeyFile(""); ok {
-		t.Fatal("empty value: the hook must stay off")
-	}
-	// t.TempDir() lies under os.TempDir(); the file need not exist yet (the
-	// first `key set` creates it).
-	in := filepath.Join(t.TempDir(), "keys.json")
-	if _, ok := HookKeyFile(in); !ok {
-		t.Fatalf("a key file under the temp dir must be honoured: %s", in)
-	}
+// TestHookKeyFileNeedsTempHome: the SULKY_TEST_KEYFILE hook is honoured
+// only for a key file inside a SULKY_HOME that lies under a temp dir; with
+// any other home, or a key file outside the home, a release binary keeps
+// using the keychain.
+func TestHookKeyFileNeedsTempHome(t *testing.T) {
 	// testenv.Home puts the test SULKY_HOMEs under /tmp (on macOS behind a
-	// symlink), so a path there passes the gate too: the daemon tests rely
-	// on it.
+	// symlink): the daemon tests rely on it.
 	home, err := os.MkdirTemp("/tmp", "sk-test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
-	if _, ok := HookKeyFile(filepath.Join(home, "keys.json")); !ok {
-		t.Errorf("a key file under /tmp must be honoured: %s", home)
-	}
-	// Anywhere else the keychain stays the only store.
-	for _, bad := range []string{"/Users/x/keys.json", "/etc/keys.json"} {
-		if _, ok := HookKeyFile(bad); ok {
-			t.Errorf("HookKeyFile(%s): outside the temp dir, the keychain must stay", bad)
+	// t.TempDir() lies under os.TempDir(), the other temp root.
+	tmpHome := t.TempDir()
+	other := t.TempDir()
+	for _, c := range []struct {
+		name, file, home string
+		ok               bool
+	}{
+		{"empty value", "", home, false},
+		{"no SULKY_HOME", filepath.Join(home, "keys.json"), "", false},
+		// The file need not exist yet (the first `key set` creates it).
+		{"inside a /tmp home", filepath.Join(home, "keys.json"), home, true},
+		{"inside an os.TempDir home", filepath.Join(tmpHome, "keys.json"), tmpHome, true},
+		{"under /tmp, outside the home", filepath.Join(other, "keys.json"), home, false},
+		{"the home itself", home, home, false},
+		{"a home outside the temp dirs", "/Users/x/.sulky/keys.json", "/Users/x/.sulky", false},
+		{"a /tmp file, the person's home", filepath.Join(home, "keys.json"), "/etc", false},
+		{"a home that is not there", "/tmp/sk-missing-home-x/keys.json", "/tmp/sk-missing-home-x", false},
+		{"the temp dir as home", "/tmp/keys.json", "/tmp", false},
+	} {
+		if _, ok := HookKeyFile(c.file, c.home); ok != c.ok {
+			t.Errorf("%s: HookKeyFile(%q, %q) = %v, want %v", c.name, c.file, c.home, ok, c.ok)
 		}
+	}
+	// A key file that is a symlink out of the home is judged where it points.
+	target := filepath.Join(other, "keys.json")
+	os.WriteFile(target, []byte("{}"), 0o600)
+	link := filepath.Join(home, "link.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := HookKeyFile(link, home); ok {
+		t.Error("a symlink out of the home passed the gate")
 	}
 }
 
@@ -42,11 +58,12 @@ func TestTestKeyFile(t *testing.T) {
 // reads the test file on Linux too, never systemd-creds or the 0600 file,
 // so the daemon tests find the keys they store (CI runs them on Linux).
 func TestAutoUsesTheTestKeyFileOnLinux(t *testing.T) {
-	keyfile := filepath.Join(t.TempDir(), "keys.json")
+	keyfile := filepath.Join(t.TempDir(), "keys.json") // inside a throwaway SULKY_HOME
 	if err := os.WriteFile(keyfile, []byte(`{"claude":"sk-1"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("SULKY_TEST_KEYFILE", keyfile)
+	t.Setenv("SULKY_HOME", filepath.Dir(keyfile))
 	fc := &fakeCreds{}
 	m := &Manager{Dir: filepath.Join(t.TempDir(), "keys"), GOOS: "linux", Run: fc.run}
 	if v, err := m.Get("sulky", "claude"); err != nil || v != "sk-1" {

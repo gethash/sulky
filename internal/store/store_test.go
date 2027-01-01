@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"sort"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -240,5 +241,31 @@ func TestApprovalDetailFollowsFold(t *testing.T) {
 	}
 	if a, err := s.Approval("s1:9"); err != nil || a.Detail != "Write hi · 3 lines" || a.Decision != "allow_once" || a.OptionID != "y" {
 		t.Fatalf("decided approval: %+v %v", a, err)
+	}
+}
+
+// The schema version is a migration's position, so the NNN_ prefixes must
+// be exactly 1..n.
+func TestMigrationNamesAreContiguous(t *testing.T) {
+	entries, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+	if err := checkMigrationNames(names); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{
+		{"001_a.sql", "003_c.sql"},
+		{"001_a.sql", "002_b.sql", "002_c.sql"},
+		{"002_a.sql"},
+	} {
+		if checkMigrationNames(bad) == nil {
+			t.Fatalf("%v accepted", bad)
+		}
 	}
 }
