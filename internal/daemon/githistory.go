@@ -27,7 +27,7 @@ func (d *Daemon) registerGitHistory() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func (d *Daemon) workspaceHistory(ctx context.Context, c *api.Conn, p json.RawMe
 	if q.Cursor != "" && q.Repo == "" {
 		return nil, invalid("a cursor belongs to one repo: name it with repo")
 	}
-	w, err := d.resolveWSHistory(q.Workspace)
+	w, err := d.resolveWSAny(q.Workspace)
 	if err != nil {
 		return nil, err
 	}

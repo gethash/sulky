@@ -1615,6 +1615,15 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.setStatus(Running, e.TS, r)
 		}
 	}
+	if es, ok := u.StepsEntries(); ok {
+		// Antigravity keeps its checklist with a tool: the session's plan,
+		// not a tool row (Claude's adapter hides its task tools the same way).
+		r.Index.Kind = KindPlan
+		if acp.Subagent(u.Meta) == (acp.SubagentMark{}) {
+			s.setChecklist(es, "", r)
+		}
+		return
+	}
 	switch u.SessionUpdate {
 	case "agent_message_chunk":
 		s.foldMessageChunk(&u, r)
@@ -1767,6 +1776,13 @@ func (s *State) foldPlan(u *acp.SessionUpdate, ts int64, r *Result) {
 			return
 		}
 	}
+	s.setChecklist(es, id, r)
+}
+
+// setChecklist replaces the checklist with es (nil or empty clears it); id
+// is the plan_update's planId, "" for the legacy plan and Antigravity's
+// update_steps.
+func (s *State) setChecklist(es []acp.PlanEntry, id string, r *Result) {
 	if len(es) > 0 && s.PlanMarkdown != "" && s.planMDTurn != s.TurnStartSeq {
 		s.setPlanMarkdown("", "", r) // a later turn's checklist
 	}

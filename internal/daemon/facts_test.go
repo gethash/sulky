@@ -1256,6 +1256,62 @@ func TestSessionPlan(t *testing.T) {
 	e.eventually(5*time.Second, "the plan cleared", func() bool { return len(e.session("web").Plan) == 0 })
 }
 
+// TestSessionPlanSteps: Antigravity keeps its checklist with update_steps
+// tool calls, not plan updates; they become the session's plan, with an
+// event on each change, and no transcript row of their own.
+func TestSessionPlanSteps(t *testing.T) {
+	e := factsEnv(t)
+	var s store.Session
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web"}, &s)
+	e.waitState("web", attention.AwaitingInput)
+	c, err := api.Dial(e.layout.APISocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(context.Background(), api.MSubscribe, api.SubscribeParams{Topics: []string{"session:" + s.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web"}, Text: "PLAN:3:agy"}, nil)
+	e.waitSummary("web", "planned 3")
+	var done []int
+	timeout := time.After(5 * time.Second)
+	for len(done) < 4 {
+		select {
+		case ev := <-c.Events:
+			var p supervisor.SessionPlan
+			if ev.Type == bus.SessionPlan && decode(ev.Data, &p) == nil {
+				n := 0
+				for _, x := range p.Plan {
+					if x.Status == "completed" {
+						n++
+					}
+				}
+				done = append(done, n)
+			}
+		case <-timeout:
+			t.Fatalf("plan events: %v", done)
+		}
+	}
+	if fmt.Sprint(done) != "[0 1 2 3]" {
+		t.Fatalf("plan events, completed steps: %v", done)
+	}
+	want := []store.PlanEntry{{Content: "step 1", Status: "completed"}, {Content: "step 2", Status: "completed"}, {Content: "step 3", Status: "completed"}}
+	e.eventually(5*time.Second, "the plan in the session", func() bool { return fmt.Sprint(e.session("web").Plan) == fmt.Sprint(want) })
+	var tr api.SessionTranscriptResult
+	e.must(api.MSessionTranscript, api.SessionTranscriptParams{Target: api.Target{Workspace: "web"}}, &tr)
+	for _, en := range tr.Entries {
+		if strings.Contains(en.Text, "update_steps") || strings.HasPrefix(en.ToolCallID, "steps") {
+			t.Fatalf("update_steps has a transcript row: %+v", en)
+		}
+	}
+	e.killDaemon()
+	e.startDaemon()
+	if got := e.session("web").Plan; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("plan after a restart: %+v", got)
+	}
+}
+
 // TestToolOutput: a command's output reaches its transcript entry (only
 // when asked for, so pages stay small), its last 200 lines with the count
 // of those cut.

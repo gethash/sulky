@@ -56,7 +56,7 @@ func (d *Daemon) blob(ctx context.Context, q api.WorkspaceBlobParams) (api.Works
 	if q.Commit != "" && !commitID.MatchString(q.Commit) {
 		return api.WorkspaceBlobResult{}, invalid("commit must be a commit id in hex")
 	}
-	w, err := d.resolveWSHistory(q.Workspace)
+	w, err := d.resolveWSAny(q.Workspace)
 	if err != nil {
 		return api.WorkspaceBlobResult{}, err
 	}
