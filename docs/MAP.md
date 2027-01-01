@@ -182,7 +182,8 @@ Where: `internal/supervisor/`
 Tests:
 
 - `*_test.go`
-- `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's; benchmarks of a live and a replayed event
+- `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's, a replay writes only its last options; a refused batch keeps its rows; benchmarks of a live and a replayed event
+- `storeerrors_test.go` – store errors that must not be swallowed or fail open (start, reclaim and fork with an unreadable latest session); a handoff against a prompt on its way
 - `remote_limits_test.go` – the CLI's remote attachment limits mirror the daemon's
 - `fork_test.go` – what a fork's copy of the log leaves behind
 - the daemon tests

@@ -47,11 +47,7 @@ func (s *Supervisor) guard(projectID, harnessName string) (config.Harness, bool)
 // view builds what clients see of a live session's options. Caller holds
 // no lock.
 func (s *Supervisor) view(l *liveSession) attention.OptionsView {
-	harnessName := ""
-	if sess, err := s.Store.Session(l.id); err == nil {
-		harnessName = sess.Harness
-	}
-	h, guarded := s.guard(l.projectID, harnessName)
+	h, guarded := s.guard(l.projectID, l.harness)
 	l.mu.Lock()
 	opts := slices.Clone(l.state.Options)
 	mode, hasMode := l.state.Option("mode")

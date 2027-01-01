@@ -171,6 +171,11 @@ type liveSession struct {
 	// rows when it was attached (session.last_event_seq): the replay folds
 	// those envelopes again but does not write their rows again.
 	indexed int64
+	// infoNoted, optionsNoted: a replay inside what the store had folded a
+	// change of the session's info or options, written once from the fold
+	// when the replay ends (writeNoted): the row and the Assisted-by file
+	// hold a later state than any the replay passes. Read loop only.
+	infoNoted, optionsNoted bool
 	// batch is what the read loop folded and has not written yet.
 	batch *storeBatch
 	// envelopes counts what the read loop read: a replay that moves on is
@@ -319,7 +324,9 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (store.Session
 	if err != nil {
 		return store.Session{}, err
 	}
-	if prev, err := s.Store.LatestSession(ws.ID); err == nil && prev.EndedAt == 0 {
+	if prev, err := s.Store.LatestSession(ws.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.Session{}, fmt.Errorf("workspace %s: latest session: %w", ws.Ref(), err) // unknown: it may run
+	} else if err == nil && prev.EndedAt == 0 {
 		return store.Session{}, fmt.Errorf("workspace %s already has an active session (%s, %s)", ws.Ref(), prev.ID, prev.State)
 	}
 	cfg := s.Config()
@@ -674,11 +681,11 @@ func (s *Supervisor) setup(ctx context.Context, l *liveSession, sessionID string
 		usable = known
 	}
 	model, note := usableModel(opened.ConfigOptions, usable, p.model)
-	warnings := s.startStop(ctx, l, sessionID, opened.ConfigOptions, p)
+	mode, warnings := s.startStop(ctx, l, sessionID, opened.ConfigOptions, p)
 	if note != "" {
 		warnings = append(warnings, note)
 	}
-	return append(warnings, s.configure(ctx, l, sessionID, opened.ConfigOptions, model, p.mode, p.effort)...)
+	return append(warnings, s.configure(ctx, l, sessionID, opened.ConfigOptions, model, mode, p.effort)...)
 }
 
 // usableModel is the model to ask for: requested, unless the account
@@ -1095,6 +1102,7 @@ func (l *liveSession) readLoop() {
 			continue
 		}
 		if m.Type == "live" {
+			l.writeNoted()
 			b.mu.Lock()
 			b.flushLocked(true)
 			b.mu.Unlock()
@@ -1380,37 +1388,73 @@ func (l *liveSession) collect(b *store.Apply, env eventlog.Envelope, res attenti
 		}
 		b.Answers[id] = words
 	}
+	if !res.InfoChanged && !res.OptionsChanged {
+		return
+	}
+	l.mu.Lock()
+	ahead := l.live || env.Seq > l.indexed
+	l.mu.Unlock()
+	if !ahead {
+		// an earlier state than the row's: an agent commit meanwhile
+		// would name a model the session left
+		l.infoNoted = l.infoNoted || res.InfoChanged
+		l.optionsNoted = l.optionsNoted || res.OptionsChanged
+		return
+	}
 	if res.InfoChanged {
-		l.mu.Lock()
-		info := store.SessionInfo{ACPSessionID: l.state.ACPSessionID, PID: l.state.PID, ShimVersion: l.state.ShimVersion}
-		if l.state.AdapterName != "" {
-			info.AdapterVersion = l.state.AdapterName + "@" + l.state.AdapterVersion
-		}
-		l.mu.Unlock()
-		if info.ACPSessionID != "" {
-			if sess, err := l.sup.Store.Session(l.id); err == nil {
-				if ws, err := l.sup.Store.Workspace(sess.WorkspaceID); err == nil {
-					info.ResumeHint = harness.ResumeHint(l.sup.Config().Harness[sess.Harness], ws.Path, info.ACPSessionID)
-				}
-			}
-		}
-		if err := l.sup.Store.SetSessionInfo(l.id, info); err != nil {
-			l.sup.Log.Error("set session info", "session", l.id, "err", err)
-		}
+		l.writeInfo()
 	}
 	if res.OptionsChanged {
-		l.mu.Lock()
-		model, name := modelChoice(l.state.Options, "")
-		mode, _ := l.state.Option("mode")
-		effort, _ := l.state.Option(attention.CategoryEffort)
-		l.mu.Unlock()
-		if err := l.sup.Store.SetSessionOptions(l.id, model, name, mode.Value(), effort.Value()); err != nil {
-			l.sup.Log.Error("set session options", "session", l.id, "err", err)
+		l.writeOptions()
+	}
+}
+
+// writeNoted writes what a replay inside the store's state noted, from
+// the fold's state now: once, when the replay ends.
+func (l *liveSession) writeNoted() {
+	if l.infoNoted {
+		l.writeInfo()
+	}
+	if l.optionsNoted {
+		l.writeOptions()
+	}
+	l.infoNoted, l.optionsNoted = false, false
+}
+
+// writeInfo writes the fold's session info to the row.
+func (l *liveSession) writeInfo() {
+	l.mu.Lock()
+	info := store.SessionInfo{ACPSessionID: l.state.ACPSessionID, PID: l.state.PID, ShimVersion: l.state.ShimVersion}
+	if l.state.AdapterName != "" {
+		info.AdapterVersion = l.state.AdapterName + "@" + l.state.AdapterVersion
+	}
+	l.mu.Unlock()
+	if info.ACPSessionID != "" {
+		if sess, err := l.sup.Store.Session(l.id); err == nil {
+			if ws, err := l.sup.Store.Workspace(sess.WorkspaceID); err == nil {
+				info.ResumeHint = harness.ResumeHint(l.sup.Config().Harness[sess.Harness], ws.Path, info.ACPSessionID)
+			}
 		}
-		l.sup.keepAssisted(l.id)
-		if err := l.sup.Store.SetSessionStop(l.id, l.stop()); err != nil {
-			l.sup.Log.Error("set session stop", "session", l.id, "err", err)
-		}
+	}
+	if err := l.sup.Store.SetSessionInfo(l.id, info); err != nil {
+		l.sup.Log.Error("set session info", "session", l.id, "err", err)
+	}
+}
+
+// writeOptions writes the fold's options and stop to the row and the
+// Assisted-by file.
+func (l *liveSession) writeOptions() {
+	l.mu.Lock()
+	model, name := modelChoice(l.state.Options, "")
+	mode, _ := l.state.Option("mode")
+	effort, _ := l.state.Option(attention.CategoryEffort)
+	l.mu.Unlock()
+	if err := l.sup.Store.SetSessionOptions(l.id, model, name, mode.Value(), effort.Value()); err != nil {
+		l.sup.Log.Error("set session options", "session", l.id, "err", err)
+	}
+	l.sup.keepAssisted(l.id)
+	if err := l.sup.Store.SetSessionStop(l.id, l.stop()); err != nil {
+		l.sup.Log.Error("set session stop", "session", l.id, "err", err)
 	}
 }
 
@@ -1923,6 +1967,7 @@ func (s *Supervisor) finalizeFromLog(id, reason string) {
 		l.collect(&batch, e, res)
 		return nil
 	})
+	l.writeNoted()
 	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 		// The state below is then only as good as the readable part of the
 		// log; say so instead of presenting it as the whole truth.
@@ -2085,6 +2130,12 @@ func (s *Supervisor) promptPrepared(l *liveSession, text string, atts []prepared
 	if l.stopping {
 		l.mu.Unlock()
 		return fmt.Errorf("session %s is being stopped", l.id)
+	}
+	if l.handoff {
+		// checked under the lock Handoff sets it with: checkDriver read the
+		// store before the switch to external
+		l.mu.Unlock()
+		return fmt.Errorf("session %s is being handed off", l.id)
 	}
 	if l.prompting || l.state.PromptOpen() {
 		l.mu.Unlock()
@@ -2323,8 +2374,7 @@ func (s *Supervisor) Decide(approvalID, decision, optionID string, confirm bool)
 				kind = o.Kind
 			}
 		}
-		sess, _ := s.Store.Session(a.SessionID)
-		if _, guarded := s.guard(l.projectID, sess.Harness); guarded && kind == acp.PermAllowAlways {
+		if _, guarded := s.guard(l.projectID, l.harness); guarded && kind == acp.PermAllowAlways {
 			return a, &ConfirmError{Msg: fmt.Sprintf("this answer switches the session to a mode that does not ask, and project %s has approvals = \"ask\" – confirm, or allow once to keep approving", l.projectID)}
 		}
 	}

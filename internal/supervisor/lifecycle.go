@@ -277,18 +277,23 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 		return orig
 	}
 	for {
+		// A prompt that passed checkDriver before the switch may still be
+		// on its way (prompting): its turn is waited for like any other.
+		// Idle and none on its way, handoff is set under the same lock, so
+		// promptPrepared refuses every later one: none reaches the
+		// harness the terminate ends.
 		l.mu.Lock()
 		st, _ := l.status()
-		ended := l.state.Ended
+		idle := l.state.Ended || (st != attention.NeedsApproval && st != attention.Running && st != attention.Stalled && st != attention.Starting && !l.prompting)
+		if idle {
+			l.handoff = true
+		}
 		l.mu.Unlock()
-		if ended {
+		if idle {
 			break
 		}
 		if st == attention.NeedsApproval {
 			return HandoffResult{}, revert(errors.New("session waits for an approval – answer it first"))
-		}
-		if st != attention.Running && st != attention.Stalled && st != attention.Starting {
-			break
 		}
 		select {
 		case <-ctx.Done():
@@ -296,9 +301,6 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	l.mu.Lock()
-	l.handoff = true
-	l.mu.Unlock()
 	if err := l.sendMsg(shim.ClientMsg{Op: "terminate"}); err != nil {
 		return HandoffResult{}, revert(err)
 	}
@@ -377,14 +379,18 @@ func (s *Supervisor) Reclaim(ctx context.Context, id string) (ReclaimResult, err
 		return ReclaimResult{}, fmt.Errorf("session %s is still active (%s)", id, sess.State)
 	}
 	latest, err := s.Store.LatestSession(sess.WorkspaceID)
-	if err == nil && latest.ID != id && latest.EndedAt == 0 {
+	if err != nil {
+		// not even this session: the store cannot tell what runs beside it
+		return ReclaimResult{}, fmt.Errorf("latest session: %w", err)
+	}
+	if latest.ID != id && latest.EndedAt == 0 {
 		return ReclaimResult{}, fmt.Errorf("workspace already has another active session (%s)", latest.ID)
 	}
 	// A workspace's runs are its sessions in the order they were created:
 	// the newest is the one the workspace shows and its earlier runs come
 	// before it (workspace.sessions). An older run brought back would run
 	// hidden behind a newer, ended one; fork it instead.
-	if err == nil && latest.ID != id {
+	if latest.ID != id {
 		return ReclaimResult{}, fmt.Errorf("session %s is an earlier run: %s came after it – reclaim that one, or fork this one (`sulky s fork %s`)", id, latest.ID, id)
 	}
 	ws, err := s.Store.Workspace(sess.WorkspaceID)

@@ -167,7 +167,9 @@ func (s *Supervisor) forkLaunch(ctx context.Context, req ForkRequest, plan forkS
 		return ForkResult{}, err
 	}
 	defer unlock()
-	if latest, err := s.Store.LatestSession(ws.ID); err == nil && latest.EndedAt == 0 {
+	if latest, err := s.Store.LatestSession(ws.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return ForkResult{}, fmt.Errorf("workspace %s: latest session: %w", ws.Ref(), err) // unknown: it may run
+	} else if err == nil && latest.EndedAt == 0 {
 		return ForkResult{}, fmt.Errorf("workspace %s has an active session (%s)", ws.Ref(), latest.ID)
 	}
 	if ws, err = s.Store.Workspace(ws.ID); err != nil {
