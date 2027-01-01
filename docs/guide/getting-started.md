@@ -160,7 +160,7 @@ They are sent as prompt text, as in the native CLI. The TUI composer suggests th
 
 ### Plan
 
-An agent's checklist (ACP `plan` or `plan_update` with items; Claude's tasks, Codex's `update_plan`) is kept as the session's `plan` (steps with priority and status, in `sulky s show` and the event `session.plan`); a new list replaces it, `plan_removed` clears it, a new turn does not.
+An agent's checklist (ACP `plan` or `plan_update` with items; Claude's tasks, Antigravity's `update_steps`, which has no transcript row of its own; Codex and OpenCode send none today, see the spike notes) is kept as the session's `plan` (steps with priority and status, in `sulky s show` and the event `session.plan`); a new list replaces it, `plan_removed` clears it, a new turn does not.
 
 A plan mode's written plan (a markdown plan: Claude's plan mode and Codex's plan review ask to leave plan mode with it, and send it as `plan_update` of type markdown) is kept beside it as `plan_markdown`; a newer one replaces it, a checklist of a later turn clears it, so does `plan_removed` naming it. The newest markdown plan also stays as `last_plan` (`markdown`, `path` of the file the harness wrote it to, `at`, `turn`, and `decided`: the option chosen on its approval request); no checklist, `plan_removed` or turn end clears it, only a different plan replaces it.
 
