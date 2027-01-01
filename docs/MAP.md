@@ -647,6 +647,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
   - `TranscriptBlank.swift` – a blank transcript (rows, none in view) reported once per stretch with its geometry and the events before it, and its end (`TranscriptBlankWatch`); it only logs (`transcript.blank`, also posted for tests), it never scrolls
+  - `HangTrail.swift` – what the app did before its main thread stopped answering, in two rings (notes; the transcript's scroll geometry, repeats counted) and its report (`HangTrail`); when an unanswered ping is a stall, reported again and ended (`StallWatch`)
   - `TranscriptOutline.swift` – the transcript's outline (board 316): which turn is current (the pinned prompt's rule), the jump target, the rail's ticks and their pitch, the panel's facts and dots, stepping; `PlanOutline` for the plan window's headings, `OutlineCursor` for the keyboard
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
@@ -960,6 +961,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap (a larger file uploads unread), content, upload, folder or refusal, TIFF/HEIC to PNG with ImageIO
 - `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (the app's client; a stand-in in tests) and `UploadSource`
 - `Perf.swift` – signposts
+- `HangWatch.swift` – a ping a second from a utility queue to the main thread; a stall of 2.5 s goes to the system log (category `hang`) with the `HangTrail` the transcript's follow state feeds; it changes nothing the app does
 - `Support/`:
   - `Info.plist`
   - `*.entitlements`
@@ -970,7 +972,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
   - `release.sh`
   - `xcb.sh` – quiet xcodebuild
   - `xcresult.py`
-  - `real-transcripts.py` – workspaces' transcripts and outlines from the running daemon, for the opt-in `realTranscriptsSwitchBack`
+  - `real-transcripts.py` – workspaces' transcripts, outlines and subagents from the running daemon, for the opt-in `realTranscriptsSwitchBack`, `quickSwitchesSettle` and `realSwitchWithSubagents`
   - `vm.sh`, `vm-provision.sh` – the macOS VM
   - `gen-design.py` – tokens to colorsets, the mark's dots to `DotMark`
   - `app-icon.py` – the app icon's PNGs from the mark
@@ -992,7 +994,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `ToolGlyphHostTests.swift` – the running tool icon: shared clock and visibility, frames reused after one loop, per-appearance frames, ticks that leave layout and constraints alone
   - `TranscriptProfileTests.swift` – opt-in staged streaming-follow, let-go, idle and hidden-window CPU, footprint and wakeup measurements without a daemon
   - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
-  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment); a long turn that folds as it ends, a switch between two long sessions and switching back to a workspace in the app's order (the other session's entries first, then the snapshot, the outline and the earlier runs) leave rows drawn in view; opt-in, the same with real transcripts (`realTranscriptsSwitchBack`)
+  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment); a long turn that folds as it ends, a switch between two long sessions and switching back to a workspace in the app's order (the other session's entries first, then the snapshot, the outline and the earlier runs) leave rows drawn in view; opt-in, the same with real transcripts (`realTranscriptsSwitchBack`); quick switches through several workspaces at changing heights while entries load above and output streams settle, a `MainWatchdog` sampling a stuck main thread (`quickSwitchesSettle`, real transcripts opt-in); opt-in, one real switch in the whole session view with the sessions' subagents (`realSwitchWithSubagents`)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
   - `QuestionCardTests.swift` – a question's row, the Board card's option buttons
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
@@ -1054,6 +1056,7 @@ Where: `macos/SulkyTests/Live/`
 - `RemoteFetchLiveTests.swift` – files of a daemon's machine fetched in pieces: the copy and its mode, the cache hit, a cancelled fetch, `session.image`, the image limit, the copies cleared with the connection (board 611)
 - `QuestionLiveTests.swift` – a question's keys and Send Answer, several questions, Skip, the Board card's option button
 - `PerfSelectTests.swift`
+- `TranscriptSwitchStressTests.swift` – opt-in (`SULKY_STRESS=1`): the whole main window clicked quickly through five workspaces of `MIXED` transcripts at changing heights while another session streams; no main-thread stall, the transcript drawn
 
 Tests: none.
 

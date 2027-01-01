@@ -691,6 +691,7 @@ struct TranscriptView: View {
             note("content \(Int(old.contentHeight)) → \(Int(m.geometry.contentHeight))")
         }
         contentOffset = m.contentOffset
+        HangWatch.shared.geometry(content: m.geometry.contentHeight, viewport: m.geometry.viewportHeight, offset: m.geometry.offset)
         defer { publish() }
         let near = m.geometry.nearTop
         if nearTop != near { nearTop = near }
@@ -801,9 +802,11 @@ struct TranscriptView: View {
         watchBlank()
     }
 
-    /// Something that may explain a blank view, kept for its report.
+    /// Something that may explain a blank view or a stall (`HangWatch`),
+    /// kept for their reports.
     func note(_ what: String) {
         blank.record(what, at: ProcessInfo.processInfo.systemUptime)
+        HangWatch.shared.note(what)
     }
 
     /// A view that went blank is checked a moment later, once the layout

@@ -119,6 +119,7 @@ struct SulkyApp: App {
     private func start() {
         guard delegate.model == nil else { return }
         delegate.model = model
+        HangWatch.shared.start()
         delegate.routedKeys = RoutedKeys.install(model)
         model.startDaemonIfStopped()
         if !AppRuntime.isUITesting || AppRuntime.testSystem { model.notifier.start(model: model) }
