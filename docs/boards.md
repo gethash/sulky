@@ -119,7 +119,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 513 | Archive, with refusals and Force | 24 |
 | 514 | Archive in one move when it is safe, the sheet when it is not | 24g |
 | 515 | Archive several workspaces at once | 24e |
-| 516 | Archive main: the folder stays, a fresh main follows | 24d |
+| 516 | Clear the folder conversation: the folder stays as it was | 24d |
 | 517 | Archived workspace: its history | 24b |
 | 518 | Restore: the branch back, a fresh agent | 24c |
 | 519 | Purge several archives at once | 24f |
@@ -186,7 +186,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 901 | Needs you, Projects and the pane | 90 |
 | 902 | The pane: chip line, step trail, subagents | 91 |
 | 903 | TUI: one view line, a project narrows | 102 |
-| 904 | TUI Board: narrowed is today’s project detail; across every project the most urgent panes | 95 |
+| 904 | TUI Board: a narrowed project’s panes, or the most urgent across every project | 95 |
 | 905 | TUI Projects: the person's order and groups | 112 |
 | 906 | ?: help over the view | 101 |
 | 907 | N: a new workspace in one small form | 92 |
@@ -196,7 +196,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 911 | Markdown in an agent message | 107 |
 | 912 | O: walk the calls, enter opens a call's output | 114 |
 | 913 | Command runs in the TUI: one node, enter opens it | 117 |
-| 914 | Steps in the running turn in the TUI: one dim node, a blank row between steps | 118 |
+| 914 | Steps in the running turn in the TUI: a step is one dim node, one blank row between steps | 118 |
 | 915 | v: the subagent list and one subagent | 94 |
 | 916 | Subagents beside the pane: the split, the strip line, the timeline | 94b |
 | 917 | A planning agent proposes a workspace | 97 |
