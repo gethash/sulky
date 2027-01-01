@@ -222,6 +222,11 @@ func (s *Supervisor) handedOff(sess store.Session) HandoffResult {
 	return res
 }
 
+// handoffExitWait is how long a terminated harness has to exit before a
+// handoff is reverted. It must exceed shim.KillGrace (5 s), the time the
+// shim gives the harness between SIGTERM and SIGKILL.
+const handoffExitWait = 15 * time.Second
+
 // Handoff waits for the current turn to end, terminates the harness and
 // marks the session external. While external, sulky sends nothing to it.
 func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, error) {
@@ -306,8 +311,8 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 	}
 	select {
 	case <-l.done:
-	case <-time.After(15 * time.Second):
-		return HandoffResult{}, revert(errors.New("harness did not exit within 15s – the session stays with sulky"))
+	case <-time.After(handoffExitWait):
+		return HandoffResult{}, revert(fmt.Errorf("harness did not exit within %s – the session stays with sulky", handoffExitWait))
 	case <-ctx.Done():
 		return HandoffResult{}, revert(ctx.Err())
 	}

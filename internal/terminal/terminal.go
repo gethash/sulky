@@ -94,6 +94,14 @@ func (b *replayBuf) from(offset int64) ([]byte, int64) {
 	return append([]byte(nil), tail[offset-first:]...), offset
 }
 
+// shimDialTimeout bounds connecting to a terminal shim and reading its
+// hello; stopWait is how long the daemon waits for a killed terminal's
+// read loop to end.
+const (
+	shimDialTimeout = 5 * time.Second
+	stopWait        = 5 * time.Second
+)
+
 // BatchWindow is how long output is gathered before it goes to a
 // subscriber: a busy dev server writes many small chunks, and each is a
 // notification to every client. maxBatch sends earlier.
@@ -246,7 +254,7 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 		}
 		select {
 		case <-old.done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopWait):
 			return nil, fmt.Errorf("terminal %s did not stop", id)
 		}
 	}
@@ -280,7 +288,7 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 	}
 	var conn net.Conn
 	var err error
-	for deadline := time.Now().Add(5 * time.Second); ; {
+	for deadline := time.Now().Add(shimDialTimeout); ; {
 		if conn, err = net.Dial("unix", spec.Socket); err == nil || time.Now().After(deadline) {
 			break
 		}
@@ -298,7 +306,7 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 func handshake(conn net.Conn) (sc *bufio.Scanner, info Info, replay shimMsg, err error) {
 	sc = bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64<<10), 2*BufferSize+(1<<20))
-	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(shimDialTimeout))
 	if !sc.Scan() {
 		conn.Close()
 		return nil, info, replay, fmt.Errorf("terminal shim: no info: %v", sc.Err())
@@ -413,7 +421,7 @@ func (t *Term) reattach() (net.Conn, *bufio.Scanner, error) {
 		t.lost = make(chan struct{})
 	}
 	t.mu.Unlock()
-	conn, err := net.DialTimeout("unix", t.sock, 5*time.Second)
+	conn, err := net.DialTimeout("unix", t.sock, shimDialTimeout)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -660,7 +668,7 @@ func (m *Manager) KillWorkspace(workspaceID string) {
 		t.Kill()
 		select {
 		case <-t.done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopWait):
 		}
 	}
 }

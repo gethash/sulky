@@ -104,6 +104,15 @@ func accountTokenEnv(kind, api string, hosts int) []string {
 // stays in daemon memory only and is never logged.
 const forgeTokenTTL = 30 * time.Second
 
+// Bounds on one call to a forge's API. A read of one pull request or a
+// branch head is cheap; a search, a compare or a write may take longer.
+// landedDeadline bounds withLanded as a whole, all git calls in it together.
+const (
+	forgeCallTimeout = 30 * time.Second
+	forgeReadTimeout = 15 * time.Second
+	landedDeadline   = 20 * time.Second
+)
+
 // forgeTokenAnswer is one resolved token: the token, where it came from,
 // the error when there is none, and when it was resolved.
 type forgeTokenAnswer struct {
@@ -660,7 +669,7 @@ func (d *Daemon) forgeStatus(ctx context.Context, accts []forgeAccount) api.Forg
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeReadTimeout)
 			defer cancel()
 			var err error
 			if fa.User, err = a.f.User(cctx); err != nil {
@@ -777,7 +786,7 @@ func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.Workspace
 			return res, pushError(r, err)
 		}
 		d.kickGit(w.ID) // the push moves origin/<branch>: the check re-reads it at once
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 		pr, err := f.FindPR(cctx, repo, r.Branch, r.Base)
 		body := q.Body
 		created := false
@@ -820,7 +829,7 @@ func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.Workspace
 				}
 			}
 			body := m.body + "\n\nRelated pull requests of this workspace:\n" + strings.Join(related, "\n")
-			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 			if err := m.f.UpdateBody(cctx, m.repo, m.pr.Number, body); err != nil {
 				d.log.Warn("link pull requests", "pr", m.pr.URL, "err", err)
 			}
@@ -1303,7 +1312,7 @@ func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
 		if _, _, err := accts[i].token(); err != nil {
 			continue
 		}
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 		n, err := accts[i].f.Compare(cctx, k.repo, k.from, k.to)
 		cancel()
 		if err != nil {
@@ -1340,7 +1349,7 @@ func prKey(wsID string, r store.WorkspaceRepo) string {
 // whether the branch had commits of its own. Like withLanded it asks the
 // main repo. A workspace not diffed again keeps its last answer.
 func (d *Daemon) landedFacts(w store.Workspace, facts, prev map[string]store.WorkspaceRepo, fresh bool) {
-	if w.Kind != "worktree" {
+	if w.Kind != store.KindWorktree {
 		return
 	}
 	var mainPath map[string]string
@@ -1368,7 +1377,7 @@ func (d *Daemon) landedFacts(w store.Workspace, facts, prev map[string]store.Wor
 		}
 		head := ""
 		if r.PRNumber != 0 {
-			if sha, ok := d.mergedCache.Load(fmt.Sprintf("%s/%s#%d", w.ID, r.RepoID, r.PRNumber)); ok {
+			if sha, ok := d.mergedCache.Load(prKey(w.ID, r)); ok {
 				head = sha.(string)
 			}
 		}
@@ -1505,7 +1514,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	// see is not touched, not even asked about at the forge.
 	var candidates []store.Workspace
 	for _, w := range wss {
-		if w.Kind != "worktree" || w.State == store.WSSettingUp {
+		if w.Kind != store.KindWorktree || w.State == store.WSSettingUp {
 			continue
 		}
 		if len(q.Only) > 0 && !slices.Contains(q.Only, w.Ref()) {
@@ -1643,7 +1652,7 @@ func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll b
 			}
 		}
 		if acct, repo, err := d.forgeFor(r); err == nil {
-			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeReadTimeout)
 			if pr, err := acct.f.GetPR(cctx, repo, r.PRNumber); err == nil {
 				_, _ = d.store.UpdatePRState(w.ID, r.RepoID, r.PRNumber, pr.State)
 				if pr.State == "merged" && pr.HeadSHA != "" {
@@ -1717,7 +1726,7 @@ func hasWorktree(w store.Workspace) bool {
 // landed). Like archive, it asks the main repo: a broken worktree must
 // not change the answer.
 func (d *Daemon) withLanded(ctx context.Context, wss []store.Workspace) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, landedDeadline)
 	defer cancel()
 	mainPath := map[string]string{}
 	for _, w := range wss {
@@ -1730,7 +1739,7 @@ func (d *Daemon) withLanded(ctx context.Context, wss []store.Workspace) {
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
 	for i := range wss {
-		if wss[i].Kind != "worktree" {
+		if wss[i].Kind != store.KindWorktree {
 			continue
 		}
 		wg.Add(1)

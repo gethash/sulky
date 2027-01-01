@@ -472,12 +472,12 @@ func (s *State) noteSulky(u *acp.SessionUpdate, r *Result) {
 	if in != nil {
 		c.Input = in
 	}
-	done := u.Status == "completed" || u.Status == "failed"
+	done := u.Ended()
 	if done {
 		if t, ok := sulkyResult(u); ok {
 			c.Result = t
 		}
-		if u.Status == "completed" {
+		if u.Status == acp.ToolCompleted {
 			s.noteWaited(c)
 		}
 		delete(s.sulky, u.ToolCallID)

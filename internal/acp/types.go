@@ -534,6 +534,15 @@ const (
 	StopCancelled       = "cancelled"
 )
 
+// Tool call statuses (SessionUpdate.Status of tool_call and
+// tool_call_update).
+const (
+	ToolPending    = "pending"
+	ToolInProgress = "in_progress"
+	ToolCompleted  = "completed"
+	ToolFailed     = "failed"
+)
+
 type PromptResult struct {
 	StopReason string `json:"stopReason"`
 	// Usage is what the turn spent (Claude's adapter: this turn only,
@@ -659,6 +668,12 @@ type PlanEntry struct {
 	Content  string `json:"content"`
 	Priority string `json:"priority,omitempty"` // high | medium | low
 	Status   string `json:"status,omitempty"`   // pending | in_progress | completed
+}
+
+// Ended tells whether the tool call this update reports has ended, done
+// or failed.
+func (u *SessionUpdate) Ended() bool {
+	return u.Status == ToolCompleted || u.Status == ToolFailed
 }
 
 // PlanEntries returns the steps of a plan update: the legacy plan's
@@ -1017,7 +1032,7 @@ func (u *SessionUpdate) SpawnsSubagent() (bool, string) {
 // and completed (docs/spikes).
 func (u *SessionUpdate) Compaction() (compact, done bool) {
 	if u.SessionUpdate == "tool_call" && u.Kind == "think" && u.Title == "Compact conversation" {
-		return true, u.Status == "completed"
+		return true, u.Status == ToolCompleted
 	}
 	if len(u.Meta) == 0 {
 		return false, false
@@ -1037,7 +1052,7 @@ func (u *SessionUpdate) Compaction() (compact, done bool) {
 		return true, m.OpenCode.Status == "completed"
 	}
 	if (u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update") && m.Claude.ToolName == "compact" {
-		return true, u.Status == "completed"
+		return true, u.Status == ToolCompleted
 	}
 	return false, false
 }
@@ -1148,7 +1163,7 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 			g.Command = strings.TrimSpace(script)
 		}
 	}
-	g.Done = u.Status == "completed" || u.Status == "failed"
+	g.Done = u.Ended()
 	if !g.Done {
 		return g, true
 	}
@@ -1171,7 +1186,7 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 	for _, w := range []string{"denied", "deny", "rejected", "reject", "declined", "blocked"} {
 		denied = denied || strings.HasPrefix(status, w)
 	}
-	g.Approved = u.Status == "completed" && !denied
+	g.Approved = u.Status == ToolCompleted && !denied
 	if g.Risk == "" {
 		if i := strings.Index(text, "risk:"); i >= 0 {
 			w := strings.FieldsFunc(text[i+len("risk:"):], func(r rune) bool { return !unicode.IsLetter(r) })

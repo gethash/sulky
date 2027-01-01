@@ -24,7 +24,7 @@ import (
 // workspaces with any harness and model (sulky's MCP tool start_workspace),
 // prompts them, waits for them and reads their answers. One level only.
 
-func wsProposalEntry(id string) string { return "wsproposal:" + id }
+func wsProposalEntry(id string) string { return wsProposalPrefix + id }
 
 // spawnRequest is what an agent asked for; a proposal keeps it (params).
 type spawnRequest struct {
@@ -403,7 +403,7 @@ func (d *Daemon) acceptProposals(ctx context.Context, c *api.Conn, p json.RawMes
 	var order []string // proposing sessions, in the order they first got a workspace
 	got := map[string][]accepted{}
 	for _, id := range ids {
-		id = strings.TrimPrefix(id, "wsproposal:")
+		id = strings.TrimPrefix(id, wsProposalPrefix)
 		a, err := d.acceptOne(ctx, api.WorkspaceAcceptProposalParams{Proposal: id})
 		item := api.WorkspaceAcceptProposalsItem{Proposal: id, Done: err == nil}
 		if err != nil {

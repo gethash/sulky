@@ -146,7 +146,7 @@ func (f *CommandFacts) noteCommand(e eventlog.Envelope, fr *Frame, r Result) boo
 		c = &cmdCall{}
 		f.cmds[id] = c
 	}
-	if u.Status == "pending" {
+	if u.Status == acp.ToolPending {
 		c.pending = true
 	}
 	if hasCommand {
@@ -164,7 +164,7 @@ func (f *CommandFacts) noteCommand(e eventlog.Envelope, fr *Frame, r Result) boo
 		c.command = cutText(command)
 		c.cwd = cmp.Or(in.cwd, c.cwd)
 	}
-	if c.agy && u.Status == "in_progress" && c.pending && c.start == 0 {
+	if c.agy && u.Status == acp.ToolInProgress && c.pending && c.start == 0 {
 		c.start = e.TS
 	}
 	if exit, final := exitOf(u); final {
@@ -297,7 +297,7 @@ func exitOf(u acp.SessionUpdate) (exit *int, final bool) {
 		} `json:"terminal_exit"`
 	}
 	_ = json.Unmarshal(u.Meta, &meta)
-	final = u.Status == "completed" || u.Status == "failed" || meta.Exit != nil
+	final = u.Ended() || meta.Exit != nil
 	if !final {
 		return nil, false
 	}
@@ -306,7 +306,7 @@ func exitOf(u acp.SessionUpdate) (exit *int, final bool) {
 	}
 	var str string
 	if isJSONString(u.RawOutput) && json.Unmarshal(u.RawOutput, &str) == nil {
-		if m := exitFirstLine.FindStringSubmatch(str); m != nil && u.Status == "failed" {
+		if m := exitFirstLine.FindStringSubmatch(str); m != nil && u.Status == acp.ToolFailed {
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				return &n, true
 			}

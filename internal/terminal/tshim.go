@@ -75,6 +75,10 @@ func writeExit(path string, info Info) error {
 	return nil
 }
 
+// clientWriteTimeout is how long one write to a client may take before
+// the client is dropped.
+const clientWriteTimeout = 30 * time.Second
+
 // killGrace is how long a killed process group has after SIGHUP and
 // SIGTERM before SIGKILL.
 const killGrace = 3 * time.Second
@@ -221,7 +225,7 @@ func (s *tshim) accept(ln net.Listener) {
 func (c *tclient) write() {
 	enc := json.NewEncoder(c.conn)
 	for m := range c.out {
-		_ = c.conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		_ = c.conn.SetWriteDeadline(time.Now().Add(clientWriteTimeout))
 		if err := enc.Encode(m); err != nil {
 			break
 		}

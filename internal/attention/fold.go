@@ -539,7 +539,7 @@ func (s *State) noteToolInfo(u *acp.SessionUpdate) {
 	if u.ToolCallID == "" {
 		return
 	}
-	if u.Status == "completed" || u.Status == "failed" {
+	if u.Ended() {
 		delete(s.toolInfo, u.ToolCallID)
 		return
 	}
@@ -637,7 +637,7 @@ func (s *State) noteSeen(u *acp.SessionUpdate, r *Result) {
 		s.noteKind(u.ToolCallID, u.Kind)
 		kind = u.Kind
 	}
-	ended := u.Status == "completed" || u.Status == "failed"
+	ended := u.Ended()
 	if ended {
 		delete(s.seenKinds, u.ToolCallID)
 	}
@@ -654,8 +654,8 @@ func (s *State) noteSeen(u *acp.SessionUpdate, r *Result) {
 			have = append(have, l.Path)
 		}
 	}
-	if u.Status != "completed" {
-		if len(have) > 0 && u.Status != "failed" {
+	if u.Status != acp.ToolCompleted {
+		if len(have) > 0 && u.Status != acp.ToolFailed {
 			s.seenPaths[u.ToolCallID] = have
 		} else {
 			delete(s.seenPaths, u.ToolCallID)
@@ -1449,10 +1449,10 @@ func (s *State) foldUpdate(e eventlog.Envelope, m *acp.Message, r *Result) {
 	if (u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update") && s.rejected[u.ToolCallID] {
 		// A call the person rejected did not do its work, however the
 		// agent ends it (OpenCode: execute completed).
-		if u.Status == "completed" {
-			u.Status = "failed"
+		if u.Status == acp.ToolCompleted {
+			u.Status = acp.ToolFailed
 		}
-		if u.Status == "failed" {
+		if u.Status == acp.ToolFailed {
 			delete(s.rejected, u.ToolCallID)
 		}
 	}
@@ -1721,7 +1721,7 @@ func (s *State) foldToolCall(u *acp.SessionUpdate, r *Result) {
 func (s *State) foldToolCallUpdate(u *acp.SessionUpdate, r *Result) {
 	r.Index.Kind = KindToolUpdate
 	title := u.Title
-	if title == "" && u.Status == "failed" {
+	if title == "" && u.Status == acp.ToolFailed {
 		// The failure names its call: Claude's last update carries
 		// no title. toolInfo still holds the call's latest one
 		// (noteToolInfo drops it only below).
@@ -1833,7 +1833,7 @@ func (s *State) noteCompaction(u *acp.SessionUpdate, ts int64, r *Result) {
 		}
 		s.compacts[u.ToolCallID] = true
 	}
-	if !done && s.compacts[u.ToolCallID] && u.Status == "completed" {
+	if !done && s.compacts[u.ToolCallID] && u.Status == acp.ToolCompleted {
 		done = true
 	}
 	if done {

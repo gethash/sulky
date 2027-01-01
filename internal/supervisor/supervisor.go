@@ -46,6 +46,29 @@ import (
 // Version is reported to agents as clientInfo.version.
 var Version = "dev"
 
+// Waits on a shim, each bounded so that no session can hold the daemon.
+const (
+	// shimWriteTimeout is the longest one write to a shim may take before
+	// the daemon drops the connection and reattaches.
+	shimWriteTimeout = 10 * time.Second
+	// launchAttachTimeout is how long a new shim has to accept the first
+	// attach; recoverAttachTimeout is the same for a session found at
+	// startup, of which many are recovered at once.
+	launchAttachTimeout  = 10 * time.Second
+	recoverAttachTimeout = 2 * time.Second
+	// abandonWait and dismissWait are how long the daemon waits for a read
+	// loop to finish after it closed the connection of a session it gave up
+	// or dismisses.
+	abandonWait = 5 * time.Second
+	dismissWait = 5 * time.Second
+	// staleShimIO bounds the dial and the write when the daemon asks
+	// whether a shim socket is still answered; staleShimPolls times
+	// staleShimPoll is how long such a shim has to exit after being told.
+	staleShimIO    = time.Second
+	staleShimPolls = 30
+	staleShimPoll  = 100 * time.Millisecond
+)
+
 type Supervisor struct {
 	Layout      paths.Layout
 	Store       *store.Store
@@ -248,7 +271,7 @@ func (l *liveSession) writeLoop() {
 		l.writing = len(batch) > 0
 		l.outMu.Unlock()
 		for _, b := range batch {
-			_ = l.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = l.conn.SetWriteDeadline(time.Now().Add(shimWriteTimeout))
 			if _, err := l.conn.Write(b); err != nil {
 				l.sup.Log.Warn("write to shim failed; reconnecting", "session", l.id, "err", err)
 				l.conn.Close()
@@ -634,7 +657,7 @@ func (s *Supervisor) launch(id string, p launchPlan) (*liveSession, []string, er
 		s.failSession(id, "spawn shim: "+err.Error())
 		return nil, warns, err
 	}
-	l, err := s.attachWait(id, ws, 10*time.Second)
+	l, err := s.attachWait(id, ws, launchAttachTimeout)
 	if err != nil {
 		s.failSession(id, "attach: "+err.Error())
 		return nil, warns, err
@@ -1818,7 +1841,7 @@ func (s *Supervisor) abandon(l *liveSession) {
 	l.conn.Close()
 	select {
 	case <-l.done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(abandonWait):
 	}
 	s.mu.Lock()
 	if s.live[l.id] == l {
@@ -1837,7 +1860,7 @@ func (s *Supervisor) clearOldShim(id string) error {
 	if _, err := os.Stat(sock); err != nil {
 		return nil
 	}
-	c, err := net.DialTimeout("unix", sock, time.Second)
+	c, err := net.DialTimeout("unix", sock, staleShimIO)
 	if err != nil {
 		s.Log.Info("removing stale shim socket", "session", id, "err", err)
 		if err := os.Remove(sock); err != nil && !os.IsNotExist(err) {
@@ -1846,16 +1869,16 @@ func (s *Supervisor) clearOldShim(id string) error {
 		return nil
 	}
 	enc := json.NewEncoder(c)
-	_ = c.SetWriteDeadline(time.Now().Add(time.Second))
+	_ = c.SetWriteDeadline(time.Now().Add(staleShimIO))
 	// FromSeq past the end: nothing to replay, just say goodbye.
 	_ = enc.Encode(shim.ClientMsg{Op: "hello", FromSeq: math.MaxInt64, Protocol: shim.Protocol})
 	_ = enc.Encode(shim.ClientMsg{Op: "close"})
 	go func() { _, _ = io.Copy(io.Discard, c); c.Close() }()
-	for range 30 {
+	for range staleShimPolls {
 		if _, err := os.Stat(sock); err != nil {
 			return nil
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(staleShimPoll)
 	}
 	c.Close()
 	return fmt.Errorf("the previous harness of session %s is still running – stop it first", id)
@@ -1934,7 +1957,7 @@ func (s *Supervisor) recoverOne(sess store.Session) {
 		return
 	}
 	if _, err := os.Stat(s.Layout.ShimSocket(sess.ID)); err == nil {
-		if _, err := s.attachWait(sess.ID, ws, 2*time.Second); err == nil {
+		if _, err := s.attachWait(sess.ID, ws, recoverAttachTimeout); err == nil {
 			s.Log.Info("recovered session", "session", sess.ID, "workspace", ws.Ref())
 			return
 		} else {
@@ -2300,7 +2323,7 @@ func (s *Supervisor) Stop(id string) error {
 		go func() {
 			select {
 			case <-l.done:
-			case <-time.After(5 * time.Second):
+			case <-time.After(dismissWait):
 			}
 			if err := s.Dismiss(id); err != nil {
 				s.Log.Warn("stop of an ended session", "session", id, "err", err)

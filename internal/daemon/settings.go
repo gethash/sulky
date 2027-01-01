@@ -327,7 +327,7 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 				midTurn = append(midTurn, s.ID)
 			}
 		}
-		if w.Kind == "worktree" {
+		if w.Kind == store.KindWorktree {
 			worktrees = append(worktrees, w.Name)
 		}
 	}

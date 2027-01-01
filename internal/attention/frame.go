@@ -174,7 +174,7 @@ func (f *Frame) output() frameOutput {
 	}
 	switch u.SessionUpdate {
 	case "tool_call":
-		if u.Status != "completed" && u.Status != "failed" {
+		if !u.Ended() {
 			return frameOutput{}
 		}
 	case "tool_call_update":

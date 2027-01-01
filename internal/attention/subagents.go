@@ -261,11 +261,11 @@ func (s *State) setAgentStatus(a *Subagent, st string, ts int64, r *Result) {
 func agentToolStatus(st string) string {
 	switch st {
 	case SubagentDone:
-		return "completed"
+		return acp.ToolCompleted
 	case SubagentFailed, SubagentCancelled:
-		return "failed"
+		return acp.ToolFailed
 	case SubagentRunning, SubagentWaits:
-		return "in_progress"
+		return acp.ToolInProgress
 	}
 	return ""
 }
@@ -444,7 +444,7 @@ func (s *State) foldChild(e eventlog.Envelope, a *Subagent, u *acp.SessionUpdate
 		} else {
 			r.Index.Kind = KindToolUpdate
 			title := u.Title
-			if title == "" && u.Status == "failed" {
+			if title == "" && u.Status == acp.ToolFailed {
 				title = s.toolInfo[u.ToolCallID].Title // the failure names its call
 			}
 			r.Index.Summary = oneLine(u.Status+" "+title, 200)
@@ -579,7 +579,7 @@ func (s *State) noteSpawn(e eventlog.Envelope, u *acp.SessionUpdate, parent *Sub
 		s.childOf[info.Session] = a.ID
 	}
 	switch {
-	case u.Status == "failed" || info.Status == "failed" || info.Status == "error":
+	case u.Status == acp.ToolFailed || info.Status == "failed" || info.Status == "error":
 		s.setAgentStatus(a, SubagentFailed, e.TS, r)
 		return
 	case info.Status == "completed" && !a.Tracked:
@@ -684,7 +684,7 @@ func (s *State) countAgentTool(a *Subagent, u *acp.SessionUpdate, r *Result) {
 			changed = true
 		}
 	}
-	if u.Status == "completed" || u.Status == "failed" {
+	if u.Ended() {
 		delete(s.agentKinds, u.ToolCallID)
 	}
 	if !a.Tracked && !a.Ended() && a.Status == SubagentUnknown {

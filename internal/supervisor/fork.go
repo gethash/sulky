@@ -270,6 +270,10 @@ func (s *Supervisor) forkLaunch(ctx context.Context, req ForkRequest, plan forkS
 	return res, err
 }
 
+// forkStopWait is how long the source session of a fork has to end. Like
+// handoffExitWait it must exceed shim.KillGrace.
+const forkStopWait = 20 * time.Second
+
 // stopForFork ends the source session (kept, readable) and waits until
 // its harness is gone.
 func (s *Supervisor) stopForFork(ctx context.Context, src store.Session) error {
@@ -279,7 +283,7 @@ func (s *Supervisor) stopForFork(ctx context.Context, src store.Session) error {
 	if err := s.Stop(src.ID); err != nil {
 		return fmt.Errorf("stopping %s: %w", src.ID, err)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(forkStopWait)
 	for {
 		if sess, err := s.Store.Session(src.ID); err == nil && sess.EndedAt != 0 {
 			if l, err := s.get(src.ID); err != nil || isDone(l) {
@@ -287,7 +291,7 @@ func (s *Supervisor) stopForFork(ctx context.Context, src store.Session) error {
 			}
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("session %s did not stop within 20s", src.ID)
+			return fmt.Errorf("session %s did not stop within %s", src.ID, forkStopWait)
 		}
 		select {
 		case <-ctx.Done():

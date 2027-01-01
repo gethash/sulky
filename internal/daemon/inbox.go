@@ -24,7 +24,13 @@ import (
 func sessionEntry(id string) string      { return "session:" + id }
 func setupEntry(wsID string) string      { return "setup:" + wsID }
 func prEntry(wsID, repoID string) string { return "pr:" + wsID + "/" + repoID }
-func proposalEntry(wsID string) string   { return "proposal:" + wsID }
+func proposalEntry(wsID string) string   { return proposalPrefix + wsID }
+
+// Prefixes of the proposal entries' ids, for the code that reads an id back.
+const (
+	proposalPrefix   = "proposal:"
+	wsProposalPrefix = "wsproposal:"
+)
 
 // isQuestion: the agent's last line asks something.
 func isQuestion(summary string) bool { return strings.HasSuffix(strings.TrimSpace(summary), "?") }
@@ -348,7 +354,7 @@ func (d *Daemon) registerInbox() {
 		if err != nil {
 			return nil, err
 		}
-		if wsID, ok := strings.CutPrefix(e.ID, "proposal:"); ok { // declined: it is gone, not put aside
+		if wsID, ok := strings.CutPrefix(e.ID, proposalPrefix); ok { // declined: it is gone, not put aside
 			if reason := strings.TrimSpace(q.Reason); reason != "" {
 				if err := d.tellDeclined(wsID, reason); err != nil {
 					return nil, err // the proposal stays: nothing was said yet
@@ -359,7 +365,7 @@ func (d *Daemon) registerInbox() {
 			}
 			return d.inboxChanged()
 		}
-		if id, ok := strings.CutPrefix(e.ID, "wsproposal:"); ok { // declined, like a pull request proposal
+		if id, ok := strings.CutPrefix(e.ID, wsProposalPrefix); ok { // declined, like a pull request proposal
 			if err := d.declineWorkspace(id, q.Reason); err != nil {
 				return nil, err
 			}
@@ -378,7 +384,7 @@ func (d *Daemon) registerInbox() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		wsID, ok := strings.CutPrefix(q.Entry, "proposal:")
+		wsID, ok := strings.CutPrefix(q.Entry, proposalPrefix)
 		if !ok {
 			return nil, invalid("only a proposed pull request can be sent back")
 		}
@@ -689,7 +695,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 				continue
 			}
 			f := acct.f
-			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 			pr, err := f.GetPR(cctx, repo, r.PRNumber)
 			checks := ""
 			if err == nil && pr.State == "open" && pr.HeadSHA != "" {
@@ -726,7 +732,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 			if pr.State == "merged" && pr.HeadSHA != "" {
 				// Merged is final: the git check may count the head as
 				// landed from now on (no forge call of its own).
-				d.mergedCache.Store(fmt.Sprintf("%s/%s#%d", w.ID, r.RepoID, r.PRNumber), pr.HeadSHA)
+				d.mergedCache.Store(prKey(w.ID, r), pr.HeadSHA)
 				d.kickGit(w.ID)
 			}
 			if pr.State == "open" {
@@ -806,7 +812,7 @@ func (d *Daemon) checkOriginTips(ctx context.Context, wss []store.Workspace) {
 			p := pair{acct.keychainAccount(), repo.String() + "@" + repo.Host, r.Base}
 			a, done := asked[p]
 			if !done {
-				cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 				sha, err := acct.f.BranchHead(cctx, repo, r.Base)
 				cancel()
 				if err != nil {
@@ -868,7 +874,7 @@ func (d *Daemon) adoptPR(ctx context.Context, w store.Workspace, r *store.Worksp
 	if _, _, err := acct.token(); err != nil {
 		return false
 	}
-	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 	pr, err := acct.f.FindPR(cctx, repo, r.Branch, r.Base)
 	cancel()
 	if err != nil || pr == nil {
