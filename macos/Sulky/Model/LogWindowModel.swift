@@ -149,7 +149,7 @@ import SulkyKit
     static func state(for error: SulkyError) -> State {
         switch error {
         case .rpc(let e) where e.isMethodNotFound: return .olderDaemon
-        case .rpc(let e) where LogErrors.noLogFile(code: e.code, message: e.message): return .noLogFile
+        case .rpc(let e) where LogErrors.noLogFile(e): return .noLogFile
         default: return .failed(error.description)
         }
     }

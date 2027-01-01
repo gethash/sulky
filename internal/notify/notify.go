@@ -739,17 +739,13 @@ func (m MacOS) throughApp(ctx context.Context, ev api.Notification) error {
 	return fmt.Errorf("%s: %v: %s", filepath.Base(m.App), err, strings.TrimSpace(string(out)))
 }
 
-// posterEnv is the poster's environment: who and where the user is, and
-// the tests' stand-ins for Notification Center and the app's settings.
+// posterEnv is the poster's environment: who and where the user is, so it
+// finds the app's settings. No test hook goes along: the app honours its
+// hooks only in a Debug build driven by a UI test, which the poster never is.
 func posterEnv() []string {
 	var env []string
 	for _, k := range []string{"HOME", "USER", "LOGNAME", "TMPDIR"} {
 		if v, ok := os.LookupEnv(k); ok {
-			env = append(env, k+"="+v)
-		}
-	}
-	for _, k := range []string{"SULKY_TEST_NOTIFY_FILE", "SULKY_TEST_DEFAULTS"} {
-		if v, ok := testhook.Lookup(k); ok {
 			env = append(env, k+"="+v)
 		}
 	}
