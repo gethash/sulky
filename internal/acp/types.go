@@ -679,6 +679,37 @@ func (u *SessionUpdate) PlanEntries() []PlanEntry {
 	return es
 }
 
+// AntigravityStepsToolName is the tool Antigravity keeps its checklist
+// with. It sends no plan update; each call carries the whole list.
+const AntigravityStepsToolName = "update_steps"
+
+// StepsEntries returns the checklist of an Antigravity update_steps tool
+// call or update, rawInput {steps: [{title, status}]} with the statuses
+// pending, in_progress and done (docs/spikes/antigravity.md). ok is false
+// for any other frame, so the call stays an ordinary tool call.
+func (u *SessionUpdate) StepsEntries() (es []PlanEntry, ok bool) {
+	if u.Name != AntigravityStepsToolName || (u.SessionUpdate != "tool_call" && u.SessionUpdate != "tool_call_update") {
+		return nil, false
+	}
+	var in struct {
+		Steps *[]struct {
+			Title  string `json:"title"`
+			Status string `json:"status"`
+		} `json:"steps"`
+	}
+	if json.Unmarshal(u.RawInput, &in) != nil || in.Steps == nil {
+		return nil, false
+	}
+	for _, st := range *in.Steps {
+		status := st.Status
+		if status == "done" {
+			status = "completed"
+		}
+		es = append(es, PlanEntry{Content: st.Title, Status: status})
+	}
+	return es, true
+}
+
 // PlanUpdate describes a plan_update's plan: its id, type (items or
 // markdown) and, for markdown, the text.
 type PlanUpdate struct {

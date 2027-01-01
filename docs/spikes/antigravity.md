@@ -158,3 +158,15 @@ Probed 2026-12-30 after `agy update` (1.6.2 → 1.6.5), default model, `spike/m0
 - **Questions:** the same form (`q1` with numbered `const`, `q1_other`, `message` "The agent has a question."); `accept` with `"1"` gives "red", `decline` reads as skipped, `end_turn`.
 - **Resume:** as with 1.6.2: no replay (answer after 1.9 s), context kept.
 - **agy 1.6.6** (it updated itself the same day): `make live HARNESS=antigravity` passed, and `TestAntigravityReclaimWhileOpen` (`LIVE_LONG=1`) passed with the reclaim on `session/resume`: it went through while the person's own agy had the conversation open, a prompt was answered after 3 s, and the code word from before the handoff was still known after the own agy closed.
+
+## Checklist: `update_steps` (agy 1.6.6)
+
+Probed 2027-01-01, default model, `spike/m0 -caps '{"plan":{}}' -approve allow_once` in a disposable git repo, one prompt: keep a checklist of three steps (create `a.txt`, `b.txt`, `c.txt`) with the todo or planning tool, then do them and tick each off. One turn, 25 s.
+
+- **No plan update.** agy keeps the checklist with its own tool `update_steps` and sends it as an ordinary tool call, even with `clientCapabilities.plan`. Four calls, one per state, each with the whole list: a `tool_call` (`status: in_progress`) and at once a `tool_call_update` (`completed`) repeating it, no permission request:
+  ```json
+  {"sessionUpdate":"tool_call","toolCallId":"call_4206184999026057470","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress",
+   "args":{"steps":[…]},"rawInput":{"steps":[{"status":"in_progress","title":"Create a.txt"},{"status":"pending","title":"Create b.txt"},{"status":"pending","title":"Create c.txt"}]}}
+  ```
+  Statuses seen: `pending`, `in_progress`, `done`. `args` and `rawInput` are the same.
+- **Implemented:** `acp.SessionUpdate.StepsEntries` reads an `update_steps` call's `rawInput.steps` as plan entries (`title` → content, `done` → `completed`, no priority); the fold makes it the session's checklist (`State.Plan`, event `session.plan`) and drops the call, so the transcript has no "Run update_steps" row (as Claude's adapter hides its task tools). Fake agent: `PLAN:<n>:agy`.

@@ -897,6 +897,20 @@ func TestFoldPlan(t *testing.T) {
 		{"subagent", []string{
 			`{"sessionUpdate":"plan_update","plan":{"type":"items","planId":"plan","entries":[{"content":"a"}]},"_meta":{"claudeCode":{"parentToolUseId":"t1"}}}`,
 		}, "", 0},
+		// Antigravity: update_steps tool calls, each with the whole list,
+		// the call and its completing update alike (agy 1.6.6).
+		{"antigravity steps", []string{
+			`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress","rawInput":{"steps":[{"status":"in_progress","title":"a"},{"status":"pending","title":"b"}]}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"c1","name":"update_steps","kind":"other","title":"Run update_steps","status":"completed","rawInput":{"steps":[{"status":"in_progress","title":"a"},{"status":"pending","title":"b"}]}}`,
+			`{"sessionUpdate":"tool_call","toolCallId":"c2","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress","rawInput":{"steps":[{"status":"done","title":"a"},{"status":"in_progress","title":"b"}]}}`,
+		}, "a/completed b/in_progress", 2},
+		{"antigravity steps emptied", []string{
+			`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"update_steps","status":"in_progress","rawInput":{"steps":[{"status":"pending","title":"a"}]}}`,
+			`{"sessionUpdate":"tool_call","toolCallId":"c2","name":"update_steps","status":"in_progress","rawInput":{"steps":[]}}`,
+		}, "", 2},
+		{"another tool with steps", []string{
+			`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"write_file","status":"in_progress","rawInput":{"steps":[{"status":"pending","title":"a"}]}}`,
+		}, "", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

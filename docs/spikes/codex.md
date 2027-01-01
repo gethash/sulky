@@ -282,3 +282,10 @@ Probed 2026-12-30 with `codex-acp@2.18.0` (latest; 2.14.0 to 2.17.0 skipped), `g
   - Told to end its turn, Codex ends it (`end_turn`, `threadStatus` `idle`) with the form still open. An answer 16 s later starts a run of its own without a `session/prompt`: `session_info_update` with `_meta.codex.threadStatus` `{type: "active"}`, the reply ("Red"), then `threadStatus` `{type: "idle"}`. Nothing else marks that run's start or end.
   - `decline` answered at once: "You declined to answer.", `end_turn`.
   - In `TestCodexQuestion` (2026-12-31, default model) Codex often asks the same question a second time after a decline, in the same turn; skipped again, the turn ends. An answer is taken the first time.
+
+## Checklist (codex-acp 2.18.0, 2027-01-01)
+
+`spike/m0 -caps '{"plan":{}}' -approve allow_once -model gpt-6-luna` in a disposable git repo, one prompt: keep a checklist of three steps (create `a.txt`, `b.txt`, `c.txt`) with the todo or planning tool, then do them and tick each off.
+
+- **No checklist arrives.** No `plan`, no `plan_update` of type `items`, and no tool call for `update_plan`: only the three `exec_command` calls. Codex said: "The planning tool only supports completing the overall goal, so I marked it complete after all three files were created." The `update_plan` items with `planId "codex-structured-plan"` ([Forks, modes, plans and references](#forks-modes-plans-and-references-codex-acp-2130)) are still from the source only, never observed.
+- sulky's own logs agree: 6 Codex sessions, markdown plans from the plan review in 3, a checklist in none.

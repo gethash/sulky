@@ -251,3 +251,30 @@ func TestMCPToolClaude(t *testing.T) {
 		}
 	}
 }
+
+// TestStepsEntries: Antigravity's update_steps calls are read as the
+// checklist (frames as agy 1.6.6 sent them); other tools are not.
+func TestStepsEntries(t *testing.T) {
+	steps := `{"steps":[{"status":"done","title":"Create a.txt"},{"status":"in_progress","title":"Create b.txt"},{"status":"pending","title":"Create c.txt"}]}`
+	for _, kind := range []string{"tool_call", "tool_call_update"} {
+		u := SessionUpdate{SessionUpdate: kind, Name: "update_steps", Kind: "other", Title: "Run update_steps", RawInput: json.RawMessage(steps)}
+		es, ok := u.StepsEntries()
+		want := []PlanEntry{{Content: "Create a.txt", Status: "completed"}, {Content: "Create b.txt", Status: "in_progress"}, {Content: "Create c.txt", Status: "pending"}}
+		if !ok || len(es) != 3 || es[0] != want[0] || es[1] != want[1] || es[2] != want[2] {
+			t.Fatalf("%s: %+v %v", kind, es, ok)
+		}
+	}
+	if es, ok := (&SessionUpdate{SessionUpdate: "tool_call", Name: "update_steps", RawInput: json.RawMessage(`{"steps":[]}`)}).StepsEntries(); !ok || len(es) != 0 {
+		t.Fatalf("empty list: %+v %v", es, ok)
+	}
+	for _, u := range []SessionUpdate{
+		{SessionUpdate: "tool_call", Name: "write_file", RawInput: json.RawMessage(steps)},
+		{SessionUpdate: "tool_call", Name: "update_steps", RawInput: json.RawMessage(`{}`)},
+		{SessionUpdate: "tool_call", Name: "update_steps"},
+		{SessionUpdate: "plan", Name: "update_steps", RawInput: json.RawMessage(steps)},
+	} {
+		if _, ok := u.StepsEntries(); ok {
+			t.Fatalf("read as a checklist: %+v", u)
+		}
+	}
+}
