@@ -184,7 +184,11 @@ func (m *Manager) resolve() (Store, Info, error) {
 	creds := credsStore{dir: m.Dir, run: m.run()}
 	switch set {
 	case Auto:
-		if m.goos() == "darwin" {
+		// SULKY_TEST_KEYFILE stands in for the keychain on every OS, so
+		// tests on Linux never reach systemd-creds or the person's
+		// $SULKY_HOME/keys (docs/testing.md).
+		_, hook := HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
+		if m.goos() == "darwin" || (hook && m.System == nil) {
 			info.Kind = Keychain
 			return m.system(), info, nil
 		}
