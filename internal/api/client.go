@@ -31,7 +31,10 @@ func errorMessage(data json.RawMessage) *msg.Message {
 	return d.Message
 }
 
-// Client talks to the daemon socket.
+// Client talks to the daemon socket. Calls may run at the same time, but the
+// daemon handles the requests of one connection concurrently, so it does not
+// keep their order: a caller that needs one request to take effect before the
+// next awaits the answer first.
 type Client struct {
 	nc   net.Conn
 	wmu  sync.Mutex

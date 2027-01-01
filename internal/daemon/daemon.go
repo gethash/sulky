@@ -296,12 +296,12 @@ func Run(ctx context.Context, opts Options) error {
 		OnWriter:    d.onWriter,
 		Terminal:    d.terminalOutput,
 	}
-	// tests: how long an attach's replay may read nothing, and a pause
-	// before each replayed envelope, for a replay that outlasts that limit
 	d.archiveGate = os.Getenv("SULKY_TEST_ARCHIVE_GATE")
 	if t, err := time.ParseDuration(os.Getenv("SULKY_TEST_CLONE_TIMEOUT")); err == nil && t > 0 {
 		d.cloneTimeout = t // tests: a clone that hangs ends soon
 	}
+	// tests: how long an attach's replay may read nothing, and a pause
+	// before each replayed envelope, for a replay that outlasts that limit
 	for k, v := range map[string]*time.Duration{"SULKY_TEST_REPLAY_IDLE": &d.sup.ReplayIdle, "SULKY_TEST_REPLAY_PACE": &d.sup.ReplayPace} {
 		if t, err := time.ParseDuration(os.Getenv(k)); err == nil && t > 0 {
 			*v = t

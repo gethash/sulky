@@ -433,7 +433,7 @@ func (d *Daemon) checkShims() api.CheckItem {
 		if s.ShimVersion != Version {
 			v := s.ShimVersion
 			if v == "" {
-				v = "before M7"
+				v = "no version recorded"
 			}
 			older = append(older, s.ID+" ("+v+")")
 		}

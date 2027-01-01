@@ -861,8 +861,9 @@ type VersionResult struct {
 	Home string `json:"home,omitempty"`
 }
 
-// StatusResult is a board snapshot; follow up with subscribe and apply
-// events with rev > Rev.
+// StatusResult is a board snapshot. Subscribe first, then take it, and apply
+// only events with rev > Rev: an event published between a snapshot and a
+// later subscribe is never delivered.
 type StatusResult struct {
 	Rev       int64                           `json:"rev"`
 	Projects  []ProjectSummary                `json:"projects"`

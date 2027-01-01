@@ -83,7 +83,7 @@ The daemon holds an exclusive `flock` on a lock file under `SULKY_HOME`, so two 
 5. `Supervisor.Recover` marks the open sessions as being reattached.
 6. Listen on `run/sulky.sock` and serve the API.
 7. Reattach every shim, eight at a time, each under its workspace's lock (the function `Recover` returned).
-8. Start the notifier and the background loops: git check, search index, titles, prompt queue, holds, pull request poll, limits.
+8. Start the SIGHUP reload, the notifier and the background loops: git check, search index, titles, prompt queue, holds, pull request poll, auto-archive, limits and the upload sweep.
 
 The socket listens before the shims are reattached, so many sessions do not delay the API: until a session is done, clients see it as being reattached (`recovering`).
 
@@ -158,7 +158,7 @@ client                daemon                 shim                 harness
 
 A missing key or binary therefore leaves no half-started session behind. Start and reclaim share `plan`, so a reclaimed session runs exactly like a started one.
 
-**One harness per workspace.** Start, reclaim and handoff hold a per-workspace lock (`Supervisor.lockWorkspace`) while they decide whether a harness runs. Two concurrent starts can never put two agents into one worktree. Only the workspace's newest session can be reclaimed: its sessions in the order they were created are its runs (the newest is the one it shows, `workspace.sessions` pages back from it), so an earlier run is forked instead of brought back behind a newer one.
+**One harness per workspace.** Start, reclaim, handoff, fork and archive hold a per-workspace lock (`Supervisor.LockWorkspace`) while they decide whether a harness runs. Two concurrent starts can never put two agents into one worktree. Only the workspace's newest session can be reclaimed: its sessions in the order they were created are its runs (the newest is the one it shows, `workspace.sessions` pages back from it), so an earlier run is forked instead of brought back behind a newer one.
 
 **Model and mode.** The supervisor selects them through the ACP config options that `session/new` returns. It never passes them as command-line flags, which differ per harness. It stores the model name the agent reports ("Opus 5.5"), without a provider prefix; that name ends up in commit trailers.
 
@@ -262,7 +262,7 @@ Besides what blocks, the inbox lists finished work as review entries: a turn tha
 ## SQLite and config.toml
 
 **`sulky.db`** (`internal/store`, SQLite through `modernc.org/sqlite`, without cgo, in WAL mode) is an index and a cache, not the source of truth for sessions.
-- Tables: `project`, `repo`, `workspace`, `workspace_repo`, `session`, `event` and `approval`.
+- Tables: the core ones are `project`, `repo`, `workspace`, `workspace_repo`, `session`, `event` and `approval`. The others (held prompts, held starts, search, snapshots, history, proposals, plan windows and more) are named where they are used below; the migrations in `internal/store/migrations/` are the full schema.
 - `event` only indexes the log (sequence number, kind, summary). Full frames stay in `events.jsonl`.
 - The supervisor writes fold results in batches (`store.Apply`, `supervisor/storebatch.go`), because the store has one connection that every session shares and a transaction costs far more than a row. During a replay it writes every 500 rows, and skips the index rows up to the `last_event_seq` the session had when it was attached: those are in the store already, since a batch writes its rows and the progress that names their last seq in one transaction. The fold still sees every envelope. Once live, an envelope that anyone reads from the store right after it (a state change, an approval opened or decided, a turn's start or end, the harness's exit, files seen, plan windows, context, cost and title, options, handshake data, requests and responses, sulky's own frames) is written at once with what is pending, before it is published or dispatched. Streamed notifications (message and thought chunks, tool call progress, plans) wait up to 50 ms, or until 500 rows are pending, so a session's rows trail its log by that much at most; clients get their content with the event. The stall overlay writes through the same batch. A write that fails keeps its rows and is tried again every 50 ms, with no progress written until one works; past 50,000 rows the batch drops them and keeps `last_event_seq` below the first, so the next replay writes them. A replay inside what the store had writes no session info or options (the row and the Assisted-by file hold a later state); it writes the fold's once when it ends. A plan window the agent reports (`plan_window`, per harness, limit and window: an account can have several limits, such as Claude's weeks for Opus and Sonnet, Codex' model-specific limits or Antigravity's model groups; `''` is the main one) is written with them; the newest report wins, so folding an old log again changes nothing. Each report with a utilization is also a row in `plan_reading`, the readings `account.usage` returns for a window's current period (reset times within ten minutes of each other); the event `account.usage` tells clients to fetch again. Codex and Antigravity report no plan windows over ACP: for a harness with `limits_args` the daemon asks its app-server itself (`harness.ReadCodexLimits`), for one with `limits_command` it runs that command (`agy usage --json`, `harness.ReadUsageLimits`; `daemon.limitsLoop` for both) after each turn, every five minutes while a session of it is open, and when `account.usage` finds its windows older than ten minutes; those rows carry no session. They are the account's state, not a session's: nothing in a log rebuilds them, the next question does, and a limit its answer no longer names is removed. `account.usage` also ranks: it lists the accounts in a fixed order (Claude, Codex, Antigravity, then by name) with each one's binding window, the one that stops work first (`store.Binding`, a pure function of the windows and their readings), and names the harnesses that ran lately but cannot report windows (`silent`), so every client shows the same account as the tightest.
 - Migrations are embedded, numbered and append-only. The runner turns foreign keys off for table rebuilds and runs `foreign_key_check` before each commit.
@@ -276,7 +276,7 @@ Besides what blocks, the inbox lists finished work as review entries: a turn tha
 - The daemon loads it, validates it as a whole and syncs projects and repos into the store: on start, on `SIGHUP` and on `config.reload`.
 - An invalid file is rejected and the previous configuration stays in effect.
 - Reloads run one at a time.
-- Every write edits the file as text, so comments survive. This covers `project add`, `project.update`, `.add_repo`, `.remove_repo`, `project.arrange` (`[sidebar]`), `project.remove`, `policy.*`, `config.set_notify`, `config.set_daemon`, `harness update` and `config.set_path`. Values the daemon would silently replace by a default (a duration it cannot parse, a port range smaller than one block) are refused instead.
+- Every write edits the file as text, so comments survive. This covers `project add`, `project.update`, `.add_repo`, `.remove_repo`, `project.arrange` (`[sidebar]`), `project.remove`, `policy.*`, `config.set_notify`, `config.set_daemon`, `config.set_editor`, `harness update` and `config.set_path`. Values the daemon would silently replace by a default (a duration it cannot parse, a port range smaller than one block) are refused instead.
   - `config.Edit` holds the file lock (`lockFile`), applies text edits and checks that the result loads and validates. It then writes atomically (temporary file and rename, `writeFile`), and the daemon reloads.
   - The edits: `SetKeyText` and `DeleteKeyText` work on keys, multi-line values included. `EditBlocksText` works on `[[…]]` blocks such as repos and policies: unchanged blocks keep their text, comments between blocks stay.
   - Their parsing of TOML's layout is fuzzed (`FuzzEditText`).
@@ -316,7 +316,7 @@ Any failure before the harness is gone gives the session back to sulky. On start
    - a shim whose harness still runs is an error, so one session never gets two harnesses.
 4. Reopen the session row, launch a new shim and reopen the agent's session by its id, so the agent restores the conversation: `session/resume` when the agent offers it and the harness's `reclaim` is `resume` (the default for all four), which sends no history back; `session/load`, which replays the history first, when resume is not offered, is configured off, or fails (with a warning on the session). A refusal with the harness's `in_use_reason` ends the reclaim either way (`InUseError`). `ReclaimResult.how` says which one it was (`resume`, `load` or `new` for a fresh conversation when the agent can do neither).
 
-The new shim appends to the same `events.jsonl`, and its `started` begins a new epoch. Only the shim's listener removes its socket file: a new shim may own that path a moment later.
+The new shim appends to the same `events.jsonl`, and its `started` begins a new epoch. A shim's socket file is removed by three parties, each only for a file nobody listens on: the shim's listener when it closes, a starting shim before it listens (a stale file), and the daemon's `clearOldShim` when nothing answers on it. Nothing removes it any later: a new shim may own that path a moment later.
 
 **Fork** (`Supervisor.Fork`, `session.fork`) rewinds a session to after an earlier turn. sulky announces `clientCapabilities.session.cursors`, so Claude and Codex send a `cursor_update` right after taking each prompt (not for the first one or a slash command); the fold keeps the cursor per prompt (`State.Cursors`). A fork:
 1. Folds the source's log for the cursor before the turn after the chosen one; none follows: the whole session. An agent that announced no cursors at all (OpenCode) forks the whole session; one without `sessionCapabilities.fork` gets the transcript instead.
@@ -341,6 +341,8 @@ The daemon must never wait on an agent, and slow parts must not stall fast ones.
 
 `internal/api/types.go` is the contract: method names, parameters and results for every client.
 
+The daemon runs each request in its own goroutine, so a slow call (`session.start`) does not hold up the others on the same connection. Requests on one connection are therefore not ordered: two that a client sends one after the other can be handled, and answered, in either order (`terminal.write` A then B, or `terminal.detach` then `terminal.attach` of the same terminal). A client that needs an order awaits each answer before it sends the next request.
+
 | Group | Methods |
 |---|---|
 | overview | `api.version`, `status`, `inbox.list`, `inbox.snooze`, `inbox.acknowledge`, `inbox.send_back`, `digest` |
@@ -356,10 +358,12 @@ The daemon must never wait on an agent, and slow parts must not stall fast ones.
 | live updates | `subscribe`, `unsubscribe`; `cancel` (a notification from the client: ends its in-flight request with that `id`; an older daemon ignores it) |
 
 **Live updates.**
-1. A client takes a snapshot (`status`, which carries the current `rev`).
-2. It subscribes to topics: `all`, `project:<id>`, `session:<id>` or `notify` (only notifications).
-3. It applies the `event` notifications in order.
-4. On `resync`, it takes a fresh snapshot.
+1. A client subscribes to topics: `all`, `project:<id>`, `session:<id>` or `notify` (only notifications), and buffers the `event` notifications that follow.
+2. It takes a snapshot (`status`, which carries the current `rev`).
+3. It applies the buffered and later `event` notifications in order, skipping those with a `rev` at or below the snapshot's.
+4. On `resync`, it takes a fresh snapshot and again skips events up to its `rev`.
+
+The order matters: an event published between a snapshot and a later `subscribe` is never delivered and the snapshot may not hold it, so a client that snapshots first loses it. Subscribing first only risks duplicates, which the `rev` filter drops. The TUI subscribes on connecting and loads its data afterwards; the Mac app's feed (`SulkyFeed`) follows the steps above.
 
 A client that reads nothing for 10 s (one write waits that long) is disconnected rather than left connected without events: like any client whose connection ends, it reconnects and starts again at 1. A handler that panics fails its own request with -32603 and is logged with its stack; the daemon and the connection go on.
 
@@ -379,7 +383,7 @@ Raw session frames (`session.event`) only go to `session:<id>` subscribers, so t
 
 - **Client capabilities.** sulky announces `plan` (plan updates as `plan_update`/`plan_removed`, keyed by `planId`; the fold keeps a checklist of type `items` as `Session.plan` and a markdown plan of a plan mode, from `plan_update` or the plan in Claude's "Approve Plan" request, as `Session.plan_markdown`; the newest of them, also Antigravity's `implementation_plan.md` write, stays as `Session.last_plan` whatever clears the plan line) and `session.cursors` (fork points), and reads no files and runs no terminals for the agent. Claude's checklist needs `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_ENABLE_TASKS` in its environment, set by the built-in harness's `env`.
 - **Permission options** are picked by `kind` (`allow_once`, `allow_always`, `reject_once`, `reject_always`) through `acp.PickOption`, never by `optionId`; the ids differ per harness.
-- **Environment.** A shim gets an explicit environment from `harness.BuildEnv`: a short whitelist from the daemon's environment, `LC_*`, the harness's `env`, the workspace variables, plus `ask_env` and the API key from `plan`. For `auth = "subscription"`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed even if configured, because they would silently switch billing to the API. For the same reason a value in the harness's `env` may not copy a secret under another name: there, `$NAME` of a variable that looks like a secret expands to nothing.
+- **Environment.** A shim gets an explicit environment from `harness.BuildEnv`: a short whitelist from the daemon's environment, `LC_*`, the harness's `env`, the workspace variables, plus `ask_env` and the API key from `plan`. For `auth = "subscription"`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and the harness's own `key_env` (`OPENAI_API_KEY` for Codex, `GEMINI_API_KEY` for Antigravity) are removed even if configured, because they would silently switch billing to the API. For the same reason a value in the harness's `env` may not copy a secret under another name: there, `$NAME` of a variable that looks like a secret expands to nothing.
 - **Keys.** API keys come only from the OS key store (`internal/keystore`, one `keystore.Manager` in the daemon that reads `[daemon] key_store` on every call): the macOS keychain (`zalando/go-keyring`, service `sulky`); on Linux `systemd-creds --user` where a probe encrypt and decrypt works (systemd 256 and later; one `.cred` file per account in `$SULKY_HOME/keys`, the secret only on stdin), else a file store there (folder 0700, files 0600 written atomically, a looser mode refused on read). `auto` on Linux writes to systemd-creds and still reads the file store, so a key set while the user bus was not up stays reachable; an explicit setting that does not work is an error, never a silent fallback. `system.check` names the store (`key_store`) and doctor prints it. A forge token comes from the store first, else from the forge's environment variables in the daemon's environment, and for GitHub last from the GitHub CLI's login (`daemon.ghToken`: `gh auth token --hostname <host>` from the daemon's `PATH`, 5 s timeout, own process group, a whitelisted environment, answers kept 30 s); `forge.status` names the source. `harness.list` keeps what the keychain said for 30 s, only whether an item is there (a harness's stored key, the item its own login keeps), since every look runs `/usr/bin/security`; `harness.set_key` and `harness.delete_key` drop the answer for their key. The bundled agent's version (`harness.CLIVersion`, a glob of npm's npx cache) is kept 30 s per package and version.
 - **Instructions.** They are harness-neutral: `AGENTS.md` is the single source, and `harness.CheckInstructions` warns when a `CLAUDE.md` holds its own content. MCP servers are passed in `session/new`, so every harness gets the same ones. The one exception is sulky's own server on a harness with `mcp_config_env` (Codex): see "sulky's tools for agents".
 
@@ -412,7 +416,7 @@ A workspace has one of three kinds (`store.Workspace.Kind`): `main`, `worktree` 
   - Sizes are per connection (`daemon.termSizes`): the PTY takes the smallest rows and columns among the connections that sent `terminal.resize`, and a connection's size goes when it detaches or closes. The shim keeps its one `resize` op; nothing in its protocol changed but the added field.
 
 **git and repo code.** An agent can write to a repo's `.git/config`, so background reads must not run code from it.
-- All of sulky's git calls go through `workspace.gitRun`. It switches off fsmonitor, signature checks in `log`/`reflog` and credential prompts (push, fetch, clone and the access check also silence askpass programs, Git Credential Manager and ssh), and sets a timeout. Diffs run with `--no-ext-diff --no-textconv`.
+- All of sulky's git calls go through `workspace.gitRun`, except `project.clone` (`workspace.Clone`, its own `exec` because it streams progress and may run for minutes). Clone applies the same `safeConfig`, `remoteEnv` (no prompt, no askpass) and filter switches, runs with `core.hooksPath` off and the `ext` transport off, in a session of its own whose group is killed on cancel, and has its own timeout (`CloneTimeout`). `gitRun` switches off fsmonitor, signature checks in `log`/`reflog` and credential prompts (push, fetch, clone and the access check also silence askpass programs, Git Credential Manager and ssh), and sets a timeout. Diffs run with `--no-ext-diff --no-textconv`.
 - Reads of the working tree (status, diff) go through `workspace.gitRead`. `filtersOff` lists every configured filter driver and switches each off for that call; git has no single switch for all of them.
   - The listing is kept per repo for 5 s (`filterTTL`, `internal/workspace/gitcache.go`), and taken again at once when the repo's config, its worktree config or the person's global config file changes (size, mtime, inode). A driver added only through an included or the system config can run for those 5 s.
 - Reads do not descend into submodules. A checked-out submodule makes a worktree count as changed.
@@ -542,15 +546,19 @@ Known limits and loose ends are listed under [docs/open-points.md](docs/open-poi
 ## Package layers
 
 ```
-cmd/sulky ─► tui ─► api (client)            clients; tui borrows types from store, supervisor, …
-cmd/sulky ─► agentmcp ─► api (client)        sulky's MCP server for agent sessions (`sulky mcp`)
-api/contract ─► api, supervisor, terminal, harness, store   describes the API for other languages (tests and make api only)
+cmd/sulky   ─► tui, agentmcp, daemon, api, supervisor, shim, workspace, …   the one binary
+tui         ─► api (client), and types from store, supervisor, harness, workspace, …
+agentmcp    ─► api (client), and types from attention, store, terminal   sulky's MCP server for agent sessions (`sulky mcp`)
+api/contract ─► api, supervisor, terminal, harness, store, …   describes the API for other languages (tests and make api only)
     │
-    ├─► service                              who starts the daemon (launchd labels, systemd unit)
-    ├─► daemon ─► api (server), bus, store, config, notify, terminal, forge, service
-    │      ├─► supervisor ─► shim (protocol), acp, attention, eventlog, harness, workspace
-    │      └─► workspace  ─► store, config, paths
+    ├─► daemon ─► api (server), supervisor, shim, workspace, store, config, notify, terminal, forge, service, …
+    │      ├─► notify     ─► api, store, attention, forge, config, bus, …
+    │      ├─► supervisor ─► shim (protocol), acp, attention, eventlog, harness, workspace, store, config, service, upload, …
+    │      └─► api        ─► store, attention, config, workspace, terminal, upload, bus, …
+    ├─► workspace ─► store, config, editor, forge, ids, msg, paths
+    ├─► harness   ─► config, keystore, msg, paths
+    ├─► attention ─► acp, eventlog, config, msg
     └─► shim ─► eventlog, paths, attention   attention only to number turns for the git hooks
 ```
 
-Lower layers do not import higher ones: `acp`, `eventlog`, `bus`, `msg`, `terminal`, `forge`, `editor`, `hostid`, `keystore`, `upload`, `flight` (per-key coalescing of slow lookups for the daemon's caches) and `sshhelper` (the Mac app's ssh lifeline and askpass, hidden `sulky ssh-guard` and `ssh-askpass`) import no other sulky package, `config` and `workspace` import `editor` (`workspace` also `forge`, for `forge.Redact`), `store` only `msg` and `acp` (the question form an approval holds), and `attention` only uses `acp`, `eventlog`, `config` and `msg`. The shim's small import list is deliberate: the less it depends on, the less a daemon change can break running sessions. It takes `attention` only for the turn file, which a fold that fails or panics switches off without touching the frames. Which file holds what, and which tests cover it, is in [docs/MAP.md](docs/MAP.md).
+The arrows show direct imports (`go list -f '{{.Imports}}' ./internal/...` lists them all; the diagram names the ones that shape the layers). Lower layers do not import higher ones. These import no other sulky package: `acp`, `eventlog`, `bus`, `msg`, `terminal`, `forge`, `hostid`, `ids`, `keystore`, `paths`, `service`, `upload`, `flight` (per-key coalescing of slow lookups for the daemon's caches) and `sshhelper` (the Mac app's ssh lifeline and askpass, hidden `sulky ssh-guard` and `ssh-askpass`). `editor` imports only `paths`, `config` imports `editor`, `ids`, `keystore` and `paths`, `store` only `msg` and `acp` (the question form an approval holds), and `attention` only `acp`, `eventlog`, `config` and `msg`. `workspace` imports `forge` for `forge.Redact`. The shim's small import list is deliberate: the less it depends on, the less a daemon change can break running sessions. It takes `attention` only for the turn file, which a fold that fails or panics switches off without touching the frames. Which file holds what, and which tests cover it, is in [docs/MAP.md](docs/MAP.md).
