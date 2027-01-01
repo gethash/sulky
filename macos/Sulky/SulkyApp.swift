@@ -189,29 +189,33 @@ struct SulkyApp: App {
 enum AppRuntime {
     /// Hosting the unit tests (SulkyTests): no daemon, no menu bar item.
     static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-    /// Driven by the UI tests (SulkyUITests): the window and the menu bar
-    /// item as usual, but no Notification Center and no global hotkey,
-    /// which would fight with the installed app's.
-    static let isUITesting = ProcessInfo.processInfo.environment["SULKY_TEST_NO_NOTIFY"] == "1"
+    #if DEBUG
+    private static let debugBuild = true
+    #else
+    private static let debugBuild = false
+    #endif
+    /// The UI tests' `SULKY_TEST_*` variables: honoured only in a Debug
+    /// build driven by a UI test, so a Release app reads none.
+    static let hooks = TestHooks(environment: ProcessInfo.processInfo.environment, debugBuild: debugBuild)
+    /// Driven by the UI tests (SulkyUITests, `SULKY_TEST_NO_NOTIFY=1`): the
+    /// window and the menu bar item as usual, but no Notification Center
+    /// and no global hotkey, which would fight with the installed app's.
+    static let isUITesting = hooks.uiTesting
     /// A UI test of what the system decides (HandSystemUITests): the
     /// notifier and the global hotkey run as in the installed app.
     /// `SULKY_TEST_NOTIFY_FILE` then replaces Notification Center by a file
     /// of JSON lines, and `SULKY_TEST_DIGEST_TICK`, `_DIGEST_EVERY` and
     /// `_AWAY_AFTER` (seconds) shorten the summary's minute, hour and
     /// 15 minutes away.
-    static let testSystem = isUITesting && ProcessInfo.processInfo.environment["SULKY_TEST_SYSTEM"] == "1"
-    static let testMinimumMainWindow = isUITesting && ProcessInfo.processInfo.environment["SULKY_TEST_MINIMUM_MAIN_WINDOW"] == "1"
-    /// A number of seconds a UI test set in the environment, else nil.
+    static let testSystem = isUITesting && hooks.flag("SULKY_TEST_SYSTEM")
+    static let testMinimumMainWindow = hooks.flag("SULKY_TEST_MINIMUM_MAIN_WINDOW")
+    /// A number of seconds a UI test of the system set, else nil.
     static func testSeconds(_ name: String) -> TimeInterval? {
-        guard testSystem, let v = ProcessInfo.processInfo.environment[name], let n = TimeInterval(v), n > 0 else { return nil }
-        return n
+        testSystem ? hooks.seconds(name) : nil
     }
     /// Where the settings live: a suite the UI tests name (and clean up),
     /// else the app's own domain.
-    static let store: KeyValueStore = {
-        if let suite = ProcessInfo.processInfo.environment["SULKY_TEST_DEFAULTS"], let d = UserDefaults(suiteName: suite) { return d }
-        return UserDefaults.standard
-    }()
+    static let store: KeyValueStore = hooks.value("SULKY_TEST_DEFAULTS").flatMap { UserDefaults(suiteName: $0) } ?? UserDefaults.standard
     /// The clipboard: the system's, or one of our own while tests run, so
     /// they never overwrite what you copied.
     static let pasteboard: NSPasteboard = isTesting ? NSPasteboard(name: NSPasteboard.Name("io.sulky.tests")) : .general

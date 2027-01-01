@@ -60,7 +60,13 @@ public struct LogFollowBuffer: Equatable, Sendable {
 /// was started without `--log`): the window says so instead of the raw
 /// error.
 public enum LogErrors {
-    public static func noLogFile(code: Int, message: String) -> Bool {
-        code == ErrorCode.app && message.contains("--log")
+    /// The message id the daemon sends with that error (internal/msg).
+    public static let noLogFileID = "no_log_file"
+
+    public static func noLogFile(_ error: RPCError) -> Bool {
+        if let id = error.errorMessage?.id, !id.isEmpty { return id == noLogFileID }
+        // A daemon older than the id says it only in words; this fallback
+        // can go once those daemons are gone.
+        return error.code == ErrorCode.app && error.message.contains("--log")
     }
 }
