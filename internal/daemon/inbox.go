@@ -5,12 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -18,6 +16,7 @@ import (
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -25,7 +24,13 @@ import (
 func sessionEntry(id string) string      { return "session:" + id }
 func setupEntry(wsID string) string      { return "setup:" + wsID }
 func prEntry(wsID, repoID string) string { return "pr:" + wsID + "/" + repoID }
-func proposalEntry(wsID string) string   { return "proposal:" + wsID }
+func proposalEntry(wsID string) string   { return proposalPrefix + wsID }
+
+// Prefixes of the proposal entries' ids, for the code that reads an id back.
+const (
+	proposalPrefix   = "proposal:"
+	wsProposalPrefix = "wsproposal:"
+)
 
 // isQuestion: the agent's last line asks something.
 func isQuestion(summary string) bool { return strings.HasSuffix(strings.TrimSpace(summary), "?") }
@@ -82,14 +87,6 @@ func (d *Daemon) inboxEntries(all bool) ([]api.InboxEntry, error) {
 	return waiting, nil
 }
 
-// waitedOn are the sessions whose inbox entry a planner's wait holds
-// back: the live session of a workspace an agent started, waiting for a
-// prompt (its turn ended), while a live session of the planner's workspace
-// runs a call of sulky's wait that covers it (by name, or all), or ran one
-// in its running turn (supervisor.Waits). The planner answers it after the
-// wait returns; whatever else waits (an approval, an error, a rate limit)
-// the planner cannot answer, so it stays. An overlay of the inbox, like stalled is one of a state: the
-// workspace keeps its state everywhere else.
 // heldByWait reports whether a planner's wait holds the session back
 // (waitedOn), for the notifier.
 func (d *Daemon) heldByWait(sessionID string) bool {
@@ -104,6 +101,14 @@ func (d *Daemon) heldByWait(sessionID string) bool {
 	return waitedOn(rows, waits)[sessionID]
 }
 
+// waitedOn are the sessions whose inbox entry a planner's wait holds
+// back: the live session of a workspace an agent started, waiting for a
+// prompt (its turn ended), while a live session of the planner's workspace
+// runs a call of sulky's wait that covers it (by name, or all), or ran one
+// in its running turn (supervisor.Waits). The planner answers it after the
+// wait returns; whatever else waits (an approval, an error, a rate limit)
+// the planner cannot answer, so it stays. An overlay of the inbox, like
+// stalled is one of a state: the workspace keeps its state everywhere else.
 func waitedOn(rows []store.BoardRow, waits []supervisor.Wait) map[string]bool {
 	if len(waits) == 0 {
 		return nil
@@ -305,16 +310,15 @@ func (d *Daemon) registerInbox() {
 			return nil, err
 		}
 		h := store.InboxHold{Entry: e.ID, Kind: store.HoldSnooze, Since: e.Since, UntilKind: q.Until}
-		bad := func(msg string) error { return &api.Error{Code: acp.CodeInvalidParams, Message: msg} }
 		switch q.Until {
 		case api.UntilReset:
 			if e.State != attention.RateLimited || e.RateLimitResetsAt == 0 {
-				return nil, bad("only a rate-limited session that knows when the limit ends can wait for the reset")
+				return nil, invalid("only a rate-limited session that knows when the limit ends can wait for the reset")
 			}
 			h.UntilAt = e.RateLimitResetsAt
 		case api.UntilChecks:
 			if !holdWorld(rows).checks[e.ID] {
-				return nil, bad("no checks run on the workspace's pull request")
+				return nil, invalid("no checks run on the workspace's pull request")
 			}
 		case api.UntilSession:
 			s, err := d.resolveSession(api.Target{Session: q.Session})
@@ -322,19 +326,19 @@ func (d *Daemon) registerInbox() {
 				return nil, err
 			}
 			if s.ID == e.SessionID {
-				return nil, bad("an entry cannot wait for its own session")
+				return nil, invalid("an entry cannot wait for its own session")
 			}
 			if s.EndedAt != 0 || !sessionBusy(s.State) {
-				return nil, bad("session " + s.ID + " is not working; nothing to wait for")
+				return nil, invalid("session %s is not working; nothing to wait for", s.ID)
 			}
 			h.UntilRef = s.ID
 		case api.UntilTime:
 			if q.At <= time.Now().Unix() {
-				return nil, bad("the time to snooze until has passed")
+				return nil, invalid("the time to snooze until has passed")
 			}
 			h.UntilAt = q.At
 		default:
-			return nil, bad(`until must be "reset", "checks", "session" or "time"`)
+			return nil, invalid(`until must be "reset", "checks", "session" or "time"`)
 		}
 		if err := d.store.SetInboxHold(h); err != nil {
 			return nil, err
@@ -350,7 +354,7 @@ func (d *Daemon) registerInbox() {
 		if err != nil {
 			return nil, err
 		}
-		if wsID, ok := strings.CutPrefix(e.ID, "proposal:"); ok { // declined: it is gone, not put aside
+		if wsID, ok := strings.CutPrefix(e.ID, proposalPrefix); ok { // declined: it is gone, not put aside
 			if reason := strings.TrimSpace(q.Reason); reason != "" {
 				if err := d.tellDeclined(wsID, reason); err != nil {
 					return nil, err // the proposal stays: nothing was said yet
@@ -361,7 +365,7 @@ func (d *Daemon) registerInbox() {
 			}
 			return d.inboxChanged()
 		}
-		if id, ok := strings.CutPrefix(e.ID, "wsproposal:"); ok { // declined, like a pull request proposal
+		if id, ok := strings.CutPrefix(e.ID, wsProposalPrefix); ok { // declined, like a pull request proposal
 			if err := d.declineWorkspace(id, q.Reason); err != nil {
 				return nil, err
 			}
@@ -380,7 +384,7 @@ func (d *Daemon) registerInbox() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		wsID, ok := strings.CutPrefix(q.Entry, "proposal:")
+		wsID, ok := strings.CutPrefix(q.Entry, proposalPrefix)
 		if !ok {
 			return nil, invalid("only a proposed pull request can be sent back")
 		}
@@ -631,7 +635,7 @@ const prCheckInterval = 2 * time.Minute
 // Without a forge token it does nothing.
 func (d *Daemon) prLoop(ctx context.Context) {
 	interval := prCheckInterval
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_PR_CHECK")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_PR_CHECK"); v > 0 {
 		interval = v // tests: a fake forge answers at once
 	}
 	for {
@@ -691,7 +695,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 				continue
 			}
 			f := acct.f
-			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 			pr, err := f.GetPR(cctx, repo, r.PRNumber)
 			checks := ""
 			if err == nil && pr.State == "open" && pr.HeadSHA != "" {
@@ -728,7 +732,7 @@ func (d *Daemon) checkPRs(ctx context.Context) {
 			if pr.State == "merged" && pr.HeadSHA != "" {
 				// Merged is final: the git check may count the head as
 				// landed from now on (no forge call of its own).
-				d.mergedCache.Store(fmt.Sprintf("%s/%s#%d", w.ID, r.RepoID, r.PRNumber), pr.HeadSHA)
+				d.mergedCache.Store(prKey(w.ID, r), pr.HeadSHA)
 				d.kickGit(w.ID)
 			}
 			if pr.State == "open" {
@@ -808,7 +812,7 @@ func (d *Daemon) checkOriginTips(ctx context.Context, wss []store.Workspace) {
 			p := pair{acct.keychainAccount(), repo.String() + "@" + repo.Host, r.Base}
 			a, done := asked[p]
 			if !done {
-				cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 				sha, err := acct.f.BranchHead(cctx, repo, r.Base)
 				cancel()
 				if err != nil {
@@ -870,7 +874,7 @@ func (d *Daemon) adoptPR(ctx context.Context, w store.Workspace, r *store.Worksp
 	if _, _, err := acct.token(); err != nil {
 		return false
 	}
-	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 	pr, err := acct.f.FindPR(cctx, repo, r.Branch, r.Base)
 	cancel()
 	if err != nil || pr == nil {

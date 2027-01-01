@@ -51,15 +51,24 @@ func (s *Supervisor) planStop(p *launchPlan) {
 }
 
 // startStop sets the planned stop right after session/new, session/load
-// or session/fork, before effort and model (an option set later wins).
-func (s *Supervisor) startStop(ctx context.Context, l *liveSession, acpID string, opts []acp.ConfigOption, p launchPlan) []string {
+// or session/fork, before effort and model (an option set later wins),
+// and returns the mode to set after it. In a guarded project a stop the
+// agent cannot take leaves the ask mode in its place, as without a stop:
+// else the session would run in whatever mode the agent started in or
+// restored.
+func (s *Supervisor) startStop(ctx context.Context, l *liveSession, acpID string, opts []acp.ConfigOption, p launchPlan) (mode string, warnings []string) {
 	if p.stop == "" {
-		return nil
+		return p.mode, nil
 	}
-	if err := s.applyStop(ctx, l, acpID, opts, p.h, p.stop); err != nil {
-		return []string{fmt.Sprintf("stop %q not set: %v", p.stop, err)}
+	err := s.applyStop(ctx, l, acpID, opts, p.h, p.stop)
+	if err == nil {
+		return p.mode, nil
 	}
-	return nil
+	w := fmt.Sprintf("stop %q not set: %v", p.stop, err)
+	if config.ModeGuarded(p.proj, p.h) && p.mode == "" {
+		return p.h.AskMode, []string{fmt.Sprintf("%s – project %s has approvals = \"ask\": mode %q instead", w, p.ws.ProjectID, p.h.AskMode)}
+	}
+	return p.mode, []string{w}
 }
 
 // applyStop sends the options of stop, each marked with it. Every value

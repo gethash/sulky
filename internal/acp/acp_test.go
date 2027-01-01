@@ -218,9 +218,40 @@ func TestUnwrapShell(t *testing.T) {
 		`/bin/zsh -lc "a" "b"`:                 `/bin/zsh -lc "a" "b"`,
 		`/bin/zsh -lc 'a' 'b'`:                 `/bin/zsh -lc 'a' 'b'`,
 		`/bin/zsh --login -c "x"`:              "x",
+		`bash -c`:                              "bash -c",
+		` git status `:                         " git status ",
+		// Something outside the script would run: no wrapper.
+		`/bin/$(rm -rf x)/bash -c "git status"`: `/bin/$(rm -rf x)/bash -c "git status"`,
+		`bash -x;echo -c "git status"`:          `bash -x;echo -c "git status"`,
+		"bash -`rm`c \"git status\"":            "bash -`rm`c \"git status\"",
 	} {
 		if got := UnwrapShell(in); got != want {
 			t.Errorf("UnwrapShell(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// CommandOf reads every form a harness gives a command in: a string, an
+// argv array (joined so a shell reads the same words back), Antigravity's
+// CommandLine; the script is what a shell wrapper runs.
+func TestCommandOf(t *testing.T) {
+	for _, c := range []struct{ in, raw, script string }{
+		{`{"command":"ls -la"}`, "ls -la", "ls -la"},
+		{`{"command":"/bin/zsh -lc \"git push\"","cwd":"/x"}`, `/bin/zsh -lc "git push"`, "git push"},
+		{`{"command":["bash","-lc","git push"]}`, `bash -lc 'git push'`, "git push"},
+		{`{"command":["git","push"]}`, "git push", "git push"},
+		{`{"command":["ls","my dir","it's"]}`, `ls 'my dir' 'it'\''s'`, `ls 'my dir' 'it'\''s'`},
+		{`{"CommandLine":"git status --short"}`, "git status --short", "git status --short"},
+		{`{"path":"/x"}`, "", ""},
+		{`{"command":[]}`, "", ""},
+		{``, "", ""},
+	} {
+		raw, script := CommandOf(json.RawMessage(c.in))
+		if raw != c.raw || script != c.script {
+			t.Errorf("CommandOf(%s) = %q, %q; want %q, %q", c.in, raw, script, c.raw, c.script)
+		}
+		if raw != "" && UnwrapShell(raw) != script {
+			t.Errorf("CommandOf(%s): UnwrapShell(raw) = %q, want the script %q", c.in, UnwrapShell(raw), script)
 		}
 	}
 }

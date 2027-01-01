@@ -40,6 +40,18 @@ type StateChange struct {
 // batches small: the store has one connection, and everyone else waits
 // for it.
 func (s *Store) AddSearchDocs(sessionID string, docs []SearchDoc, states []StateChange, seq, offset int64) error {
+	return s.addSearch(sessionID, docs, states, nil, seq, offset)
+}
+
+// AddSearchPass is AddSearchDocs for an index pass that stopped at a point
+// at rest: the pass state there (what the next pass seeds its builder with)
+// is written in the same transaction as the docs and the progress, so the
+// state never describes a later point than the progress says.
+func (s *Store) AddSearchPass(sessionID string, docs []SearchDoc, states []StateChange, pass PassState, seq, offset int64) error {
+	return s.addSearch(sessionID, docs, states, &pass, seq, offset)
+}
+
+func (s *Store) addSearch(sessionID string, docs []SearchDoc, states []StateChange, pass *PassState, seq, offset int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -53,6 +65,11 @@ func (s *Store) AddSearchDocs(sessionID string, docs []SearchDoc, states []State
 	}
 	for _, c := range states {
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO session_history(session_id, seq, ts, state) VALUES(?,?,?,?)`, sessionID, c.Seq, c.TS, c.State); err != nil {
+			return err
+		}
+	}
+	if pass != nil {
+		if _, err := tx.Exec(passStateUpsert, sessionID, pass.ClosesRuns, pass.Status, pass.Root); err != nil {
 			return err
 		}
 	}

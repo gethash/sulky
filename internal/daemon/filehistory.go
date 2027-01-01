@@ -6,13 +6,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/store"
@@ -57,9 +55,6 @@ func (d *Daemon) workspaceFileHistory(ctx context.Context, c *api.Conn, p json.R
 	var q api.WorkspaceFileHistoryParams
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
-	}
-	invalid := func(format string, a ...any) error {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf(format, a...)}
 	}
 	if q.Path == "" {
 		return nil, invalid("a file path is required")
@@ -264,18 +259,17 @@ func (d *Daemon) fileEdits(w store.Workspace, repoID string, who *attributions) 
 // absolute, under the repo's folder as configured, as the workspace had it
 // or with symlinks resolved. A path in none of them gives an empty repo.
 func fileHistoryPath(orig, repos store.Workspace, repo, p string) (store.WorkspaceRepo, string, error) {
-	invalid := func(err error) error { return &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()} }
 	if !filepath.IsAbs(p) && (repo != "" || len(repos.Repos) == 1) {
-		r, err := workspace.ResolveRepo(repos, repo)
+		r, err := resolveRepo(repos, repo)
 		if err != nil {
-			return r, "", &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+			return r, "", err
 		}
 		rel, err := workspace.CleanRel(p)
 		if err == nil && rel == "" {
 			err = errors.New("a file path is required")
 		}
 		if err != nil {
-			return r, "", invalid(err)
+			return r, "", invalidErr(err)
 		}
 		return r, rel, nil
 	}
@@ -283,8 +277,8 @@ func fileHistoryPath(orig, repos store.Workspace, repo, p string) (store.Workspa
 		p = filepath.Join(orig.Path, p)
 	}
 	if repo != "" {
-		if _, err := workspace.ResolveRepo(repos, repo); err != nil {
-			return store.WorkspaceRepo{}, "", &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+		if _, err := resolveRepo(repos, repo); err != nil {
+			return store.WorkspaceRepo{}, "", err
 		}
 	}
 	p = filepath.Clean(p)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/msg"
+	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/testenv"
 )
 
@@ -22,14 +24,20 @@ import (
 // temporary directory and returns its path.
 func serve(t *testing.T, b *bus.Bus, handlers map[string]Handler) string {
 	t.Helper()
+	s := NewServer(b, nil)
+	for m, h := range handlers {
+		s.Handle(m, h)
+	}
+	return serveServer(t, s)
+}
+
+// serveServer serves an already set up server, as serve does.
+func serveServer(t *testing.T, s *Server) string {
+	t.Helper()
 	sock := filepath.Join(testenv.Home(t), "api.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
-	}
-	s := NewServer(b, nil)
-	for m, h := range handlers {
-		s.Handle(m, h)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go s.Serve(ctx, ln)
@@ -363,6 +371,19 @@ func TestClientErrorMessage(t *testing.T) {
 	}
 }
 
+// api.version lists the methods in one order, whatever the map says.
+func TestMethodsAreSorted(t *testing.T) {
+	s := NewServer(bus.New(), nil)
+	for _, m := range []string{"m.e", "m.b", "m.h", "m.a", "m.d", "m.g", "m.c", "m.f"} {
+		s.Handle(m, func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) { return nil, nil })
+	}
+	for range 20 {
+		if got := s.Methods(); !slices.IsSorted(got) || !slices.Contains(got, "m.h") {
+			t.Fatalf("methods %v", got)
+		}
+	}
+}
+
 // An error's message goes out in its data, beside a partial result or on
 // its own; a partial result that is no object keeps its shape.
 func TestErrorMessageInData(t *testing.T) {
@@ -379,5 +400,89 @@ func TestErrorMessageInData(t *testing.T) {
 		if got := string(withErrorMessage(p, m)); got != c.want {
 			t.Errorf("%s: %s", c.partial, got)
 		}
+	}
+}
+
+// TestCompatible: a client talks to a daemon when the daemon is not older
+// than the client supports and still honours the client's meanings; a
+// daemon without api_min takes clients of its own API and newer ones only.
+func TestCompatible(t *testing.T) {
+	for _, tc := range []struct {
+		daemon, daemonMin, client, clientMinDaemon int
+		want                                       bool
+	}{
+		{1, 1, 1, 1, true},
+		{1, 0, 1, 1, true},  // a daemon from before api_min, same API
+		{2, 1, 1, 1, true},  // a newer daemon that still honours API 1
+		{2, 2, 1, 1, false}, // a newer daemon that changed what API 1 meant
+		{2, 0, 1, 1, false}, // a newer daemon from before api_min
+		{1, 1, 2, 1, true},  // a newer client that still works with API 1
+		{1, 1, 2, 2, false}, // a newer client that needs API 2
+		{1, 0, 2, 2, false},
+		{3, 2, 2, 2, true},
+		{3, 3, 2, 1, false},
+	} {
+		if got := compatible(tc.daemon, tc.daemonMin, tc.client, tc.clientMinDaemon); got != tc.want {
+			t.Errorf("daemon %d (min %d), client %d (min daemon %d): got %v", tc.daemon, tc.daemonMin, tc.client, tc.clientMinDaemon, got)
+		}
+	}
+	if !Compatible(Version, MinClientVersion) || MinClientVersion > Version || MinDaemonVersion > Version {
+		t.Errorf("this build does not take itself: version %d, min client %d, min daemon %d", Version, MinClientVersion, MinDaemonVersion)
+	}
+	if err := CheckVersion(VersionResult{API: Version, APIMin: MinClientVersion}); err != nil {
+		t.Errorf("this build's daemon: %v", err)
+	}
+	if err := CheckVersion(VersionResult{API: Version + 1, APIMin: Version + 1}); err == nil || !strings.Contains(err.Error(), "update this sulky") {
+		t.Errorf("a daemon past this client: %v", err)
+	}
+	if err := CheckVersion(VersionResult{API: MinDaemonVersion - 1}); err == nil || !strings.Contains(err.Error(), "update the daemon") {
+		t.Errorf("a daemon before this client: %v", err)
+	}
+}
+
+// Error data goes out only when a handler got something done: a zero
+// value returned beside the error (`T{}, err`) is none, a pointer to one
+// still is (its zero fields are news).
+func TestPartialDataSkipsZero(t *testing.T) {
+	type res struct {
+		Name  string   `json:"name"`
+		Hosts []string `json:"hosts"`
+	}
+	type held struct {
+		Received int64 `json:"received"`
+	}
+	for _, c := range []struct {
+		result any
+		want   string
+	}{
+		{nil, ""},
+		{res{}, ""},
+		{(*res)(nil), ""},
+		{res{Name: "x"}, `{"name":"x","hosts":null}`},
+		{&held{}, `{"received":0}`},
+		{struct{}{}, ""},
+	} {
+		if got := string(partialData(c.result)); got != c.want {
+			t.Errorf("%#v: %q, want %q", c.result, got, c.want)
+		}
+	}
+}
+
+// A store row a handler looked up without mapping the miss answers
+// CodeNotFound, not the generic CodeApp.
+func TestStoreNotFoundIsNotFound(t *testing.T) {
+	sock := serve(t, bus.New(), map[string]Handler{
+		"row": func(ctx context.Context, c *Conn, p json.RawMessage) (any, error) {
+			return nil, fmt.Errorf("session %q: %w", "x", store.ErrNotFound)
+		},
+	})
+	c, err := Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var ae *Error
+	if err := c.Call(context.Background(), "row", nil, nil); !errors.As(err, &ae) || ae.Code != CodeNotFound {
+		t.Fatalf("store miss: %v", err)
 	}
 }

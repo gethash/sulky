@@ -42,32 +42,52 @@ func AtRepos(w store.Workspace, repos []store.Repo) store.Workspace {
 
 // BranchStateOf says whether an archived workspace's own branch is still
 // in the repo (r.Path the project's repo folder, as AtRepos sets it):
-// unknown when git cannot check, "" without a branch of its own.
+// unknown when git cannot check, "" without a branch of its own. A branch
+// of that name that no longer holds the commit the workspace had when it
+// was archived (deleted and made again since, for another workspace) is
+// not the workspace's: it counts as deleted.
 func BranchStateOf(r store.WorkspaceRepo) string {
+	state, _ := branchState(r)
+	return state
+}
+
+// branchState is BranchStateOf, and whether a deleted branch of the name
+// exists again as someone else's.
+func branchState(r store.WorkspaceRepo) (state string, recreated bool) {
 	if !r.IsWorktree || r.Branch == "" {
-		return ""
+		return "", false
 	}
 	if r.Path == "" {
-		return BranchUnknown
+		return BranchUnknown, false
 	}
-	_, stderr, err := gitRun(r.Path, "", "show-ref", "--verify", "--quiet", "refs/heads/"+r.Branch)
+	ref := "refs/heads/" + r.Branch
+	_, stderr, err := gitRun(r.Path, "", "show-ref", "--verify", "--quiet", ref)
 	switch {
 	case err == nil:
-		return BranchKept
+		// Without a recorded head (archived before sulky kept it) the name
+		// is all there is to go by.
+		if r.Head != "" && !isAncestor(r.Path, r.Head, ref) {
+			return BranchDeleted, true
+		}
+		return BranchKept, false
 	case exitCode(err) == 1 && stderr == "":
-		return BranchDeleted
+		return BranchDeleted, false
 	default:
-		return BranchUnknown
+		return BranchUnknown, false
 	}
 }
 
 // ArchivedBranchNote explains why history cannot list the archived
 // branch's commits. An empty note means the branch can be read.
 func ArchivedBranchNote(r store.WorkspaceRepo) string {
-	switch BranchStateOf(r) {
+	state, recreated := branchState(r)
+	switch state {
 	case BranchKept:
 		return ""
 	case BranchDeleted:
+		if recreated {
+			return "branch " + r.Branch + " was deleted and made again since: its commits are no longer listed"
+		}
 		return "branch " + r.Branch + " was deleted: its commits are no longer listed"
 	case BranchUnknown:
 		return "could not check branch " + r.Branch + ": its commits are unavailable"

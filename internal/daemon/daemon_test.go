@@ -42,8 +42,16 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	sulkyBin, fakeBin = bins.Sulky, bins.Fake
-	os.Setenv("SULKY_TEST_GH", "-") // in-process code never asks the person's gh either
+	// In-process code never asks the person's gh or launchd either: the test
+	// hooks count only under a throwaway SULKY_HOME (testhook).
+	inProcessHome, err := os.MkdirTemp("/tmp", "sk")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("SULKY_HOME", inProcessHome)
+	os.Setenv("SULKY_TEST_GH", "-")
 	code := m.Run()
+	os.RemoveAll(inProcessHome)
 	if leaks := leftBehind(); leaks != "" {
 		fmt.Fprintf(os.Stderr, "processes left behind:\n%s", leaks)
 		code = 1

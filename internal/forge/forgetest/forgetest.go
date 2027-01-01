@@ -43,6 +43,11 @@ type Server struct {
 	// compares: commit counts set by a test (SetCompare), by repo and
 	// "from...to"; a pair nobody set is unknown to the forge (404).
 	compares map[string]int
+	// bigCompares: pairs whose answer is larger than any client reads
+	// (SetCompareTooLarge); compareReqs counts the compare requests that
+	// arrived, answered or not.
+	bigCompares map[string]bool
+	compareReqs int
 	// checks of every commit: "" none, else one check run in that state
 	// (pending, success, failure); unmergeable: pull requests have conflicts.
 	checks      string
@@ -54,6 +59,9 @@ type Server struct {
 	// served (SetDelay); creates counts those requests as they arrive.
 	delay   time.Duration
 	creates int
+	// getDelay holds every request that reads one pull request
+	// (SetGetDelay), so a test can stand in for a forge that hangs.
+	getDelay time.Duration
 	// gets counts the requests that read one pull request (GetPR), so a
 	// test can see whether a cached answer spared the forge.
 	gets int
@@ -98,9 +106,34 @@ func (s *Server) SetCompare(repo, from, to string, n int) {
 	s.compares[repo+"\x00"+from+"..."+to] = n
 }
 
+// SetCompareTooLarge makes the comparison of two commits answer a body of
+// 5 MB, as a big move of the base branch does (its diffs or files).
+func (s *Server) SetCompareTooLarge(repo, from, to string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.bigCompares == nil {
+		s.bigCompares = map[string]bool{}
+	}
+	s.bigCompares[repo+"\x00"+from+"..."+to] = true
+}
+
+// CompareRequests counts the compare requests that arrived.
+func (s *Server) CompareRequests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.compareReqs
+}
+
 // compare answers a GET of a comparison: GitHub "ahead_by", Forgejo
 // "total_commits", GitLab a list of "commits".
 func (s *Server) compare(w http.ResponseWriter, repo, from, to string) {
+	s.compareReqs++
+	if s.bigCompares[repo+"\x00"+from+"..."+to] {
+		w.Write([]byte(`{"commits":[],"pad":"`))
+		w.Write(make([]byte, 5<<20))
+		w.Write([]byte(`"}`))
+		return
+	}
 	n, ok := s.compares[repo+"\x00"+from+"..."+to]
 	if !ok {
 		notFound(w)
@@ -156,6 +189,33 @@ func (s *Server) SetDelay(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.delay = d
+}
+
+// SetGetDelay holds every request that reads one pull request (GetPR) for
+// d before the fake serves it, or until the client gives up; 0 turns it
+// off. The request still counts in GetPRRequests when it arrives.
+func (s *Server) SetGetDelay(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.getDelay = d
+}
+
+// holdGet counts a request that reads one pull request and waits out the
+// delay, before ServeHTTP takes the lock that serves the other requests.
+func (s *Server) holdGet(r *http.Request) {
+	if r.Method != "GET" || !countsGetPR(r.URL.Path) {
+		return
+	}
+	s.mu.Lock()
+	s.gets++
+	d := s.getDelay
+	s.mu.Unlock()
+	if d > 0 {
+		select {
+		case <-time.After(d):
+		case <-r.Context().Done():
+		}
+	}
 }
 
 // CreateRequests counts the requests to create a pull request that have
@@ -261,6 +321,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.holdCreate(r)
+	s.holdGet(r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	auth := "Bearer " + Token
@@ -271,9 +332,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		w.Write([]byte(`{"message":"Bad credentials"}`))
 		return
-	}
-	if r.Method == "GET" && countsGetPR(r.URL.Path) {
-		s.gets++
 	}
 	if r.URL.Path == "/user" {
 		json.NewEncoder(w).Encode(map[string]string{"login": User, "username": User})

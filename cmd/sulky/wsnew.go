@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -179,7 +180,8 @@ func runWsNew(args []string, flags *wsNewFlags) error {
 			q.Prompt, q.Harness, q.Model, q.Effort, q.Attachments = text, flags.harness, flags.model, flags.effort, plan.direct()
 		}
 		err := call(api.MWorkspaceCreate, q, &w)
-		if err != nil && name == "" && !bare && attempt < 2 && strings.Contains(err.Error(), "already exists") {
+		var ae *api.Error
+		if name == "" && !bare && attempt < 2 && errors.As(err, &ae) && ae.Msg != nil && ae.Msg.ID == msg.WorkspaceNameTaken {
 			continue
 		}
 		if err != nil {

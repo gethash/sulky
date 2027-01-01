@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gethash/sulky/internal/harness"
+	"github.com/gethash/sulky/internal/paths"
 )
 
 // GitHooksVersion is the version of the hook scripts WriteGitHooks writes.
@@ -150,23 +151,8 @@ func WriteGitHooks(dir string) error {
 				continue
 			}
 		}
-		tmp, err := os.CreateTemp(dir, "."+name+".*")
-		if err != nil {
+		if err := paths.WriteFileAtomic(path, script, 0o700); err != nil {
 			return err
-		}
-		_, werr := tmp.Write(script)
-		if cerr := tmp.Close(); werr == nil {
-			werr = cerr
-		}
-		if werr == nil {
-			werr = os.Chmod(tmp.Name(), 0o700)
-		}
-		if werr == nil {
-			werr = os.Rename(tmp.Name(), path)
-		}
-		if werr != nil {
-			_ = os.Remove(tmp.Name())
-			return werr
 		}
 	}
 	return nil
@@ -217,21 +203,7 @@ func writeAssisted(path, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".assisted.*")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.WriteString(value + "\n")
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Rename(tmp.Name(), path)
-	}
-	if werr != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return werr
+	return paths.WriteFileAtomic(path, []byte(value+"\n"), 0o600)
 }
 
 // keepAssisted writes the session's Assisted-by value for the hooks as the
@@ -246,7 +218,7 @@ func (s *Supervisor) keepAssisted(id string) {
 	if err != nil {
 		return
 	}
-	if err := writeAssisted(s.Layout.AssistedFile(id), harness.AssistedBy(sess.Harness, sess.ModelName)); err != nil {
+	if err := writeAssisted(s.Layout.AssistedFile(id), harness.AssistedBy(sess.Harness, s.Config().Harness[sess.Harness], sess.ModelName)); err != nil {
 		s.Log.Error("assisted-by file", "session", id, "err", err)
 	}
 }

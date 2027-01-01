@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,10 +17,10 @@ import (
 	// tz and leave the Usage window empty.
 	_ "time/tzdata"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/keystore"
@@ -56,12 +55,12 @@ func (d *Daemon) registerSettings() {
 		}
 		loc, err := time.LoadLocation(q.TZ) // "": UTC
 		if err != nil || q.TZ == "Local" {  // Local would be the daemon's zone, not the client's
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("unknown time zone %q", q.TZ)}
+			return nil, invalid("unknown time zone %q", q.TZ)
 		}
 		days := q.Days
 		switch {
 		case days < 0:
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("days must not be negative, not %d", days)}
+			return nil, invalid("days must not be negative, not %d", days)
 		case days == 0:
 			days = api.UsageDays
 		case days > api.MaxUsageDays:
@@ -97,7 +96,7 @@ func (d *Daemon) registerSettings() {
 			return nil, err
 		}
 		if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("repo path %s is not a directory", abs)}
+			return nil, invalid("repo path %s is not a directory", abs)
 		}
 		r := config.Repo{Name: q.Repo.Name, Path: abs, DefaultBranch: q.Repo.DefaultBranch}
 		if err := d.editRepos(q.Project, func(names []string, blocks []string) ([]string, error) {
@@ -167,36 +166,13 @@ func (d *Daemon) projectConfig(id string) (api.ProjectConfig, error) {
 		out.Repos = append(out.Repos, api.ProjectRepo{Name: r.Name, Path: r.Path, DefaultBranch: r.DefaultBranch})
 	}
 	for _, m := range p.MCP {
-		out.MCP = append(out.MCP, api.MCPInfo{Name: m.Name, Type: m.Type, Command: m.Command, URL: redactURL(m.URL),
+		out.MCP = append(out.MCP, api.MCPInfo{Name: m.Name, Type: m.Type, Command: redactArgs(m.Command), URL: forge.Redact(m.URL),
 			EnvKeys: keysOrNil(m.Env), HeaderKeys: keysOrNil(m.Headers)})
 	}
 	if len(p.Policy) > 0 {
 		out.Policies = d.policyRules(id, p.Policy)
 	}
 	return out, nil
-}
-
-// redactURL hides what in an MCP URL may be a secret: the user info and
-// the values of the query.
-func redactURL(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "(not shown: not a valid URL)"
-	}
-	if u.User != nil {
-		u.User = url.User("***")
-	}
-	if u.RawQuery != "" {
-		q := u.Query()
-		for k := range q {
-			q[k] = []string{"***"}
-		}
-		u.RawQuery = q.Encode()
-	}
-	return u.String()
 }
 
 func keysOrNil(m map[string]string) []string {
@@ -260,19 +236,19 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 		cfg = e.cfg
 		parsed, err := config.Parse(cfg)
 		if err != nil {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+			return nil, invalidErr(err)
 		}
 		np, nh := parsed.Project[q.Project], parsed.Harness[parsed.Project[q.Project].Harness]
 		// approvals = "ask" needs a harness that can be made to ask (checked
 		// when this change touches it: a name change must not fail over a
 		// file written by hand).
 		if (q.Approvals != nil || q.Harness != nil) && np.Approvals == "ask" && nh.AskMode == "" && len(nh.AskEnv) == 0 {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", np.Harness)}
+			return nil, invalid("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", np.Harness)
 		}
 		// A guarded project's default mode must ask; leaving the asking
 		// modes is a confirmed switch of a running session, never a default.
 		if config.ModeGuarded(np, nh) && np.Mode != "" && !nh.Asks(np.Mode) {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", np.Mode, q.Project, strings.Join(nh.AskModes, ", "))}
+			return nil, invalid("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", np.Mode, q.Project, strings.Join(nh.AskModes, ", "))
 		}
 		if err := stopRefusal(q.Project, np, nh); err != nil {
 			return nil, err
@@ -280,7 +256,7 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 		// copy_files are copied into each new worktree: they stay inside it.
 		for _, f := range np.CopyFiles {
 			if c := filepath.Clean(f); filepath.IsAbs(f) || c == ".." || strings.HasPrefix(c, "../") {
-				return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("copy_files entry %q must be a path inside the repo", f)}
+				return nil, invalid("copy_files entry %q must be a path inside the repo", f)
 			}
 		}
 		// Ending the guard is the person's decision: confirm.
@@ -310,10 +286,10 @@ func (d *Daemon) projectUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 // project.update share it.
 func stopRefusal(id string, np config.Project, nh config.Harness) error {
 	if np.Approvals == "ask" && np.Stop != "" && !config.StopAsks(np.Stop) {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("stop %q answers permission requests itself, and project %s has approvals = \"ask\" (stops that ask: plan, ask)", np.Stop, id)}
+		return invalid("stop %q answers permission requests itself, and project %s has approvals = \"ask\" (stops that ask: plan, ask)", np.Stop, id)
 	}
 	if np.Stop != "" && len(nh.StopSettings(np.Stop)) == 0 {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has no stop %q", np.Harness, np.Stop)}
+		return invalid("harness %s has no stop %q", np.Harness, np.Stop)
 	}
 	return nil
 }
@@ -351,7 +327,7 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 				midTurn = append(midTurn, s.ID)
 			}
 		}
-		if w.Kind == "worktree" {
+		if w.Kind == store.KindWorktree {
 			worktrees = append(worktrees, w.Name)
 		}
 	}
@@ -375,15 +351,17 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 	// Every session stops before config.toml changes: a stop that fails
 	// leaves the project in place, in every list, rather than hidden with
 	// an agent still running.
-	var stopped []string
+	// What it stopped before a failure goes along as error.data: the
+	// stopped agents stay stopped, and the person must learn which.
+	res := api.ProjectRemoveResult{Project: q.Project}
 	for _, s := range active {
 		if err := d.stopForRemove(ctx, s); err != nil {
-			if len(stopped) > 0 {
-				return nil, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(stopped, ", "))
+			if len(res.Stopped) > 0 {
+				return res, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(res.Stopped, ", "))
 			}
 			return nil, fmt.Errorf("project %s not removed: %w", q.Project, err)
 		}
-		stopped = append(stopped, s.ID)
+		res.Stopped = append(res.Stopped, s.ID)
 	}
 	table := "project." + q.Project
 	err = config.Edit(d.opts.Layout.Config(), func(cfg []byte) ([]byte, error) {
@@ -402,11 +380,14 @@ func (d *Daemon) projectRemove(ctx context.Context, c *api.Conn, p json.RawMessa
 		return config.RemoveFromSidebarText(out, q.Project)
 	})
 	if err != nil {
+		if len(res.Stopped) > 0 {
+			return res, fmt.Errorf("project %s not removed: %w (already stopped: %s)", q.Project, err, strings.Join(res.Stopped, ", "))
+		}
 		return nil, err
 	}
 	reloadErr := d.reload()
-	note := "its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back"
-	return api.ProjectRemoveResult{Project: q.Project, Stopped: stopped, Note: note}, reloadErr
+	res.Note = "its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back"
+	return res, reloadErr
 }
 
 // stopForRemove stops s under its workspace's lock, checked again there:
@@ -427,7 +408,7 @@ func (d *Daemon) stopForRemove(ctx context.Context, s store.Session) error {
 	if c := sessionCheck(s, true); c.Kind == "session" {
 		return errors.New(c.Reason)
 	}
-	if err := d.stopForArchive(ctx, s.ID); err != nil {
+	if err := d.stopForArchive(ctx, s, false); err != nil {
 		return err
 	}
 	// held prompts would otherwise go out if the project comes back
@@ -470,7 +451,7 @@ func (d *Daemon) editBlocks(id, kind, plural string, count func(config.Project) 
 	})
 }
 
-// harnessKey stores or removes a harness's API key in the keychain of the
+// harnessKey stores or removes a harness's API key in the key store of the
 // daemon's machine. The key goes nowhere else: not into the result, the
 // log or a session's events.
 func (d *Daemon) harnessKey(p json.RawMessage, store bool) (api.HarnessInfo, error) {
@@ -487,7 +468,7 @@ func (d *Daemon) harnessKey(p json.RawMessage, store bool) (api.HarnessInfo, err
 	if store {
 		key := strings.TrimSpace(q.Key)
 		if key == "" || strings.ContainsAny(key, "\r\n") {
-			return api.HarnessInfo{}, &api.Error{Code: acp.CodeInvalidParams, Message: "the key must be one non-empty line"}
+			return api.HarnessInfo{}, invalid("the key must be one non-empty line")
 		}
 		if err := d.keys.Set(harness.KeychainService, q.Name, key); err != nil {
 			return api.HarnessInfo{}, err
@@ -511,7 +492,7 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 	host := strings.ToLower(strings.TrimSpace(q.Host))
 	tok := strings.TrimSpace(q.Token)
 	if store && (tok == "" || strings.ContainsAny(tok, "\r\n")) {
-		return api.ForgeStatusResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: "the token must be one non-empty line"}
+		return api.ForgeStatusResult{}, invalid("the token must be one non-empty line")
 	}
 	acct, err := d.forgeAccount(q.Forge, host)
 	if err != nil && store && host != "" && d.config().Forge.Kind(host) == "" {
@@ -521,7 +502,7 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 		acct, err = d.forgeAccount(q.Forge, host)
 	}
 	if err != nil {
-		return api.ForgeStatusResult{}, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+		return api.ForgeStatusResult{}, invalidErr(err)
 	}
 	if store {
 		if err := d.keys.Set(harness.KeychainService, acct.keychainAccount(), tok); err != nil {
@@ -543,13 +524,25 @@ func (d *Daemon) forgeToken(ctx context.Context, p json.RawMessage, store bool) 
 func (d *Daemon) addForgeHost(kind, host string) error {
 	hf, ok := d.config().Forge.Hosted(kind)
 	if !ok {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("forge %s has no hosts to add (github, gitlab or forgejo; GitHub Enterprise: [forge.github] hosts and api_url)", kind)}
+		return invalid("forge %s has no hosts to add (github, gitlab or forgejo; GitHub Enterprise: [forge.github] hosts and api_url)", kind)
 	}
 	if hf.APIURL != "" {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("forge.%s has an api_url for one host – add %s to the config by hand", kind, host)}
+		return invalid("forge.%s has an api_url for one host – add %s to the config by hand", kind, host)
 	}
-	hosts := append(slices.Clone(hf.Hosts), host)
-	if err := d.editKeys(func(e *keyEdit) { e.set("forge."+kind, "hosts", hosts) }); err != nil {
+	// The list is read from the file inside the edit: a host added by hand
+	// since the last reload, or by a concurrent call, stays.
+	if err := d.editKeys(func(e *keyEdit) {
+		cur, err := config.Parse(e.cfg)
+		if err != nil {
+			e.err = err
+			return
+		}
+		ch, _ := cur.Forge.Hosted(kind)
+		if slices.ContainsFunc(ch.Hosts, func(h string) bool { return strings.EqualFold(h, host) }) {
+			return
+		}
+		e.set("forge."+kind, "hosts", append(slices.Clone(ch.Hosts), host))
+	}); err != nil {
 		return err
 	}
 	return d.reload()

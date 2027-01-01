@@ -58,6 +58,7 @@ func TestParseLinger(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
 	}
+	t.Setenv("SULKY_HOME", t.TempDir()) // the hooks count only under a throwaway home
 	t.Setenv("SULKY_TEST_LINGER", "no")
 	if Linger(t.Context()) != "no" {
 		t.Error("SULKY_TEST_LINGER not honoured")
@@ -65,6 +66,7 @@ func TestParseLinger(t *testing.T) {
 }
 
 func TestLoadedFake(t *testing.T) {
+	t.Setenv("SULKY_HOME", t.TempDir())
 	t.Setenv("SULKY_TEST_LAUNCHD", InstallLabel+",other")
 	if !Loaded(InstallLabel) || Loaded(AppLabel) {
 		t.Fatal("SULKY_TEST_LAUNCHD not honoured")

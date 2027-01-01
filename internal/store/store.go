@@ -67,6 +67,9 @@ func (s *Store) migrate() error {
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
+	if err := checkMigrationNames(names); err != nil {
+		return err
+	}
 	for i, name := range names {
 		n := i + 1
 		if n <= version {
@@ -101,6 +104,19 @@ func (s *Store) migrate() error {
 		}
 		if err := tx.Commit(); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkMigrationNames verifies that the sorted file names are numbered
+// 001, 002, ... without gaps or repeats. The schema version is a file's
+// position, so two branches that each add a 046_ would make a database that
+// ran one of them skip or repeat the other.
+func checkMigrationNames(names []string) error {
+	for i, name := range names {
+		if want := fmt.Sprintf("%03d_", i+1); !strings.HasPrefix(name, want) {
+			return fmt.Errorf("migration %s: want the prefix %s (migrations are numbered without gaps or repeats)", name, want)
 		}
 	}
 	return nil

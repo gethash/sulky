@@ -19,18 +19,21 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/flight"
 	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
-// ForgeKeychainAccount is the keychain account of the GitHub token
+// forgeKeychainAccount is the keychain account of the GitHub token
 // (service "sulky", like the harness API keys). A GitLab or Forgejo
 // instance has its own: forge:gitlab:<host>, forge:forgejo:<host>.
-const ForgeKeychainAccount = "forge:github"
+const forgeKeychainAccount = "forge:github"
 
 // forgeAccount is one forge sulky talks to: GitHub (one API for all its
 // hosts) or one GitLab or Forgejo instance. Its token goes only to its API.
@@ -39,11 +42,10 @@ type forgeAccount struct {
 	host  string // GitLab, Forgejo: the instance
 	api   string
 	hosts []string // the remote hosts it serves
-	// envOK: the forge's environment variables may hold its token; for
-	// GitLab and Forgejo only when the kind has one host, so a token never
-	// goes to an instance it was not made for.
-	envOK bool
-	f     forge.Forge
+	// env are the environment variables that may hold its token
+	// (accountTokenEnv), none when no variable is meant for this account.
+	env []string
+	f   forge.Forge
 	// keys holds the account's token (the daemon's key store).
 	keys harness.Keychain
 }
@@ -59,7 +61,7 @@ func (a forgeAccount) label() string {
 
 func (a forgeAccount) keychainAccount() string {
 	if a.kind == config.ForgeGitHub {
-		return ForgeKeychainAccount
+		return forgeKeychainAccount
 	}
 	return "forge:" + a.kind + ":" + a.host
 }
@@ -71,12 +73,46 @@ var tokenEnv = map[string][]string{
 	config.ForgeForgejo: {"FORGEJO_TOKEN"},
 }
 
+// ghEnterpriseTokenEnv carry a GitHub Enterprise token, as for gh.
+var ghEnterpriseTokenEnv = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+
+// githubAPI is GitHub's own API, the default of [forge.github] api_url.
+const githubAPI = "https://api.github.com"
+
+// accountTokenEnv are the variables that may hold the token of an account,
+// so a token never goes to an instance it was not made for: GitHub's
+// GH_TOKEN and GITHUB_TOKEN only to api.github.com, any other api_url
+// (GitHub Enterprise) only the enterprise variables; GitLab's and
+// Forgejo's only when the kind has one host.
+func accountTokenEnv(kind, api string, hosts int) []string {
+	switch {
+	case kind != config.ForgeGitHub:
+		if hosts == 1 {
+			return tokenEnv[kind]
+		}
+		return nil
+	case strings.EqualFold(strings.TrimRight(api, "/"), githubAPI):
+		return tokenEnv[kind]
+	default:
+		return ghEnterpriseTokenEnv
+	}
+}
+
 // forgeTokenTTL is how long a resolved token is kept: the pull request
 // poll asks for it per repo per tick and every HTTP request asks again,
 // while a token change in the keychain shows within the TTL (and sulky
 // forge login and logout drop the account's answer at once). The token
 // stays in daemon memory only and is never logged.
 const forgeTokenTTL = 30 * time.Second
+
+// Bounds on one call to a forge's API. A read of one pull request or a
+// branch head is cheap; a search, a compare or a write may take longer.
+// landedDeadline bounds withLanded as a whole, all git calls in it together.
+const (
+	forgeCallTimeout = 30 * time.Second
+	forgeReadTimeout = 15 * time.Second
+	landedDeadline   = 20 * time.Second
+)
 
 // forgeTokenAnswer is one resolved token: the token, where it came from,
 // the error when there is none, and when it was resolved.
@@ -90,25 +126,66 @@ type forgeTokenAnswer struct {
 // forgeTokenCache caches the token each forge account resolved, so the
 // pull request poll and every HTTP request do not read the keychain
 // again (each read spawns /usr/bin/security). An answer — a token or the
-// error that there is none — lives for the TTL.
+// error that there is none — lives for the TTL; an answer that rests on a
+// lookup that failed (errTokenUnsure) is not kept.
+//
+// The resolution runs outside mu, so a slow one (a keychain prompt, `gh
+// auth token`'s timeout) holds up neither other accounts nor drop and
+// clear. Concurrent misses of one account share one resolution (flights).
+// drop and clear bump epoch: a resolution that started before them does
+// not store its answer, and a caller after them starts a fresh one.
 type forgeTokenCache struct {
-	mu  sync.Mutex
-	ttl time.Duration
-	m   map[string]forgeTokenAnswer
+	mu      sync.Mutex
+	ttl     time.Duration
+	m       map[string]forgeTokenAnswer
+	epoch   uint64
+	flights flight.Group[forgeTokenAnswer]
 }
 
+// errTokenUnsure marks a "no token" answer that rests on a failed lookup
+// (the keychain did not answer, gh timed out): the account may well have
+// a token, so the answer is returned but not cached.
+var errTokenUnsure = errors.New("a token lookup failed")
+
+// unsureToken is a "no token" error marked errTokenUnsure; its text is the
+// error's own.
+type unsureToken struct{ error }
+
+func (e unsureToken) Unwrap() error        { return e.error }
+func (e unsureToken) Is(target error) bool { return target == errTokenUnsure }
+
 // resolve returns the cached answer for key, resolving it with fn when
-// none is cached or the answer is older than the TTL. One resolution at
-// a time: a burst of forge calls asks the keychain once.
+// none is cached or the answer is older than the TTL. A burst of forge
+// calls for one account asks the keychain once.
 func (c *forgeTokenCache) resolve(key string, fn func() (string, string, error)) (string, string, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if a, ok := c.m[key]; ok && time.Since(a.at) < c.ttl {
+		c.mu.Unlock()
 		return a.token, a.source, a.err
 	}
-	t, src, err := fn()
-	c.m[key] = forgeTokenAnswer{token: t, source: src, err: err, at: time.Now()}
-	return t, src, err
+	epoch := c.epoch
+	c.mu.Unlock()
+	a := c.flights.Do(key+"\x00"+strconv.FormatUint(epoch, 10), func() forgeTokenAnswer {
+		// A flight that ended between the look above and this one stored
+		// its answer: use it rather than resolve once more.
+		c.mu.Lock()
+		if a, ok := c.m[key]; ok && c.epoch == epoch && time.Since(a.at) < c.ttl {
+			c.mu.Unlock()
+			return a
+		}
+		c.mu.Unlock()
+		t, src, err := fn()
+		a := forgeTokenAnswer{token: t, source: src, err: err, at: time.Now()}
+		if !errors.Is(err, errTokenUnsure) {
+			c.mu.Lock()
+			if c.epoch == epoch {
+				c.m[key] = a
+			}
+			c.mu.Unlock()
+		}
+		return a
+	})
+	return a.token, a.source, a.err
 }
 
 // drop forgets the account's answer, so the next call resolves it again
@@ -117,6 +194,7 @@ func (c *forgeTokenCache) drop(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.m, key)
+	c.epoch++
 }
 
 // clear forgets every answer (another key store was chosen).
@@ -124,6 +202,7 @@ func (c *forgeTokenCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.m)
+	c.epoch++
 }
 
 // forgeTokens caches the tokens of the daemon's forge accounts.
@@ -145,30 +224,39 @@ func (a forgeAccount) token() (token, source string, err error) {
 
 // resolveToken finds the account's token without the cache.
 func (a forgeAccount) resolveToken() (token, source string, err error) {
+	// unsure: a lookup failed rather than found nothing, so "no token"
+	// may be wrong and is not cached.
+	unsure := false
 	// "keychain" names the OS key store, whichever one it is (the app
 	// keys its logout button on it).
 	if a.keys != nil {
-		if t, err := a.keys.Get(harness.KeychainService, a.keychainAccount()); err == nil && t != "" {
+		t, err := a.keys.Get(harness.KeychainService, a.keychainAccount())
+		if err == nil && t != "" {
 			return t, "keychain", nil
 		}
+		unsure = err != nil && !errors.Is(err, keystore.ErrNotFound)
 	}
-	if a.envOK {
-		for _, env := range tokenEnv[a.kind] {
-			if t := os.Getenv(env); t != "" {
-				return t, env, nil
-			}
+	for _, env := range a.env {
+		if t := os.Getenv(env); t != "" {
+			return t, env, nil
 		}
 	}
 	if a.kind == config.ForgeGitHub && len(a.hosts) > 0 {
-		if t := ghToken(a.hosts[0]); t != "" {
+		t, sure := ghToken(a.hosts[0])
+		if t != "" {
 			return t, ghTokenSource, nil
 		}
+		unsure = unsure || !sure
 	}
 	login := a.kind
 	if a.host != "" {
 		login += " --host " + a.host
 	}
-	return "", "", fmt.Errorf("%w for %s – run `sulky forge login %s`", forge.ErrNoToken, a.label(), login)
+	err = fmt.Errorf("%w for %s – run `sulky forge login %s`", forge.ErrNoToken, a.label(), login)
+	if unsure {
+		err = unsureToken{err}
+	}
+	return "", "", err
 }
 
 // noToken is the API error for an account without a token.
@@ -180,13 +268,14 @@ func (a forgeAccount) noToken(err error) error {
 // and Forgejo host.
 func (d *Daemon) forgeAccounts() []forgeAccount {
 	fc := d.config().Forge
-	gh := forgeAccount{kind: config.ForgeGitHub, api: fc.GitHub.APIURL, hosts: fc.GitHub.Hosts, envOK: true, keys: d.keys}
+	gh := forgeAccount{kind: config.ForgeGitHub, api: fc.GitHub.APIURL, hosts: fc.GitHub.Hosts, keys: d.keys,
+		env: accountTokenEnv(config.ForgeGitHub, fc.GitHub.APIURL, len(fc.GitHub.Hosts))}
 	gh.f = &forge.GitHub{APIURL: gh.api, Hosts: gh.hosts, Token: gh.tokenOnly}
 	out := []forgeAccount{gh}
 	for _, kind := range []string{config.ForgeGitLab, config.ForgeForgejo} {
 		hf, _ := fc.Hosted(kind)
 		for _, h := range hf.Hosts {
-			a := forgeAccount{kind: kind, host: strings.ToLower(h), api: hf.API(kind, h), hosts: []string{h}, envOK: len(hf.Hosts) == 1, keys: d.keys}
+			a := forgeAccount{kind: kind, host: strings.ToLower(h), api: hf.API(kind, h), hosts: []string{h}, env: accountTokenEnv(kind, "", len(hf.Hosts)), keys: d.keys}
 			if kind == config.ForgeGitLab {
 				a.f = &forge.GitLab{Host: a.host, APIURL: a.api, Token: a.tokenOnly}
 			} else {
@@ -306,7 +395,7 @@ func (d *Daemon) trailers(w store.Workspace) []string {
 		if since > 0 && !d.workedSince(s, since) {
 			continue // its work is in a commit already
 		}
-		t := "Assisted-by: " + harness.AssistedBy(s.Harness, s.ModelName)
+		t := "Assisted-by: " + harness.AssistedBy(s.Harness, d.config().Harness[s.Harness], s.ModelName)
 		if !slices.Contains(out, t) {
 			out = append(out, t)
 		}
@@ -321,7 +410,7 @@ func (d *Daemon) trailers(w store.Workspace) []string {
 func (d *Daemon) sessionTrailers(w store.Workspace, id string) ([]string, error) {
 	s, err := d.store.Session(id)
 	if err != nil {
-		return nil, &api.Error{Code: api.CodeNotFound, Message: "session " + id + ": not found"}
+		return nil, noSession(id)
 	}
 	if s.WorkspaceID != w.ID {
 		return nil, invalid("session %s does not work in %s", id, w.Ref())
@@ -581,7 +670,7 @@ func (d *Daemon) forgeStatus(ctx context.Context, accts []forgeAccount) api.Forg
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeReadTimeout)
 			defer cancel()
 			var err error
 			if fa.User, err = a.f.User(cctx); err != nil {
@@ -698,7 +787,7 @@ func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.Workspace
 			return res, pushError(r, err)
 		}
 		d.kickGit(w.ID) // the push moves origin/<branch>: the check re-reads it at once
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 		pr, err := f.FindPR(cctx, repo, r.Branch, r.Base)
 		body := q.Body
 		created := false
@@ -741,7 +830,7 @@ func (d *Daemon) makePRs(ctx context.Context, w store.Workspace, q api.Workspace
 				}
 			}
 			body := m.body + "\n\nRelated pull requests of this workspace:\n" + strings.Join(related, "\n")
-			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 			if err := m.f.UpdateBody(cctx, m.repo, m.pr.Number, body); err != nil {
 				d.log.Warn("link pull requests", "pr", m.pr.URL, "err", err)
 			}
@@ -822,6 +911,8 @@ func prBody(w store.Workspace, subjects []string) string {
 
 // ---- git check: facts per workspace and conflicts ----
 
+// conflictSnapshot returns the published map itself, not a copy: it is
+// never edited in place (see Daemon.conflicts).
 func (d *Daemon) conflictSnapshot() (int64, map[string][]workspace.Conflict) {
 	d.conflictMu.Lock()
 	defer d.conflictMu.Unlock()
@@ -1162,11 +1253,17 @@ func (d *Daemon) forgeOf(r store.WorkspaceRepo) (forgeAccount, forge.Repo, bool)
 	return forgeAccount{}, forge.Repo{}, false
 }
 
+// compareFailTTL is how long a failed comparison is left alone: a
+// compare answer can exceed the body cap after a big move of the base
+// branch, and asking it again every pass downloads the same megabytes
+// each time. The key holds both commits, so a moved branch asks anew.
+const compareFailTTL = 10 * time.Minute // not for a 404, see checkCompares
+
 // checkCompares asks the forge each comparison the git checks want and
 // have no answer for (one call per distinct comparison, however many
 // workspaces share it), only for an account with a token and silently
-// otherwise. A failed one is asked again by the next pass; counts nobody
-// wants any more are dropped, and so are wants of workspaces that are
+// otherwise. A failed one is asked again only after compareFailTTL; counts
+// nobody wants any more are dropped, and so are wants of workspaces that are
 // gone. The workspaces whose count arrived get a git check, which puts it
 // into their facts.
 func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
@@ -1192,9 +1289,18 @@ func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
 		}
 		return true
 	})
+	d.compareFailed.Range(func(k, at any) bool {
+		if _, ok := want[k.(compareKey)]; !ok || time.Since(at.(time.Time)) >= compareFailTTL {
+			d.compareFailed.Delete(k)
+		}
+		return true
+	})
 	var accts []forgeAccount
 	for k, workspaces := range want {
 		if _, ok := d.compareCounts.Load(k); ok {
+			continue
+		}
+		if _, failed := d.compareFailed.Load(k); failed {
 			continue
 		}
 		if accts == nil {
@@ -1207,11 +1313,17 @@ func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
 		if _, _, err := accts[i].token(); err != nil {
 			continue
 		}
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, forgeCallTimeout)
 		n, err := accts[i].f.Compare(cctx, k.repo, k.from, k.to)
 		cancel()
 		if err != nil {
 			d.log.Debug("compare", "repo", k.repo.String(), "from", k.from, "to", k.to, "err", err)
+			// A 404 is a forge that does not know the commits yet, a cheap
+			// answer the next pass may get a count for; anything else (an
+			// oversized body, a timeout) would cost the same again.
+			if !forge.IsNotFound(err) {
+				d.compareFailed.Store(k, time.Now())
+			}
 			continue
 		}
 		d.forgeRead(accts[i])
@@ -1238,7 +1350,7 @@ func prKey(wsID string, r store.WorkspaceRepo) string {
 // whether the branch had commits of its own. Like withLanded it asks the
 // main repo. A workspace not diffed again keeps its last answer.
 func (d *Daemon) landedFacts(w store.Workspace, facts, prev map[string]store.WorkspaceRepo, fresh bool) {
-	if w.Kind != "worktree" {
+	if w.Kind != store.KindWorktree {
 		return
 	}
 	var mainPath map[string]string
@@ -1266,7 +1378,7 @@ func (d *Daemon) landedFacts(w store.Workspace, facts, prev map[string]store.Wor
 		}
 		head := ""
 		if r.PRNumber != 0 {
-			if sha, ok := d.mergedCache.Load(fmt.Sprintf("%s/%s#%d", w.ID, r.RepoID, r.PRNumber)); ok {
+			if sha, ok := d.mergedCache.Load(prKey(w.ID, r)); ok {
 				head = sha.(string)
 			}
 		}
@@ -1381,7 +1493,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	}
 	olderThan := 14 * 24 * time.Hour
 	if q.OlderThan != "" {
-		v, err := api.ParseAge(q.OlderThan)
+		v, err := config.ParseAge(q.OlderThan)
 		if err != nil {
 			return nil, err
 		}
@@ -1390,7 +1502,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	projects := d.config().ProjectOrder()
 	if q.Project != "" {
 		if _, ok := d.config().Project[q.Project]; !ok {
-			return nil, fmt.Errorf("unknown project %q", q.Project)
+			return nil, noProject(q.Project)
 		}
 		projects = []string{q.Project}
 	}
@@ -1399,16 +1511,22 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 		return nil, err
 	}
 	res := api.WorkspacePruneResult{Applied: q.Apply}
+	// A confirmed report binds the apply: a workspace the person did not
+	// see is not touched, not even asked about at the forge.
+	var candidates []store.Workspace
 	for _, w := range wss {
-		if w.Kind != "worktree" || w.State == store.WSSettingUp {
+		if w.Kind != store.KindWorktree || w.State == store.WSSettingUp {
 			continue
 		}
-		// A confirmed report binds the apply: a workspace the person did
-		// not see is not touched, not even asked about at the forge.
 		if len(q.Only) > 0 && !slices.Contains(q.Only, w.Ref()) {
 			continue
 		}
-		reason, mergedHeads := d.pruneReason(ctx, w, olderThan, false)
+		candidates = append(candidates, w)
+	}
+	heads := d.mergedHeadsOf(ctx, candidates, false)
+	for _, w := range candidates {
+		mergedHeads := heads[w.ID]
+		reason := d.pruneReason(w, olderThan, mergedHeads)
 		if reason == "" {
 			continue
 		}
@@ -1515,6 +1633,8 @@ func (d *Daemon) prSeenFresh(key string) (string, bool) {
 // What the person asks for (the list, archive, prune) asks live, since a
 // pull request merged since the last poll must show at once.
 func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll bool) map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, forgeAskDeadline())
+	defer cancel()
 	heads := map[string]string{}
 	for _, r := range w.Repos {
 		if !r.HasGit() || r.PRNumber == 0 {
@@ -1533,7 +1653,7 @@ func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll b
 			}
 		}
 		if acct, repo, err := d.forgeFor(r); err == nil {
-			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, forgeReadTimeout)
 			if pr, err := acct.f.GetPR(cctx, repo, r.PRNumber); err == nil {
 				_, _ = d.store.UpdatePRState(w.ID, r.RepoID, r.PRNumber, pr.State)
 				if pr.State == "merged" && pr.HeadSHA != "" {
@@ -1547,13 +1667,67 @@ func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll b
 	return heads
 }
 
+// forgeAskParallel and forgeAskDeadline bound the questions a request
+// puts to the forge about merged pull requests: so many at once and this
+// long in all, so a hanging forge does not hold workspace.list, prune or
+// archive for minutes. A pull request not answered in time counts as not
+// merged, never as merged.
+const forgeAskParallel = 4
+
+// forgeAskDeadline is the overall time of those questions (20 seconds;
+// SULKY_TEST_FORGE_ASK shortens it for tests).
+func forgeAskDeadline() time.Duration {
+	if v := testhook.Duration("SULKY_TEST_FORGE_ASK"); v > 0 {
+		return v
+	}
+	return 20 * time.Second
+}
+
+// mergedHeadsOf is mergedHeads for several workspaces, by workspace id:
+// forgeAskParallel at a time and forgeAskDeadline in all. A workspace
+// left unasked has no merged heads, so its branches count as not landed.
+func (d *Daemon) mergedHeadsOf(ctx context.Context, wss []store.Workspace, trustPoll bool) map[string]map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, forgeAskDeadline())
+	defer cancel()
+	var mu sync.Mutex
+	out := map[string]map[string]string{}
+	sem := make(chan struct{}, forgeAskParallel)
+	var wg sync.WaitGroup
+	for _, w := range wss {
+		if !hasWorktree(w) {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			heads := d.mergedHeads(ctx, w, trustPoll)
+			mu.Lock()
+			out[w.ID] = heads
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// hasWorktree reports whether one of w's repos is a worktree of its own.
+func hasWorktree(w store.Workspace) bool {
+	return slices.ContainsFunc(w.Repos, func(r store.WorkspaceRepo) bool { return r.IsWorktree })
+}
+
 // withLanded fills Landed/LandedBy of the worktree branches of wss: four
 // workspaces at a time and 20 seconds in all, so a hanging forge does not
 // hold workspace.list for minutes (a branch left unchecked counts as not
 // landed). Like archive, it asks the main repo: a broken worktree must
 // not change the answer.
 func (d *Daemon) withLanded(ctx context.Context, wss []store.Workspace) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, landedDeadline)
 	defer cancel()
 	mainPath := map[string]string{}
 	for _, w := range wss {
@@ -1566,7 +1740,7 @@ func (d *Daemon) withLanded(ctx context.Context, wss []store.Workspace) {
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
 	for i := range wss {
-		if wss[i].Kind != "worktree" {
+		if wss[i].Kind != store.KindWorktree {
 			continue
 		}
 		wg.Add(1)
@@ -1600,9 +1774,9 @@ const (
 	pruneMergedBranch = "branch merged into base"
 )
 
-// pruneReason says why w could go ("" if it stays) and returns, per repo,
-// the head commit of its merged pull request; trustPoll as in mergedHeads.
-func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan time.Duration, trustPoll bool) (string, map[string]string) {
+// pruneReason says why w could go ("" if it stays); heads is, per repo,
+// the head commit of its merged pull request (mergedHeads).
+func (d *Daemon) pruneReason(w store.Workspace, olderThan time.Duration, heads map[string]string) string {
 	var worktrees []store.WorkspaceRepo
 	for _, r := range w.Repos {
 		if r.IsWorktree {
@@ -1610,11 +1784,10 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 		}
 	}
 	if len(worktrees) == 0 {
-		return "", nil
+		return ""
 	}
-	heads := d.mergedHeads(ctx, w, trustPoll)
 	if len(heads) == len(worktrees) {
-		return pruneMergedPR, heads
+		return pruneMergedPR
 	}
 	merged, own := 0, 0
 	for _, r := range worktrees {
@@ -1626,7 +1799,7 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 		}
 	}
 	if own > 0 && merged == own {
-		return pruneMergedBranch, heads
+		return pruneMergedBranch
 	}
 	if own == 0 {
 		last := w.CreatedAt
@@ -1636,10 +1809,10 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 			}
 		}
 		if age := time.Since(time.UnixMilli(last)); age >= olderThan {
-			return fmt.Sprintf("never committed, unused for %s", roundAge(age)), heads
+			return fmt.Sprintf("never committed, unused for %s", roundAge(age))
 		}
 	}
-	return "", heads
+	return ""
 }
 
 func roundAge(d time.Duration) string {

@@ -306,3 +306,67 @@ path = %q
 		t.Fatal("a fork's files went back to before its copied turns")
 	}
 }
+
+// TestForkFilesOnlyWhileNewerSessionWorks: the files of an older session's
+// turn do not go back while a newer session of the workspace is in a
+// turn – it could write meanwhile – however the old one stands; the
+// refusal is no confirm question (cancelling lifts it, confirm cannot),
+// and nothing is written or kept aside.
+func TestForkFilesOnlyWhileNewerSessionWorks(t *testing.T) {
+	e := newEnv(t)
+	dir := t.TempDir()
+	gitRepo(t, filepath.Join(dir, "web"))
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.web]
+harness = "fake"
+[[project.web.repo]]
+name = "web"
+path = %q
+`, fakeBin, filepath.Join(dir, "web")))
+	e.startDaemon()
+
+	var w store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &w)
+	wt := w.Repos[0].Path
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web/feat", Prompt: "WRITE:a.txt"}, nil)
+	e.waitSummary("web/feat", "wrote a.txt")
+	var h api.SessionContextHistoryResult
+	e.eventually(10*time.Second, "one turn", func() bool {
+		e.must(api.MSessionContextHistory, api.Target{Workspace: "web/feat"}, &h)
+		return len(h.Turns) == 1
+	})
+	e.eventually(10*time.Second, "snapshot of turn 1", func() bool {
+		return e.call(api.MWorkspaceDiff, api.WorkspaceDiffParams{Workspace: "web/feat", Scope: api.DiffTurn, Turn: h.Turns[0].Seq}, nil) == nil
+	})
+	old := e.session("web/feat")
+	// What going back would take away.
+	if err := os.WriteFile(filepath.Join(wt, "b.txt"), []byte("later\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.must(api.MSessionStop, api.Target{Session: old.ID}, nil)
+	e.waitEnded("web/feat")
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "web/feat", Prompt: "HANG"}, nil)
+	works := e.waitState("web/feat", attention.Running)
+	if works.ID == old.ID {
+		t.Fatal("no newer session")
+	}
+
+	err := e.call(api.MSessionFork, api.SessionForkParams{Target: api.Target{Session: old.ID}, AfterTurn: h.Turns[0].Seq, FilesOnly: true, Confirm: true}, nil)
+	if err == nil || confirmCode(err) || !strings.Contains(err.Error(), works.ID) {
+		t.Fatalf("files-only rewind while the newer session works: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "b.txt")); err != nil {
+		t.Fatalf("the files went back: %v", err)
+	}
+	var wss []store.Workspace
+	e.must(api.MWorkspaceList, api.WorkspaceListParams{Project: "web"}, &wss)
+	for _, w := range wss {
+		if strings.HasPrefix(w.Name, "feat-before-rewind") {
+			t.Fatalf("a refused rewind kept the files aside in %s", w.Ref())
+		}
+	}
+}

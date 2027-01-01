@@ -371,14 +371,25 @@ func place(repos []store.Repo, opt CreateOptions) (string, error) {
 	return p, nil
 }
 
-// checkBranchName refuses what cannot be a branch or ends up as an option
-// in a git call.
+// checkBranchName refuses what git would not take as a branch (git
+// check-ref-format --branch: refs/heads/<b> is a valid ref, <b> is not
+// "HEAD" and starts with no "-"), "@" (HEAD as a revision), and a name
+// that starts with "+": git takes it, but as a push refspec it means a
+// forced update of the branch without the "+" (the default branch, for
+// "+main").
 func checkBranchName(b string) error {
 	if b == "" {
 		return errors.New("an existing branch needs its name (branch)")
 	}
-	if strings.HasPrefix(b, "-") || strings.ContainsAny(b, " \t\n~^:?*[\\") || strings.Contains(b, "..") {
-		return fmt.Errorf("%q is not a valid branch name", b)
+	invalid := fmt.Errorf("%q is not a valid branch name", b)
+	if strings.HasPrefix(b, "-") || strings.HasPrefix(b, "+") || b == "HEAD" || b == "@" || strings.ContainsRune(b, 0) {
+		return invalid
+	}
+	// Without --branch check-ref-format looks at no repository (so no
+	// repo config applies), and the argument starts with "refs/", never
+	// an option.
+	if _, _, err := gitExec(string(filepath.Separator), "", nil, "check-ref-format", "refs/heads/"+b); err != nil {
+		return invalid
 	}
 	return nil
 }
@@ -913,7 +924,7 @@ func (m *Manager) Create(projectID, name string, opt CreateOptions) (store.Works
 			// Only a branch made just now goes; one continued from an
 			// archived workspace, or the person's own, stays.
 			if r.CreatedBranch && !r.Reused {
-				_ = git(main, "branch", "-D", r.Branch)
+				_ = git(main, "branch", "-D", "--end-of-options", r.Branch)
 			}
 		}
 		_ = os.RemoveAll(root)
@@ -932,15 +943,23 @@ func (m *Manager) Create(projectID, name string, opt CreateOptions) (store.Works
 			rollback()
 			return w, err
 		}
-		args := []string{"worktree", "add", wr.Path, wr.Branch}
+		// --end-of-options: a branch or start point from a record or the
+		// live checkout is never read as an option.
+		args := []string{"worktree", "add", "--end-of-options", wr.Path, wr.Branch}
 		if start != "" {
-			args = []string{"worktree", "add", "-b", wr.Branch, wr.Path, start}
+			args = []string{"worktree", "add", "-b", wr.Branch, "--end-of-options", wr.Path, start}
 		}
+		// git makes the branch and the worktree first and reports a failing
+		// post-checkout hook, or a checkout that breaks, with a non-zero
+		// exit while both stay. So the repo counts as created before the
+		// call: rollback removes a worktree that is not there or not
+		// registered without harm, and deletes a branch only when this
+		// call was to make it (`-b` refuses one that exists).
+		created = append(created, wr)
 		if out, err := gitOut(r.Path, args...); err != nil {
 			rollback()
 			return w, fmt.Errorf("git worktree add in %s: %v: %s", r.Path, err, strings.TrimSpace(out))
 		}
-		created = append(created, wr)
 		if err := copyFiles(r.Path, wr.Path, opt.CopyFiles); err != nil {
 			rollback()
 			return w, fmt.Errorf("copy_files for %s: %w", r.Name, err)
@@ -1081,6 +1100,12 @@ func git(dir string, args ...string) error {
 // and process filters per read (gitRead).
 var safeConfig = []string{"-c", "core.fsmonitor=false", "-c", "log.showSignature=false"}
 
+// hooksOff goes before the subcommand of the git calls that write refs or
+// an index on sulky's own account (turn snapshots, the fetch, the rename
+// of an automatic branch): the repo's hooks, which an agent can write,
+// must not run in the daemon, outside the agent's process and sandbox.
+var hooksOff = []string{"-c", "core.hooksPath=" + os.DevNull}
+
 // GitTimeout bounds git calls on the local repository, RemoteTimeout
 // those that talk to a remote (push, fetch): a hook, a credential helper or
 // a remote that hangs must not hang the daemon.
@@ -1089,22 +1114,84 @@ var (
 	RemoteTimeout = 2 * time.Minute
 )
 
-// worktreeLocks serialises the commands that change a repository's
-// worktrees and branches (keyed by the main checkout they run in). git's
-// bookkeeping under .git/worktrees is not safe for concurrent `worktree
-// add`: two can pick the same internal name and one fails.
-var worktreeLocks sync.Map
+// repoLocks serialises the commands that change a repository's worktrees
+// and refs: worktree add, remove and prune, branch, sulky's fetches and
+// the removal of a snapshot ref. git's bookkeeping under .git/worktrees is
+// not safe for concurrent `worktree add` (two can pick the same internal
+// name and one fails), and branch and fetch write the same packed-refs.
+// The lock is keyed by the repository's common git directory (repoKey), so
+// a call from the main checkout and one from a linked worktree of the same
+// repository take the same lock ("one at a time per repository").
+var repoLocks sync.Map
 
-// lockRepo takes the lock of worktreeLocks for dir until the returned
-// function is called: for a sequence of git commands that must not
-// interleave with another's in the same checkout (a commit's add, reset
-// and commit, from two workspaces in one project folder). The commands
-// inside must not be ones gitExec locks itself (worktree, branch).
+// checkoutLocks serialises a sequence of commands in one checkout that
+// must not interleave with another's there: a commit's add, reset and
+// commit (main and direct workspaces share a project folder; the index
+// and index.lock belong to the checkout, not the repository). A commit
+// does not take its repository's lock, so a slow pre-commit hook does not
+// hold up worktree changes elsewhere in the repository.
+var checkoutLocks sync.Map
+
+// repoKeys caches each folder's repoKey: the common git directory does not
+// change while the checkout exists.
+var repoKeys sync.Map
+
+// repoKey is the key of dir's repository in repoLocks: its common git
+// directory with symlinks resolved (a linked worktree's .git file names
+// the real path, the main checkout may be reached through a symlink). A
+// folder that is not a checkout keys by itself and is not cached.
+func repoKey(dir string) string {
+	dir = filepath.Clean(dir)
+	if k, ok := repoKeys.Load(dir); ok {
+		return k.(string)
+	}
+	_, common, ok := gitDirs(dir)
+	if !ok {
+		return dir
+	}
+	if real, err := filepath.EvalSymlinks(common); err == nil {
+		common = real
+	}
+	repoKeys.Store(dir, common)
+	return common
+}
+
+// lockRepo takes the lock of dir's repository (repoLocks) until the
+// returned function is called. gitExec takes it itself for worktree
+// (except list) and branch, so the commands inside must not be those.
 func lockRepo(dir string) func() {
-	m, _ := worktreeLocks.LoadOrStore(filepath.Clean(dir), &sync.Mutex{})
+	return lockIn(&repoLocks, repoKey(dir))
+}
+
+// lockCheckout takes the lock of the checkout at dir (checkoutLocks).
+func lockCheckout(dir string) func() {
+	return lockIn(&checkoutLocks, filepath.Clean(dir))
+}
+
+func lockIn(locks *sync.Map, key string) func() {
+	m, _ := locks.LoadOrStore(key, &sync.Mutex{})
 	mu := m.(*sync.Mutex)
 	mu.Lock()
 	return mu.Unlock
+}
+
+// changesRepo reports whether a git call changes the repository's
+// worktrees or branches (and so takes lockRepo in gitExec): worktree and
+// branch, but not `worktree list`, a read.
+func changesRepo(args []string) bool {
+	for len(args) >= 2 && args[0] == "-c" {
+		args = args[2:]
+	}
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "branch":
+		return true
+	case "worktree":
+		return len(args) < 2 || args[1] != "list"
+	}
+	return false
 }
 
 // gitRun runs git in dir with stdin and returns standard output and error
@@ -1202,7 +1289,7 @@ func gitVerb(args []string) string {
 
 func gitExecTo(ctx context.Context, out io.Writer, dir, stdin string, env []string, args ...string) (stderr string, err error) {
 	verb := gitVerb(args)
-	if verb == "worktree" || verb == "branch" {
+	if changesRepo(args) {
 		defer lockRepo(dir)()
 	}
 	timeout := GitTimeout

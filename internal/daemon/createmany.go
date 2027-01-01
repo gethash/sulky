@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/workspace"
 )
@@ -31,7 +30,7 @@ func (d *Daemon) createMany(ctx context.Context, c *api.Conn, p json.RawMessage)
 		name = workspace.Slug(q.Prompt)
 	}
 	if name == "" {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "the workspaces need a name or a prompt to take one from"}
+		return nil, invalid("the workspaces need a name or a prompt to take one from")
 	}
 	res := api.WorkspaceCreateManyResult{Name: name, Items: []api.WorkspaceCreateManyItem{}, Applied: !q.DryRun}
 	for _, id := range projects {
@@ -66,7 +65,7 @@ func (d *Daemon) manyProjects(q api.WorkspaceCreateManyParams) ([]string, error)
 	var ids []string
 	switch {
 	case len(q.Projects) > 0 && group != "":
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "give projects or a group, not both"}
+		return nil, invalid("give projects or a group, not both")
 	case group != "":
 		cfg := d.config()
 		for _, g := range cfg.Layout().Group {
@@ -87,7 +86,7 @@ func (d *Daemon) manyProjects(q api.WorkspaceCreateManyParams) ([]string, error)
 		}
 	}
 	if len(out) == 0 {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "give the projects to create in, or a sidebar group"}
+		return nil, invalid("give the projects to create in, or a sidebar group")
 	}
 	return out, nil
 }

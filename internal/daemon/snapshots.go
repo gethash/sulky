@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
@@ -122,12 +121,11 @@ func (d *Daemon) diffScope(w store.Workspace, q api.WorkspaceDiffParams) (worksp
 		case api.DiffTurn, api.DiffSession, api.DiffCommit:
 			o.Uncommitted = false // the commits say nothing about a working tree
 		default:
-			return o, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("workspace %s is archived: no working tree, so no scope %q – only turn, session and commit", w.Ref(), cmp.Or(q.Scope, api.DiffBase)),
-				Msg: msg.New(msg.WorkspaceArchived, "workspace", w.Ref(), "id", w.ID)}
+			return o, invalidMsg(fmt.Sprintf("workspace %s is archived: no working tree, so no scope %q – only turn, session and commit", w.Ref(), cmp.Or(q.Scope, api.DiffBase)), msg.New(msg.WorkspaceArchived, "workspace", w.Ref(), "id", w.ID))
 		}
 	}
 	if q.Against != "" && q.Scope != api.DiffCommit {
-		return o, &api.Error{Code: acp.CodeInvalidParams, Message: "against works with scope commit only"}
+		return o, invalid("against works with scope commit only")
 	}
 	var snaps []store.Snapshot
 	need := q.Scope == api.DiffTurn || q.Scope == api.DiffSession || (q.Patch && q.Provenance)
@@ -195,7 +193,7 @@ func (d *Daemon) diffScope(w store.Workspace, q api.WorkspaceDiffParams) (worksp
 	case api.DiffCommits:
 		o.Committed, o.Uncommitted = true, false
 	default:
-		return o, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("unknown scope %q (base, uncommitted, turn, session, commit or commits)", q.Scope)}
+		return o, invalidMsg(fmt.Sprintf("unknown scope %q (base, uncommitted, turn, session, commit or commits)", q.Scope), msg.New(msg.UnknownScope, "scope", q.Scope))
 	}
 	return o, nil
 }
@@ -206,13 +204,13 @@ func (d *Daemon) diffScope(w store.Workspace, q api.WorkspaceDiffParams) (worksp
 // diff without the working tree.
 func commitScope(w store.Workspace, commit, against string, o workspace.DiffOptions) (workspace.DiffOptions, error) {
 	if !workspace.IsCommitID(commit) {
-		return o, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("scope commit needs a commit id (4 to 64 hex digits), not %q", commit)}
+		return o, invalid("scope commit needs a commit id (4 to 64 hex digits), not %q", commit)
 	}
 	switch against {
 	case "", api.AgainstBase, api.AgainstUpstream:
 	default:
 		if !workspace.IsCommitID(against) {
-			return o, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("against %q: want base, upstream or a commit id", against)}
+			return o, invalid("against %q: want base, upstream or a commit id", against)
 		}
 	}
 	o.Uncommitted = false // a commit of the past says nothing about the working tree

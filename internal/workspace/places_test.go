@@ -145,6 +145,38 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
+// A branch or base sulky is given must be one git takes as a branch, and
+// never start with "+": a push refspec "+main" forces main. Git itself
+// makes a branch "+trunk", so it can exist; sulky still refuses it.
+func TestBranchNames(t *testing.T) {
+	t.Parallel()
+	for b, ok := range map[string]bool{
+		"feature/x": true, "sulky/fix-2": true, "a+b": true, "v1.2": true,
+		"+main": false, "-x": false, "HEAD": false, "a..b": false, "a b": false, "a~1": false, "a:b": false,
+		"a@{1}": false, "@": false, "x.lock": false, "x/": false, "/x": false, "a//b": false, ".x": false,
+		"a/.b": false, "x.": false, "a\x7fb": false, "a\tb": false,
+	} {
+		if err := checkBranchName(b); (err == nil) != ok {
+			t.Errorf("checkBranchName(%q) = %v, want ok %v", b, err, ok)
+		}
+	}
+
+	m, repo := placesEnv(t)
+	run(t, repo, "branch", "+trunk")
+	for i, opt := range []CreateOptions{{Place: PlaceBranch, Branch: "+trunk"}, {Base: "+trunk"}, {RestoreBranch: "+trunk"}} {
+		name := fmt.Sprintf("x%d", i)
+		if _, err := m.Preview("p", name, opt); err == nil || !strings.Contains(err.Error(), "not a valid branch name") {
+			t.Errorf("preview %+v: %v", opt, err)
+		}
+		if _, err := m.Create("p", name, opt); err == nil || !strings.Contains(err.Error(), "not a valid branch name") {
+			t.Errorf("create %+v: %v", opt, err)
+		}
+	}
+	if out := run(t, repo, "worktree", "list", "--porcelain"); strings.Count(out, "worktree ") != 1 {
+		t.Fatalf("a worktree was made:\n%s", out)
+	}
+}
+
 // A project without git works directly, and its files come from the
 // folder.
 func TestPlacesWithoutGit(t *testing.T) {
