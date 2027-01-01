@@ -344,6 +344,17 @@ func BenchmarkHarnessOptionsDelta(b *testing.B) {
 	}
 }
 
+// TestSortHarnesses: the pickers offer the built-in agents in one order
+// on every client, the person's own after them by name.
+func TestSortHarnesses(t *testing.T) {
+	names := []string{"ghost", "antigravity", "opencode", "aider", "codex", "claude"}
+	sortHarnesses(names)
+	want := []string{"claude", "codex", "opencode", "antigravity", "aider", "ghost"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("order %v, want %v", names, want)
+	}
+}
+
 // A second account of a built-in adapter (a harness of one's own running
 // the Claude adapter, pinned to another version) is an account of that
 // agent: it sorts with it, and is not named silent for having no windows,

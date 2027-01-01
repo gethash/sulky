@@ -131,7 +131,7 @@ func TestFreshMainHiddenInProjects(t *testing.T) {
 		}
 	}
 	v := plain(m)
-	if strings.Contains(v, "your folder   ") || !strings.Contains(v, "on main · clean · PR 2 · run :10040") {
+	if strings.Contains(v, "your folder   ") || !strings.Contains(v, "on main · 3 changed · PR 1 · run :10040") {
 		t.Fatalf("project line misses the folder's facts:\n%s", v)
 	}
 	openBoard(m, "shop", "shop/main")
@@ -221,7 +221,7 @@ func TestClearFolderConversation(t *testing.T) {
 	pick(m, "board", "shop/main")
 	key(t, m, "w")
 	foot := ansi.Strip(m.footer())
-	for _, want := range []string{"clear the folder conversation in shop?", "clear?  [y/N]"} {
+	for _, want := range []string{"clear the folder conversation in shop?", "clear?", "y/enter clear   esc cancel"} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("confirm misses %q:\n%s", want, foot)
 		}

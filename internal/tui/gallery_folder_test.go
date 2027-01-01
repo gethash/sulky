@@ -30,7 +30,7 @@ func folderDay() []projSpec {
 			w := &ps[pi].ws[wi]
 			if ps[pi].id == "shop" && w.name == "main" {
 				w.sess = rest("m1", 26*time.Hour, "Bumped the lockfile and ran the cart tests.")
-				w.transcript = tr(kP, "Bump the lockfile and run the cart tests.", kT, "Run npm test -- cart", kM, "Bumped the lockfile and ran the cart tests.", kTE, "end_turn", kS, "session stopped")
+				w.transcript = tr(kP, "Bump the lockfile and run the cart tests.", kT, "Run npm test -- cart", kM, "Bumped the lockfile and ran the cart tests.", kTE, "end_turn", kS, "harness exited (0)")
 				w.repos[0].Changed = 3
 			}
 		}
@@ -62,7 +62,7 @@ func factsDay() []projSpec {
 		{name: "overlap", title: "Shipping rates", kind: "worktree", port: 10050, repos: []store.WorkspaceRepo{conceptRepo("shop", "overlap", "sulky/overlap", 3, 10, 2)},
 			sess: rest("f5", time.Hour, "Added the rate table."), overlapsWith: "shop/diff-only"},
 		{name: "landed", title: "Coupon endpoint", kind: "worktree", port: 10060,
-			repos: []store.WorkspaceRepo{landed(withPR(conceptRepo("shop", "landed", "sulky/coupon-api", 0, 0, 0), 9, "merged", ""))},
+			repos: []store.WorkspaceRepo{landed(withPR(conceptRepo("shop", "landed", "sulky/coupon-api", 0, 0, 0), 41, "merged", ""))},
 			sess:  rest("f6", 3*time.Hour, "The coupon endpoint is in and covered by tests.")},
 		{name: "diff-only", title: "Tax on gift cards", kind: "worktree", port: 10070, repos: []store.WorkspaceRepo{conceptRepo("shop", "diff-only", "sulky/diff-only", 2, 212, 40)},
 			sess: rest("f7", 3*time.Hour, "Gift cards are taxed at the order's rate.")},

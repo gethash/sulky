@@ -38,7 +38,7 @@ func (d *Daemon) registerHarness() {
 		for n := range cfg.Harness {
 			names = append(names, n)
 		}
-		sort.Strings(names)
+		sortHarnesses(names)
 		var out []api.HarnessInfo
 		for _, n := range names {
 			out = append(out, d.harnessInfo(n))
@@ -66,7 +66,7 @@ func (d *Daemon) registerHarness() {
 				_, name, _ := strings.Cut(r.RepoID, "/") // project/name
 				nc := &workspace.NoCommitsError{Repo: r.RepoID, Name: name}
 				f = append(f, harness.Finding{Repo: r.RepoID, Level: "warn", Msg: nc.Message(),
-					Message: nc.Name + " has no commits yet: a new workspace needs a first commit; a direct workspace works now"})
+					Message: nc.Error()})
 			}
 		}
 		cfg := d.config()
@@ -219,6 +219,26 @@ func (d *Daemon) accountUsage(ctx context.Context, c *api.Conn, p json.RawMessag
 // silentSince: a harness without plan windows is named silent when it ran
 // this recently.
 const silentSince = 30 * 24 * time.Hour
+
+// harnessOrder is the order every picker offers the agents in: the
+// built-in harnesses as the person meets them, then their own by name
+// (by name alone, Antigravity CLI would come first).
+var harnessOrder = map[string]int{"claude": 0, "codex": 1, "opencode": 2, "antigravity": 3}
+
+// sortHarnesses puts harness names in harness.list's order.
+func sortHarnesses(names []string) {
+	sort.Slice(names, func(i, j int) bool {
+		a, aok := harnessOrder[names[i]]
+		b, bok := harnessOrder[names[j]]
+		switch {
+		case aok && bok:
+			return a < b
+		case aok != bok:
+			return aok
+		}
+		return names[i] < names[j]
+	})
+}
 
 // planAccounts is account.usage from the windows, the configured
 // harnesses and those that ran lately: the accounts in order with their

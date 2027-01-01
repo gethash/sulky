@@ -29,10 +29,10 @@ func stagedHarnesses() []api.HarnessInfo {
 		return []attention.SessionOption{o}
 	}
 	return []api.HarnessInfo{
-		{Name: "claude", Auth: "subscription", Installed: true, Version: "claude-agent-acp@0.31.0", Options: models("opus", "Opus 5.5", "sonnet", "Sonnet 5.5", "haiku", "Haiku 4.5")},
-		{Name: "codex", Auth: "subscription", Installed: true, Version: "codex-acp 0.9.1", Options: models("gpt-5.5-codex", "GPT-5.5 Codex")},
+		{Name: "claude", Auth: "subscription", Installed: true, Version: "claude-agent-acp@0.31.0", Options: models("opus", "Opus 5.5", "sonnet", "Sonnet 5.5", "haiku", "Haiku 5.5")},
+		{Name: "codex", Auth: "subscription", Installed: true, Version: "codex-acp 0.9.1", Options: models("gpt-5.5", "gpt-5.5")},
+		{Name: "opencode", Auth: "api_key", Installed: true, Version: "1.4.2", SkipEndsTurn: true, Options: models("sonnet-5.5", "Sonnet 5.5", "haiku-5.5", "Haiku 5.5")},
 		{Name: "antigravity", Auth: "subscription", Installed: true, Version: "agy 1.5.28", Options: models("gemini-4-hydrogen", "Gemini 4 Hydrogen")},
-		{Name: "opencode", Auth: "api_key", Installed: true, Version: "1.4.2", SkipEndsTurn: true, Options: models("sonnet-5.5", "Sonnet 5.5", "haiku-4.5", "Haiku 4.5")},
 	}
 }
 
@@ -102,7 +102,7 @@ func planner(summary string, started ...string) wsSpec {
 // coupon tests on OpenCode were proposed, the others started.
 var plannedStarts = map[string]attention.SulkyInput{
 	"Coupon tests":      {Name: "coupon-tests", Harness: "opencode", Model: "sonnet-5.5", Prompt: couponPrompt},
-	"Fix cart rounding": {Name: "cart-rounding", Harness: "codex", Model: "gpt-5.5-codex", Prompt: "Round the cart total once per order in src/cart/round.ts, with a test."},
+	"Fix cart rounding": {Name: "cart-rounding", Harness: "codex", Model: "gpt-5.5", Prompt: "Round the cart total once per order in src/cart/round.ts, with a test."},
 	"Search facets":     {Name: "search-facets", Harness: "claude", Model: "sonnet-5.5", Prompt: "Move the facet filters of the search page into the new panel."},
 }
 
@@ -141,7 +141,7 @@ var fromPlanner = &attention.EntryFrom{Session: "p1", Workspace: "shop/cart-rewo
 
 // rounding is “Fix cart rounding” on Codex, started by the planner.
 func rounding() wsSpec {
-	s := named(sess("c2", "codex", "subscription", attention.Running, 40*time.Second, "⚙ Edit src/cart/round.ts"), "GPT-5.5 Codex", 9*time.Minute)
+	s := named(sess("c2", "codex", "subscription", attention.Running, 40*time.Second, "⚙ Edit src/cart/round.ts"), "gpt-5.5", 9*time.Minute)
 	es := tr(kP, "Round the cart total once per order in src/cart/round.ts, with a test.", kT, "Read src/cart/round.ts", kT, "Edit src/cart/round.ts")
 	es[0].From = fromPlanner
 	return wsSpec{name: "cart-rounding", title: "Fix cart rounding", kind: "worktree", port: 10090, startedBy: "shop/cart-rework",
@@ -315,7 +315,7 @@ func planGrouped() []projSpec {
 	for i, w := range ps[0].ws {
 		switch w.name {
 		case "cart-rounding":
-			s := named(sess("c2", "codex", "subscription", attention.NeedsApproval, 3*time.Minute, "⏸ Run npm test -- cart"), "GPT-5.5 Codex", 9*time.Minute)
+			s := named(sess("c2", "codex", "subscription", attention.NeedsApproval, 3*time.Minute, "⏸ Run npm test -- cart"), "gpt-5.5", 9*time.Minute)
 			ps[0].ws[i].sess = s
 			ps[0].ws[i].approvals = []store.Approval{{ID: "c2:7", SessionID: "c2", Title: "Run npm test -- cart", Detail: "npm test -- cart", ToolKind: "execute"}}
 		case "search-facets":

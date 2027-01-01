@@ -236,7 +236,7 @@ func manyStateOf(it api.WorkspaceCreateManyItem) manyState {
 			}
 			return s
 		case msg.RepoNoCommits:
-			return manyState{mark: "✕", status: "no commits · skipped", note: "the repo has no commit yet – nothing to branch from", why: "repo without commits"}
+			return manyState{mark: "✕", status: "no commits yet · skipped", note: "has no commits yet – make a first commit, or start a direct workspace", why: "no commits yet"}
 		}
 	}
 	return manyState{mark: "✕", status: "skipped", note: it.Error, why: it.Error}

@@ -111,7 +111,7 @@ func (g *galleryConn) historyDiff(q api.WorkspaceDiffParams) ([]workspace.RepoDi
 			return nil, true
 		}
 		d := workspace.RepoDiff{Repo: "shop/site"}
-		for _, f := range []workspace.FileStat{{Path: "src/cart/tax.ts", Added: 12, Deleted: 3}, {Path: "src/cart/CartTotals.tsx", Added: 18}} {
+		for _, f := range []workspace.FileStat{{Path: "src/cart/tax.ts", Added: 10, Deleted: 2}} {
 			if q.Path == "" || q.Path == f.Path {
 				d.Files, d.Numstat = append(d.Files, f.Path), append(d.Numstat, f)
 			}

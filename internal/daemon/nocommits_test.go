@@ -57,7 +57,7 @@ path = %q
 	wantNoCommits(t, "dry run", e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "p", Name: "x", Place: api.PlaceNew, DryRun: true}, nil), "p/app")
 	err := e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "p", Name: "x", Place: api.PlaceNew}, nil)
 	wantNoCommits(t, "new", err, "p/app")
-	if want := "app has no commits yet: make a first commit, or start a direct workspace"; err.Error() != want {
+	if want := "app has no commits yet – make a first commit, or start a direct workspace"; err.Error() != want {
 		t.Fatalf("text: %q, want %q", err, want)
 	}
 	wantNoCommits(t, "new from main", e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "p", Name: "x", Place: api.PlaceNew, Base: "main"}, nil), "p/app")
@@ -159,7 +159,7 @@ path = %q
 	err := e.call(api.MWorkspaceSpawn, api.WorkspaceSpawnParams{Session: planner.ID, Name: "late", Prompt: "hello late"}, nil)
 	wantNoCommits(t, "spawn", err, "web/web")
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/plan"}, Text: `MCPCALL:sulky.start_workspace {"name":"kid","prompt":"hello kid"}`}, nil)
-	e.waitSummary("web/plan", "mcp error: web has no commits yet: a new workspace needs a first commit in it")
+	e.waitSummary("web/plan", "mcp error: web has no commits yet – make a first commit")
 	if n := proposals(); n != 1 {
 		t.Fatalf("a refused spawn reached the inbox: %d proposals", n)
 	}

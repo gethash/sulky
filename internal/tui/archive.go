@@ -141,14 +141,13 @@ func (m *Model) updateArchive(msg tea.Msg) (tea.Cmd, bool) {
 		if m.mode != inputNone {
 			return flash("archive check ready – press w again", false), true
 		}
-		lines, question, force := archiveBlock(msg.it, msg.checks, msg.del)
+		lines, question, verb, force := archiveBlock(msg.it, msg.checks, msg.del)
 		if question == "" {
-			return m.confirmBlock(lines, "", nil), true
+			return m.confirmBlock(lines, "", "", nil), true
 		}
-		cmd := m.confirmBlock(lines, question, func() tea.Cmd { return m.archive(msg.it, force, msg.del) })
+		cmd := m.confirmBlock(lines, question, verb, func() tea.Cmd { return m.archive(msg.it, force, msg.del) })
 		if force {
-			m.confirmYesOnly = true
-			m.confirmFoot = sBold.Render("y archive --force") + sDim.Render("   esc cancel · enter does not confirm")
+			m.onlyY(verb + " --force")
 		}
 		return cmd, true
 	case archiveManyMsg:
@@ -408,9 +407,9 @@ func (m *Model) archivedKey(key string, it item) (tea.Cmd, bool) {
 
 func (m *Model) confirmPurge(it item) tea.Cmd {
 	title := wsTitle(it.ws)
-	lines := []string{"Removes its sessions, turn history and snapshots.",
+	lines := []string{"Removes its conversations, turn history and snapshots.",
 		"Branches and their commits stay."}
-	cmd := m.confirmBlock(lines, "Purge history for "+title+"?", func() tea.Cmd {
+	cmd := m.confirmBlock(lines, "Purge history for "+title+"?", "purge", func() tea.Cmd {
 		return func() tea.Msg {
 			var res api.WorkspacePurgeResult
 			err := m.call(api.MWorkspacePurge, api.WorkspacePurgeParams{Workspace: it.wsID, Confirm: true}, &res)
@@ -420,7 +419,7 @@ func (m *Model) confirmPurge(it item) tea.Cmd {
 			return purgedArchiveMsg{id: it.wsID, project: it.projectID, title: title}
 		}
 	})
-	m.confirmYesOnly = true
+	m.onlyY("purge")
 	return cmd
 }
 
@@ -475,7 +474,7 @@ func (m *Model) purgeLines(ws []store.Workspace) []string {
 	if shown < len(rows) {
 		lines = append(lines, sDim.Render(fmt.Sprintf("  … and %d more", len(rows)-shown)))
 	}
-	return append(lines, sDim.Render("  removes their sessions, turn history and snapshots; branches and their commits stay"))
+	return append(lines, sDim.Render("  removes their conversations, turn history and snapshots; branches and their commits stay"))
 }
 
 func pluralWord(n int, word string) string {
@@ -489,8 +488,8 @@ func pluralWord(n int, word string) string {
 // them; y purges them one after the other.
 func (m *Model) confirmPurgeMarked() tea.Cmd {
 	ws := m.markedArchives()
-	cmd := m.confirmBlock(m.purgeLines(ws), fmt.Sprintf("purge %d?", len(ws)), func() tea.Cmd { return m.purgeMarked(ws) })
-	m.confirmYesOnly = true
+	cmd := m.confirmBlock(m.purgeLines(ws), fmt.Sprintf("purge %d?", len(ws)), "purge", func() tea.Cmd { return m.purgeMarked(ws) })
+	m.onlyY("purge")
 	return cmd
 }
 
@@ -810,7 +809,7 @@ func (m *Model) confirmBlockView() string {
 		lines = append(lines, truncate(l, m.width))
 	}
 	if m.confirmFn != nil {
-		lines = append(lines, truncate(sAccent.Render(m.confirmText)+sDim.Render("  [y/N]"+m.confirmAltText), m.width))
+		lines = append(lines, truncate(sAccent.Render(m.confirmText)+sDim.Render(m.confirmAltText), m.width))
 	}
 	if m.confirmFoot != "" {
 		lines = append(lines, truncate(m.confirmFoot, m.width))
@@ -959,7 +958,7 @@ func (v archiveVerdict) agentPass(many bool) string {
 // archiveBlock is the dry run above the footer: a line per check, then the
 // question; question "" for a refusal, which any key closes. force: y
 // archives with --force (something would be lost).
-func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string, question string, force bool) {
+func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string, question, verb string, force bool) {
 	title := wsTitle(it.ws)
 	short := func(repo string) string { return strings.TrimPrefix(repo, it.projectID+"/") }
 	v := judge(it, checks, short)
@@ -968,7 +967,7 @@ func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string,
 		for _, r := range v.refused {
 			lines = append(lines, "  "+sBold.Render("✕")+" "+r)
 		}
-		return append(lines, sDim.Render("  any key closes")), "", false
+		return append(lines, sDim.Render("  any key closes")), "", "", false
 	}
 	ok := func(s string) string { return sOK.Render("✓") + " " + s }
 	direct := it.ws.Kind != store.KindWorktree
@@ -1001,7 +1000,7 @@ func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string,
 			lines = append(lines, sDim.Render("  "+b))
 		}
 	}
-	verb := "archive"
+	verb = "archive"
 	if it.ws.Kind == store.KindMain {
 		verb = "clear"
 	}
@@ -1009,9 +1008,9 @@ func archiveBlock(it item, checks []api.ArchiveCheck, del bool) (lines []string,
 		verb = "stop and " + verb
 	}
 	if len(v.lost) > 0 {
-		return lines, verb + " anyway (--force)?", true
+		return lines, verb + " anyway (--force)?", verb, true
 	}
-	return lines, verb + "?", false
+	return lines, verb + "?", verb, false
 }
 
 // folders names a workspace's folders, ~ for the home.
@@ -1400,7 +1399,7 @@ func manyBlock(its []item, checks [][]api.ArchiveCheck, dels []bool) (lines []st
 	}
 	question = fmt.Sprintf("archive %d, keep %s?", len(pass), strings.Join(keep, ", "))
 	if len(forced) > 0 {
-		alt = fmt.Sprintf(" · F all %d (--force)", len(pass)+len(forced))
+		alt = fmt.Sprintf("  F all %d (--force)", len(pass)+len(forced))
 	}
 	return lines, question, alt, pass, forced
 }
@@ -1428,7 +1427,7 @@ func branchDeleted(it item, del bool, kept map[string]bool) string {
 func (m *Model) askMany(msg archiveManyMsg) tea.Cmd {
 	lines, question, alt, pass, forced := manyBlock(msg.its, msg.checks, msg.dels)
 	if question == "" {
-		return m.confirmBlock(lines, "", nil)
+		return m.confirmBlock(lines, "", "", nil)
 	}
 	// y: what passes; with nothing passing the question already says
 	// "anyway", and y archives the forced ones with force.
@@ -1437,10 +1436,9 @@ func (m *Model) askMany(msg archiveManyMsg) tea.Cmd {
 		yes, withForce = forced, true
 	}
 	run := func(idx []int, force bool) tea.Cmd { return m.archiveMany(msg, idx, force) }
-	cmd := m.confirmBlock(lines, question, func() tea.Cmd { return run(yes, withForce) })
+	cmd := m.confirmBlock(lines, question, "archive", func() tea.Cmd { return run(yes, withForce) })
 	if withForce {
-		m.confirmYesOnly = true
-		m.confirmFoot = sBold.Render("y archive --force") + sDim.Render("   esc cancel · enter does not confirm")
+		m.onlyY("archive --force")
 	}
 	if alt != "" {
 		all := append(slices.Clone(pass), forced...)

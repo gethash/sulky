@@ -168,7 +168,7 @@ func TestOutlinePager(t *testing.T) {
 	}
 	v := plain(m)
 	for _, want := range []string{
-		"outline Round tax per order · turn 4 of 12 · read only · 14:02–14:03",
+		"outline Round tax per order · turn 4 of 12 · read only · 12:29–12:30",
 		"Tax should be rounded per order, not per line item. Fix it and run the tests.",
 		"» Tax should be rounded per order, not per line item. Fix it and run the tests.",
 		"Read src/cart/tax.ts",

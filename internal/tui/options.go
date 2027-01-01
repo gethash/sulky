@@ -44,6 +44,7 @@ type optionsMsg struct {
 type confirmMsg struct {
 	label   string
 	fn      func() tea.Cmd
+	verb    string // what y does, worded for the foot line
 	yesOnly bool
 }
 
@@ -169,7 +170,10 @@ func (m *Model) applyPicker() tea.Cmd {
 		}
 	}
 	if offMode != "" {
-		return m.confirm(fmt.Sprintf("mode %s turns approvals off in %s – switch?", offMode, p.ref), func() tea.Cmd { return send(true) })
+		// Approvals off lets the agent act without asking: only y says so.
+		cmd := m.confirm(fmt.Sprintf("mode %s turns approvals off in %s – switch?", offMode, p.ref), "switch", func() tea.Cmd { return send(true) })
+		m.onlyY("switch")
+		return cmd
 	}
 	return send(false)
 }

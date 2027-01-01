@@ -90,7 +90,7 @@ const (
 
 // item is one selectable row in the overview.
 type item struct {
-	section   string // "inbox" (Needs you) | "board" (Projects)
+	section   string // "inbox" (Needs you) | "review" (Review) | "board" (Projects)
 	ref       string // workspace ref
 	projectID string
 	project   string
@@ -277,8 +277,8 @@ type Model struct {
 	confirmText    string
 	confirmFn      func() tea.Cmd // nil with confirmLines: a refusal any key closes
 	confirmLines   []string       // above the question (w's dry run)
-	confirmYesOnly bool           // Enter cancels a purge
-	confirmFoot    string         // under the question: the keys, when the block names its own
+	confirmYesOnly bool           // enter cancels: set through onlyY
+	confirmFoot    string         // under the question: its keys, always (confirmFootOf)
 	// confirmAlt: a second answer to the question, F ("all 3 (--force)" for
 	// the marked workspaces); confirmAltText is what the question says
 	// after [y/N].
@@ -1008,10 +1008,9 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 		if m.mode != inputNone {
 			return flash("confirmation ready – press the key again", false), true
 		}
-		cmd := m.confirm(msg.label, msg.fn)
+		cmd := m.confirm(msg.label, msg.verb, msg.fn)
 		if msg.yesOnly {
-			m.confirmYesOnly = true
-			m.confirmFoot = sBold.Render("y") + sDim.Render("   esc cancel · enter does not confirm")
+			m.onlyY(msg.verb)
 		}
 		return cmd, true
 
@@ -1022,10 +1021,9 @@ func (m *Model) updateSession(msg tea.Msg) (tea.Cmd, bool) {
 		if m.plan != nil {
 			m.plan.asked = msg.asked
 		}
-		cmd := m.confirm(msg.label, msg.fn)
+		cmd := m.confirm(msg.label, msg.verb, msg.fn)
 		if msg.yesOnly {
-			m.confirmYesOnly = true
-			m.confirmFoot = sBold.Render("y") + sDim.Render("   esc cancel · enter does not confirm")
+			m.onlyY(msg.verb)
 		}
 		return cmd, true
 
@@ -1462,6 +1460,29 @@ func waiting(entries []api.InboxEntry) []api.InboxEntry {
 	return out
 }
 
+// isProposal is an entry that asks for a look, not for an answer: an
+// agent's pull request proposal or its proposal of a new workspace. They
+// stand in Review, and Needs you does not count them.
+func isProposal(e api.InboxEntry) bool {
+	return e.Review != nil && (e.Review.Kind == api.ReviewPRProposed || e.Review.Kind == api.ReviewWorkspaceProposed)
+}
+
+// needsYouCount is how many inbox entries wait for the person to answer.
+func (m *Model) needsYouCount() int {
+	return len(m.inbox) - m.reviewCount()
+}
+
+// reviewCount is how many proposals wait in Review.
+func (m *Model) reviewCount() int {
+	n := 0
+	for _, e := range m.inbox {
+		if isProposal(e) {
+			n++
+		}
+	}
+	return n
+}
+
 // proposalOf is the agent's pull request proposal for a workspace, if one
 // waits.
 func (m *Model) proposalOf(ref string) *api.InboxEntry {
@@ -1473,8 +1494,8 @@ func (m *Model) proposalOf(ref string) *api.InboxEntry {
 	return nil
 }
 
-// rebuild recomputes the rows, keeping the selection: Needs you, then
-// Projects with a line per project and, unless it is folded, its
+// rebuild recomputes the rows, keeping the selection: Needs you, Review,
+// then Projects with a line per project and, unless it is folded, its
 // workspaces.
 func (m *Model) rebuild() {
 	m.pruneMarks()
@@ -1485,7 +1506,8 @@ func (m *Model) rebuild() {
 	m.rebuildBoardFocus()
 }
 
-// rebuildRows builds the sidebar's rows: the inbox, then the projects.
+// rebuildRows builds the sidebar's rows: what needs you, the proposals in
+// Review, then the projects.
 func (m *Model) rebuildRows() []item {
 	rows := map[string]api.BoardRow{}
 	for _, r := range m.status.Rows {
@@ -1493,7 +1515,12 @@ func (m *Model) rebuildRows() []item {
 	}
 	var items []item
 	planners := m.plannerGroups(rows)
+	var review []item
 	for i := range m.inbox {
+		if isProposal(m.inbox[i]) {
+			review = append(review, m.inboxItem(i, rows))
+			continue
+		}
 		if g := planners.of(i); g != nil {
 			if g.index[0] != i {
 				continue // it stands under the group's line
@@ -1503,6 +1530,7 @@ func (m *Model) rebuildRows() []item {
 		}
 		items = append(items, m.inboxItem(i, rows))
 	}
+	items = append(items, review...)
 	tree, nested := treeRows(m.status.Rows)
 	byProject := map[string][]api.BoardRow{}
 	for _, r := range tree {
@@ -1542,7 +1570,8 @@ func (m *Model) rebuildRows() []item {
 	return items
 }
 
-// inboxItem is the row of m.inbox[i] in Needs you.
+// inboxItem is the row of m.inbox[i] in Needs you, or in Review for a
+// proposal.
 func (m *Model) inboxItem(i int, rows map[string]api.BoardRow) item {
 	e := m.inbox[i]
 	r := rows[e.Workspace]
@@ -1552,10 +1581,10 @@ func (m *Model) inboxItem(i int, rows map[string]api.BoardRow) item {
 		it.ws.Name = cmp.Or(it.ws.Name, "main")
 	}
 	if e.Review != nil && e.Review.Kind == api.ReviewPRProposed {
-		it.proposal, it.setup, it.failure = e.Review, false, failureOf(&m.inbox[i])
+		it.section, it.proposal, it.setup, it.failure = "review", e.Review, false, failureOf(&m.inbox[i])
 	}
 	if e.Review != nil && e.Review.Kind == api.ReviewWorkspaceProposed {
-		it.wsProposal, it.setup = e.Review, false
+		it.section, it.wsProposal, it.setup = "review", e.Review, false
 	}
 	return it
 }
@@ -1605,7 +1634,7 @@ func (m *Model) rebuildSelection(items []item) bool {
 			}
 		}
 	}
-	if m.sel < 0 && prevSection == "inbox" {
+	if m.sel < 0 && (prevSection == "inbox" || prevSection == "review") {
 		// The selected entry left the inbox (answered, reclaimed, handed
 		// off, decided by a policy): stay with the workspace, so the next
 		// key never acts on an entry that slid under the cursor.
@@ -2143,7 +2172,7 @@ func (m *Model) sessionKey(key string) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "y":
-		return m, flash("no workspace proposal here – y starts one selected in Needs you or on its planner's row", true)
+		return m, flash("no workspace proposal here – y starts one selected in Review or on its planner's row", true)
 	case "a", "A", "x":
 		return m, m.decideKey(key, it)
 	case "i":
@@ -2196,7 +2225,7 @@ func (m *Model) decideKey(key string, it item) tea.Cmd {
 			err := m.call(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: decision, Confirm: confirm}, nil)
 			if why, ok := isConfirm(err); ok && !confirm {
 				// Leaving plan mode for auto: ask, then send again.
-				return confirmMsg{label: why + " – go ahead?", fn: func() tea.Cmd { return decide(true) }, yesOnly: true}
+				return confirmMsg{label: why + " – go ahead?", verb: "go ahead", fn: func() tea.Cmd { return decide(true) }, yesOnly: true}
 			}
 			if err != nil {
 				return flashMsg{err.Error(), true}
@@ -2220,7 +2249,7 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 	case "p":
 		switch {
 		case sess != nil && sess.State == attention.External:
-			return flash("handed off to the terminal – R takes it back into sulky first", true)
+			return flash("handed off to your terminal – R reclaims it first", true)
 		case active:
 			return m.startInput(inputPrompt, it, "")
 		case it.ws.State == store.WSError && !startFailed(it.ws):
@@ -2232,7 +2261,7 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 	case "Z":
 		switch {
 		case sess != nil && sess.State == attention.External:
-			return flash("handed off to the terminal – R takes it back into sulky first", true)
+			return flash("handed off to your terminal – R reclaims it first", true)
 		case !active:
 			return flash("Z needs a running agent – p starts it", true)
 		case busy(sess):
@@ -2270,14 +2299,18 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 		if !active {
 			label, done = "dismiss the ended run in "+title+"?", "dismissed the run in "+title
 		}
-		return m.confirm(label, func() tea.Cmd {
+		verb := "stop"
+		if !active {
+			verb = "dismiss"
+		}
+		return m.confirm(label, verb, func() tea.Cmd {
 			return m.action(done, api.MSessionStop, api.Target{Session: sess.ID})
 		})
 	case "H":
 		if sess == nil {
 			return nil
 		}
-		return m.confirm("hand off "+wsTitle(it.ws)+" to the terminal (waits for the turn)?", func() tea.Cmd {
+		return m.confirm("hand off "+wsTitle(it.ws)+" to the terminal (waits for the turn)?", "hand off", func() tea.Cmd {
 			return func() tea.Msg {
 				var res supervisor.HandoffResult
 				if err := m.call(api.MSessionHandoff, api.Target{Session: sess.ID}, &res); err != nil {
@@ -2301,7 +2334,7 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 			if err := m.call(api.MSessionReclaim, api.Target{Session: sess.ID}, &res); err != nil {
 				return flashMsg{err.Error(), true}
 			}
-			return reclaimedMsg{sess.ID, "took " + wsTitle(it.ws) + " back"}
+			return reclaimedMsg{sess.ID, "reclaimed " + wsTitle(it.ws)}
 		}
 	}
 	return nil
@@ -2399,7 +2432,7 @@ func (m *Model) pushKey(it item) tea.Cmd {
 		label = "open the proposed pull request “" + trunc(p.Review.Title, 50) + "”" + draft + " (push " + cmp.Or(strings.Join(names, ", "), title) + ")?"
 		running = "opening pull request “" + trunc(p.Review.Title, 50) + "”…"
 	}
-	cmd := m.confirm(label, func() tea.Cmd {
+	cmd := m.confirm(label, "push", func() tea.Cmd {
 		// The push and the forge call take seconds: the status line says
 		// so until the answer comes, and P or x meanwhile only say so too.
 		if m.openingPR == nil {
@@ -2427,8 +2460,7 @@ func (m *Model) pushKey(it item) tea.Cmd {
 			return prDoneMsg{ref, "PR: " + strings.Join(parts, "  "), err != nil}
 		}
 	})
-	m.confirmYesOnly = true
-	m.confirmFoot = sBold.Render("y push") + sDim.Render("   esc cancel · enter does not confirm")
+	m.onlyY("push")
 	return cmd
 }
 
@@ -2484,7 +2516,7 @@ func (m *Model) cleanUp(it item) tea.Cmd {
 		label += ", stopping its agent"
 	}
 	ref := it.ref
-	cmd := m.confirm(label+"?", func() tea.Cmd {
+	cmd := m.confirm(label+"?", "clean up", func() tea.Cmd {
 		return func() tea.Msg {
 			var res api.WorkspaceArchiveResult
 			if err := m.call(api.MWorkspaceArchive, api.WorkspaceArchiveParams{Workspace: ref, DeleteBranch: true, Stop: true}, &res); err != nil {
@@ -2503,8 +2535,7 @@ func (m *Model) cleanUp(it item) tea.Cmd {
 			return flashMsg{text, strings.HasPrefix(res.Teardown, "failed") || res.Teardown == "timed out"}
 		}
 	})
-	m.confirmYesOnly = true
-	m.confirmFoot = sBold.Render("y clean up") + sDim.Render("   esc cancel · enter does not confirm")
+	m.onlyY("clean up")
 	return cmd
 }
 
@@ -2736,18 +2767,41 @@ func (m *Model) resizeComposer() {
 	m.ta.SetHeight(clamp(lines, 1, composerMaxLines))
 }
 
-func (m *Model) confirm(text string, fn func() tea.Cmd) tea.Cmd {
+// confirmFootOf is the one foot line under every question: the keys that
+// answer it and what they do, in one of two forms so the person never has
+// to guess whether enter is enough. Only y confirms what cannot be undone
+// or what lets the agent act without asking.
+func confirmFootOf(verb string, yesOnly bool) string {
+	if yesOnly {
+		return sBold.Render("y "+verb) + sDim.Render("   esc cancel · enter does not confirm")
+	}
+	return sBold.Render("y/enter "+verb) + sDim.Render("   esc cancel")
+}
+
+// confirm asks a question in the footer; verb is what y (and enter) do,
+// worded for the foot line.
+func (m *Model) confirm(text, verb string, fn func() tea.Cmd) tea.Cmd {
 	m.mode, m.confirmText, m.confirmFn, m.confirmLines = inputConfirm, text, fn, nil
-	m.confirmYesOnly, m.confirmAlt, m.confirmAltText, m.confirmFoot = false, nil, "", ""
+	m.confirmYesOnly, m.confirmAlt, m.confirmAltText, m.confirmFoot = false, nil, "", confirmFootOf(verb, false)
 	return nil
 }
 
 // confirmBlock asks with lines above the question (w's dry run); fn nil:
-// a refusal, which any key closes.
-func (m *Model) confirmBlock(lines []string, question string, fn func() tea.Cmd) tea.Cmd {
+// a refusal, which any key closes and which has no foot.
+func (m *Model) confirmBlock(lines []string, question, verb string, fn func() tea.Cmd) tea.Cmd {
 	m.mode, m.confirmText, m.confirmFn, m.confirmLines = inputConfirm, question, fn, lines
 	m.confirmYesOnly, m.confirmAlt, m.confirmAltText, m.confirmFoot = false, nil, "", ""
+	if fn != nil {
+		m.confirmFoot = confirmFootOf(verb, false)
+	}
 	return nil
+}
+
+// onlyY turns the question just asked into a y-only one: enter cancels and
+// the foot says so.
+func (m *Model) onlyY(verb string) {
+	m.confirmYesOnly = true
+	m.confirmFoot = confirmFootOf(verb, true)
 }
 
 type commandsMsg struct {
@@ -3142,7 +3196,7 @@ func (m *Model) send(it item, d draft) tea.Cmd {
 			return flashMsg{ok, false}
 		}
 	case s != nil && s.State == attention.External:
-		return func() tea.Msg { return failed("handed off to the terminal – R takes it back into sulky first") }
+		return func() tea.Msg { return failed("handed off to your terminal – R reclaims it first") }
 	case it.ws.StartPending:
 		return func() tea.Msg { return failed(pendingWords(title)) }
 	case s != nil && s.State == attention.Error:
@@ -3276,7 +3330,7 @@ func (m *Model) cycleStop(sessionID, ref string, v api.SessionOptionsResult, hav
 				var res api.SessionConfigureResult
 				err := m.call(api.MSessionConfigure, api.SessionConfigureParams{Target: api.Target{Session: sessionID}, Stop: next.ID, Confirm: confirm}, &res)
 				if why, ok := isConfirm(err); ok && !confirm {
-					return confirmMsg{label: why + " – switch to " + next.Name + "?", fn: func() tea.Cmd { return send(true) }, yesOnly: true}
+					return confirmMsg{label: why + " – switch to " + next.Name + "?", verb: "switch", fn: func() tea.Cmd { return send(true) }, yesOnly: true}
 				}
 				if err != nil {
 					return flashMsg{err.Error(), true}

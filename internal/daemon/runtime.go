@@ -1037,22 +1037,22 @@ func (d *Daemon) archiveChecks(w store.Workspace, opt *workspace.ArchiveOptions)
 func sessionCheck(s store.Session, stop bool) workspace.ArchiveCheck {
 	switch {
 	case s.Driver == "external" || s.State == attention.External:
-		return workspace.ArchiveCheck{Kind: "session", Reason: fmt.Sprintf("session %s is handed off to your terminal – reclaim it first", s.ID),
+		return workspace.ArchiveCheck{Kind: "session", Reason: "handed off to your terminal – reclaim it first",
 			Message: msg.New(msg.HandedOff, "session", s.ID)}
 	case s.State == attention.NeedsApproval:
-		return workspace.ArchiveCheck{Kind: "session", Reason: fmt.Sprintf("session %s waits for an approval – answer it first", s.ID),
+		return workspace.ArchiveCheck{Kind: "session", Reason: "an approval waits – answer it first",
 			Message: msg.New(msg.ApprovalOpen, "session", s.ID)}
 	}
 	c := workspace.ArchiveCheck{Kind: "stop", OK: stop, MidTurn: midTurn(s.State)}
 	switch {
 	case !stop:
-		c.Reason = fmt.Sprintf("session %s is still active (%s) – stop it first, or archive with --stop", s.ID, s.State)
+		c.Reason = fmt.Sprintf("the agent is still active (%s) – stop it first, or archive with --stop", s.State)
 		c.Message = msg.New(msg.SessionActive, "session", s.ID, "state", s.State)
 	case c.MidTurn:
-		c.Reason = fmt.Sprintf("session %s is working – archive stops it mid-turn, the turn ends unfinished", s.ID)
+		c.Reason = "agent working – stops mid-turn, the turn ends unfinished"
 		c.Message = msg.New(msg.AgentStopsMidTurn, "session", s.ID)
 	default:
-		c.Reason = fmt.Sprintf("session %s waits for you – archive stops it", s.ID)
+		c.Reason = "agent waits for you – stops when you archive"
 		c.Message = msg.New(msg.AgentStops, "session", s.ID)
 	}
 	return c

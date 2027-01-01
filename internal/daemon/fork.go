@@ -120,7 +120,7 @@ func (d *Daemon) rewindFilesOnly(ctx context.Context, wsID string, src store.Ses
 	if s, err := d.store.LatestSession(wsID); err == nil && s.EndedAt == 0 &&
 		(midTurn(s.State) || s.State == attention.NeedsApproval || d.sup.Busy(s.ID)) {
 		// Cancelling lifts it, confirm cannot: no CodeConfirm.
-		return &api.Error{Code: api.CodeApp, Message: fmt.Sprintf("session %s is in a turn – cancel it first, the agent could write while the files go back", s.ID)}
+		return &api.Error{Code: api.CodeApp, Message: fmt.Sprintf("run %s is in a turn – cancel it first, the agent could write while the files go back", s.ID)}
 	}
 	return d.rewindFilesLocked(ws, src, to, target, out)
 }

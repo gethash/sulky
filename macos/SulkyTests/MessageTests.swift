@@ -14,9 +14,9 @@ struct MessageTests {
         #expect(Message(id: "ended_with_system", args: ["event": "logout"]).text == "ended when you logged out")
         #expect(Message(id: "setup_failed", args: ["command": "npm ci", "exit": "1"]).text == "npm ci exited 1")
         #expect(Message(id: "session_in_use", args: ["harness": "codex", "fix": "codex app-server daemon stop"]).text
-            == "codex still has this session open in another client – quit it, then reclaim again (or run codex app-server daemon stop)")
+            == "codex still has this conversation open in another client – quit it, then reclaim again (or run codex app-server daemon stop)")
         #expect(Message(id: "session_in_use", args: ["harness": "codex"]).text
-            == "codex still has this session open in another client – quit it, then reclaim again")
+            == "codex still has this conversation open in another client – quit it, then reclaim again")
         #expect(said(nil, else: "setup failed (exit 1)") == "setup failed (exit 1)")
         // an id this build does not know: the daemon's English text
         #expect(Message(id: "from_the_future").text == nil)

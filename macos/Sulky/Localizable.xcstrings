@@ -1625,14 +1625,14 @@
         }
       }
     },
-    "%@ still has this session open in another client – quit it, then reclaim again": {
+    "%@ still has this conversation open in another client – quit it, then reclaim again": {
       "comment": "Reclaim refused: the harness's own command line tool, app or IDE extension still holds the session",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat diese Session noch in einem anderen Client offen – beende ihn und hole sie dann erneut zurück"
+            "value": "%@ hat dieses Gespräch noch in einem anderen Client offen – beende ihn und hole es dann erneut zurück"
           }
         }
       }
@@ -10254,7 +10254,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeder wie einzeln archiviert: Agents und Terminals stoppen, Teardown läuft, die Worktrees verschwinden und geben ihre Ports frei. Die Unterhaltungen bleiben."
+            "value": "Jeder wie einzeln archiviert: Agenten und Terminals stoppen, Teardown läuft, die Worktrees verschwinden und geben ihre Ports frei. Die Gespräche bleiben."
           }
         }
       }
@@ -11898,14 +11898,14 @@
         }
       }
     },
-    "Its sessions, turn history and snapshots go for good; its branches and their commits stay.": {
+    "Its conversations, turn history and snapshots go for good; its branches and their commits stay.": {
       "comment": "Prune sheet: the alert's purge line, what goes, one archive",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seine Sitzungen, der Turn-Verlauf und die Snapshots sind für immer weg; sein Branch und dessen Commits bleiben."
+            "value": "Seine Gespräche, der Turn-Verlauf und die Snapshots sind für immer weg; sein Branch und dessen Commits bleiben."
           }
         }
       }
@@ -12393,13 +12393,13 @@
         }
       }
     },
-    "Listening · %@ · ⇧⌘D stops · Esc discards": {
+    "Listening · %@ · ⇧⌘D stops · ↩ stops and sends · Esc discards": {
       "comment": "Composer hints while dictating",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hört zu · %@ · ⇧⌘D stoppt · Esc verwirft"
+            "value": "Hört zu · %@ · ⇧⌘D stoppt · ↩ stoppt und sendet · Esc verwirft"
           }
         }
       }
@@ -15579,18 +15579,6 @@
         }
       }
     },
-    "Project Detail": {
-      "comment": "Sidebar tree: a project's menu, the project's Board",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projektdetail"
-          }
-        }
-      }
-    },
     "Project's stop": {
       "comment": "New workspace: the stop of the project",
       "extractionState": "manual",
@@ -17335,7 +17323,7 @@
       }
     },
     "Replace Key": {
-      "comment": "Settings › Harnesses: sheet button when a key is already stored on the daemon's machine",
+      "comment": "Settings › Harnesses: sheet button when a key is already stored",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -17347,7 +17335,7 @@
       }
     },
     "Replace Key…": {
-      "comment": "Settings › Harnesses: a key is stored on the daemon's machine",
+      "comment": "Settings › Harnesses: a key is stored",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -21485,14 +21473,14 @@
         }
       }
     },
-    "Their sessions, turn history and snapshots go for good; branches and their commits stay.": {
+    "Their conversations, turn history and snapshots go for good; branches and their commits stay.": {
       "comment": "Prune sheet: the alert's purge line, what goes",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihre Sitzungen, der Turn-Verlauf und die Snapshots sind für immer weg; Branches und ihre Commits bleiben."
+            "value": "Ihre Gespräche, der Turn-Verlauf und die Snapshots sind für immer weg; Branches und ihre Commits bleiben."
           }
         }
       }
@@ -21649,26 +21637,26 @@
         }
       }
     },
-    "This permanently removes each archived workspace’s sessions, turn history and snapshots. Their branches and the commits on them stay.": {
+    "This permanently removes each archived workspace’s conversations, turn history and snapshots. Their branches and the commits on them stay.": {
       "comment": "Purge N Histories sheet describes what is removed",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Damit löschst du die Sitzungen, den Turn-Verlauf und die Snapshots jedes archivierten Workspace endgültig. Ihre Branches und deren Commits bleiben erhalten."
+            "value": "Damit löschst du die Gespräche, den Turn-Verlauf und die Snapshots jedes archivierten Workspace endgültig. Ihre Branches und deren Commits bleiben erhalten."
           }
         }
       }
     },
-    "This permanently removes the archived workspace’s sessions, turn history, and snapshots. Its branches and the commits on them stay.": {
+    "This permanently removes the archived workspace’s conversations, turn history and snapshots. Its branches and the commits on them stay.": {
       "comment": "Purge history sheet describes what is removed",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Damit löschst du die Sitzungen, den Turn-Verlauf und die Snapshots des archivierten Workspace endgültig. Seine Branches und deren Commits bleiben erhalten."
+            "value": "Damit löschst du die Gespräche, den Turn-Verlauf und die Snapshots des archivierten Workspace endgültig. Seine Branches und deren Commits bleiben erhalten."
           }
         }
       }
@@ -31792,14 +31780,14 @@
         }
       }
     },
-    "removes their sessions, turn history and snapshots for good; branches and their commits stay": {
+    "removes their conversations, turn history and snapshots for good; branches and their commits stay": {
       "comment": "Prune sheet: what the purge removes",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "löscht ihre Sitzungen, den Turn-Verlauf und die Snapshots für immer; Branches und ihre Commits bleiben"
+            "value": "löscht ihre Gespräche, den Turn-Verlauf und die Snapshots für immer; Branches und ihre Commits bleiben"
           }
         }
       }
