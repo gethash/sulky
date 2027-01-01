@@ -689,7 +689,7 @@ func (s gitSection) facts() string {
 	return strings.Join(parts, " · ")
 }
 
-// gitPairLine is one overlap: "facet-panel ↔ tax-discount ·
+// gitPairLine is one overlap: "search-ui ↔ cart-tax ·
 // web · src/cart/tax.ts · same lines 18–24".
 func gitPairLine(p gitPair, projectID string) string {
 	lines := "different lines – likely merges cleanly"

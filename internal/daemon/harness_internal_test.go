@@ -281,3 +281,14 @@ func BenchmarkHarnessOptionsDelta(b *testing.B) {
 		}
 	}
 }
+
+// TestSortHarnesses: the pickers offer the built-in agents in one order
+// on every client, the person's own after them by name.
+func TestSortHarnesses(t *testing.T) {
+	names := []string{"ghost", "antigravity", "opencode", "aider", "codex", "claude"}
+	sortHarnesses(names)
+	want := []string{"claude", "codex", "opencode", "antigravity", "aider", "ghost"}
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("order %v, want %v", names, want)
+	}
+}

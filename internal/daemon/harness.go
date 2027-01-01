@@ -33,7 +33,7 @@ func (d *Daemon) registerHarness() {
 		for n := range cfg.Harness {
 			names = append(names, n)
 		}
-		sort.Strings(names)
+		sortHarnesses(names)
 		var out []api.HarnessInfo
 		for _, n := range names {
 			out = append(out, d.harnessInfo(n))
@@ -197,6 +197,26 @@ func (d *Daemon) accountUsage(ctx context.Context, c *api.Conn, p json.RawMessag
 // silentSince: a harness without plan windows is named silent when it ran
 // this recently.
 const silentSince = 30 * 24 * time.Hour
+
+// harnessOrder is the order every picker offers the agents in: the
+// built-in harnesses as the person meets them, then their own by name
+// (by name alone, Antigravity CLI would come first).
+var harnessOrder = map[string]int{"claude": 0, "codex": 1, "opencode": 2, "antigravity": 3}
+
+// sortHarnesses puts harness names in harness.list's order.
+func sortHarnesses(names []string) {
+	sort.Slice(names, func(i, j int) bool {
+		a, aok := harnessOrder[names[i]]
+		b, bok := harnessOrder[names[j]]
+		switch {
+		case aok && bok:
+			return a < b
+		case aok != bok:
+			return aok
+		}
+		return names[i] < names[j]
+	})
+}
 
 // accountOrder: the built-in subscriptions first, in this order; the rest
 // by name (config.toml's order is not kept).
