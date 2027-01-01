@@ -37,11 +37,12 @@ extension Fixtures {
     /// its inbox entry. The selected workspace is another one, so the
     /// window reads the board, not the main window's session.
     @MainActor static func planApp(harness: String = "claude", modelName: String = "Opus 5.5", state: String = SessionState.needsApproval,
-                                   plan: LastPlan, approval: Approval? = nil) -> AppModel {
+                                   plan: LastPlan, tasks: [PlanEntry] = [], approval: Approval? = nil) -> AppModel {
         var status = Fixtures.status
         let i = status.rows.firstIndex { $0.ref == "shop/checkout-v2" }!
         var s = Fixtures.session("s1", state: state, since: Fixtures.ago(state == SessionState.running ? 14 : 120), harness: harness, model: modelName)
         s.lastPlan = plan
+        s.plan = tasks
         status.rows[i].session = s
         status.rows[i].approvals = approval.map { [$0] } ?? []
         var inbox = Fixtures.needs
@@ -142,12 +143,10 @@ extension Scenes {
             let m = Fixtures.planApp(plan: open, approval: Fixtures.planApproval)
             return AnyView(PlanReaderContent(reader: PlanReaderModel.staged(ref: "shop/checkout-v2", app: m, plan: open)).environment(m))
         },
-        GalleryScene(id: "409-plan-line", source: .board, title: "The plan line as the transcript row has it, with Read Plan; the checklist alone above the cards", width: 760) {
-            let plan = PlanList(entries: [], markdown: Fixtures.boardPlan, outcome: "approved 14:02", read: {})
-            let running = PlanList(entries: Fixtures.plan)
+        GalleryScene(id: "409-plan-line", source: .board, title: "The plan line as the transcript row has it, with Read Plan", width: 760) {
+            let plan = PlanList(markdown: Fixtures.boardPlan, outcome: "approved 14:02", read: {})
             return AnyView(VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading) { Caption("Decided: the row at the end of its turn"); plan }
-                VStack(alignment: .leading) { Caption("A turn runs: only the live checklist is pinned"); running }
             }.padding(24).frame(width: 760, alignment: .leading))
         },
         GalleryScene(id: "409-plan-card", source: .board, title: "Approve plan: Read Plan on the card", width: 900) {

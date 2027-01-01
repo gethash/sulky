@@ -238,7 +238,7 @@ struct TranscriptBlockView: View {
             EmptyView()
         case .plan(let item, let trail):
             // The plan line: a node on the turn's spine, folding open in place.
-            PlanList(entries: [], markdown: item.markdown, outcome: item.outcome,
+            PlanList(markdown: item.markdown, outcome: item.outcome,
                      read: item.canRead && readPlan != nil ? { readPlan?(()) } : nil)
                 .spineBelow(trail)
                 .joinedOnTrail(trail)

@@ -290,13 +290,12 @@ struct CommandRegistryTests {
                 == String(localized: "the agent switched to \(StopRing.word(StopID.edits)) after you approved the plan"))
     }
 
-    /// The pinned plan: six entries from just before the first open one,
-    /// then “+N more”.
-    @Test func testPlanListWindow() {
-        let r = PlanList.rows(Fixtures.plan)
-        #expect(r.shown.count == 6 && r.more == 2)
-        #expect(r.shown.first?.content == Fixtures.plan[2].content)
-        #expect(PlanList.rows(Array(Fixtures.plan.prefix(3))).more == 0)
+    /// The checklist's numbers: Fixtures.plan has three entries done, one in
+    /// progress and four to do (board 414).
+    @Test func testTaskProgress() {
+        let p = TaskProgress(Fixtures.plan)
+        #expect(p.done == 3 && p.total == 8 && p.step == 4 && p.currentContent == Fixtures.plan[3].content)
+        #expect(TaskProgress(Array(Fixtures.plan.prefix(3))).allDone, "the last entry is not hidden once all are done")
     }
 
     /// ⇧⌘E focuses the files sidebar's tree, ⌘P and ⇧⌘F work whenever a

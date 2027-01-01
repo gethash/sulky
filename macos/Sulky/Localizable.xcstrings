@@ -2361,6 +2361,18 @@
         }
       }
     },
+    "%@, %@, %lld of %lld tasks done": {
+      "comment": "Sidebar tree for VoiceOver: a running workspace's state word, its age and how many checklist entries are done",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@, %lld von %lld Aufgaben erledigt"
+          }
+        }
+      }
+    },
     "%@, %@, in %@": {
       "comment": "Sidebar tree for VoiceOver: a workspace, its state and its project",
       "extractionState": "manual",
@@ -5676,7 +5688,7 @@
       }
     },
     "+%lld more": {
-      "comment": "Plan list: entries not shown",
+      "comment": "Outline: headings left out after the first 8",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -18976,6 +18988,18 @@
         }
       }
     },
+    "Show Tasks": {
+      "comment": "Menu: the Tasks chip's popover (⌃⌘L)",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben anzeigen"
+          }
+        }
+      }
+    },
     "Show Terminal": {
       "comment": "Menu",
       "extractionState": "manual",
@@ -20497,6 +20521,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auftrag: %@"
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "comment": "The agent's checklist: the header chip, its popover and the workspace card",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben"
+          }
+        }
+      }
+    },
+    "Tasks, %lld of %lld done": {
+      "comment": "Header chip for VoiceOver: the checklist's progress",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben, %lld von %lld erledigt"
           }
         }
       }
@@ -24035,6 +24083,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "voraus · leer um %@"
+          }
+        }
+      }
+    },
+    "all %lld done": {
+      "comment": "Tasks: every entry of the checklist is done",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alle %lld erledigt"
           }
         }
       }
@@ -30420,6 +30480,18 @@
         }
       }
     },
+    "opens the tasks list": {
+      "comment": "Header chip for VoiceOver: the Tasks chip opens the checklist",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "öffnet die Aufgabenliste"
+          }
+        }
+      }
+    },
     "optional · for a private server": {
       "comment": "Settings › Notifications: the ntfy token field's prompt",
       "extractionState": "manual",
@@ -33160,6 +33232,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "bleibt im Plan-Modus"
+          }
+        }
+      }
+    },
+    "step %lld of %lld": {
+      "comment": "Activity line: the checklist entry the agent works on, of all of them",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schritt %lld von %lld"
           }
         }
       }

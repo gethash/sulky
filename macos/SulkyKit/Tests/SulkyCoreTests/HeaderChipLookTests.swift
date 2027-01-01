@@ -19,6 +19,18 @@ struct HeaderChipLookTests {
         #expect(live(.plan, HeaderChipFacts(planToApprove: true)))
     }
 
+    /// The checklist's capsule: a turn runs and an entry is still open.
+    @Test func tasksAreLiveWhileATurnRunsWithAnOpenEntry() {
+        func progress(_ statuses: [String]) -> TaskProgress { TaskProgress(statuses.map { PlanEntry(content: "x", status: $0) }) }
+        let open = progress(["completed", "in_progress", "pending"])
+        let done = progress(["completed", "completed"])
+        #expect(!live(.tasks))
+        #expect(live(.tasks, HeaderChipFacts(tasksOpen: HeaderChipLook.tasksOpen(open, turnRunning: true))))
+        #expect(!live(.tasks, HeaderChipFacts(tasksOpen: HeaderChipLook.tasksOpen(open, turnRunning: false))), "after the turn the chip stays, plain")
+        #expect(!live(.tasks, HeaderChipFacts(tasksOpen: HeaderChipLook.tasksOpen(done, turnRunning: true))), "nothing left open")
+        #expect(!live(.tasks, HeaderChipFacts(tasksOpen: HeaderChipLook.tasksOpen(progress([]), turnRunning: true))))
+    }
+
     @Test func runIsLiveWhenRunningOrFailed() {
         #expect(live(.run, HeaderChipFacts(run: .running)))
         #expect(live(.run, HeaderChipFacts(run: .failed)))
@@ -48,7 +60,7 @@ struct HeaderChipLookTests {
         #expect(!HeaderChipLook.showsRule([.folder]))
         #expect(HeaderChipLook.showsRule([.branch, .pr]))
         #expect(HeaderChipLook.showsRule([.plan]), "no identity chip: the rule still follows Agent")
-        #expect(HeaderChipKind.allCases.filter(\.isObject) == [.pr, .plan, .run, .subagents, .started, .startedBy])
+        #expect(HeaderChipKind.allCases.filter(\.isObject) == [.pr, .plan, .tasks, .run, .subagents, .started, .startedBy])
     }
 
     // MARK: The fold

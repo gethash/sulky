@@ -43,6 +43,20 @@ struct WorkspaceFactsTests {
         #expect(onlyAgent.contains(.agent(harness: "Claude Code", model: "Opus", effort: "high", contextPercent: 42)))
     }
 
+    /// The checklist stands after the git facts, before the agent; its open
+    /// entry's words go with it, none once everything is done.
+    @Test func theChecklistStandsBeforeTheAgent() {
+        let plan = [PlanEntry(content: "Write tests", status: "completed"), PlanEntry(content: "Fix the rounding", status: "in_progress"),
+                    PlanEntry(content: "Open the PR", status: "pending")]
+        let quiet = F.Repo(branch: "feature/x", base: "main")
+        let lines = F.lines(F.Input(title: "x", repos: [quiet], agent: agent, plan: plan))
+        #expect(lines.prefix(4) == [.title("x"), .branch("feature/x", base: "main"), .tasks(done: 1, total: 3, current: "Fix the rounding"), .rule])
+        let finished = plan.map { PlanEntry(content: $0.content, status: "completed") }
+        #expect(F.lines(F.Input(title: "x", plan: finished)) == [.title("x"), .tasks(done: 3, total: 3, current: nil)])
+        #expect(!F.lines(F.Input(title: "x", agent: agent)).contains { if case .tasks = $0 { true } else { false } }, "no checklist, no line")
+        #expect(!F.lines(F.Input(title: "x", plan: plan)).contains(.rule), "the rule stands between two blocks only")
+    }
+
     /// A subscription never shows dollars: its turns and time stay, the money goes.
     @Test func subscriptionsShowNoMoney() {
         var a = agent
