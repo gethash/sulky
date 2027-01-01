@@ -459,7 +459,7 @@ func (m *Model) timelineKey(key string) (tea.Cmd, bool) {
 		case !ok:
 			return flash("pick a commit or an edit – t goes to its turn", true), true
 		case e.Attribution == nil:
-			return flash(shortSHA(e.SHA)+" names no sulky session (no Sulky-Session trailer)", true), true
+			return flash(shortSHA(e.SHA)+" names no sulky run (no Sulky-Session trailer)", true), true
 		}
 		return m.goToTurn(e.Attribution), true
 	}

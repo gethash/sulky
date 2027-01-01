@@ -331,8 +331,8 @@ func (m *Model) header() string {
 	switch {
 	case !m.connected:
 		lead += sErr.Render("daemon not reachable – retrying")
-	case len(m.inbox) > 0:
-		lead += sSignal.Render(fmt.Sprintf("needs you %d", len(m.inbox)))
+	case m.needsYouCount() > 0:
+		lead += sSignal.Render(fmt.Sprintf("needs you %d", m.needsYouCount()))
 	default:
 		lead += sOK.Render("nothing waits for you")
 	}
@@ -363,8 +363,8 @@ func (m *Model) footer() string {
 	case m.mode == inputConfirm && len(m.confirmLines) > 0:
 		return m.confirmBlockView()
 	case m.mode == inputConfirm:
-		out := truncate(sAccent.Render(m.confirmText+"  [y/N]"), m.width)
-		if m.confirmFoot != "" { // a y-only confirm names its keys under the question
+		out := truncate(sAccent.Render(m.confirmText), m.width)
+		if m.confirmFoot != "" { // every question names its keys under itself
 			out += "\n" + truncate(m.confirmFoot, m.width)
 		}
 		return out
@@ -812,7 +812,7 @@ func (m *Model) overview(h int) string {
 func (m *Model) listView(w, h int) string {
 	var lines []string
 	selLine, selEnd := 0, 0
-	inboxShown, boardShown := false, false
+	inboxShown, reviewShown, boardShown := false, false, false
 	// Without colors reverse video is gone too: mark the selection with a
 	// gutter instead.
 	gutter := noColor()
@@ -824,8 +824,18 @@ func (m *Model) listView(w, h int) string {
 	marked := len(m.markedProjects()) > 0 && m.view == viewOverview
 	for i, it := range m.items {
 		if it.section == "inbox" && !inboxShown {
-			lines = append(lines, sSection.Render(fmt.Sprintf("Needs you (%d)", len(m.inbox))))
+			lines = append(lines, sSection.Render(fmt.Sprintf("Needs you (%d)", m.needsYouCount())))
 			inboxShown = true
+		}
+		if it.section == "review" && !reviewShown {
+			if inboxShown {
+				lines = append(lines, "")
+			} else {
+				lines = append(lines, sSection.Render("Needs you")+sDim.Render("  nothing waits for you"), "")
+				inboxShown = true
+			}
+			lines = append(lines, sSection.Render(fmt.Sprintf("Review (%d)", m.reviewCount())))
+			reviewShown = true
 		}
 		if it.section == "board" && !boardShown {
 			if inboxShown {
@@ -856,10 +866,10 @@ func (m *Model) listView(w, h int) string {
 			rows = m.archHeadRows(it)
 		case it.archived:
 			rows = m.archivedRows(it, rw)
-		case it.section == "inbox" && it.wsProposal != nil:
+		case it.section == "review" && it.wsProposal != nil:
 			rows = m.wsProposalRows(it, w)
 			selRows = 2
-		case it.section == "inbox":
+		case it.section == "inbox" || it.section == "review":
 			rows = inboxRows(it, rw, m.now())
 			selRows = 2
 		default:
@@ -953,7 +963,7 @@ func entryTitle(title, project, rest string, w int) (string, string) {
 	return truncate(title, max(8, w-lipgloss.Width(meta))), meta
 }
 
-// proposalRows is an agent's pull request proposal in Needs you: the
+// proposalRows is an agent's pull request proposal in Review: the
 // label, the workspace and its age; then the proposed title.
 func proposalRows(it item, w int, now time.Time) []string {
 	rest := ""
@@ -1590,7 +1600,7 @@ func (m *Model) selectionKeys() (keys, nav []string) {
 		keys = slices.Insert(keys, 1, "← fold the group")
 	}
 	nav = []string{hint(scopeAnyView, "?"), k("1")} // first, so a narrow terminal still shows them
-	if len(m.inbox) > 0 {
+	if m.needsYouCount() > 0 {
 		nav = append(nav, k("n"))
 	}
 	if len(m.items) > 0 {

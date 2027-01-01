@@ -338,7 +338,7 @@ func (m *Model) rewind(t rewindTurn, c rewindChoice) tea.Cmd {
 			var res api.SessionForkResult
 			err := m.call(api.MSessionFork, p, &res)
 			if why, ok := isConfirm(err); ok && !confirm {
-				return confirmMsg{label: why, fn: func() tea.Cmd { return send(true) }}
+				return confirmMsg{label: why, verb: "rewind", fn: func() tea.Cmd { return send(true) }}
 			}
 			if err != nil {
 				return flashMsg{err.Error(), true}
@@ -367,7 +367,7 @@ func (m *Model) rewind(t rewindTurn, c rewindChoice) tea.Cmd {
 		what = plural(t.restores, "file")
 	}
 	return m.confirm(fmt.Sprintf("rewind %s to %s? the files as they are now move to %s-before-rewind", what, t.filesTo(), name),
-		func() tea.Cmd { return send(true) })
+		"rewind", func() tea.Cmd { return send(true) })
 }
 
 // filesTo is where the files go back to: "where turn 6 ended", "before

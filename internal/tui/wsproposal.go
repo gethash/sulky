@@ -17,7 +17,7 @@ import (
 
 // Workspace proposals (agent_workspaces = "propose"): a
 // planning agent asks for a new workspace with an agent, a model and a
-// first prompt. The entry waits in Needs you under the planner's
+// first prompt. The entry waits in Review under the planner's
 // workspace until y starts it, m changes its agent, model or mode first, or x
 // declines it with a reason for the agent; on the planner's row in
 // Projects the same keys act on its oldest proposal. A workspace an agent
@@ -355,7 +355,7 @@ func plannerBranch(it item) string {
 	return ""
 }
 
-// wsProposalRows is a workspace proposal in Needs you, like a pull
+// wsProposalRows is a workspace proposal in Review, like a pull
 // request proposal's: the label, the proposed title, the project and the
 // age; then what would start, and its first prompt.
 func (m *Model) wsProposalRows(it item, w int) []string {
@@ -431,7 +431,7 @@ func (m *Model) wsProposalBlocks(it item, w int) []string {
 			}
 			block += sDim.Render(wrap(keys, w))
 		case it.wsProposal == nil && it.section != "board" && i == len(ps)-1:
-			block += sDim.Render(wrap("select it in Needs you, or the planner in Projects: y start · m change · x decline", w))
+			block += sDim.Render(wrap("select it in Review, or the planner in Projects: y start · m change · x decline", w))
 		default:
 			block = strings.TrimSuffix(block, "\n")
 		}

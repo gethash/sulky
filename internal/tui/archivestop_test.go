@@ -22,7 +22,7 @@ func TestArchiveStopsTheAgent(t *testing.T) {
 	if p := r.find(api.MWorkspaceArchiveCheck); len(p) != 1 || !strings.Contains(p[0], `"stop":true`) {
 		t.Fatalf("dry run %v", p)
 	}
-	for _, want := range []string{"! agent working – w stops it mid-turn", "✓ site clean", "stop and archive?  [y/N]"} {
+	for _, want := range []string{"! agent working – w stops it mid-turn", "✓ site clean", "stop and archive?", "y/enter stop and archive   esc cancel"} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("mid-turn confirm misses %q:\n%s", want, foot)
 		}
@@ -53,7 +53,7 @@ func TestArchiveMain(t *testing.T) {
 	openBoard(m, "shop", "shop/main")
 	key(t, m, "w")
 	foot := ansi.Strip(m.footer())
-	for _, want := range []string{"clear the folder conversation in shop?  nothing in the folder is touched:", "stay as they are", "its runs move to archived; your next prompt starts a fresh conversation", "clear?  [y/N]"} {
+	for _, want := range []string{"clear the folder conversation in shop?  nothing in the folder is touched:", "stay as they are", "its runs move to archived; your next prompt starts a fresh conversation", "clear?", "y/enter clear   esc cancel"} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("main confirm misses %q:\n%s", want, foot)
 		}
@@ -95,7 +95,7 @@ func TestMarkAndArchiveMany(t *testing.T) {
 	}
 	foot := ansi.Strip(m.footer())
 	for _, want := range []string{"archive 3 marked workspaces?", "New facet panel", "✓ agent waits – w stops it", "Tax on discounted items", "! site: uncommitted changes",
-		"Coupon endpoint", "sulky/coupon-api landed, deleted", "archive 2, keep Tax on discounted items?  [y/N] · F all 3 (--force)"} {
+		"Coupon endpoint", "sulky/coupon-api landed, deleted", "archive 2, keep Tax on discounted items?  F all 3 (--force)", "y/enter archive   esc cancel"} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("confirm misses %q:\n%s", want, foot)
 		}

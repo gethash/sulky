@@ -110,9 +110,17 @@ func TestPlanPagerConfirmsApprovalsOff(t *testing.T) {
 		t.Fatalf("2 must ask first (mode %v, view %v)", m.mode, m.view)
 	}
 	v := planScreenText(m)
-	if !strings.Contains(v, "approvals off for this workspace – asks to confirm – go ahead?  [y/N]") || !strings.Contains(v, "2 Exit Plan, Auto · y/enter goes ahead · any other key cancels") {
+	if !strings.Contains(v, "approvals off for this workspace – asks to confirm – go ahead?") || !strings.Contains(v, "2 Exit Plan, Auto · y go ahead   esc cancel · enter does not confirm") || strings.Contains(v, "[y/N]") {
 		t.Fatalf("no question:\n%s", v)
 	}
+	if !m.confirmYesOnly {
+		t.Fatal("an option that turns approvals off must be y only")
+	}
+	key(t, m, "enter")
+	if m.mode != inputNone || m.view != viewPlan || len(c.find(api.MApprovalDecide)) != 1 {
+		t.Fatalf("enter must cancel: mode %v, view %v, calls %v", m.mode, m.view, c.find(api.MApprovalDecide))
+	}
+	key(t, m, "2")
 	key(t, m, "n")
 	if m.mode != inputNone || m.view != viewPlan {
 		t.Fatalf("n: mode %v, view %v", m.mode, m.view)

@@ -483,6 +483,7 @@ Tests:
 - `timeline_test.go` – the Timeline's keys, lease and reloads
 - `plan_test.go` – the pager's keys, decisions and read-only states
 - `sendback_test.go` – `b` on a rejected proposal: the pane, the row, the call, the sent state and its refusals
+- `review_test.go` – the Review section: proposals apart from Needs you, the header count, `n` and `tab` over the sections, the confirm foot grammar; the scenes `overview-review` and `overview-review-only`
 - `markdown_test.go` – the renderer (board 911's message, every construct, widths)
 - `perf_test.go` – the render path's benchmarks: a long transcript's frame, streaming chunks, the Markdown renderer, the trail's blocks
 

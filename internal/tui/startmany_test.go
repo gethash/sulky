@@ -22,8 +22,8 @@ func TestStartAll(t *testing.T) {
 		"Coupon tests       OpenCode · Sonnet 5.5 · Plan · API key $   ✓",
 		"Fix cart rounding  Codex · GPT-5.5 Codex · Edits",
 		"Facet docs         Claude Code · Haiku 4.5",
-		"start all 3?  [y/N]",
-		"y start 3",
+		"start all 3?",
+		"y/enter start 3   esc cancel",
 	} {
 		if !strings.Contains(foot, want) {
 			t.Errorf("missing %q:\n%s", want, foot)
@@ -49,7 +49,7 @@ func TestStartAllSkipsWhatCannotStart(t *testing.T) {
 	projectConfig(t, m, func(c *api.ProjectConfig) { c.Approvals = "" })
 	key(t, m, "Y")
 	foot := ansi.Strip(m.footer())
-	if !strings.Contains(foot, "✕ Codex is not installed") || !strings.Contains(foot, "start 2, skip 1?  [y/N]") || !strings.Contains(foot, "y start 2") {
+	if !strings.Contains(foot, "✕ Codex is not installed") || !strings.Contains(foot, "start 2, skip 1?") || !strings.Contains(foot, "y/enter start 2   esc cancel") {
 		t.Fatalf("footer:\n%s", foot)
 	}
 	key(t, m, "y")

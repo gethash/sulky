@@ -830,7 +830,7 @@ func (m *Model) histTurn() tea.Cmd {
 		return flash("pick a commit – t goes to the turn that made it", true)
 	}
 	if c.Attribution == nil {
-		return flash(shortSHA(c.SHA)+" names no sulky session (no Sulky-Session trailer)", true)
+		return flash(shortSHA(c.SHA)+" names no sulky run (no Sulky-Session trailer)", true)
 	}
 	return m.goToTurn(c.Attribution)
 }
@@ -841,7 +841,7 @@ func (m *Model) histTurn() tea.Cmd {
 // turn; the flash names it.
 func (m *Model) goToTurn(a *api.Attribution) tea.Cmd {
 	if a.Unknown {
-		return flash("session "+shortID(a.Session)+" is not known here (another machine's, or purged)", true)
+		return flash("run "+shortID(a.Session)+" is not known here (another machine's, or purged)", true)
 	}
 	title := cmp.Or(a.WorkspaceTitle, a.WorkspaceRef)
 	turn := "its session"
@@ -1685,7 +1685,7 @@ func histMeta(c api.HistoryCommit, session string, now time.Time) string {
 	case a == nil:
 		return c.Author + " · " + age
 	case a.Unknown:
-		return c.Author + " · " + age + " · session " + shortID(a.Session) + ", not known here"
+		return c.Author + " · " + age + " · run " + shortID(a.Session) + ", not known here"
 	}
 	parts := nonEmpty(cmp.Or(a.WorkspaceTitle, a.WorkspaceRef), agentName(a.Harness), age)
 	if a.Turn > 0 {

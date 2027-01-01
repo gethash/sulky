@@ -393,7 +393,7 @@ func TestHistoryKeysAndData(t *testing.T) {
 func TestHistoryTurn(t *testing.T) {
 	m, c := historyModel(t, 120)
 	key(t, m, "j", "j", "t") // the author's commit
-	if m.view != viewDiff || !strings.Contains(m.flash, "no sulky session") {
+	if m.view != viewDiff || !strings.Contains(m.flash, "no sulky run") {
 		t.Fatalf("t on a commit without a session: view %v, %q", m.view, m.flash)
 	}
 	key(t, m, "k", "k", "t")

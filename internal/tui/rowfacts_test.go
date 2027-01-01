@@ -221,7 +221,7 @@ func TestClearFolderConversation(t *testing.T) {
 	pick(m, "board", "shop/main")
 	key(t, m, "w")
 	foot := ansi.Strip(m.footer())
-	for _, want := range []string{"clear the folder conversation in shop?", "clear?  [y/N]"} {
+	for _, want := range []string{"clear the folder conversation in shop?", "clear?", "y/enter clear   esc cancel"} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("confirm misses %q:\n%s", want, foot)
 		}

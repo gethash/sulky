@@ -192,7 +192,7 @@ func TestGitMovedHints(t *testing.T) {
 		across string // the across-every-project scene
 		head   string // that head line's end
 	}{
-		{name: "counted", scene: "git-shop-moved", foot: "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago", state: "branch moved · 2 new", plus: "+36 −7", bad: "New facet panel", order: true, across: "git-all-moved", head: "origin/main moved · 3 new commits"},
+		{name: "counted", scene: "git-shop-moved", foot: "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago", state: "branch moved · 2 new", plus: "+36 −7", bad: "facet-panel", order: true, across: "git-all-moved", head: "origin/main moved · 3 new commits"},
 		{name: "without a count", scene: "git-shop-moved-nocount", foot: "origin/main moved · forge github.com", state: "branch moved", plain: true},
 		{name: "several bases", scene: "git-shop-moved-bases", foot: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit · forge", across: "git-all-moved-bases", head: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit"},
 	} {
@@ -206,7 +206,7 @@ func TestGitMovedHints(t *testing.T) {
 				t.Errorf("origin/main moved stands %d times in the narrowed view:\n%s", n, narrow)
 			}
 			if c.state != "" {
-				row := lineWith(lines, "Round tax per order")
+				row := lineWith(lines, "round-tax")
 				if !strings.Contains(row, c.state) {
 					t.Errorf("row %q", row)
 				}
@@ -224,7 +224,7 @@ func TestGitMovedHints(t *testing.T) {
 			}
 			// The branch that moved ranks with behind, above what is only
 			// ahead.
-			if c.order && strings.Index(narrow, "Round tax per order") > strings.Index(narrow, "New facet panel") {
+			if c.order && strings.Index(narrow, "round-tax") > strings.Index(narrow, "facet-panel") {
 				t.Errorf("rows:\n%s", narrow)
 			}
 			if c.across != "" {

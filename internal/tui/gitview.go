@@ -66,7 +66,7 @@ type gitRow struct {
 	ref, projectID, project string
 	ws                      store.Workspace
 	repo                    store.WorkspaceRepo
-	overlaps                []string // the titles of the workspaces it overlaps
+	overlaps                []string // the names of the workspaces it overlaps
 	orphan                  string   // the folder's path
 	rank                    int
 }
@@ -215,7 +215,7 @@ func (g *gitState) apply(msg gitMsg) {
 			if g.project != "" {
 				s.rows = append(s.rows, gitOrphanRows(l.id, l.name, msg.orphans)...)
 			}
-			s.pairs = gitPairs(s.rows, msg.conflicts, gitTitles(l.workspaces))
+			s.pairs = gitPairs(s.rows, msg.conflicts, gitNames(l.workspaces))
 		}
 		if l.err == "" && len(s.rows) == 0 && g.project == "" {
 			g.empty = append(g.empty, l.name)
@@ -235,11 +235,11 @@ func (g *gitState) apply(msg gitMsg) {
 	}
 }
 
-// gitTitles names each workspace of a project by its ref.
-func gitTitles(wss []store.Workspace) map[string]string {
+// gitNames names each workspace of a project by its ref, with its short name as the app does (ProjectGit), not its title.
+func gitNames(wss []store.Workspace) map[string]string {
 	out := map[string]string{}
 	for _, w := range wss {
-		out[w.Ref()] = wsTitle(w)
+		out[w.Ref()] = w.Name
 	}
 	return out
 }
@@ -247,7 +247,7 @@ func gitTitles(wss []store.Workspace) map[string]string {
 // gitRows are the project's worktree repos, a workspace's repos together,
 // overlaps and behind first, what landed last (the app's ProjectGit.lines).
 func gitRows(projectID, project string, wss []store.Workspace, conflicts map[string][]workspace.Conflict) []gitRow {
-	names := gitTitles(wss)
+	names := gitNames(wss)
 	name := func(ref string) string {
 		if t, ok := names[ref]; ok {
 			return t
@@ -572,7 +572,7 @@ func (c gitCols) row(r gitRow) string {
 			gitCol("folder without workspace", gap, gitPlain) + truncate("orphaned", c.state))
 	}
 	rp := r.repo
-	out := gitCol(wsTitle(r.ws), c.ws, sBold.Render) + gitCol(repo, c.repo, sDim.Render) + gitCol(gitBranchBase(rp, c.branch-1), c.branch, gitPlain) +
+	out := gitCol(r.ws.Name, c.ws, sBold.Render) + gitCol(repo, c.repo, sDim.Render) + gitCol(gitBranchBase(rp, c.branch-1), c.branch, gitPlain) +
 		gitCol(fmt.Sprint(rp.Ahead), c.ahead, gitPlain) + gitCol(fmt.Sprint(rp.BehindOrigin), c.behind, gitPlain)
 	if add, del := fmt.Sprintf("+%d", rp.Added), fmt.Sprintf("−%d", rp.Deleted); (rp.Added > 0 || rp.Deleted > 0) && lipgloss.Width(add+" "+del) < c.changes {
 		out += sOK.Render(add) + " " + sErr.Render(del) + strings.Repeat(" ", c.changes-lipgloss.Width(add+" "+del))
@@ -689,7 +689,7 @@ func (s gitSection) facts() string {
 	return strings.Join(parts, " · ")
 }
 
-// gitPairLine is one overlap: "New facet panel ↔ Tax on discounted items ·
+// gitPairLine is one overlap: "facet-panel ↔ tax-discount ·
 // web · src/cart/tax.ts · same lines 18–24".
 func gitPairLine(p gitPair, projectID string) string {
 	lines := "different lines – likely merges cleanly"

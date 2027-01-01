@@ -1110,7 +1110,7 @@ func (sc scene) profile() colorprofile.Profile {
 
 func pick(m *Model, section, ref string) {
 	for i, it := range m.items {
-		if it.section == section && it.ref == ref && !it.header {
+		if (it.section == section || (section == "inbox" && it.section == "review")) && it.ref == ref && !it.header {
 			m.sel = i
 			return
 		}
@@ -1129,11 +1129,11 @@ func contextOf(t *testing.T, m *Model, used, size, compactedAt int64) {
 	it.session.ContextUsed, it.session.ContextSize, it.session.CompactedAt = used, size, compactedAt
 }
 
-// pickEntry selects an inbox entry by its id (a workspace can list a
+// pickEntry selects an inbox entry (Needs you or Review) by its id (a workspace can list a
 // session and a proposal).
 func pickEntry(m *Model, id string) {
 	for i, it := range m.items {
-		if it.section == "inbox" && it.entryID == id {
+		if (it.section == "inbox" || it.section == "review") && it.entryID == id {
 			m.sel = i
 			return
 		}

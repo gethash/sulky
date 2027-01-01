@@ -158,22 +158,22 @@ func TestGitNarrowed(t *testing.T) {
 	}
 	// Overlaps and behind first, a workspace's repos together, landed
 	// last, then the orphaned folder; the main workspace is not a row.
-	inOrder(t, lines, "Workspace", "New facet panel", "Tax on discounted items", "Round tax per order", "Promo codes", "Fix promo banner", "Coupon endpoint", "tmp-1",
-		"Overlapping changes", "New facet panel ↔ Tax on discounted items", "git checked")
+	inOrder(t, lines, "Workspace", "facet-panel", "cart-tax", "round-tax", "promo", "banner-fix", "coupon-api", "tmp-1",
+		"Overlapping changes", "facet-panel ↔ cart-tax", "git checked")
 	for _, want := range []struct{ row, has string }{
-		{"New facet panel", "sulky/search-ui → main"},
-		{"New facet panel", "#58 draft · checks running"},
-		{"New facet panel", "overlaps Tax on discounted items"},
-		{"Tax on discounted items", "overlaps New facet panel"},
-		{"Coupon endpoint", "#41 merged"},
-		{"Coupon endpoint", "landed – w cleans up"},
-		{"Fix promo banner", "+321 −4"},
-		{"Fix promo banner", "not committed"},
-		{"Promo codes", "not merged"},
-		{"Round tax per order", "ahead"},
+		{"facet-panel", "sulky/search-ui → main"},
+		{"facet-panel", "#58 draft · checks running"},
+		{"facet-panel", "overlaps cart-tax"},
+		{"cart-tax", "overlaps facet-panel"},
+		{"coupon-api", "#41 merged"},
+		{"coupon-api", "landed – w cleans up"},
+		{"banner-fix", "+321 −4"},
+		{"banner-fix", "not committed"},
+		{"promo", "not merged"},
+		{"round-tax", "ahead"},
 		{"tmp-1", "folder without workspace"},
 		{"tmp-1", "orphaned"},
-		{"New facet panel ↔", "web · src/cart/tax.ts · same lines 18–24"},
+		{"facet-panel ↔", "web · src/cart/tax.ts · same lines 18–24"},
 		{"git checked", "git checked 20s ago · next check in 10s or when a turn ends · forge github.com as octo-dev, checked 40s ago"},
 	} {
 		if !strings.Contains(rowLine(lines, want.row), want.has) {
@@ -184,11 +184,11 @@ func TestGitNarrowed(t *testing.T) {
 		t.Error("the main workspace is a row")
 	}
 	// The board's columns at 160: Repo at 26, Branch at 32, Ahead at 59.
-	row := strings.TrimPrefix(rowLine(lines, "Fix promo banner"), "  ")
+	row := strings.TrimPrefix(rowLine(lines, "banner-fix"), "  ")
 	if strings.Index(row, "web") != 26 || strings.Index(row, "sulky/banner-fix") != 32 {
 		t.Errorf("columns %q", row)
 	}
-	if strings.Contains(rowLine(lines, "Promo codes"), "checks") {
+	if strings.Contains(rowLine(lines, "promo"), "checks") {
 		t.Error("a closed pull request shows its checks")
 	}
 
@@ -198,25 +198,25 @@ func TestGitNarrowed(t *testing.T) {
 	if strings.Contains(narrow[1], "Repo") || strings.Contains(narrow[1], "Behind") {
 		t.Errorf("narrow header %q", narrow[1])
 	}
-	inOrder(t, narrow, "Workspace", "New facet panel", "Tax on discounted items", "Round tax per order", "Promo codes", "Fix promo banner", "Coupon endpoint", "tmp-1")
-	if l := rowLine(narrow, "New facet panel"); !strings.Contains(l, "#58 draft") || strings.Contains(l, "checks running") {
+	inOrder(t, narrow, "Workspace", "facet-panel", "cart-tax", "round-tax", "promo", "banner-fix", "coupon-api", "tmp-1")
+	if l := rowLine(narrow, "facet-panel"); !strings.Contains(l, "#58 draft") || strings.Contains(l, "checks running") {
 		t.Errorf("narrow pull request %q", l)
 	}
-	if l := rowLine(narrow, "Coupon endpoint"); !strings.Contains(l, "landed – w cleans up") {
+	if l := rowLine(narrow, "coupon-api"); !strings.Contains(l, "landed – w cleans up") {
 		t.Errorf("narrow state %q", l)
 	}
 
 	// A short terminal: the table scrolls to the selection, the foot
 	// stays.
 	short := checkLines(t, m.gitLines(g, 160, 8), 160, 8)
-	if !strings.HasPrefix(short[7], "git checked") || !strings.Contains(strings.Join(short, "\n"), "> New facet panel") {
+	if !strings.HasPrefix(short[7], "git checked") || !strings.Contains(strings.Join(short, "\n"), "> facet-panel") {
 		t.Fatalf("short:\n%s", strings.Join(short, "\n"))
 	}
 	for range 5 {
 		m.gitKey(g, "j")
 	}
 	short = checkLines(t, m.gitLines(g, 160, 8), 160, 8)
-	if !strings.Contains(strings.Join(short, "\n"), "> Coupon endpoint") {
+	if !strings.Contains(strings.Join(short, "\n"), "> coupon-api") {
 		t.Fatalf("scrolled:\n%s", strings.Join(short, "\n"))
 	}
 }
@@ -231,7 +231,7 @@ func TestGitSelectedReverse(t *testing.T) {
 	lines := m.gitLines(g, 160, 32)
 	checkLines(t, lines, 160, 32)
 	reverse, _, _ := strings.Cut(sSel.Render("x"), "x")
-	if sel := lines[2]; !strings.HasPrefix(sel, reverse) || !strings.HasPrefix(ansi.Strip(sel), "New facet panel") || lipgloss.Width(sel) != 160 {
+	if sel := lines[2]; !strings.HasPrefix(sel, reverse) || !strings.HasPrefix(ansi.Strip(sel), "facet-panel") || lipgloss.Width(sel) != 160 {
 		t.Fatalf("selected row %q", sel)
 	}
 	if strings.Contains(lines[3], reverse) {
@@ -246,20 +246,20 @@ func TestGitAcross(t *testing.T) {
 		orphans: []string{"/h/worktrees/shop/tmp-1"}})
 	for _, w := range []int{160, 100} {
 		lines := checkLines(t, m.gitLines(g, w, 34), w, 34)
-		inOrder(t, lines, "Workspace", "shop · 6 workspaces · 2 overlap · 1 landed", "New facet panel", "Coupon endpoint",
-			"blog · 2 workspaces", "Fix RSS feed dates", "Blog redesign",
-			"infra · 2 workspaces · 1 behind", "Upgrade Terraform", "Move DNS to the new zone",
-			"Overlapping changes · shop", "New facet panel ↔ Tax on discounted items", "git checked")
+		inOrder(t, lines, "Workspace", "shop · 6 workspaces · 2 overlap · 1 landed", "facet-panel", "coupon-api",
+			"blog · 2 workspaces", "rss-fix", "redesign",
+			"infra · 2 workspaces · 1 behind", "tf-upgrade", "dns-cleanup",
+			"Overlapping changes · shop", "facet-panel ↔ cart-tax", "git checked")
 		if lineWith(lines, "tmp-1") != "" {
 			t.Errorf("%d: orphaned folders across every project", w)
 		}
-		if l := rowLine(lines, "Blog redesign"); !strings.HasSuffix(strings.TrimRight(l, " "), "no changes") {
+		if l := rowLine(lines, "redesign"); !strings.HasSuffix(strings.TrimRight(l, " "), "no changes") {
 			t.Errorf("%d: %q", w, l)
 		}
-		if l := rowLine(lines, "Upgrade Terraform"); !strings.HasSuffix(strings.TrimRight(l, " "), "behind") {
+		if l := rowLine(lines, "tf-upgrade"); !strings.HasSuffix(strings.TrimRight(l, " "), "behind") {
 			t.Errorf("%d: %q", w, l)
 		}
-		if l := rowLine(lines, "Move DNS"); !strings.Contains(l, "!7 open") {
+		if l := rowLine(lines, "dns-cleanup"); !strings.Contains(l, "!7 open") {
 			t.Errorf("%d: a GitLab merge request %q", w, l)
 		}
 		if l := lineWith(lines, "docs"); l != "docs: no workspaces with a branch" {
@@ -267,7 +267,7 @@ func TestGitAcross(t *testing.T) {
 		}
 	}
 	lines := checkLines(t, m.gitLines(g, 160, 34), 160, 34)
-	if l := rowLine(lines, "Fix RSS"); !strings.Contains(l, "#12 open · checks passing") {
+	if l := rowLine(lines, "rss-fix"); !strings.Contains(l, "#12 open · checks passing") {
 		t.Errorf("pull request %q", l)
 	}
 	if l, want := lineWith(lines, "git checked"), "git checked 20s ago · forge github.com as octo-dev (shop, blog), checked 40s ago · gitlab.example.com as octo (infra), checked 3m ago"; l != want {

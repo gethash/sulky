@@ -981,6 +981,9 @@ func TestSessionOptionsPicker(t *testing.T) {
 	if m.mode != inputConfirm || len(f.find(api.MSessionConfigure)) != 0 {
 		t.Fatalf("auto must ask first (mode %v, calls %v)", m.mode, f.find(api.MSessionConfigure))
 	}
+	if v := stripANSI(m.render()); !strings.Contains(v, "y switch   esc cancel · enter does not confirm") {
+		t.Fatalf("approvals off is y only:\n%s", v)
+	}
 	key(t, m, "y")
 	if c := lastCall(f, api.MSessionConfigure); !strings.Contains(c, `"mode":"auto"`) || !strings.Contains(c, `"confirm":true`) || strings.Contains(c, "effort") {
 		t.Fatalf("configure after confirm: %q", c)
@@ -1646,7 +1649,7 @@ func TestLandedCleanUp(t *testing.T) {
 	}
 	foot := ansi.Strip(m.footer())
 	for _, want := range []string{"archive Coupon endpoint?  dry run, nothing changed yet:", "✓ agent idle   ✓ site clean",
-		"site: sulky/coupon-api landed in PR #9, sulky deletes it", "archive?  [y/N]"} {
+		"site: sulky/coupon-api landed in PR #9, sulky deletes it", "archive?", "y/enter archive   esc cancel"} {
 		if m.mode != inputConfirm || !strings.Contains(foot, want) {
 			t.Fatalf("confirm misses %q:\n%s", want, foot)
 		}
@@ -1708,7 +1711,7 @@ func TestLandedCleanUp(t *testing.T) {
 	// An agent that waits for you does not refuse: the dry run says w stops
 	// it, and y archives with stop.
 	key(t, m, "w")
-	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "✓ agent waits – w stops it") || !strings.Contains(foot, "archive?  [y/N]") || len(r.find(api.MWorkspaceArchive)) != 0 {
+	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "✓ agent waits – w stops it") || !strings.Contains(foot, "y/enter archive   esc cancel") || len(r.find(api.MWorkspaceArchive)) != 0 {
 		t.Fatalf("w while the agent waits:\n%s", foot)
 	}
 	key(t, m, "y")
