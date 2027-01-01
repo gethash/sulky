@@ -1625,14 +1625,14 @@
         }
       }
     },
-    "%@ still has this session open in another client – quit it, then reclaim again": {
+    "%@ still has this conversation open in another client – quit it, then reclaim again": {
       "comment": "Reclaim refused: the harness's own command line tool, app or IDE extension still holds the session",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat diese Session noch in einem anderen Client offen – beende ihn und hole sie dann erneut zurück"
+            "value": "%@ hat dieses Gespräch noch in einem anderen Client offen – beende ihn und hole es dann erneut zurück"
           }
         }
       }
@@ -15575,18 +15575,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projekt"
-          }
-        }
-      }
-    },
-    "Project Detail": {
-      "comment": "Sidebar tree: a project's menu, the project's Board",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projektdetail"
           }
         }
       }

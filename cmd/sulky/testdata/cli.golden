@@ -435,7 +435,7 @@ workspace web archived
 a fresh web/main starts empty
 
 $ sulky ws archive web/feat
-sulky: session <id> is still active (awaiting_input) – stop it first, or archive with --stop
+sulky: the agent is still active (awaiting_input) – stop it first, or archive with --stop
 [exit 1]
 
 $ sulky s stop web/feat

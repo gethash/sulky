@@ -95,7 +95,8 @@ extension AppModel {
         go(view == .inbox && project != nil ? .board : view, scope: project)
     }
 
-    /// ↩ or a click on a project row, ⌘↓ (Go › Narrow to Project).
+    /// Narrow to Project: ⌘↓ (Go menu) and the project row's menu. A click
+    /// or ↩ on a project row opens its folder instead (`openFolder`).
     func openProjectDetail() {
         guard let id = selectedProjectID else { return }
         narrow(to: id)

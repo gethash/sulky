@@ -347,7 +347,7 @@ type InUseError struct {
 }
 
 func (e *InUseError) Error() string {
-	s := e.Harness + " still has this session open in another client (its command line tool, app or IDE extension) – quit it"
+	s := e.Harness + " still has this conversation open in another client (its command line tool, app or IDE extension) – quit it"
 	if e.Fix != "" {
 		s += ", or run `" + e.Fix + "`"
 	}
