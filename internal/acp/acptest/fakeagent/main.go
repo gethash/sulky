@@ -581,6 +581,7 @@ var keywords = []struct {
 	{has("SHELLWRITE:"), onShellWrite},
 	{has("PERMIT"), onPermit},
 	{has("LONG:"), onLong},
+	{has("MIXED:"), onMixed},
 	{has("TITLE:"), onTitle},
 	{has("CODEXCOMPACT"), onCodexCompact},
 	{has("COMPACT"), onCompact},
@@ -1141,6 +1142,40 @@ func onLong(t *turn) bool {
 	}
 	update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "ldone", "title": "done", "kind": "read", "status": "completed"})
 	chunk(sid, fmt.Sprintf("long %d", n))
+	return false
+}
+
+// onMixed sends n completed tool calls, each followed by a message whose
+// shape changes in turn: a table, a long paragraph, a nested list with a
+// code block, a heading with text, a one-liner. Rows of such unequal
+// heights make a lazy list's estimates jump, as real transcripts do. The
+// tool calls in between keep each message an entry of its own; the reply
+// "mixed n" ends the last one.
+func onMixed(t *turn) bool {
+	sid := t.sid
+	n := 0
+	if f, ok := numberAfter(t.text, "MIXED:"); ok {
+		n = int(f)
+	}
+	for i := 1; i <= n; i++ {
+		id := fmt.Sprintf("m%d", i)
+		update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "title": fmt.Sprintf("Read src/file%d.go", i), "kind": "read", "status": "completed"})
+		var text string
+		switch i % 5 {
+		case 0:
+			text = fmt.Sprintf("Step %d: the totals.\n\n| order | before | after |\n|---|---|---|\n| %d | 10.004 | 10.00 |\n| %d | 3.335 | 3.34 |\n", i, i, i+1)
+		case 1:
+			text = strings.Repeat("A longer paragraph about rounding per order rather than per line. ", 1+i%9)
+		case 2:
+			text = fmt.Sprintf("- one\n- two\n  - nested %d\n- three\n\n```\nlet total = %d\n```\n", i, i)
+		case 3:
+			text = fmt.Sprintf("## Part %d\n\n%s", i, strings.Repeat("What changed and why. ", 1+i%4))
+		default:
+			text = fmt.Sprintf("line %d", i)
+		}
+		chunk(sid, text)
+	}
+	chunk(sid, fmt.Sprintf("mixed %d", n))
 	return false
 }
 

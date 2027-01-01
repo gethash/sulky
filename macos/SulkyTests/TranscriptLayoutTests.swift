@@ -287,6 +287,151 @@ import Testing
         #expect(blanks.isEmpty, "blank: \(blanks.first ?? "") | rounds: \(log.filter { $0.contains("prose 0") || !$0.hasSuffix("blank 0") })")
     }
 
+    /// Quick switches through several workspaces, each with the window's
+    /// transcript at another height (the composer, a question card or the
+    /// terminal strip differ per workspace), entries loading above and
+    /// output streaming in: every switch settles. Seen on 2027-01-01 as a
+    /// 60 s hang after the fifth switch in 30 s: SwiftUI logged “Geometry
+    /// action is cycling between duplicate values” and the main thread
+    /// stayed in the lazy stack's layout. A watchdog samples the main
+    /// thread and fails the run instead of letting it hang. With
+    /// `SULKY_REAL_TRANSCRIPTS` and `SULKY_REAL_ORDER` it switches through
+    /// those workspaces (every name in the order); without them, through
+    /// synthetic ones.
+    @Test func quickSwitchesSettle() throws {
+        let env = ProcessInfo.processInfo.environment
+        var spaces: [(row: BoardRow, entries: [Entry], outline: [OutlineTurn])] = []
+        if let dir = env["SULKY_REAL_TRANSCRIPTS"], let order = env["SULKY_REAL_ORDER"]?.split(separator: ",").map(String.init), order.count >= 2 {
+            for name in order {
+                let t = try JSONDecoder().decode(SessionTranscriptResult.self, from: Data(contentsOf: URL(fileURLWithPath: "\(dir)/\(name).transcript.json")))
+                let o = try JSONDecoder().decode(SessionOutlineResult.self, from: Data(contentsOf: URL(fileURLWithPath: "\(dir)/\(name).outline.json")))
+                spaces.append((Fixtures.row(Fixtures.shop, name, t.session), t.entries, o.turns))
+            }
+        } else {
+            for (k, shape) in [(8, 40), (6, 30), (9, 50), (23, 20)].enumerated() {
+                let s = Fixtures.session("q\(k)", state: k % 2 == 0 ? SessionState.running : SessionState.awaitingInput, since: Fixtures.ago(60))
+                let t = Self.turns(shape.0, each: shape.1)
+                spaces.append((Fixtures.row(Fixtures.shop, "quick-\(k)", s), t.entries, t.outline))
+            }
+        }
+        let model = AppModel.staged(status: nil, inbox: [])
+        let first = spaces[0]
+        model.session.stage(row: first.row, entries: first.entries, outline: first.outline)
+        let controller = NSHostingController(rootView: TranscriptView().environment(model)
+            .frame(maxWidth: .infinity, maxHeight: .infinity))
+        controller.sizingOptions = []
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 820, height: 640), styleMask: [.titled, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let watchdog = MainWatchdog(limit: 10)
+        defer { watchdog.stop() }
+        pump(1.0)
+
+        // The heights the transcript had on 2027-01-01, one per switch.
+        let heights: [CGFloat] = [492, 340, 586, 526, 640, 410]
+        var log: [String] = []
+        var round = 0
+        for delay in [0.3, 0.05, 1.0, 0.1, 0.6, 0.05, 0.3, 0.02] {
+            for (i, space) in spaces.enumerated() {
+                round += 1
+                watchdog.phase = "round \(round): to \(space.row.workspace.name), delay \(delay)"
+                // As the app switches: the row, the window's other parts, the
+                // snapshot (the tail of the run, more above), the outline.
+                model.session.show(row: space.row)
+                window.setContentSize(NSSize(width: 820, height: heights[(round + i) % heights.count]))
+                pump(delay)
+                let cut = max(0, space.entries.count - 200)
+                model.session.stage(snapshot: Array(space.entries[cut...]), more: cut > 0)
+                pump(0.02)
+                model.session.stage(outline: space.outline)
+                pump(delay)
+                // Entries above, as `loadEarlier` brings them.
+                if cut > 0 {
+                    model.session.stage(snapshot: space.entries, more: false)
+                    pump(0.05)
+                }
+                // Output streams in.
+                var entries = space.entries
+                let seq = (entries.last?.seq ?? 0) + 1
+                entries.append(Entry(seq: seq, ts: Fixtures.ago(1), kind: "message", text: "Streaming"))
+                for j in 0..<6 {
+                    entries[entries.count - 1].text += j % 3 == 2 ? "\n\n- item \(j)\n" : " word \(j)"
+                    model.session.stage(snapshot: entries)
+                    pump(1.0 / 30)
+                }
+                let p = place(window)
+                log.append("\(round) \(space.row.workspace.name) d\(delay): end \(Int(p?.toEnd ?? -1)) doc \(Int(scroller(window)?.documentView?.frame.height ?? 0)) prose \(proseInView(window))")
+            }
+        }
+        pump(1.0)
+        #expect(watchdog.stalls.isEmpty, "the main thread stalled: \(watchdog.stalls) | \(log.suffix(4))")
+        #expect(proseInView(window) > 0, "rows are drawn at the end: \(log.suffix(4))")
+    }
+
+    /// One switch between two real workspaces, as the app makes it, in the
+    /// whole session view (header, transcript, subagent strip, composer),
+    /// with each session's subagents: the switch that hung the app on
+    /// 2027-01-01 (to a running turn of 449 tool calls and 47 subagents).
+    /// Opt-in: `SULKY_REAL_TRANSCRIPTS` as for `realTranscriptsSwitchBack`
+    /// (with `<name>.subagents.json`), `SULKY_REAL_SWITCH=<from>,<to>`.
+    @Test func realSwitchWithSubagents() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["SULKY_REAL_TRANSCRIPTS"], let pair = env["SULKY_REAL_SWITCH"]?.split(separator: ",").map(String.init),
+              pair.count == 2 else { return }
+        struct Space {
+            let row: BoardRow
+            let entries: [Entry]
+            let outline: [OutlineTurn]
+            let subagents: [Subagent]
+        }
+        func load(_ name: String) throws -> Space {
+            func data(_ kind: String) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: "\(dir)/\(name).\(kind).json")) }
+            let t = try JSONDecoder().decode(SessionTranscriptResult.self, from: data("transcript"))
+            let o = try JSONDecoder().decode(SessionOutlineResult.self, from: data("outline"))
+            let a = try JSONDecoder().decode(SessionSubagentsResult.self, from: data("subagents"))
+            return Space(row: Fixtures.row(Fixtures.shop, name, t.session), entries: t.entries, outline: o.turns, subagents: a.subagents)
+        }
+        let from = try load(pair[0]), to = try load(pair[1])
+        let status = StatusResult(projects: [ProjectSummary(id: "shop", name: "shop")], rows: [from.row, to.row])
+        let model = AppModel.staged(status: status, inbox: [], selected: from.row.ref, entries: from.entries, subagents: from.subagents)
+        model.session.stage(outline: from.outline)
+        let controller = NSHostingController(rootView: SessionView().environment(model).frame(maxWidth: .infinity, maxHeight: .infinity))
+        controller.sizingOptions = []
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 960, height: 760), styleMask: [.titled, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let watchdog = MainWatchdog(limit: 10)
+        defer { watchdog.stop() }
+        pump(1.0)
+        var log: [String] = []
+        for (round, delay) in [0.05, 0.3, 0.6, 0.02, 1.0, 0.15].enumerated() {
+            for (a, b) in [(from, to), (to, from)] {
+                watchdog.phase = "round \(round + 1): \(a.row.workspace.name) → \(b.row.workspace.name), delay \(delay)"
+                // As `select(ref:)`: the row first, the old entries dimmed;
+                // then the snapshot with its subagents, the outline.
+                model.select(ref: b.row.ref)
+                pump(delay)
+                model.session.stage(row: b.row, entries: b.entries, outline: b.outline, subagents: b.subagents)
+                model.session.stage(snapshot: b.entries, more: true)
+                pump(1.2)
+                let p = place(window)
+                log.append("\(round + 1) → \(b.row.workspace.name): end \(Int(p?.toEnd ?? -1)) doc \(Int(scroller(window)?.documentView?.frame.height ?? 0)) prose \(proseInView(window))")
+            }
+        }
+        #expect(watchdog.stalls.isEmpty, "the main thread stalled: \(watchdog.stalls) | \(log)")
+        // Both end in runs of tool calls: no prose need show at their end.
+        let p = place(window)
+        #expect((p?.toEnd ?? -1) > -1, "the view stands within the content: \(log)")
+    }
+
     private func streamThenTop(jump: Animation, asleep: Bool?) throws {
         let session = Fixtures.cartTax
         let row = Fixtures.row(Fixtures.shop, "cart-tax", session)
@@ -328,5 +473,65 @@ import Testing
         pump(0.5)
         let atTop = try #require(place(window))
         #expect(atTop.fromTop < 200, "the view let go stays at the top: \(atTop)")
+    }
+}
+
+/// Watches the main thread from a thread of its own: a timer on the main
+/// run loop beats every 0.1 s. A beat late by more than 2 s is a stall,
+/// kept with the phase the test set; one late by `limit` seconds is a hang:
+/// the main thread is sampled (`sample`, into the temporary folder) and the
+/// process ends, since a main thread stuck in layout never returns to the
+/// test. What a person saw on 2027-01-01 as a spinning cursor for 60 s.
+nonisolated final class MainWatchdog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var beat = ProcessInfo.processInfo.systemUptime
+    private var _phase = ""
+    private var _stalls: [String] = []
+    private var running = true
+    private var timer: Timer?
+
+    var phase: String {
+        get { lock.withLock { _phase } }
+        set { lock.withLock { _phase = newValue } }
+    }
+
+    var stalls: [String] { lock.withLock { _stalls } }
+
+    @MainActor init(limit: Double) {
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.lock.withLock { self.beat = ProcessInfo.processInfo.systemUptime }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        Thread.detachNewThread { [self] in
+            var stalled = false
+            while lock.withLock({ running }) {
+                Thread.sleep(forTimeInterval: 0.25)
+                let (late, phase) = lock.withLock { (ProcessInfo.processInfo.systemUptime - beat, _phase) }
+                if late > 2, !stalled {
+                    stalled = true
+                    lock.withLock { _stalls.append("\(phase) (\(Int(late)) s+)") }
+                } else if late < 0.5 {
+                    stalled = false
+                }
+                if late > limit {
+                    let file = NSTemporaryDirectory() + "transcript-hang-\(getpid()).txt"
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+                    p.arguments = ["\(getpid())", "2", "-file", file]
+                    try? p.run()
+                    p.waitUntilExit()
+                    FileHandle.standardError.write(Data("MainWatchdog: main thread stuck \(Int(late)) s in \(phase); sample: \(file)\n".utf8))
+                    Issue.record("MainWatchdog: main thread stuck \(Int(late)) s in \(phase); sample: \(file)")
+                    exit(86)
+                }
+            }
+        }
+    }
+
+    @MainActor func stop() {
+        timer?.invalidate()
+        lock.withLock { running = false }
     }
 }
