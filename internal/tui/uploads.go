@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +25,9 @@ import (
 // fits goes as content within the prompt, the rest uploads to the
 // workspace as soon as it is attached (upload.*, one line each with its
 // bar), and the prompt names the uploaded paths. ↩ while uploads run holds
-// the message until the last one commits.
+// the message until the last one commits. In the new-workspace form there
+// is no workspace yet: the files wait here, and ↩ creates the workspace,
+// uploads into it and only then starts the agent (firstPrompt).
 
 // remoteAtt is one of the composer's files as a daemon on another machine
 // gets it: its content, an upload, or why it stays here.
@@ -34,6 +38,9 @@ type remoteAtt struct {
 	att   api.Attachment // content that goes within the prompt
 	stays string         // why it stays here; "" when it goes
 	up    *upState       // non-nil: it goes by upload
+	// limited: up.err says the file is over the daemon's limit, judged
+	// here; a later, larger limit from system.check lets it try again.
+	limited bool
 }
 
 // upState is one upload's progress. The update loop alone changes it,
@@ -41,6 +48,7 @@ type remoteAtt struct {
 type upState struct {
 	folder bool
 	name   string // what the daemon gets (a folder: <name>.tar)
+	ws     string // the workspace it goes to, set when it starts
 	sent   int64
 	total  int64 // 0 while a folder is packed
 	// started: the transfer runs or ran (it waits for the machine id, the
@@ -95,6 +103,7 @@ type upJob struct {
 	ref   string
 	path  string // the file or folder
 	limit int64  // the most a folder may hold, before it is packed
+	max   int64  // the most one file, or one folder's tar, may be
 }
 
 // transfer packs a folder, hashes and sends the file in chunks, and posts
@@ -116,6 +125,10 @@ func (u *upState) transfer(j upJob) {
 		}
 		defer os.Remove(tb.Path)
 		src, name, size = tb.Path, tb.Name, tb.Size
+		if size > j.max {
+			err = &upload.ErrTooBig{Folder: u.name, Limit: j.max}
+			return
+		}
 		u.post(upProgressMsg{u, 0, size})
 	} else if fi, e := os.Stat(j.path); e != nil {
 		err = e
@@ -148,10 +161,40 @@ func (m *Model) uploadRef() string {
 	return ""
 }
 
-// folderUploadLimit is as much as a folder may hold before it is refused
-// here, not after it was packed: the default of [daemon] upload_quota; the
-// daemon holds the real limit.
-const folderUploadLimit = config.DefaultUploadQuota
+// upLimits are what the daemon takes: max for one file, quota for one
+// workspace's folder. A file or folder is refused here against them, before
+// it is read or packed; the daemon holds the real limit and refuses at begin
+// anyway.
+type upLimits struct {
+	max, quota int64
+	host       string // names the daemon's machine in the refusal
+}
+
+// limits are the daemon's own values from system.check once it answered,
+// else the defaults of [daemon] upload_max and upload_quota (an older
+// daemon says nothing).
+func (m *Model) limits() upLimits {
+	l := upLimits{max: min(config.DefaultUploadMax, config.DefaultUploadQuota), quota: config.DefaultUploadQuota, host: m.hostWords()}
+	if m.machine.upQuota > 0 {
+		l.quota = m.machine.upQuota
+	}
+	if m.machine.upMax > 0 {
+		l.max = m.machine.upMax
+	}
+	return l
+}
+
+// overLimit is the line's words for a file the daemon would refuse.
+func overLimit(host string, limit, size int64) string {
+	return fmt.Sprintf("over %s's %s limit · %s", host, mbWords(limit), mbWords(size))
+}
+
+// canUploadLater: a file that must upload can wait here for its workspace:
+// the composer has one, or the form makes one (for one project; a form for
+// several has none to name).
+func (m *Model) canUploadLater() bool {
+	return m.uploadRef() != "" || (m.mode == inputNewForm && m.form != nil && m.form.many == nil)
+}
 
 // planFiles decides how each of the composer's files goes to a daemon on
 // another machine, as the CLI does (attention.PlanRemote): content within
@@ -159,7 +202,7 @@ const folderUploadLimit = config.DefaultUploadQuota
 // uploads too. A file planned before keeps its entry (and its upload).
 // canUpload is false without a workspace to upload to: the file then stays
 // here. The files are read here, so a prompt never goes out half-attached.
-func planFiles(paths []string, canUpload bool, old []remoteAtt) []remoteAtt {
+func planFiles(paths []string, canUpload bool, old []remoteAtt, lim upLimits) []remoteAtt {
 	known := map[string][]remoteAtt{}
 	for _, r := range old {
 		known[r.path] = append(known[r.path], r)
@@ -176,7 +219,7 @@ func planFiles(paths []string, canUpload bool, old []remoteAtt) []remoteAtt {
 			out = append(out, r)
 			continue
 		}
-		r = planFile(p, canUpload, total)
+		r = planFile(p, canUpload, total, lim)
 		if r.stays == "" && r.up == nil {
 			total += attention.ContentCost(r.att)
 		}
@@ -186,7 +229,7 @@ func planFiles(paths []string, canUpload bool, old []remoteAtt) []remoteAtt {
 }
 
 // planFile plans one file; total is what the content before it costs.
-func planFile(path string, canUpload bool, total int) remoteAtt {
+func planFile(path string, canUpload bool, total int, lim upLimits) remoteAtt {
 	p := localPath(path)
 	r := remoteAtt{path: path, name: filepath.Base(p)}
 	fi, err := os.Stat(p)
@@ -205,12 +248,15 @@ func planFile(path string, canUpload bool, total int) remoteAtt {
 			r.stays = "not readable here"
 		case plan.Upload || total+attention.ContentCost(plan.Attachment) > attention.RemoteMaxTotal-attention.RemoteTotalMargin:
 			r.up = &upState{name: r.name, total: fi.Size()}
+			if fi.Size() > lim.max { // refused before anything is read or sent
+				r.up.err, r.limited = overLimit(lim.host, lim.max, fi.Size()), true
+			}
 		default:
 			r.att = plan.Attachment
 		}
 	}
 	if r.up != nil && !canUpload {
-		r.up, r.stays = nil, "uploads need the workspace first – attach it with p once it exists"
+		r.up, r.stays = nil, "uploads need one workspace – attach it in a single project"
 	}
 	return r
 }
@@ -226,7 +272,7 @@ func (m *Model) planAttachments() tea.Cmd {
 		return nil
 	}
 	old := m.attPlan
-	m.attPlan = planFiles(m.attachments, m.uploadRef() != "", old)
+	m.attPlan = planFiles(m.attachments, m.canUploadLater(), old, m.limits())
 	for _, r := range old { // a file that is no longer named
 		if r.up != nil && !slicesContainsUp(m.attPlan, r.up) {
 			r.up.stop()
@@ -242,6 +288,16 @@ func slicesContainsUp(plan []remoteAtt, u *upState) bool {
 		}
 	}
 	return false
+}
+
+// replanLimited lets the files refused for their size be judged again: the
+// daemon's own limits came after they were attached.
+func (m *Model) replanLimited() tea.Cmd {
+	if !slices.ContainsFunc(m.attPlan, func(r remoteAtt) bool { return r.limited }) {
+		return nil
+	}
+	m.attPlan = slices.DeleteFunc(slices.Clone(m.attPlan), func(r remoteAtt) bool { return r.limited })
+	return m.planAttachments()
 }
 
 // stop ends an upload that runs; the daemon is told to drop what it holds.
@@ -262,13 +318,14 @@ func (m *Model) startUploads() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, r := range m.attPlan {
 		u := r.up
-		if u == nil || u.started {
+		if u == nil || u.started || u.err != "" { // a refusal made here never begins
 			continue
 		}
-		u.started = true
+		u.started, u.ws = true, ref
 		u.ctx, u.cancel = context.WithCancel(context.Background())
 		u.ch = make(chan tea.Msg, 1)
-		j := upJob{ref: ref, path: localPath(r.path), limit: folderUploadLimit}
+		lim := m.limits()
+		j := upJob{ref: ref, path: localPath(r.path), limit: lim.quota, max: lim.max}
 		m.connMu.Lock()
 		if m.conn != nil {
 			j.conn = m.conn
@@ -295,23 +352,64 @@ func (m *Model) dropUploads() {
 // clearAttachments empties the composer's files and stops their uploads.
 func (m *Model) clearAttachments() {
 	m.dropUploads()
-	m.attachments, m.attPlan = nil, nil
+	m.attachments, m.attPlan, m.retryFailed = nil, nil, false
+}
+
+// discardAttachments is clearAttachments for a draft the person gives up
+// (esc): what already committed is deleted on the daemon's machine too, so
+// it does not fill the workspace's quota. A message that was sent never
+// comes here; its files belong to the agent.
+func (m *Model) discardAttachments() tea.Cmd {
+	var done []*upState
+	for _, r := range m.attPlan {
+		if r.up != nil {
+			done = append(done, r.up)
+		}
+	}
+	m.clearAttachments()
+	return m.deleteUploads(done...)
+}
+
+// deleteUploads removes committed uploads on the daemon (upload.delete,
+// which does not fail for a file that is gone) from a command, never from
+// the update loop. The chip is gone either way: a failure only shows in
+// the status line.
+func (m *Model) deleteUploads(us ...*upState) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, u := range us {
+		if u.res == nil || u.ws == "" {
+			continue
+		}
+		q := api.UploadDeleteParams{Workspace: u.ws, Name: path.Base(u.res.Relative)} // the stored name, short id included
+		host := m.hostWords()
+		cmds = append(cmds, func() tea.Msg {
+			if err := m.call(api.MUploadDelete, q, nil); err != nil {
+				return flashMsg{"could not delete " + q.Name + " on " + host + " – " + uploadWords(err, host, 0), true}
+			}
+			return nil
+		})
+	}
+	return tea.Batch(cmds...)
 }
 
 // removeLastFile is ctrl+x for a daemon on another machine: the file
-// attached last goes, and its upload stops.
-func (m *Model) removeLastFile() {
+// attached last goes, its upload stops, and one that committed is deleted
+// on the daemon's machine.
+func (m *Model) removeLastFile() tea.Cmd {
 	n := len(m.attachments)
 	if n == 0 {
-		return
+		return nil
 	}
+	var del tea.Cmd
 	if len(m.attPlan) == n {
 		if u := m.attPlan[n-1].up; u != nil {
 			u.stop()
+			del = m.deleteUploads(u)
 		}
 		m.attPlan = m.attPlan[:n-1]
 	}
 	m.attachments = m.attachments[:n-1]
+	return del
 }
 
 // pendingUploads is how many of the composer's uploads have not ended.
@@ -359,6 +457,11 @@ func (m *Model) updateUploads(message tea.Msg) (tea.Cmd, bool) {
 	case upDoneMsg:
 		r := m.upload(message.u)
 		if r == nil {
+			if message.err == nil { // committed before the stop reached it: the file was taken away
+				res := message.res
+				message.u.res = &res
+				return m.deleteUploads(message.u), true
+			}
 			return nil, true
 		}
 		u := message.u
@@ -394,7 +497,11 @@ func (m *Model) uploadEnded(r *remoteAtt) tea.Cmd {
 	}
 	if r.up.err != "" {
 		cmd := m.releaseHold()
-		return tea.Batch(cmd, flash(r.name+" did not go to "+m.hostWords()+" – "+r.up.err+" · enter sends without it, ctrl+x removes it", true))
+		again := "enter sends without it"
+		if m.retryFailed {
+			again = "enter tries again"
+		}
+		return tea.Batch(cmd, flash(r.name+" did not go to "+m.hostWords()+" – "+r.up.err+" · "+again+", ctrl+x removes it", true))
 	}
 	if m.pendingUploads() > 0 {
 		return nil
@@ -417,7 +524,7 @@ func uploadWords(err error, host string, size int64) string {
 		}
 		switch ae.Msg.ID {
 		case msg.UploadTooLarge:
-			return fmt.Sprintf("over %s's %s limit · %s", host, mbWords(arg("limit")), mbWords(cmpInt(arg("size"), size)))
+			return overLimit(host, arg("limit"), cmpInt(arg("size"), size))
 		case msg.UploadQuota:
 			return fmt.Sprintf("%s has room for only %s more here · %s", host, mbWords(arg("free")), mbWords(size))
 		}
@@ -477,7 +584,7 @@ func bar(sent, total int64) string {
 func (m *Model) remoteAttachmentNotes() []string {
 	plan := m.attPlan
 	if len(plan) != len(m.attachments) { // not planned yet
-		plan = planFiles(m.attachments, false, nil)
+		plan = planFiles(m.attachments, m.canUploadLater(), nil, m.limits())
 	}
 	width := 0
 	for _, r := range plan {
@@ -496,6 +603,8 @@ func (m *Model) remoteAttachmentNotes() []string {
 			continue
 		case r.up != nil && r.up.res != nil:
 			rest = sDim.Render(sizeWords(r.up.res.Size) + " · uploaded")
+		case r.up != nil && !r.up.started && m.mode == inputNewForm: // the workspace does not exist yet
+			rest = sDim.Render("uploads when the workspace is created")
 		case r.up != nil && !r.up.started: // until the machine id, the connection and the workspace are known
 			rest = sDim.Render("waits for " + m.hostWords())
 		case r.up != nil && r.up.total == 0:
@@ -540,7 +649,7 @@ func (m *Model) sendAttachments(d draft) ([]api.Attachment, string) {
 	}
 	plan := d.plan
 	if len(plan) != len(d.paths) {
-		plan = planFiles(d.paths, false, nil)
+		plan = planFiles(d.paths, false, nil, m.limits())
 	}
 	var out []api.Attachment
 	var notes []string

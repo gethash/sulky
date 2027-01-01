@@ -648,6 +648,9 @@ func (m *Model) submitForm() tea.Cmd {
 	paths := m.attachments
 	d := draft{text: text, paths: paths, plan: m.attPlan}
 	atts, _ := m.sendAttachments(d)
+	// Files that upload need the workspace, so they go after it exists
+	// (uploads_first.go): the composer opens on it with the prompt.
+	uploads := m.remote() && slices.ContainsFunc(d.plan, func(r remoteAtt) bool { return r.up != nil && r.up.running() })
 	if h := f.goesTo(); h != nil {
 		m.closeForm()
 		m.selectRef = h.Workspace
@@ -655,7 +658,11 @@ func (m *Model) submitForm() tea.Cmd {
 		m.rebuild()
 		it, ok := m.selected()
 		cmds := []tea.Cmd{m.afterSelection()}
-		if ok && it.ref == h.Workspace && (text != "" || len(atts) > 0) {
+		switch {
+		case uploads:
+			m.firstPrompt = &firstPrompt{ref: h.Workspace, d: d, text: "uploading to " + m.titleOfRef(h.Workspace) + " first"}
+			cmds = append(cmds, m.openFirstPrompt())
+		case ok && it.ref == h.Workspace && (text != "" || len(atts) > 0):
 			cmds = append(cmds, m.send(it, d))
 		}
 		return tea.Batch(cmds...)
@@ -668,6 +675,10 @@ func (m *Model) submitForm() tea.Cmd {
 		return m.takenNote()
 	}
 	q := m.formParams()
+	if uploads {
+		f.submitting = true
+		return m.createForUploads(q, d)
+	}
 	q.Prompt, q.Attachments = text, atts
 	f.submitting = true // the form stays until the daemon answers
 	return func() tea.Msg {

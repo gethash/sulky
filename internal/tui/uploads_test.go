@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/msg"
+	"github.com/gethash/sulky/internal/store"
 )
 
 // A daemon on another machine takes what does not fit as content by
@@ -32,6 +34,9 @@ type upConn struct {
 	refuse  map[string]error   // by file name: what upload.begin answers
 	gates   map[string]*upGate // by file name
 	aborted []string           // ids of the uploads upload.abort dropped
+	// created: the workspaces workspace.create made (by ref); a dry run
+	// answers the name without making one.
+	created []string
 }
 
 type upFile struct {
@@ -51,6 +56,9 @@ type upGate struct {
 const upBase = "/home/berk/.sulky/worktrees/shop/feat/.sulky/uploads/"
 
 func (c *upConn) Call(ctx context.Context, method string, params, result any) error {
+	if method == api.MWorkspaceCreate {
+		return c.create(ctx, params.(api.WorkspaceCreateParams), result.(*store.Workspace))
+	}
 	if !strings.HasPrefix(method, "upload.") {
 		return c.fakeConn.Call(ctx, method, params, result)
 	}
@@ -99,6 +107,33 @@ func (c *upConn) Call(ctx context.Context, method string, params, result any) er
 		c.aborted = append(c.aborted, params.(api.UploadAbortParams).ID)
 		c.umu.Unlock()
 	}
+	return nil
+}
+
+// create answers workspace.create as the daemon does for a new worktree of
+// shop: the dry run names it from the prompt, the real one adds its row to
+// the board.
+func (c *upConn) create(ctx context.Context, q api.WorkspaceCreateParams, res *store.Workspace) error {
+	if err := c.fakeConn.Call(ctx, api.MWorkspaceCreate, q, nil); err != nil {
+		return err
+	}
+	name := q.Name
+	if name == "" {
+		name = "compare-notes"
+	}
+	w := store.Workspace{ID: "w9", ProjectID: q.Project, Name: name, Kind: "worktree", State: store.WSReady}
+	*res = w
+	if q.DryRun {
+		return nil
+	}
+	c.umu.Lock()
+	c.created = append(c.created, w.Ref())
+	c.umu.Unlock()
+	c.fakeConn.mu.Lock()
+	defer c.fakeConn.mu.Unlock()
+	st := c.fakeConn.data[api.MStatus].(api.StatusResult)
+	st.Rows = append(slices.Clone(st.Rows), api.BoardRow{Project: store.Project{ID: q.Project, Name: "Shop"}, Workspace: w})
+	c.fakeConn.data[api.MStatus] = st
 	return nil
 }
 
@@ -161,24 +196,28 @@ func (p *pump) attach(path string) {
 func (p *pump) until(what string, ok func() bool) {
 	p.t.Helper()
 	deadline := time.After(5 * time.Second)
+	tick := time.NewTicker(5 * time.Millisecond) // a command may end without a message (a delete)
+	defer tick.Stop()
 	for !ok() {
 		select {
 		case msg := <-p.msgs:
 			_, cmd := p.m.Update(msg)
 			p.run(cmd)
+		case <-tick.C:
 		case <-deadline:
 			p.t.Fatalf("timed out waiting for %s:\n%s", what, ansi.Strip(p.m.render()))
 		}
 	}
 }
 
-// upSetup is the composer of shop/feat on devbox, a daemon on another
-// machine that takes uploads, with "compare" typed.
-func upSetup(t *testing.T) (*Model, *upConn, *pump) {
+// upModel is the board of a daemon on another machine (devbox) that takes
+// uploads and answers system.check as given.
+func upModel(t *testing.T, check api.SystemCheckResult) (*Model, *upConn, *pump) {
 	t.Helper()
 	f := fixture()
 	f.data[api.MVersion] = api.VersionResult{API: api.Version, MachineID: "there", Home: "/home/berk"}
-	f.data[api.MSystemCheck] = api.SystemCheckResult{Host: "devbox", MachineID: "there"}
+	check.Host, check.MachineID = "devbox", "there"
+	f.data[api.MSystemCheck] = check
 	c := &upConn{fakeConn: f, files: map[string]*upFile{}, refuse: map[string]error{}, gates: map[string]*upGate{}}
 	m := New(func() (Conn, error) { return c, nil }, nil, OtherSocket())
 	m.after = testAfter
@@ -186,10 +225,18 @@ func upSetup(t *testing.T) (*Model, *upConn, *pump) {
 	m.machine.localID = func() string { return "here" }
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 	drive(t, m, m.Init(), 0)
+	return m, c, &pump{t: t, m: m, msgs: make(chan tea.Msg, 64)}
+}
+
+// upSetup is the composer of shop/feat on devbox, a daemon on another
+// machine that takes uploads, with "compare" typed.
+func upSetup(t *testing.T) (*Model, *upConn, *pump) {
+	t.Helper()
+	m, c, p := upModel(t, api.SystemCheckResult{})
 	selectRef(t, m, "shop/feat")
 	key(t, m, "p")
 	typeText(m, "compare")
-	return m, c, &pump{t: t, m: m, msgs: make(chan tea.Msg, 64)}
+	return m, c, p
 }
 
 // mkfile writes a file of size bytes (sparse) and returns its path.
@@ -432,24 +479,26 @@ func TestUploadSurvivesAFailedSend(t *testing.T) {
 	}
 }
 
-// The new-workspace form has no workspace to upload to: a large file stays
-// here and says so.
-func TestUploadNeedsAWorkspace(t *testing.T) {
-	f := fixture()
-	f.data[api.MVersion] = api.VersionResult{API: api.Version, MachineID: "there", Home: "/home/berk"}
-	f.data[api.MSystemCheck] = api.SystemCheckResult{Host: "devbox", MachineID: "there"}
-	c := &upConn{fakeConn: f, files: map[string]*upFile{}, refuse: map[string]error{}, gates: map[string]*upGate{}}
-	m := New(func() (Conn, error) { return c, nil }, nil, OtherSocket())
-	m.after = testAfter
-	m.now = func() time.Time { return galleryNow }
-	m.machine.localID = func() string { return "here" }
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
-	drive(t, m, m.Init(), 0)
+// calls lists the methods the daemon got, in order, of the given ones.
+func calls(c *fakeConn, methods ...string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, k := range c.calls {
+		if slices.Contains(methods, k.method) {
+			out = append(out, k.method)
+		}
+	}
+	return out
+}
+
+// The new-workspace form has no workspace to upload to: a file that must
+// upload waits in the form, says so, and nothing goes before enter.
+func TestUploadFormKeepsFilesPending(t *testing.T) {
+	m, c, p := upModel(t, api.SystemCheckResult{})
 	key(t, m, "N")
-	m.Update(kp("ctrl+o"))
-	typeText(m, mkfile(t, t.TempDir(), "build.log", 6<<20, ""))
-	key(t, m, "enter")
-	if v := ansi.Strip(m.render()); !strings.Contains(v, "● build.log stays here – uploads need the workspace first") {
+	p.attach(mkfile(t, t.TempDir(), "build.log", 6<<20, ""))
+	if v := ansi.Strip(m.render()); !strings.Contains(v, "build.log uploads when the workspace is created") {
 		t.Fatalf("form:\n%s", v)
 	}
 	if len(c.find(api.MUploadBegin)) != 0 {
@@ -457,6 +506,203 @@ func TestUploadNeedsAWorkspace(t *testing.T) {
 	}
 }
 
+// Enter in the form works in the CLI's order: the workspace is made without
+// the prompt (the name asked for with the prompt in a dry run), the file
+// uploads into it, and then the agent starts with the prompt and the
+// uploaded path.
+func TestUploadFormCreatesThenUploads(t *testing.T) {
+	m, c, p := upModel(t, api.SystemCheckResult{})
+	key(t, m, "N")
+	p.attach(mkfile(t, t.TempDir(), "build.log", 6<<20, ""))
+	typeText(m, "compare notes")
+	p.key("enter")
+	p.until("the agent to start", func() bool { return len(c.find(api.MSessionStart)) == 1 })
+
+	// The form's own preview asks dry runs too: find the create that is
+	// none, and check it came before the first upload.
+	creates := c.find(api.MWorkspaceCreate)
+	real := slices.IndexFunc(creates, func(q string) bool { return !strings.Contains(q, `"dry_run"`) })
+	if real < 0 || strings.Contains(creates[real], `"prompt"`) || !strings.Contains(creates[real], `"name":"compare-notes"`) {
+		t.Fatalf("the create must carry the name, not the prompt: %v", creates)
+	}
+	if !slices.ContainsFunc(creates[:real], func(q string) bool {
+		return strings.Contains(q, `"dry_run":true`) && strings.Contains(q, `"prompt":"compare notes"`) && !strings.Contains(q, `"name"`)
+	}) {
+		t.Errorf("no dry run asked the prompt's name: %v", creates)
+	}
+	want := []string{api.MUploadBegin, api.MUploadCommit, api.MSessionStart}
+	if got := calls(c.fakeConn, api.MUploadBegin, api.MUploadCommit, api.MSessionStart); !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
+	}
+	if n := len(creates); n == 0 || len(c.find(api.MSessionPrompt)) != 0 {
+		t.Fatal("the first prompt starts the agent; it is no prompt to a session")
+	}
+	if b := lastCall(c.fakeConn, api.MUploadBegin); !strings.Contains(b, `"workspace":"shop/compare-notes"`) {
+		t.Errorf("uploads go to the new workspace: %s", b)
+	}
+	start := lastCall(c.fakeConn, api.MSessionStart)
+	for _, want := range []string{`"workspace":"shop/compare-notes"`, `"prompt":"compare notes"`, `"path":"` + upBase + `u1-build.log"`} {
+		if !strings.Contains(start, want) {
+			t.Errorf("session.start lacks %s:\n%s", want, start)
+		}
+	}
+	if m.mode != inputNone || m.form != nil {
+		t.Fatalf("form and composer close once the agent starts (mode %v)", m.mode)
+	}
+}
+
+// An upload that fails after the workspace exists archives nothing: the
+// composer of the new workspace keeps the prompt and the file with the
+// reason, and enter tries the file again.
+func TestUploadFormFailureKeepsTheDraft(t *testing.T) {
+	m, c, p := upModel(t, api.SystemCheckResult{})
+	key(t, m, "N")
+	p.attach(mkfile(t, t.TempDir(), "build.log", 6<<20, ""))
+	typeText(m, "compare notes")
+	c.umu.Lock()
+	c.refuse["build.log"] = errors.New("disk is full")
+	c.umu.Unlock()
+	p.key("enter")
+	p.until("the failure", func() bool {
+		return m.mode == inputStart && m.sendHold == nil && len(m.attPlan) == 1 && m.attPlan[0].up != nil && m.attPlan[0].up.err != "" && m.flash != ""
+	})
+	v := ansi.Strip(m.render())
+	for _, want := range []string{"compare notes", "● build.log disk is full", "enter tries again"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("composer lacks %q:\n%s", want, v)
+		}
+	}
+	if m.inputTarget.ref != "shop/compare-notes" {
+		t.Fatalf("the composer is the new workspace's: %q", m.inputTarget.ref)
+	}
+	for _, k := range calls(c.fakeConn, api.MWorkspaceArchive, api.MSessionStart, api.MUploadDelete) {
+		t.Fatalf("nothing is archived, started or deleted after a failed upload: %s", k)
+	}
+
+	c.umu.Lock()
+	delete(c.refuse, "build.log")
+	c.umu.Unlock()
+	p.key("enter")
+	p.until("the agent to start", func() bool { return len(c.find(api.MSessionStart)) == 1 })
+	if s := lastCall(c.fakeConn, api.MSessionStart); !strings.Contains(s, `"path":"`+upBase+`u1-build.log"`) || !strings.Contains(s, `"prompt":"compare notes"`) {
+		t.Fatalf("the retry sends the file and the prompt: %s", s)
+	}
+}
+
+// A form for several projects has no workspace to upload to: files that
+// must upload stay refused there.
+func TestUploadManyFormRefuses(t *testing.T) {
+	m, _, _ := upModel(t, api.SystemCheckResult{})
+	key(t, m, "N")
+	m.form.many = []string{"shop", "blog"}
+	if m.canUploadLater() {
+		t.Fatal("several projects have no workspace to name")
+	}
+	m.attachments = []string{mkfile(t, t.TempDir(), "build.log", 6<<20, "")}
+	m.planAttachments()
+	if r := m.attPlan[0]; r.up != nil || !strings.Contains(r.stays, "uploads need one workspace") {
+		t.Fatalf("the file must stay here: %+v", r)
+	}
+}
+
+// The daemon's limits from system.check decide at attach time; a file over
+// them is refused with the red dot and never begins.
+func TestUploadLimitsFromTheDaemon(t *testing.T) {
+	dir := t.TempDir()
+	m, c, p := upModel(t, api.SystemCheckResult{UploadMax: 10 << 20, UploadQuota: 100 << 20})
+	selectRef(t, m, "shop/feat")
+	key(t, m, "p")
+	p.attach(mkfile(t, dir, "big.log", 12<<20, ""))
+	p.attach(mkfile(t, dir, "ok.log", 6<<20, ""))
+	p.until("the small one to commit", func() bool { return m.attPlan[1].up.res != nil })
+	if v := ansi.Strip(m.render()); !strings.Contains(v, "● big.log over devbox's 10 MB limit · 12 MB") {
+		t.Fatalf("composer:\n%s", v)
+	}
+	if n := len(c.find(api.MUploadBegin)); n != 1 {
+		t.Fatalf("upload.begin ran %d times; only the file under the limit goes", n)
+	}
+}
+
+// A daemon that says nothing of its limits (an older one) has the defaults.
+func TestUploadLimitsDefault(t *testing.T) {
+	m, _, p := upModel(t, api.SystemCheckResult{})
+	selectRef(t, m, "shop/feat")
+	key(t, m, "p")
+	p.attach(mkfile(t, t.TempDir(), "huge.log", 201<<20, ""))
+	if v := ansi.Strip(m.render()); !strings.Contains(v, "● huge.log over devbox's 200 MB limit · 201 MB") {
+		t.Fatalf("composer:\n%s", v)
+	}
+}
+
+// A file refused against the defaults is judged again when system.check's
+// larger limit comes in later.
+func TestUploadLimitsComeLate(t *testing.T) {
+	m, c, p := upModel(t, api.SystemCheckResult{})
+	selectRef(t, m, "shop/feat")
+	key(t, m, "p")
+	c.hold("huge.log", 0, nil)
+	p.attach(mkfile(t, t.TempDir(), "huge.log", 201<<20, ""))
+	if m.attPlan[0].up.err == "" {
+		t.Fatal("refused against the default 200 MB")
+	}
+	_, cmd := m.Update(hostMsg{host: "devbox", upMax: 500 << 20, upQuota: 1 << 30})
+	p.run(cmd)
+	if u := m.attPlan[0].up; u.err != "" || !u.started {
+		t.Fatalf("the daemon allows 500 MB: %+v", u)
+	}
+	p.key("esc")
+}
+
+// ctrl+x on a file that committed deletes it on the daemon's machine, by
+// the stored name (the short id included); the chip is gone whatever the
+// daemon says, and the failure shows in the status line.
+func TestUploadCtrlXDeletes(t *testing.T) {
+	m, c, p := upSetup(t)
+	p.attach(mkfile(t, t.TempDir(), "invoice.pdf", 14, "%PDF-1.7\n\x00\x01"))
+	p.until("the upload to commit", func() bool { return m.attPlan[0].up.res != nil })
+	c.fail = func(method, _ string) error {
+		if method == api.MUploadDelete {
+			return errors.New("host went away")
+		}
+		return nil
+	}
+	p.key("ctrl+x")
+	if len(m.attachments) != 0 || len(m.attPlan) != 0 {
+		t.Fatal("the chip is gone whatever the daemon says")
+	}
+	p.until("the delete and its failure in the status line", func() bool {
+		return len(c.find(api.MUploadDelete)) == 1 && strings.Contains(m.flash, "could not delete u1-invoice.pdf on devbox")
+	})
+	if d := lastCall(c.fakeConn, api.MUploadDelete); !strings.Contains(d, `"name":"u1-invoice.pdf"`) || !strings.Contains(d, `"workspace":"shop/feat"`) {
+		t.Fatalf("delete: %s", d)
+	}
+}
+
+// esc on a draft that holds committed files deletes them; a message that was
+// sent never deletes what it carried.
+func TestUploadDraftDiscardedDeletes(t *testing.T) {
+	dir := t.TempDir()
+	m, c, p := upSetup(t)
+	p.attach(mkfile(t, dir, "invoice.pdf", 14, "%PDF-1.7\n\x00\x01"))
+	p.until("the upload to commit", func() bool { return m.attPlan[0].up.res != nil })
+	p.key("esc")
+	p.until("the delete", func() bool { return len(c.find(api.MUploadDelete)) == 1 })
+	if d := lastCall(c.fakeConn, api.MUploadDelete); !strings.Contains(d, `"name":"u1-invoice.pdf"`) {
+		t.Fatalf("delete: %s", d)
+	}
+
+	key(t, m, "p")
+	typeText(m, "again")
+	p.attach(mkfile(t, dir, "receipt.pdf", 14, "%PDF-1.7\n\x00\x01"))
+	p.until("the second upload to commit", func() bool { return m.attPlan[0].up.res != nil })
+	p.key("enter") // sends
+	p.until("the prompt", func() bool { return len(c.find(api.MSessionPrompt)) == 1 })
+	key(t, m, "p") // the next composer forgets the sent files without deleting them
+	p.key("esc")
+	if n := len(c.find(api.MUploadDelete)); n != 1 {
+		t.Fatalf("upload.delete ran %d times; a sent message keeps its files", n)
+	}
+}
 func TestUploadWords(t *testing.T) {
 	quota := &api.Error{Message: "room", Msg: msg.New(msg.UploadQuota, "workspace", "shop/feat", "free", fmt.Sprint(90<<20), "limit", fmt.Sprint(1<<30))}
 	for _, c := range []struct {

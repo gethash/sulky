@@ -86,6 +86,23 @@ func init() {
 				openUploadsComposer(t, m)
 				stagedUploads(m, false)
 			}},
+		scene{id: "932-remote-form-uploads", group: "Remote", title: "New workspace on devbox: a file that must upload waits in the form, the content goes with the prompt, a file over the daemon's limit is refused (board 932)", cols: 120, rows: 16,
+			setup: func(t *testing.T, m *Model) {
+				onDevbox(t, m)
+				m.machine.upMax, m.machine.upQuota = 200<<20, 1<<30
+				key(t, m, "N")
+				typeText(m, "Compare the invoice with the cart")
+				// Attached as the form reads them: no transfer runs in a scene.
+				plan := []remoteAtt{
+					{path: "checkout-mobile.png", name: "checkout-mobile.png", size: 412 << 10, att: api.Attachment{MimeType: "image/png"}},
+					{path: "invoice.pdf", name: "invoice.pdf", size: 84 << 20 / 10, up: &upState{name: "invoice.pdf", total: 84 << 20 / 10}},
+					{path: "dump.sql", name: "dump.sql", up: &upState{name: "dump.sql", err: "over devbox's 200 MB limit · 412 MB"}, limited: true},
+				}
+				for _, r := range plan {
+					m.attachments = append(m.attachments, r.path)
+				}
+				m.attPlan = plan
+			}},
 		scene{id: "932-remote-hold", group: "Remote", title: "enter while uploads run: the text locks, the foot says the message goes when the last upload commits (board 932)", cols: 120, rows: 16,
 			setup: func(t *testing.T, m *Model) {
 				openUploadsComposer(t, m)

@@ -455,7 +455,8 @@ Where: `internal/tui/`
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
 - `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` starting a local editor over SSH when the app set `SULKY_SSH_HOST` (`SSHHost`) — “opened the worktree in VS Code on devbox · code --remote …” — and else printing the host path
-- `uploads.go` – the composer's files for a remote daemon (board 932): `planFiles` (content, upload or stays here, by `attention.PlanRemote`), uploads started when a file is attached and run on a goroutine (`api.Upload` on the `Conn`, progress and the end as messages), one line per file with its bar, the daemon's refusals by message id, ↩ held until the last upload commits (`sendHold`), the prompt's attachments and folder notes (`sendAttachments`)
+- `uploads.go` – the composer's files for a remote daemon (board 932): `planFiles` (content, upload or stays here, by `attention.PlanRemote`), uploads started when a file is attached and run on a goroutine (`api.Upload` on the `Conn`, progress and the end as messages), one line per file with its bar, the daemon's limits from `system.check` (`limits`, defaults for an older daemon; a file over `upload_max` is refused at attach time), the daemon's refusals by message id, ↩ held until the last upload commits (`sendHold`), `ctrl+x` and esc on a draft delete committed uploads on the host (`upload.delete`, from a command), the prompt's attachments and folder notes (`sendAttachments`)
+- `uploads_first.go` – the new-workspace form with files that must upload (board 932): they wait in the form, ↩ creates the workspace without the prompt (`createForUploads`, name by dry run as the CLI does), and `openFirstPrompt` opens the composer on it with the text and files, which uploads and sends when the last upload commits; a failure keeps the draft and ↩ tries the failed files again
 - `remote_offline.go` – `ViaApp`: when the app that carried the connection quits, the offline text with its three ways back, the header “on devbox” and a redial every 2 s of the same socket path
 
 Tests:
@@ -476,7 +477,7 @@ Tests:
   - `prune_test.go`: the screen's keys, reports and confirm
   - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
   - `gallery_agentws_test.go`: boards 917/918 and 929 (`planner-group*`, a planner's group in Needs you), with `planner_test.go`
-  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o` with and without the ssh host, the upload lines, ↩ while they run, the offline text after the app quit, with `remote_test.go` and `uploads_test.go` (a fake daemon that takes uploads and holds a put, a pump that runs commands as Bubble Tea does)
+  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o` with and without the ssh host, the upload lines, the new-workspace form with a pending upload, ↩ while they run, the offline text after the app quit, with `remote_test.go` and `uploads_test.go` (a fake daemon that takes uploads and holds a put, a pump that runs commands as Bubble Tea does)
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
