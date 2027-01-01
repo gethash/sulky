@@ -410,7 +410,7 @@ func (m *Manager) Archive(w store.Workspace, opt ArchiveOptions) error {
 		// Only a branch sulky created goes; whether it landed was checked
 		// above (or forced).
 		if opt.DeleteBranch && r.CreatedBranch && r.Branch != "" && git(mainPath[r.RepoID], "show-ref", "--verify", "--quiet", "refs/heads/"+r.Branch) == nil {
-			if out, err := gitOut(mainPath[r.RepoID], "branch", "-D", r.Branch); err != nil {
+			if out, err := gitOut(mainPath[r.RepoID], "branch", "-D", "--end-of-options", r.Branch); err != nil {
 				errs = append(errs, fmt.Errorf("%s: delete branch: %v: %s", r.RepoID, err, strings.TrimSpace(out)))
 			}
 		}

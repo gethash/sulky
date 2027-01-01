@@ -436,6 +436,18 @@ func TestBackgroundGitRunsNoRepoCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(t, r.Path, "update-ref", "-m", "signed", "refs/heads/"+r.Branch, strings.TrimSpace(string(sha)))
+	// Hooks an agent can write: in the main checkout's .git/hooks, and in
+	// a core.hooksPath only the worktree's config names. A snapshot's add
+	// into its own index runs post-index-change, its update-ref
+	// reference-transaction, unless hooks are off.
+	hooks := filepath.Join(t.TempDir(), "hooks")
+	os.MkdirAll(hooks, 0o755)
+	for _, name := range []string{"post-index-change", "reference-transaction", "post-checkout", "pre-commit", "post-commit", "post-rewrite", "post-merge", "pre-auto-gc"} {
+		for where, dir := range map[string]string{"common": filepath.Join(repo, ".git", "hooks"), "hooksPath": hooks} {
+			os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\necho \""+where+" $0 $*\" >> "+marker+"\ncat >/dev/null\n"), 0o755)
+		}
+	}
+	run(t, r.Path, "config", "--worktree", "core.hooksPath", hooks)
 	os.Remove(marker) // the commits above used the hooks
 
 	w := store.Workspace{ID: "w", ProjectID: "p", Repos: []store.WorkspaceRepo{r}}
@@ -588,8 +600,51 @@ func TestBackgroundGitRunsNoRepoCode(t *testing.T) {
 	if rc := ArchivedCommits(hist.Repos[0]); rc.Error != "" || rc.Note != "" || len(rc.Commits) < 2 {
 		t.Fatalf("history commits: %+v", rc)
 	}
+	if s := BranchStateOf(hist.Repos[0]); s != BranchKept {
+		t.Fatalf("branch state: %q", s)
+	}
+	// A snapshot of the main workspace: the hooks of .git/hooks.
+	if _, err := Snapshot(main, "snap", nil); err != nil {
+		t.Fatal(err)
+	}
+	// A download from a snapshot.
+	var hashes HashCache
+	if data, size, sum, err := SnapshotBlob(t.Context(), r, later[r.RepoID], "a.txt", 0, 64, &hashes); err != nil || string(data) != "three\n" || size != 6 || sum == "" {
+		t.Fatalf("snapshot blob: %q %d %q %v", data, size, sum, err)
+	}
+	// A folder looked at before it is a project, and the facts of lists,
+	// the activity view, prune and auto-archive reports.
+	if info := Inspect(t.Context(), repo, 10); info.Err != "" || len(info.Branches) == 0 || !info.HasCommits {
+		t.Fatalf("inspect: %+v", info)
+	}
+	if len(ActivityLog(r)) == 0 {
+		t.Fatal("no activity log")
+	}
+	if _, _, ok := ActivityRange(r); !ok {
+		t.Fatal("no activity range")
+	}
+	OriginHead(repo)
+	DefaultBranch(repo)
+	if LastCommitAt(repo) == 0 {
+		t.Fatal("no last commit time")
+	}
+	Pushed(r)
+	Merged(r)
+	LandedBy(r, head)
+	Heads(w)
+	if _, _, err := CommitAgainst(r, strings.TrimSpace(string(sha)), "base"); err != nil {
+		t.Fatal(err)
+	}
 	if b, err := os.ReadFile(marker); err == nil {
 		t.Fatalf("repo config ran code during background reads:\n%s", b)
+	}
+
+	// The control: git's own ref writes run both sets of hooks, so the
+	// check above can fail.
+	run(t, r.Path, "update-ref", "refs/control/wt", "HEAD")
+	run(t, repo, "update-ref", "refs/control/main", "HEAD")
+	if b, _ := os.ReadFile(marker); !strings.Contains(string(b), "common ") || !strings.Contains(string(b), "hooksPath ") {
+		t.Fatalf("the control did not run both sets of hooks: the hook check proves nothing:\n%s", b)
 	}
 }
 
@@ -620,6 +675,11 @@ func TestBackgroundGitSkipsSubmodules(t *testing.T) {
 	mod := filepath.Join(r.Path, "mod")
 	run(t, mod, "config", "filter.subf.clean", hook)
 	run(t, mod, "config", "core.fsmonitor", hook)
+	modHooks := strings.TrimSpace(run(t, mod, "rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+	os.MkdirAll(modHooks, 0o755)
+	for _, name := range []string{"post-index-change", "reference-transaction"} {
+		os.WriteFile(filepath.Join(modHooks, name), []byte("#!/bin/sh\necho \"$0 $*\" >> "+marker+"\ncat >/dev/null\n"), 0o755)
+	}
 	time.Sleep(10 * time.Millisecond)
 	os.WriteFile(filepath.Join(mod, "s.txt"), []byte("two\n"), 0o644)
 	os.Remove(marker)
@@ -641,6 +701,12 @@ func TestBackgroundGitSkipsSubmodules(t *testing.T) {
 	}
 	if _, err := SnapshotFile(t.Context(), r, commit, "mod/s.txt", 0); err == nil {
 		t.Fatal("snapshot preview went into the submodule")
+	}
+	if _, _, _, err := SnapshotBlob(t.Context(), r, commit, "mod/s.txt", 0, 64, &HashCache{}); err == nil {
+		t.Fatal("snapshot download went into the submodule")
+	}
+	if _, _, _, err := SnapshotBlob(t.Context(), r, commit, "mod", 0, 64, &HashCache{}); err == nil {
+		t.Fatal("snapshot download took the submodule itself")
 	}
 	if ix, err := SnapshotIndex(t.Context(), w, commits); err != nil || len(ix.Search(SearchOptions{Query: "s.txt"})) != 0 {
 		t.Fatalf("snapshot index went into the submodule: %v", err)
@@ -810,6 +876,74 @@ func TestFetch(t *testing.T) {
 	run(t, plain, "remote", "add", "origin", filepath.Join(tmp, "missing.git"))
 	if err := Fetch(store.WorkspaceRepo{RepoID: "p/plain", Path: plain}); err == nil || errors.Is(err, ErrNoOrigin) || !strings.Contains(err.Error(), "git fetch") {
 		t.Fatalf("fetch from a missing origin: %v", err)
+	}
+}
+
+// A configured prune (fetch.prune, remote.origin.prune) must not make
+// sulky's fetches delete a remote-tracking branch that is gone upstream.
+func TestFetchNeverPrunes(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	site := filepath.Join(tmp, "site")
+	os.MkdirAll(site, 0o755)
+	gitInit(t, site)
+	bare := filepath.Join(tmp, "origin.git")
+	run(t, tmp, "init", "-q", "--bare", bare)
+	run(t, site, "remote", "add", "origin", bare)
+	run(t, site, "tag", "v1")
+	run(t, site, "push", "-q", "origin", "trunk", "trunk:refs/heads/gone", "v1")
+	run(t, site, "fetch", "-q", "origin")
+	run(t, site, "config", "fetch.prune", "true")
+	run(t, site, "config", "fetch.pruneTags", "true")
+	run(t, site, "config", "remote.origin.prune", "true")
+	run(t, bare, "update-ref", "-d", "refs/heads/gone")
+	run(t, bare, "update-ref", "-d", "refs/tags/v1")
+	r := store.WorkspaceRepo{RepoID: "p/site", Path: site, Base: "trunk"}
+	if err := Fetch(r); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"refs/remotes/origin/gone", "refs/tags/v1"} {
+		if exec.Command("git", "-C", site, "rev-parse", "--verify", "--quiet", ref).Run() != nil {
+			t.Errorf("%s was pruned", ref)
+		}
+	}
+	// The control: git's own fetch under this config does prune.
+	run(t, site, "fetch", "-q", "origin")
+	if exec.Command("git", "-C", site, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/gone").Run() == nil {
+		t.Fatal("the control fetch did not prune: the check above proves nothing")
+	}
+}
+
+// A branch named "+trunk" is valid in git, and pushed as a bare name it
+// is the refspec "+trunk": a forced push of trunk. Push must publish the
+// branch "+trunk" itself and leave origin's trunk alone.
+func TestPushNeverForcesPlusBranch(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	site := filepath.Join(tmp, "site")
+	os.MkdirAll(site, 0o755)
+	gitInit(t, site)
+	bare := filepath.Join(tmp, "origin.git")
+	run(t, tmp, "init", "-q", "--bare", bare)
+	run(t, site, "remote", "add", "origin", bare)
+	run(t, site, "push", "-q", "origin", "trunk")
+	pushed := strings.TrimSpace(run(t, bare, "rev-parse", "refs/heads/trunk"))
+	run(t, site, "commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
+	run(t, site, "branch", "+trunk")
+	plus := strings.TrimSpace(run(t, site, "rev-parse", "refs/heads/+trunk"))
+
+	r := store.WorkspaceRepo{RepoID: "p/site", Path: site, Branch: "+trunk", Base: "trunk"}
+	if err := Push(r); err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if got := strings.TrimSpace(run(t, bare, "rev-parse", "refs/heads/trunk")); got != pushed {
+		t.Fatalf("origin's trunk was force-updated to %s (was %s)", got, pushed)
+	}
+	if got := strings.TrimSpace(run(t, bare, "rev-parse", "refs/heads/+trunk")); got != plus {
+		t.Fatalf("origin's +trunk = %s, want %s", got, plus)
+	}
+	if got := strings.TrimSpace(run(t, site, "config", "--get", "branch.+trunk.merge")); got != "refs/heads/+trunk" {
+		t.Fatalf("upstream of +trunk: %q", got)
 	}
 }
 

@@ -371,14 +371,25 @@ func place(repos []store.Repo, opt CreateOptions) (string, error) {
 	return p, nil
 }
 
-// checkBranchName refuses what cannot be a branch or ends up as an option
-// in a git call.
+// checkBranchName refuses what git would not take as a branch (git
+// check-ref-format --branch: refs/heads/<b> is a valid ref, <b> is not
+// "HEAD" and starts with no "-"), "@" (HEAD as a revision), and a name
+// that starts with "+": git takes it, but as a push refspec it means a
+// forced update of the branch without the "+" (the default branch, for
+// "+main").
 func checkBranchName(b string) error {
 	if b == "" {
 		return errors.New("an existing branch needs its name (branch)")
 	}
-	if strings.HasPrefix(b, "-") || strings.ContainsAny(b, " \t\n~^:?*[\\") || strings.Contains(b, "..") {
-		return fmt.Errorf("%q is not a valid branch name", b)
+	invalid := fmt.Errorf("%q is not a valid branch name", b)
+	if strings.HasPrefix(b, "-") || strings.HasPrefix(b, "+") || b == "HEAD" || b == "@" || strings.ContainsRune(b, 0) {
+		return invalid
+	}
+	// Without --branch check-ref-format looks at no repository (so no
+	// repo config applies), and the argument starts with "refs/", never
+	// an option.
+	if _, _, err := gitExec(string(filepath.Separator), "", nil, "check-ref-format", "refs/heads/"+b); err != nil {
+		return invalid
 	}
 	return nil
 }
@@ -913,7 +924,7 @@ func (m *Manager) Create(projectID, name string, opt CreateOptions) (store.Works
 			// Only a branch made just now goes; one continued from an
 			// archived workspace, or the person's own, stays.
 			if r.CreatedBranch && !r.Reused {
-				_ = git(main, "branch", "-D", r.Branch)
+				_ = git(main, "branch", "-D", "--end-of-options", r.Branch)
 			}
 		}
 		_ = os.RemoveAll(root)
@@ -932,9 +943,11 @@ func (m *Manager) Create(projectID, name string, opt CreateOptions) (store.Works
 			rollback()
 			return w, err
 		}
-		args := []string{"worktree", "add", wr.Path, wr.Branch}
+		// --end-of-options: a branch or start point from a record or the
+		// live checkout is never read as an option.
+		args := []string{"worktree", "add", "--end-of-options", wr.Path, wr.Branch}
 		if start != "" {
-			args = []string{"worktree", "add", "-b", wr.Branch, wr.Path, start}
+			args = []string{"worktree", "add", "-b", wr.Branch, "--end-of-options", wr.Path, start}
 		}
 		if out, err := gitOut(r.Path, args...); err != nil {
 			rollback()
@@ -1080,6 +1093,12 @@ func git(dir string, args ...string) error {
 // diff drivers and textconv are switched off per diff call, clean, smudge
 // and process filters per read (gitRead).
 var safeConfig = []string{"-c", "core.fsmonitor=false", "-c", "log.showSignature=false"}
+
+// hooksOff goes before the subcommand of the git calls that write refs or
+// an index on sulky's own account (turn snapshots, the fetch, the rename
+// of an automatic branch): the repo's hooks, which an agent can write,
+// must not run in the daemon, outside the agent's process and sandbox.
+var hooksOff = []string{"-c", "core.hooksPath=" + os.DevNull}
 
 // GitTimeout bounds git calls on the local repository, RemoteTimeout
 // those that talk to a remote (push, fetch): a hook, a credential helper or

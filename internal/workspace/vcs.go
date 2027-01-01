@@ -538,12 +538,15 @@ func pushRejected(out string) bool {
 
 // Push publishes the worktree branch to origin and sets the upstream. It
 // never forces: a rejected push is a *PushRejected, any other failure a
-// plain error.
+// plain error. The refspec names the branch in full on both sides: a bare
+// branch name is the refspec itself, and "+main", a valid branch name,
+// would force-push main.
 func Push(r store.WorkspaceRepo) error {
 	if r.Branch == "" {
 		return fmt.Errorf("%s: no branch", r.RepoID)
 	}
-	o, e, err := gitExec(r.Path, "", pushEnv, "push", "-u", "origin", r.Branch)
+	ref := "refs/heads/" + r.Branch
+	o, e, err := gitExec(r.Path, "", pushEnv, "push", "-u", "origin", ref+":"+ref)
 	if err != nil {
 		detail := strings.TrimSpace(o + e)
 		if pushRejected(detail) {
@@ -579,8 +582,7 @@ func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) 
 			lock = common
 		}
 		defer lockRepo(lock)()
-		if o, err := gitOut(r.Path, "-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules", "--refmap=", "origin",
-			"+refs/heads/"+r.Branch+":"+remote); err != nil {
+		if o, err := gitOut(r.Path, fetchArgs("+refs/heads/"+r.Branch+":"+remote)...); err != nil {
 			return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
 		}
 		return nil
@@ -609,6 +611,13 @@ func RemoteOnly(r store.WorkspaceRepo) (commits int, rewritten bool, err error) 
 	return commits, strings.TrimSpace(rest) == "", nil
 }
 
+// fetchArgs is the git call of both of sulky's fetches (Fetch, RemoteOnly)
+// for one refspec: no hook, no submodule, the configured refspec switched
+// off, and no pruning even where fetch.prune or remote.origin.prune is set.
+func fetchArgs(refspec string) []string {
+	return append(slices.Clip(hooksOff), "fetch", "--no-recurse-submodules", "--no-prune", "--no-prune-tags", "--refmap=", "origin", refspec)
+}
+
 // ErrNoOrigin is what Fetch returns for a repo without a remote "origin"
 // (wrapped: test it with errors.Is).
 var ErrNoOrigin = errors.New(`no remote "origin"`)
@@ -616,7 +625,8 @@ var ErrNoOrigin = errors.New(`no remote "origin"`)
 // Fetch brings refs/remotes/origin/* up to date and nothing else: it never
 // moves a local branch, never touches the index or a working tree, runs no
 // hook (core.hooksPath is switched off, so not reference-transaction
-// either), does not descend into submodules and never prunes. The refspec
+// either), does not descend into submodules and never prunes, whatever
+// fetch.prune or remote.origin.prune say. The refspec
 // is fixed (heads into refs/remotes/origin/*, the configured mapping
 // switched off with an empty --refmap), so a remote.origin.fetch that
 // points at refs/heads changes nothing. Tags follow as git's default has
@@ -633,7 +643,7 @@ func Fetch(r store.WorkspaceRepo) error {
 		lock = common
 	}
 	defer lockRepo(lock)()
-	if o, err := gitOut(r.Path, "-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules", "--refmap=", "origin", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+	if o, err := gitOut(r.Path, fetchArgs("+refs/heads/*:refs/remotes/origin/*")...); err != nil {
 		return fmt.Errorf("%s: git fetch: %v: %s", r.RepoID, err, strings.TrimSpace(o))
 	}
 	forgetMissing(r.Path) // commits it brought are no longer missing
