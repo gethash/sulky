@@ -3,9 +3,10 @@ import Observation
 import SulkyKit
 
 /// Clone from URL in New Project (board 522): `project.clone`, then the
-/// host's progress and end as bus events, matched by clone id. The daemon
-/// adds the project when the clone is done; the sheet then sets the agent
-/// it chose and reports. The pure parts (the form, git's line, the failures,
+/// host's progress and end as bus events, matched by clone id. The call
+/// carries the agent the sheet chose (the daemon refuses bad settings before
+/// git starts) and the daemon adds the project, with it, when the clone is
+/// done; the sheet then reports. The pure parts (the form, git's line, the failures,
 /// the flow's phases) are Core's `CloneForm`, `CloneProgressLine`,
 /// `CloneFailure` and `CloneFlow`.
 @Observable final class ProjectCloneModel {
@@ -23,7 +24,7 @@ import SulkyKit
 
     /// Clones into `form`'s target and runs until the end. Resolves when the
     /// flow is over (done, failed or cancelled); `flow.phase` says which.
-    func clone(app: AppModel, id: String, name: String) async {
+    func clone(app: AppModel, id: String, name: String, agent: ProjectAgentSettings = ProjectAgentSettings()) async {
         guard !flow.isBusy else { return }
         flow.begin()
         cancelAsked = false
@@ -36,7 +37,7 @@ import SulkyKit
         }
         let started: ProjectCloneResult
         do {
-            started = try await app.client.call(SulkyMethods.projectClone, form.params(id: id, name: name))
+            started = try await app.client.call(SulkyMethods.projectClone, form.params(id: id, name: name, agent: agent))
         } catch {
             flow.refused(SulkyError(error).description)
             return

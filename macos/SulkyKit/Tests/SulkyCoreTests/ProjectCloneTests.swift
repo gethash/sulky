@@ -67,6 +67,25 @@ struct ProjectCloneTests {
         #expect(f.params(id: "r", name: "").dir == "~/code/r")
     }
 
+    @Test func theCloneCarriesTheAgentSettings() {
+        var f = CloneForm()
+        f.url = "git@h:o/r.git"
+        let agent = ProjectAgentSettings(harness: "fake", model: "m", mode: "ask", effort: "low", stop: "", branching: "direct", trailer: false)
+        let p = f.params(id: "r", name: "", agent: agent)
+        #expect(p == ProjectCloneParams(url: "git@h:o/r.git", id: "r", harness: "fake", model: "m", mode: "ask", effort: "low", branching: "direct", commitTrailer: false))
+    }
+
+    @Test func theSheetsChoiceIsTheSameForAddAndClone() {
+        // A stop of the ring wins over the mode; "new" and the trailer stay at the daemon's defaults.
+        let stop = ProjectAgentSettings(harness: "claude", model: "", mode: "ask", effort: "", stop: "review", branching: "new", trailer: true)
+        #expect(stop == ProjectAgentSettings(harness: "claude", stop: "review"))
+        // A folder without git has no branching.
+        let plain = ProjectAgentSettings(harness: "claude", model: "", mode: "ask", effort: "", stop: "", branching: "direct", trailer: true, noGit: true)
+        #expect(plain.branching.isEmpty && plain.mode == "ask")
+        let add = ProjectAddParams(id: "p", name: "P", agent: stop, repos: [ProjectRepo(name: "r", path: "/r")])
+        #expect(add.harness == "claude" && add.stop == "review" && add.mode.isEmpty && add.commitTrailer == nil && add.repos.count == 1)
+    }
+
     // MARK: the remote's line
 
     private let en = Locale(identifier: "en_US")

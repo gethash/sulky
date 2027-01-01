@@ -51,21 +51,12 @@ extension AppModel {
         remoteHost ?? String(localized: "this Mac", comment: "New Project: the machine the daemon runs on, when it is this one")
     }
 
-    /// A cloned project is in: its agent as the sheet chose it, then the
-    /// result line as for Add Project, with where it was cloned.
-    func finishClonedProject(id: String, dir: String, update: ProjectUpdateParams?) async {
-        var refusal: String?
-        if var u = update {
-            u.project = id
-            do { _ = try await client.call(SulkyMethods.projectUpdate, u) } catch { refusal = SulkyError(error).description }
-        }
+    /// A cloned project is in (with the sheet's agent, which the clone itself
+    /// set): the result line as for Add Project, with where it was cloned.
+    func finishClonedProject(id: String, dir: String) async {
         let host = remoteHost
         let head = host.map { String(localized: "added project \(id) – cloned into \(dir) on \($0)", comment: "Result line: a project was cloned on another machine and added; its id, the folder, the machine") }
             ?? String(localized: "added project \(id) – cloned into \(dir)", comment: "Result line: a project was cloned on this Mac and added; its id, the folder")
-        if let refusal {
-            show(warning: String(localized: "\(head) – its agent was not set: \(refusal)", comment: "Result line: a cloned project is in, the sheet's agent choice was refused; the line before, the daemon's refusal"))
-            return
-        }
         let findings = (try? await client.call(SulkyMethods.projectCheck, WorkspaceRef(workspace: id))) ?? []
         let found = findings.filter { $0.level == CheckStatus.ok }.map(\.repo)
         if let m = findings.first(where: { $0.level == CheckStatus.warn && $0.msg?.id == "repo_no_commits" })?.msg {

@@ -77,8 +77,12 @@ public struct CloneForm: Equatable, Sendable {
     /// "~/src/sulky" → "~/src/sulky-2" → "~/src/sulky-3".
     public var nextFreeTarget: String { Self.nextFree(target) }
 
-    public func params(id: String, name displayName: String) -> ProjectCloneParams {
-        ProjectCloneParams(url: url.trimmingCharacters(in: .whitespaces), dir: dir, id: id, name: displayName)
+    /// The clone carries the agent settings the sheet chose, so the daemon
+    /// refuses bad ones before git starts and adds the project with them.
+    public func params(id: String, name displayName: String, agent: ProjectAgentSettings = ProjectAgentSettings()) -> ProjectCloneParams {
+        ProjectCloneParams(url: url.trimmingCharacters(in: .whitespaces), dir: dir, id: id, name: displayName,
+                           harness: agent.harness, model: agent.model, mode: agent.mode, effort: agent.effort, stop: agent.stop,
+                           approvals: agent.approvals, branching: agent.branching, commitTrailer: agent.commitTrailer)
     }
 
     static func join(_ dir: String, _ name: String) -> String {
@@ -95,6 +99,48 @@ public struct CloneForm: Equatable, Sendable {
             return String(base[..<dash]) + "-" + String(n + 1)
         }
         return base + "-2"
+    }
+}
+
+/// The agent settings New Project's sheet sets on a project, in the words of
+/// `project.add` and `project.clone` (empty = the daemon's default). One
+/// place maps the sheet's choice, so Add and Clone from URL stay identical.
+public struct ProjectAgentSettings: Equatable, Sendable {
+    public var harness: String
+    public var model: String
+    public var mode: String
+    public var effort: String
+    public var stop: String
+    public var approvals: String
+    public var branching: String
+    public var commitTrailer: Bool?
+
+    public init(harness: String = "", model: String = "", mode: String = "", effort: String = "", stop: String = "",
+                approvals: String = "", branching: String = "", commitTrailer: Bool? = nil) {
+        self.harness = harness
+        self.model = model
+        self.mode = mode
+        self.effort = effort
+        self.stop = stop
+        self.approvals = approvals
+        self.branching = branching
+        self.commitTrailer = commitTrailer
+    }
+
+    /// The sheet's choice. A stop of the ring wins over `mode` (the daemon
+    /// ignores the mode then); "new" is the daemon's default branching, and a
+    /// folder without git has none; the trailer is only sent when it is off.
+    public init(harness: String, model: String, mode: String, effort: String, stop: String,
+                branching: String, trailer: Bool, noGit: Bool = false) {
+        self.init(harness: harness, model: model, mode: stop.isEmpty ? mode : "", effort: effort, stop: stop,
+                  branching: noGit || branching == "new" ? "" : branching, commitTrailer: trailer ? nil : false)
+    }
+}
+
+extension ProjectAddParams {
+    public init(id: String, name: String, agent: ProjectAgentSettings, repos: [ProjectRepo]) {
+        self.init(id: id, name: name, harness: agent.harness, model: agent.model, mode: agent.mode, effort: agent.effort, stop: agent.stop,
+                  approvals: agent.approvals, branching: agent.branching, commitTrailer: agent.commitTrailer, repos: repos)
     }
 }
 
