@@ -30,17 +30,15 @@ import SulkyKit
         var facts: UploadFacts { UploadFacts(phase: phase, sent: sent, total: total) }
     }
 
-    /// What a folder may hold before it is refused here, not after it was
-    /// packed: the daemon's default `upload_quota`. The daemon holds the
-    /// real limit and says so at the first begin (the CLI does the same).
-    nonisolated static let folderLimit = 1 << 30
-
     private(set) var items: [Item] = []
 
     /// The workspace's ref, and the calls to reach its daemon with (nil
     /// while there is none); the composer sets both.
     @ObservationIgnored var workspace: () -> String = { "" }
     @ObservationIgnored var transport: () -> UploadTransport? = { nil }
+    /// What the daemon takes (`system.check`); a file or folder over it is
+    /// refused at the drop, before it is hashed or packed.
+    @ObservationIgnored var limits: () -> UploadLimits = { UploadLimits() }
     /// After any chip changed phase: the composer sends a queued message
     /// when the last upload commits.
     @ObservationIgnored var changed: (() -> Void)?
@@ -88,12 +86,14 @@ import SulkyKit
     /// A file on this Mac to upload as it is.
     func addFile(_ url: URL, size: Int) {
         let name = url.lastPathComponent
+        if let reason = limits().refusal(file: size) { return addRefused(name: name, reason) }
         let id = append(Item(id: UUID(), name: name, kind: .file, phase: .preparing, total: size), Work(source: .file(url), uploadName: name))
         run(id)
     }
 
     /// Bytes from a paste.
     func addPaste(_ data: Data, name: String) {
+        if let reason = limits().refusal(file: data.count) { return addRefused(name: name, reason) }
         let id = append(Item(id: UUID(), name: name, kind: .paste, phase: .preparing, total: data.count), Work(source: .data(data), uploadName: name))
         run(id)
     }
@@ -105,8 +105,9 @@ import SulkyKit
         let id = UUID()
         items.append(Item(id: id, name: name, kind: .folder, phase: .preparing))
         var w = Work(source: .data(Data()), uploadName: url.lastPathComponent + ".tar")
+        let limits = limits()
         w.task = Task { [weak self] in
-            let packed = await Self.pack(url)
+            let packed = await Self.pack(url, limit: limits.folderLimit)
             guard let self, !Task.isCancelled, self.work[id] != nil else {
                 if case .success(let (tar, _)) = packed { try? FileManager.default.removeItem(at: tar) }
                 return
@@ -121,7 +122,7 @@ import SulkyKit
                 self.work[id]?.task = nil
                 self.run(id)
             case .failure(let error):
-                self.refuse(id, error)
+                self.refuse(id, error, limits)
             }
         }
         work[id] = w
@@ -133,9 +134,9 @@ import SulkyKit
         changed?()
     }
 
-    @concurrent private static func pack(_ url: URL) async -> Result<(URL, TarSummary), TarPackError> {
+    @concurrent private static func pack(_ url: URL, limit: Int) async -> Result<(URL, TarSummary), TarPackError> {
         do {
-            return .success(try TarPacker.pack(folder: url, into: FileManager.default.temporaryDirectory, limit: folderLimit, isCancelled: { Task.isCancelled }))
+            return .success(try TarPacker.pack(folder: url, into: FileManager.default.temporaryDirectory, limit: limit, isCancelled: { Task.isCancelled }))
         } catch let e as TarPackError {
             return .failure(e)
         } catch {
@@ -143,10 +144,10 @@ import SulkyKit
         }
     }
 
-    private func refuse(_ id: UUID, _ error: TarPackError) {
+    private func refuse(_ id: UUID, _ error: TarPackError, _ limits: UploadLimits) {
         let reason: RemoteRefusal
         switch error {
-        case .tooBig(let bytes): reason = .overQuota(bytes: bytes, limit: Self.folderLimit, used: nil)
+        case .tooBig(let bytes): reason = limits.refusal(folder: bytes) ?? .overQuota(bytes: bytes, limit: limits.quota, used: nil)
         case .unreadable: reason = .unreadable
         case .cancelled: return
         }

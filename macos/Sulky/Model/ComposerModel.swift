@@ -142,6 +142,7 @@ enum ComposerHints {
         uploads.transport = { [weak self] in
             self?.app.map { app in DaemonUploads { await MainActor.run { app.client } } }
         }
+        uploads.limits = { [weak self] in self?.app?.uploadLimits ?? UploadLimits() }
         uploads.changed = { [weak self] in self?.uploadsChanged() }
     }
 

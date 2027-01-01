@@ -239,15 +239,49 @@ struct UploadsTests {
             FileManager.default.createFile(atPath: folder.appending(path: "big.bin").path, contents: nil)
             return try FileHandle(forWritingTo: folder.appending(path: "big.bin"))
         }()
-        try handle.truncate(atOffset: UInt64(ComposerUploads.folderLimit) + 1)
+        try handle.truncate(atOffset: UInt64(UploadLimits.defaultQuota) + 1)
         try handle.close()
 
         let c = composer(FakeUploadDaemon())
         await c.attachFiles([folder])
         try await waitUntil("refused") { c.uploads.items.first?.phase == .refused }
         let item = try #require(c.uploads.items.first)
-        #expect(item.kind == .folder && item.refusal == .overQuota(bytes: ComposerUploads.folderLimit + 1, limit: ComposerUploads.folderLimit, used: nil))
+        #expect(item.kind == .folder && item.refusal == .overQuota(bytes: UploadLimits.defaultQuota + 1, limit: UploadLimits.defaultQuota, used: nil))
         #expect(UploadWords.how(item, host: "devbox") == "folder · over this workspace’s 1 GB · 1 GB")
+    }
+
+    /// The daemon's own limits (`system.check`) decide at the drop: a file
+    /// over `upload_max` and a folder over what fits are refused before
+    /// anything is hashed, packed or begun; what fits still uploads.
+    @Test func theDaemonsLimitsRefuseAtTheDrop() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var small = Fixtures.doctor
+        (small.host, small.machineId, small.uploadMax, small.uploadQuota) = ("devbox.lan", "0123456789abcdef0123456789abcdef", 5 << 20, 8 << 20)
+        let limited = AppModel.staged(status: Fixtures.status, inbox: [], selected: "shop/checkout-v2", system: small)
+        limited.settings.useExternalDaemon = true
+        #expect(limited.uploadLimits == UploadLimits(max: 5 << 20, quota: 8 << 20))
+
+        let fake = FakeUploadDaemon()
+        let c = ComposerModel(ref: "shop/checkout-v2", app: limited)
+        c.uploads.transport = { fake }
+        await c.attachFiles([try big(dir, "dump.sql", bytes: 6 << 20)])
+        let folder = dir.appending(path: "assets")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try big(folder, "a.bin", bytes: 6 << 20)
+        _ = try big(folder, "b.bin", bytes: 6 << 20)
+        await c.attachFiles([folder])
+        try await waitUntil("folder refused") { c.uploads.items.count == 2 && c.uploads.items[1].phase == .refused }
+        #expect(c.uploads.items[0].refusal == .overLimit(bytes: 6 << 20, limit: 5 << 20))
+        #expect(c.uploads.items[1].refusal == .overQuota(bytes: 12 << 20, limit: 8 << 20, used: nil))
+        c.attachPasted(Self.png + Data(repeating: 0, count: 6 << 20), name: "pasted-image.png")
+        #expect(c.uploads.items[2].refusal == .overLimit(bytes: Self.png.count + (6 << 20), limit: 5 << 20))
+        #expect(await fake.beginCount() == 0)
+
+        // What fits goes.
+        await c.attachFiles([try big(dir, "fits.log", bytes: 5 << 20)])
+        try await waitUntil("ready") { c.uploads.items.last?.phase == .ready }
+        #expect(await fake.beginCount() == 1)
     }
 
     /// The words of board 404's strip.
