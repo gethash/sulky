@@ -76,6 +76,9 @@ import Testing
         let p = StripWords.call("Bash grep -rn lineTax src")
         #expect(p.verb == "Bash" && p.arg == "grep -rn lineTax src")
         #expect(StripWords.call("Edit test/cart/cart.test.ts +2").arg == "test/cart/cart.test.ts")
+        // A “ · ” inside a call stays in its argument; a command is whole.
+        #expect(StripWords.call(#"Grep "help · " macos"#) == ("Grep", #""help · " macos"#))
+        #expect(StripWords.call(#"git grep -n "help · " macos"#, kind: "execute") == ("", #"git grep -n "help · " macos"#))
         let ask = Entry(seq: 5, kind: "permission", text: "Run grep", subagent: "a", toolKind: "execute")
         let waits = Self.tile(SubagentStatus.waits, started: 1, now: .call(kind: "permission", text: "Run grep"))
         #expect(StripWords.symbolKind(waits, entries: [ask]) == "execute")
