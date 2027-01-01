@@ -233,6 +233,65 @@ func TestHarnessUpdate(t *testing.T) {
 	}
 }
 
+// harness.update rewrites the command of the one harness it was asked for:
+// a second harness on the same pin stays, a pin in a comment stays, and a
+// file whose command no longer carries the pin the daemon loaded is not
+// reported as updated.
+func TestHarnessUpdateOnlyThatHarness(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig(`
+# adapter @scope/adapter@1.0.0 is pinned below
+[harness.one]
+command = ["npx", "-y", "@scope/adapter@1.0.0"]
+
+[harness.two]
+command = ["npx", "-y", "@scope/adapter@1.0.0"] # second account
+`)
+	e.startDaemon()
+	cfg := func() string {
+		b, _ := os.ReadFile(e.layout.Config())
+		return string(b)
+	}
+	var res api.HarnessUpdateResult
+	e.must(api.MHarnessUpdate, api.HarnessUpdateParams{Name: "one", Version: "2.0.0"}, &res)
+	if res.To != "2.0.0" || !strings.Contains(res.Note, "new sessions") {
+		t.Fatalf("update: %+v", res)
+	}
+	got := cfg()
+	if strings.Count(got, "@scope/adapter@2.0.0") != 1 || strings.Count(got, "@scope/adapter@1.0.0") != 2 ||
+		!strings.Contains(got, "# adapter @scope/adapter@1.0.0 is pinned below") ||
+		!strings.Contains(got, `command = ["npx", "-y", "@scope/adapter@1.0.0"] # second account`) {
+		t.Fatalf("only harness.one moves:\n%s", got)
+	}
+	var hl []api.HarnessInfo
+	e.must(api.MHarnessList, nil, &hl)
+	for _, h := range hl {
+		if h.Name == "two" && !strings.Contains(strings.Join(h.Command, " "), "@1.0.0") {
+			t.Fatalf("harness.two moved: %+v", h)
+		}
+	}
+
+	// The file was edited by hand since the daemon loaded it: its command
+	// no longer carries the loaded pin (which only the comment still has).
+	hand := strings.Replace(got, `[harness.two]
+command = ["npx", "-y", "@scope/adapter@1.0.0"]`, `[harness.two]
+command = ["npx", "-y", "@scope/adapter@1.5.0"]`, 1)
+	if hand == got {
+		t.Fatal("test setup: no hand edit")
+	}
+	if err := os.WriteFile(e.layout.Config(), []byte(hand), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = api.HarnessUpdateResult{}
+	e.must(api.MHarnessUpdate, api.HarnessUpdateParams{Name: "two", Version: "3.0.0"}, &res)
+	if strings.Contains(res.Note, "new sessions") || !strings.Contains(res.Note, "nothing was changed") {
+		t.Fatalf("nothing changed must not be reported as updated: %+v", res)
+	}
+	if cfg() != hand {
+		t.Fatalf("config changed:\n%s", cfg())
+	}
+}
+
 // A harness with process_dir = "session" (the built-in Claude adapter)
 // starts in its session directory, so a launcher like npx never reads the
 // repo's .npmrc; the agent still works in the workspace (cwd of

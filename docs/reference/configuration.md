@@ -128,7 +128,7 @@ command = ["opencode", "acp"]
 auth    = "provider"
 ```
 
-Durations use Go syntax (`90s`, `10m`, `1h30m`).
+Durations use Go syntax (`90s`, `10m`, `1h30m`). A `[daemon]` or `[notify]` value the daemon could not use (a duration that does not parse, `port_range` outside 1024–65535 or smaller than one block, `port_block` outside 1–1000, an `ntfy_url` that is no http(s) URL) is an error when the file loads, not a silent default.
 
 ## `[daemon]`
 
@@ -177,7 +177,7 @@ How an editor is told what to open: the VS Code family takes `--goto file:line`,
 | `api_url` | `"https://api.github.com"` | REST API base URL |
 | `hosts` | `["github.com"]` | remote hosts this API serves; a workspace repo's `origin` must be on one of them |
 
-The token comes from the key store (`sulky forge login github`; [`[daemon] key_store`](#daemon)), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
+The token comes from the key store (`sulky forge login github`; [`[daemon] key_store`](#daemon)), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment (only while `api_url` is `https://api.github.com`; for any other `api_url`, GitHub Enterprise, from `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead, so a github.com token never goes elsewhere), else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
 
 ## `[forge.gitlab]` and `[forge.forgejo]`
 
@@ -220,7 +220,7 @@ The id must match `[a-z0-9][a-z0-9_-]*`, at most 63 characters, without dots: it
 | `approvals` | `"harness"` | `"ask"` makes every harness ask before edits and commands |
 | `copy_files` | `[]` | globs relative to each repo, copied from the main checkout into new worktrees; never committed |
 | `branching` | `"new"` | where a new workspace works: `new` a worktree on a new branch `sulky/<name>`, `pick` a worktree on an existing branch named at creation, `direct` the project folder itself (see [where a workspace works](../guide/workspaces.md#where-a-workspace-works)); a project without git repos always works directly |
-| `archive_landed` | `"never"` | `"now"` or an age (`1d`, `36h`): the daemon archives a [worktree workspace whose work has landed](../guide/workspaces.md#archiving) (every branch merged or its pull request merged) once nothing happened in it for that long, if it has no uncommitted changes, and deletes the branches sulky created. An agent that only waits for its next prompt is stopped; one mid-turn, waiting for an approval or handed off keeps the workspace. It never purges; the archive is marked `archived_by` `auto` |
+| `archive_landed` | `"never"` | `"now"` or an age (`1d`, `36h`): the daemon archives a [worktree workspace whose work has landed](../guide/workspaces.md#archiving) (every branch merged or its pull request merged) once nothing happened in it for that long, if it has no uncommitted changes and no running terminal, and deletes the branches sulky created. An agent that only waits for its next prompt is stopped; one mid-turn, waiting for an approval or handed off keeps the workspace. It never purges; the archive is marked `archived_by` `auto` |
 | `setup` | – | script run in every new workspace (not in a direct one) |
 | `run` | – | script for `ws run` and `r` (usually a dev server on `$PORT`) |
 | `teardown` | – | script run by `ws archive` of a worktree workspace (never in the project folder) |
@@ -258,7 +258,7 @@ If you remove a repo from a project, it is archived in sulky's database. Older w
 |---|---|
 | `name` | optional label, shown where the rule decides; not part of the rule (renaming keeps its count) |
 | `kind` | `read`, `edit`, `delete`, `move`, `search`, `execute`, `think`, `fetch`, `switch_mode`, `other`; empty or `"*"` for any |
-| `command` | regular expression on the shell command |
+| `command` | regular expression on the shell command; a shell wrapper (`/bin/zsh -lc "<script>"`, an argv list) comes off first, deny and ask rules also see the command as written |
 | `path` | regular expression on file paths and URLs |
 | `tool` | one MCP tool, `<server>.<tool>` (e.g. `sulky.commit`); matched exactly, by the harness's `mcp_tool_name` |
 | `action` | required: `allow`, `deny` or `ask` |
@@ -275,6 +275,7 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 | `key_env` | `ANTHROPIC_API_KEY` (Codex: `OPENAI_API_KEY`, Antigravity: `GEMINI_API_KEY`) | variable that gets the key from the key store when `auth = "api_key"` |
 | `ask_mode` | `default` / – / – (Codex: `read-only`, Antigravity: `default`) | ACP mode that makes the agent ask (`approvals = "ask"`) |
 | `ask_env` | – / permission config / – | extra environment that makes the agent ask |
+| `agent_label` | `Claude` / `OpenCode` / the harness's name (Codex: `Codex`, Antigravity: `Antigravity`) | the agent's name in the `Assisted-by:` trailer of commits. A harness of your own whose `command` runs a built-in adapter (the same npx package at any version, or the same program: `opencode`, `agy`) inherits that harness's label, its place among the accounts of `account.usage`, whether its adapter reports plan windows itself (Claude's), its `sulky harness update` note and OpenCode's billing warning, so a second Claude account signs as `Claude`, not `claude-work` |
 | `resume` | see [Harnesses](../guide/harnesses.md#harnesses) / – | command shown on handoff; `{cwd}` and `{id}` are replaced |
 | `resume_install` | `npm install -g @anthropic-ai/claude-code` / `npm install -g opencode-ai` / – (Codex: `brew install codex`, Antigravity: its `curl … \| bash` installer) | how to install the program `resume` runs (the first word of its last `&&` step); shown by `sulky doctor` and on handoff while that program is not on the PATH |
 | `reclaim` | `resume` / `resume` / `resume` | how a reclaim reopens the agent's session: `resume` (ACP `session/resume`, which sends no history back; falls back to `load` when the agent does not offer resume or the call fails) or `load` (`session/load`, which replays the history first) |

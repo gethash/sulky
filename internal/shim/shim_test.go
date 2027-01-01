@@ -21,11 +21,24 @@ import (
 // layout and a channel that receives Run's result.
 func startShim(t *testing.T, id string, command ...string) (paths.Layout, chan error) {
 	t.Helper()
+	return runShim(t, newLayout(t, id), id, command...)
+}
+
+// newLayout makes a fresh home with the session's directory, so a test can
+// write a log before the shim starts.
+func newLayout(t *testing.T, id string) paths.Layout {
+	t.Helper()
 	layout := paths.Layout{Home: testenv.Home(t)}
 	if err := layout.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 	os.MkdirAll(layout.SessionDir(id), 0o700)
+	return layout
+}
+
+// runShim runs Run in-process in layout, like startShim.
+func runShim(t *testing.T, layout paths.Layout, id string, command ...string) (paths.Layout, chan error) {
+	t.Helper()
 	spec, _ := json.Marshal(Spec{Command: command, CWD: "/"})
 	os.WriteFile(layout.Spec(id), spec, 0o600)
 	done := make(chan error, 1)
@@ -489,6 +502,136 @@ func TestStalledClientDoesNotBlockHarness(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The write timeout bounds each replayed envelope, never the whole replay
+// (the daemon's ReplayIdle is the same rule): a client that folds a long
+// log slowly but steadily gets all of it and goes live, one that stops
+// reading is dropped once a write waited the timeout.
+func TestSlowReplayOutlivesWriteTimeout(t *testing.T) {
+	const (
+		timeout = 200 * time.Millisecond
+		pace    = 20 * time.Millisecond // per envelope, well within timeout
+		logged  = 30                    // × pace is several timeouts
+	)
+	oldTimeout := clientWriteTimeout
+	clientWriteTimeout = timeout
+	stalled := make(chan struct{}, 4)
+	clientStalled = func() {
+		select {
+		case stalled <- struct{}{}:
+		default:
+		}
+	}
+	t.Cleanup(func() { clientWriteTimeout, clientStalled = oldTimeout, nil })
+
+	// Each frame is larger than a unix socket's buffer (Linux's default is
+	// ~208 KiB, macOS's far less), so every replayed write waits until the
+	// client reads it.
+	frame := []byte(`{"jsonrpc":"2.0","method":"x","params":{"pad":"` + strings.Repeat("p", 512<<10) + `"}}`)
+	start := func(t *testing.T, id string) (paths.Layout, chan error) {
+		layout := newLayout(t, id)
+		w, err := eventlog.OpenWriter(layout.Events(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range logged {
+			if _, err := w.Append(eventlog.DirIn, frame); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.Close()
+		return runShim(t, layout, id, "/bin/sh", "-c", "read x")
+	}
+	// finish lets the harness exit through c, which is live after the
+	// replay, and waits for the shim to end.
+	finish := func(t *testing.T, c *testClient, done chan error) {
+		t.Helper()
+		c.enc.Encode(ClientMsg{Op: "send", Frame: json.RawMessage(`{"jsonrpc":"2.0","method":"bye"}`)})
+		for {
+			m := c.next(t, 10*time.Second)
+			if m.Env == nil {
+				continue
+			}
+			if sys, ok := eventlog.ParseSys(m.Env.Frame); ok && sys.Event == eventlog.SysHarnessExit {
+				break
+			}
+		}
+		c.enc.Encode(ClientMsg{Op: "close"})
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("shim did not end")
+		}
+	}
+
+	t.Run("slow reader stays", func(t *testing.T) {
+		layout, done := start(t, "sr1")
+		c := dial(t, layout, "sr1", 1)
+		began := time.Now()
+		next := int64(1)
+		for {
+			m := c.next(t, 10*time.Second)
+			if m.Type == "live" {
+				break
+			}
+			if m.Env == nil || m.Env.Seq != next {
+				t.Fatalf("want seq %d, got type %q", next, m.Type)
+			}
+			next++
+			time.Sleep(pace)
+		}
+		if got := next - 1; got != logged+1 { // + "started"
+			t.Fatalf("replayed %d envelopes, want %d", got, logged+1)
+		}
+		if took := time.Since(began); took < 2*timeout {
+			t.Fatalf("replay took %s: too fast to outlast the timeout %s", took, timeout)
+		}
+		select {
+		case <-stalled:
+			t.Fatal("a slow but steady client was dropped")
+		default:
+		}
+		finish(t, c, done)
+	})
+
+	t.Run("stopped reader is dropped", func(t *testing.T) {
+		layout, done := start(t, "sr2")
+		a := dial(t, layout, "sr2", 1)
+		if m := a.next(t, 10*time.Second); m.Env == nil || m.Env.Seq != 1 {
+			t.Fatalf("first envelope: %+v", m.Type)
+		}
+		lastRead := time.Now()
+		// a reads no more.
+		select {
+		case <-stalled:
+		case <-time.After(10 * time.Second):
+			t.Fatal("a client that stopped reading was not dropped")
+		}
+		// The shim's next write, and its deadline, began while a still
+		// read the first envelope, so the drop can come a little before
+		// timeout after lastRead, but never at once.
+		if idle := time.Since(lastRead); idle < timeout/2 {
+			t.Fatalf("dropped after %s, well before the timeout %s", idle, timeout)
+		}
+		// What a still gets is the rest of the replay's prefix, then EOF:
+		// never live.
+		a.conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+		for a.sc.Scan() {
+			var m ServerMsg
+			if json.Unmarshal(a.sc.Bytes(), &m) == nil && m.Type == "live" {
+				t.Fatal("a dropped client went live")
+			}
+		}
+		if err := a.sc.Err(); err != nil {
+			t.Fatalf("dropped client not closed: %v", err)
+		}
+		// A fresh client picks up after the log (no replay) and ends it.
+		finish(t, dial(t, layout, "sr2", logged+2), done)
+	})
 }
 
 // Clients that attach while the harness streams see replay and live

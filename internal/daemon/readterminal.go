@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/terminal"
@@ -26,11 +25,11 @@ func (d *Daemon) sessionReadTerminal(ctx context.Context, c *api.Conn, p json.Ra
 	case n == 0:
 		n = api.ReadTerminalLines
 	case n < 0 || n > api.MaxReadTerminalLines:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("lines: 1 to %d, not %d", api.MaxReadTerminalLines, n)}
+		return nil, invalid("lines: 1 to %d, not %d", api.MaxReadTerminalLines, n)
 	}
 	s, err := d.store.Session(q.Session)
 	if err != nil {
-		return nil, &api.Error{Code: api.CodeNotFound, Message: "no session " + q.Session}
+		return nil, noSession(q.Session)
 	}
 	w, err := d.store.Workspace(s.WorkspaceID)
 	if err != nil {
@@ -58,9 +57,9 @@ func (d *Daemon) sessionReadTerminal(ctx context.Context, c *api.Conn, p json.Ra
 		}
 		return nil, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("workspace %s has no terminal %q (%s)", w.Ref(), name, have)}
 	}
-	t, err := d.terms.Get(info.ID)
+	t, err := d.term(info.ID)
 	if err != nil {
-		return nil, &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+		return nil, err
 	}
 	res.Terminals = []terminal.Info{t.Info()}
 	res.Text, res.Lines = supervisor.TerminalText(t.Output(), n)

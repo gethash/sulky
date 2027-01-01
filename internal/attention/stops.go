@@ -203,7 +203,7 @@ func (s *State) foldForked(e eventlog.Envelope, sys eventlog.Sys, r *Result) {
 	s.agentsGone(e.TS, r) // the copy keeps their frames, not their process
 	s.promptID = ""
 	s.selfRun = false
-	for k := range s.Approvals {
+	for _, k := range s.approvalKeys() {
 		s.closeApproval(k, "cancelled", r)
 	}
 	s.Unanswered = map[string]json.RawMessage{}

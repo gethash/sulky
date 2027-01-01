@@ -264,11 +264,11 @@ func (m *Model) planFoot(info planInfo, w int) []string {
 	scroll := []string{"j", "space", "g", "q"}
 	switch {
 	case m.mode == inputConfirm:
-		line := "y/enter goes ahead · any other key cancels"
+		foot := m.confirmFoot
 		if a := m.plan.asked; a != "" {
-			line = a + " · " + line
+			foot = sDim.Render(a+" · ") + foot
 		}
-		return []string{truncate(sAccent.Render(m.confirmText+"  [y/N]"), w), truncate(sDim.Render(line), w)}
+		return []string{truncate(sAccent.Render(m.confirmText), w), truncate(foot, w)}
 	case m.mode == inputPlanReason:
 		return []string{truncate(sAccent.Render("send back – reason for the agent: ")+m.input.View(), w),
 			truncate(sDim.Render("enter sends Keep Planning and your words as a prompt · esc cancels"), w)}
@@ -478,7 +478,7 @@ func (m *Model) planDecide(info planInfo, o planOption, reason string) tea.Cmd {
 		return func() tea.Msg {
 			err := m.call(api.MApprovalDecide, api.ApprovalDecideParams{ID: a.ID, Decision: o.kind, OptionID: o.id, Confirm: confirm}, nil)
 			if _, ok := isConfirm(err); ok && !confirm {
-				return planConfirmMsg{confirmMsg{label: "approvals off for this workspace – asks to confirm – go ahead?", fn: func() tea.Cmd { return decide(true) }},
+				return planConfirmMsg{confirmMsg{label: "approvals off for this workspace – asks to confirm – go ahead?", verb: "go ahead", yesOnly: true, fn: func() tea.Cmd { return decide(true) }},
 					fmt.Sprintf("%d %s", o.n, o.label)}
 			}
 			if err != nil {

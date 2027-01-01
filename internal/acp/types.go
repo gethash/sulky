@@ -534,6 +534,15 @@ const (
 	StopCancelled       = "cancelled"
 )
 
+// Tool call statuses (SessionUpdate.Status of tool_call and
+// tool_call_update).
+const (
+	ToolPending    = "pending"
+	ToolInProgress = "in_progress"
+	ToolCompleted  = "completed"
+	ToolFailed     = "failed"
+)
+
 type PromptResult struct {
 	StopReason string `json:"stopReason"`
 	// Usage is what the turn spent (Claude's adapter: this turn only,
@@ -661,6 +670,12 @@ type PlanEntry struct {
 	Status   string `json:"status,omitempty"`   // pending | in_progress | completed
 }
 
+// Ended tells whether the tool call this update reports has ended, done
+// or failed.
+func (u *SessionUpdate) Ended() bool {
+	return u.Status == ToolCompleted || u.Status == ToolFailed
+}
+
 // PlanEntries returns the steps of a plan update: the legacy plan's
 // entries, or those of a plan_update of type items.
 func (u *SessionUpdate) PlanEntries() []PlanEntry {
@@ -677,6 +692,37 @@ func (u *SessionUpdate) PlanEntries() []PlanEntry {
 		return nil
 	}
 	return es
+}
+
+// AntigravityStepsToolName is the tool Antigravity keeps its checklist
+// with. It sends no plan update; each call carries the whole list.
+const AntigravityStepsToolName = "update_steps"
+
+// StepsEntries returns the checklist of an Antigravity update_steps tool
+// call or update, rawInput {steps: [{title, status}]} with the statuses
+// pending, in_progress and done (docs/spikes/antigravity.md). ok is false
+// for any other frame, so the call stays an ordinary tool call.
+func (u *SessionUpdate) StepsEntries() (es []PlanEntry, ok bool) {
+	if u.Name != AntigravityStepsToolName || (u.SessionUpdate != "tool_call" && u.SessionUpdate != "tool_call_update") {
+		return nil, false
+	}
+	var in struct {
+		Steps *[]struct {
+			Title  string `json:"title"`
+			Status string `json:"status"`
+		} `json:"steps"`
+	}
+	if json.Unmarshal(u.RawInput, &in) != nil || in.Steps == nil {
+		return nil, false
+	}
+	for _, st := range *in.Steps {
+		status := st.Status
+		if status == "done" {
+			status = "completed"
+		}
+		es = append(es, PlanEntry{Content: st.Title, Status: status})
+	}
+	return es, true
 }
 
 // PlanUpdate describes a plan_update's plan: its id, type (items or
@@ -934,17 +980,17 @@ func (tc ToolCallInfo) claudeMCPTool() (server, tool string, ok bool) {
 		return "", "", false
 	}
 	server = m.Claude.MCPServer.Name
-	tool, ok = strings.CutPrefix(tc.ToolName(), "mcp__"+claudeNamePart(server)+"__")
+	tool, ok = strings.CutPrefix(tc.ToolName(), "mcp__"+MCPNamePart(server)+"__")
 	if !ok || tool == "" {
 		return "", "", false
 	}
 	return server, tool, true
 }
 
-// claudeNamePart is a server's name as Claude's adapter puts it into a
-// tool's name: every character outside A-Z, a-z, 0-9, _ and - becomes _
-// (config.mcpNamePart, which acp cannot import).
-func claudeNamePart(s string) string {
+// MCPNamePart is a server's or tool's name as the harnesses put it into a
+// tool name: Claude's adapter and OpenCode replace every character outside
+// A-Z, a-z, 0-9, _ and - with _.
+func MCPNamePart(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
 			return r
@@ -1017,7 +1063,7 @@ func (u *SessionUpdate) SpawnsSubagent() (bool, string) {
 // and completed (docs/spikes).
 func (u *SessionUpdate) Compaction() (compact, done bool) {
 	if u.SessionUpdate == "tool_call" && u.Kind == "think" && u.Title == "Compact conversation" {
-		return true, u.Status == "completed"
+		return true, u.Status == ToolCompleted
 	}
 	if len(u.Meta) == 0 {
 		return false, false
@@ -1037,7 +1083,7 @@ func (u *SessionUpdate) Compaction() (compact, done bool) {
 		return true, m.OpenCode.Status == "completed"
 	}
 	if (u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update") && m.Claude.ToolName == "compact" {
-		return true, u.Status == "completed"
+		return true, u.Status == ToolCompleted
 	}
 	return false, false
 }
@@ -1144,10 +1190,11 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 	if json.Unmarshal(u.RawInput, &in) == nil {
 		g.Server, g.Tool = in.Action.Server, cmp.Or(in.Action.ToolName, in.Action.Tool)
 		if in.Action.Type == "command" {
-			g.Command = commandText(in.Action.Command)
+			_, script := commandOf(in.Action.Command)
+			g.Command = strings.TrimSpace(script)
 		}
 	}
-	g.Done = u.Status == "completed" || u.Status == "failed"
+	g.Done = u.Ended()
 	if !g.Done {
 		return g, true
 	}
@@ -1170,7 +1217,7 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 	for _, w := range []string{"denied", "deny", "rejected", "reject", "declined", "blocked"} {
 		denied = denied || strings.HasPrefix(status, w)
 	}
-	g.Approved = u.Status == "completed" && !denied
+	g.Approved = u.Status == ToolCompleted && !denied
 	if g.Risk == "" {
 		if i := strings.Index(text, "risk:"); i >= 0 {
 			w := strings.FieldsFunc(text[i+len("risk:"):], func(r rune) bool { return !unicode.IsLetter(r) })
@@ -1182,46 +1229,95 @@ func (u *SessionUpdate) GuardianReview() (GuardianReview, bool) {
 	return g, true
 }
 
-// commandText reads a command given as one string or as an argv array,
-// without the shell wrapped around it.
-func commandText(raw json.RawMessage) string {
+// CommandOf reads the shell command a tool call's rawInput names: Claude's,
+// Codex' and OpenCode's `command` (Codex' also as an argv array, and
+// wrapped in a shell: `/bin/zsh -lc "<script>"`), Antigravity's
+// `CommandLine`. raw is the command as the harness gave it, an argv array
+// joined into one line a shell reads back as the same words; script is
+// what runs (UnwrapShell of raw): the script inside a shell wrapper, raw
+// itself when there is none. Both are empty when rawInput names no
+// command. Policies, the command facts and the Guardian Review all read a
+// command through it, so a rule and what a person sees agree on it.
+func CommandOf(rawInput json.RawMessage) (raw, script string) {
+	var in struct {
+		Command     json.RawMessage `json:"command"`
+		CommandLine string          `json:"CommandLine"`
+	}
+	if len(rawInput) == 0 || json.Unmarshal(rawInput, &in) != nil {
+		return "", ""
+	}
+	if in.CommandLine != "" {
+		return in.CommandLine, UnwrapShell(in.CommandLine)
+	}
+	return commandOf(in.Command)
+}
+
+// commandOf is CommandOf for one command value: a string or an argv array.
+func commandOf(v json.RawMessage) (raw, script string) {
 	var str string
-	if json.Unmarshal(raw, &str) == nil {
-		return UnwrapShell(str)
+	if json.Unmarshal(v, &str) == nil {
+		return str, UnwrapShell(str)
 	}
 	var argv []string
-	if json.Unmarshal(raw, &argv) != nil || len(argv) == 0 {
-		return ""
+	if json.Unmarshal(v, &argv) != nil || len(argv) == 0 {
+		return "", ""
 	}
+	quoted := make([]string, len(argv))
+	for i, a := range argv {
+		quoted[i] = quoteWord(a)
+	}
+	raw = strings.Join(quoted, " ")
 	if len(argv) == 3 && isShell(argv[0]) && isCommandFlag(argv[1]) {
-		return strings.TrimSpace(argv[2])
+		return raw, argv[2]
 	}
-	return strings.Join(argv, " ")
+	return raw, raw
+}
+
+// quoteWord quotes an argv word so that a shell reads it back as one word.
+func quoteWord(a string) string {
+	plain := a != "" && !strings.ContainsFunc(a, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:,@%+", r))
+	})
+	if plain {
+		return a
+	}
+	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 }
 
 // UnwrapShell returns the command a shell invocation runs: Codex reports
 // a command as `/bin/zsh -lc "…"` (bash, sh; any flags before the one
 // with c). The outer shell and one level of quotes come off, so a person
 // reads what the agent wrote. Anything else comes back as it is.
+//
+// An allow rule sees only the script, so everything outside it must be
+// unable to run anything of its own: the shell and every flag before the
+// script are plain words (no `$(…)`, `;`, quotes), and the script is the
+// only word left.
 func UnwrapShell(cmd string) string {
 	s := strings.TrimSpace(cmd)
 	shell, rest, ok := strings.Cut(s, " ")
 	if !ok || !isShell(shell) {
-		return s
+		return cmd
 	}
 	for {
 		rest = strings.TrimLeft(rest, " ")
 		if !strings.HasPrefix(rest, "-") {
-			return s // no -c: an interactive shell or a script
+			return cmd // no -c: an interactive shell or a script
 		}
 		flag, after, _ := strings.Cut(rest, " ")
 		rest = after
+		if !plainWord(flag) {
+			return cmd
+		}
 		if isCommandFlag(flag) {
 			break
 		}
 	}
 	rest = strings.TrimSpace(rest)
-	if rest == "" || (rest[0] != '"' && rest[0] != '\'') {
+	if rest == "" {
+		return cmd // -c without a script
+	}
+	if rest[0] != '"' && rest[0] != '\'' {
 		return rest
 	}
 	// One quoted word, or the invocation stays as it is ("a" && b runs
@@ -1237,7 +1333,7 @@ func UnwrapShell(cmd string) string {
 			return unquoteDouble(inner)
 		}
 	}
-	return s
+	return cmd
 }
 
 // unescapedQuote: s, the inside of double quotes, holds a " no backslash
@@ -1254,8 +1350,12 @@ func unescapedQuote(s string) bool {
 	return false
 }
 
-// isShell: the program is a POSIX shell that takes a command with -c.
+// isShell: the program is a POSIX shell that takes a command with -c, named
+// by a plain path (`/bin/$(…)/bash` is not).
 func isShell(prog string) bool {
+	if !plainWord(prog) {
+		return false
+	}
 	if i := strings.LastIndexByte(prog, '/'); i >= 0 {
 		prog = prog[i+1:]
 	}
@@ -1266,12 +1366,22 @@ func isShell(prog string) bool {
 	return false
 }
 
-// isCommandFlag: a short-option group that contains -c (-c, -lc, -cl).
+// isCommandFlag: a short-option group of letters that contains c (-c,
+// -lc, -cl).
 func isCommandFlag(f string) bool {
-	if len(f) < 2 || f[0] != '-' || f[1] == '-' {
+	if len(f) < 2 || f[0] != '-' {
 		return false
 	}
-	return strings.ContainsRune(f[1:], 'c')
+	return strings.ContainsRune(f[1:], 'c') &&
+		!strings.ContainsFunc(f[1:], func(r rune) bool { return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') })
+}
+
+// plainWord: a word a shell takes as it is, with nothing to quote, expand
+// or run.
+func plainWord(w string) bool {
+	return w != "" && !strings.ContainsFunc(w, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=+", r))
+	})
 }
 
 // unquoteDouble undoes the backslash escapes a shell honours inside

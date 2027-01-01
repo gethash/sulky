@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/paths"
 	"github.com/gethash/sulky/internal/workspace"
@@ -50,20 +49,17 @@ func (d *Daemon) registerHostRepos() {
 // is the daemon user's home. A relative path has no meaning for a daemon
 // the person does not sit at, so it is refused.
 func hostPath(p string) (string, error) {
-	bad := func(m string) (string, error) {
-		return "", &api.Error{Code: acp.CodeInvalidParams, Message: m}
-	}
 	switch {
 	case p == "":
-		return bad("path is empty")
+		return "", invalid("path is empty")
 	case strings.ContainsRune(p, 0):
-		return bad("path has a NUL byte")
+		return "", invalid("path has a NUL byte")
 	case p != "~" && !strings.HasPrefix(p, "~/") && !filepath.IsAbs(p):
-		return bad("path " + p + " is relative: start it with / or ~")
+		return "", invalid("path %s is relative: start it with / or ~", p)
 	}
 	abs := paths.ExpandHome(p)
 	if !filepath.IsAbs(abs) {
-		return bad("the daemon does not know its home folder")
+		return "", invalid("the daemon does not know its home folder")
 	}
 	return filepath.Clean(abs), nil
 }

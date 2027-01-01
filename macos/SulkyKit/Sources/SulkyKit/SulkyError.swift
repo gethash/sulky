@@ -53,7 +53,8 @@ public enum SulkyError: Error, Sendable, Equatable, CustomStringConvertible {
     case connect(path: String, reason: String)
     /// The connection ended while a call was waiting.
     case disconnected(reason: String)
-    /// The daemon speaks another API version than this build of SulkyKit.
+    /// The daemon's API range does not take this build of SulkyKit
+    /// (`APIRange.compatible`); `daemon < app` means the daemon is too old.
     case apiMismatch(daemon: Int, app: Int)
     /// The daemon answered with an error.
     case rpc(RPCError)
@@ -80,7 +81,9 @@ public enum SulkyError: Error, Sendable, Equatable, CustomStringConvertible {
         switch self {
         case .connect(let path, let reason): "daemon not reachable at \(path): \(reason)"
         case .disconnected(let reason): "connection to the daemon ended: \(reason)"
-        case .apiMismatch(let daemon, let app): "the daemon speaks API \(daemon), this app needs \(app)"
+        case .apiMismatch(let daemon, let app) where daemon < app:
+            "the daemon speaks API \(daemon), this app needs \(SulkyAPI.minDaemonVersion) or newer"
+        case .apiMismatch(let daemon, let app): "the daemon speaks API \(daemon) and no longer takes this app's API \(app)"
         case .rpc(let e): e.message
         case .decode(let s): "unexpected answer from the daemon: \(s)"
         }

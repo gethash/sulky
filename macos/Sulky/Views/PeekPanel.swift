@@ -348,7 +348,7 @@ struct PeekPanel: View {
         } else if peek.canReply(e) {
             let wait = e.state == SessionState.rateLimited
             ComposerFrame(hints: dictation.listening
-                            ? String(localized: "Listening · \(dictation.language) · ⇧⌘D stops · Esc discards", comment: "Composer hints while dictating")
+                            ? String(localized: "Listening · \(dictation.language) · ⇧⌘D stops · ↩ stops and sends · Esc discards", comment: "Composer hints while dictating")
                             : suggestions.isEmpty ? "" : String(localized: "⇥ use a suggestion", comment: "Peek field hint"),
                           sendTitle: wait ? LocalizedStringResource("Send at Reset", comment: "Ask card: hold what you wrote until the limit resets")
                                           : LocalizedStringResource("Send", comment: "Composer button"),
@@ -364,7 +364,14 @@ struct PeekPanel: View {
                     .focused($focus, equals: .reply)
                     .onKeyPress(.return, phases: .down) { press in
                         if press.modifiers.contains(.option) || press.modifiers.contains(.shift) { peek.draft += "\n"; return .handled }
-                        Task { await peek.send(model, open: press.modifiers.contains(.command)) }
+                        Task {
+                            // ↩ while dictating stops it and sends what was said, as in the composer.
+                            if dictation.listening {
+                                await dictation.stop()
+                                finishDictation()
+                            }
+                            await peek.send(model, open: press.modifiers.contains(.command))
+                        }
                         return .handled
                     }
                     .onKeyPress(.tab) {

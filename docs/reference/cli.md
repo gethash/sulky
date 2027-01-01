@@ -1458,7 +1458,7 @@ Show a project's settings
 sulky project show <project> [flags]
 ```
 
-As config.toml has them, with the rules and MCP servers; MCP env and headers as names only.
+As config.toml has them, with the rules and MCP servers; MCP env and headers as names only, secrets in an MCP URL or command hidden.
 
 Flags:
 
@@ -1487,7 +1487,7 @@ Flags:
 
 Log in to GitHub, GitLab or Forgejo for pull requests
 
-sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's pull\_request tool). Tokens live in the key store of the daemon's machine (the macOS keychain, systemd-creds or a 0600 file; see `sulky doctor`). Without one there, the daemon takes GH\_TOKEN or GITHUB\_TOKEN, GITLAB\_TOKEN or FORGEJO\_TOKEN from its environment, and for GitHub last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from.
+sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's pull\_request tool). Tokens live in the key store of the daemon's machine (the macOS keychain, systemd-creds or a 0600 file; see `sulky doctor`). Without one there, the daemon takes GH\_TOKEN or GITHUB\_TOKEN (GH\_ENTERPRISE\_TOKEN for a GitHub Enterprise api\_url), GITLAB\_TOKEN or FORGEJO\_TOKEN from its environment, and for GitHub last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from.
 
 Commands:
 

@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/keystore"
 )
@@ -57,6 +57,14 @@ func (d *Daemon) registerPreferences() {
 				return nil, invalid("ntfy_token must be one line")
 			}
 		}
+		// The token is independent of the file and the likelier step to fail
+		// (key store unusable), so it goes first: a failure leaves the
+		// config.toml and the running config as they were.
+		if q.NtfyToken != nil {
+			if err := d.setNtfyToken(tok); err != nil {
+				return nil, fmt.Errorf("the ntfy token could not be stored, nothing was changed: %w", err)
+			}
+		}
 		err := d.editKeys(func(e *keyEdit) {
 			if q.MacOS != nil {
 				e.set("notify", "macos", *q.MacOS)
@@ -75,12 +83,15 @@ func (d *Daemon) registerPreferences() {
 			}
 		})
 		if err != nil {
-			return nil, err
-		}
-		if q.NtfyToken != nil {
-			if err := d.setNtfyToken(tok); err != nil {
-				return nil, err
+			if q.NtfyToken != nil {
+				const note = "the ntfy token was stored but config.toml was not changed: "
+				var ae *api.Error
+				if errors.As(err, &ae) {
+					return nil, &api.Error{Code: ae.Code, Message: note + ae.Message}
+				}
+				return nil, fmt.Errorf(note+"%w", err)
 			}
+			return nil, err
 		}
 		reloadErr := d.reload()
 		return d.notifyConfig(), reloadErr
@@ -137,16 +148,13 @@ func (d *Daemon) ntfyToken() string {
 
 // ntfyTokenSet says whether a token is stored (cached like a harness's key).
 func (d *Daemon) ntfyTokenSet() bool {
-	return d.keychainSeen.has(keyStoredKey(ntfyTokenAccount), func() bool {
-		_, err := d.keys.Get(harness.KeychainService, ntfyTokenAccount)
-		return err == nil
-	})
+	return d.keychainSeen.has(keyStoredKey(ntfyTokenAccount), storedLook(d.keys, ntfyTokenAccount))
 }
 
 func (d *Daemon) notifyConfig() api.NotifyConfig {
 	cfg := d.config()
 	out := api.NotifyConfig{
-		MacOS: cfg.Notify.MacOSEnabled(), NtfyURL: redactURL(cfg.Notify.NtfyURL), NtfyDetails: cfg.Notify.NtfyDetails,
+		MacOS: cfg.Notify.MacOSEnabled(), NtfyURL: forge.Redact(cfg.Notify.NtfyURL), NtfyDetails: cfg.Notify.NtfyDetails,
 		NtfyTokenSet: d.ntfyTokenSet(),
 		MinInterval:  fmtDuration(cfg.Notify.MinIntervalDuration()), Projects: map[string]bool{}, Claimed: d.claimed(),
 	}
@@ -197,7 +205,7 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	rng, block := cur.PortRange, cur.PortBlock
 	if q.PortBlock != nil {
 		if block = *q.PortBlock; block == 0 {
-			block = 10
+			block = config.DefaultPortBlock
 		} else if block < 1 || block > 1000 {
 			return nil, invalid("port_block %d must be between 1 and 1000", block)
 		}
@@ -205,7 +213,7 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	if q.PortRange != nil {
 		switch r := *q.PortRange; {
 		case len(r) == 0:
-			rng = []int{20000, 29999}
+			rng = config.DefaultPortRange()
 		case len(r) != 2 || r[0] < 1024 || r[1] > 65535 || r[0] > r[1]:
 			return nil, invalid("port_range %v must be two ports [from, to] with 1024 ≤ from ≤ to ≤ 65535", r)
 		default:
@@ -295,7 +303,7 @@ func (d *Daemon) editKeys(fn func(e *keyEdit)) error {
 			return nil, e.err
 		}
 		if _, err := config.Parse(e.cfg); err != nil {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+			return nil, invalidErr(err)
 		}
 		return e.cfg, nil
 	})
@@ -314,8 +322,4 @@ func fmtDuration(v time.Duration) string {
 		s = strings.TrimSuffix(s, "0m")
 	}
 	return s
-}
-
-func invalid(format string, a ...any) error {
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf(format, a...)}
 }

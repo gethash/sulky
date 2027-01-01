@@ -151,7 +151,7 @@ func TestPrunePurgeConfirm(t *testing.T) {
 	m, r := pruneModel(t, 100, 30)
 	key(t, m, "W", "u")
 	v := plain(m)
-	for _, want := range []string{"Checkout page v1", "archived Nov 14 · 2 runs · sulky/checkout-v1 deleted", "1 run ", "sulky/cart-icons unknown", "removes their sessions, turn history and snapshots; branches and their commits stay", "enter prune 4 · purge 3", "b age"} {
+	for _, want := range []string{"Checkout page v1", "archived Nov 14 · 2 runs · sulky/checkout-v1 deleted", "1 run ", "sulky/cart-icons unknown", "removes their conversations, turn history and snapshots; branches and their commits stay", "enter prune 4 · purge 3", "b age"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("section misses %q:\n%s", want, v)
 		}
@@ -159,8 +159,8 @@ func TestPrunePurgeConfirm(t *testing.T) {
 	key(t, m, "enter")
 	foot := ansi.Strip(m.footer())
 	for _, want := range []string{"archive 4 workspaces? landed branches are deleted; restore brings a workspace back",
-		"purge history for 3 archives? their sessions, turn history and snapshots go for good", "branches and their commits stay",
-		"prune 4 and purge 3?  [y/N]", "y prune and purge   esc cancel · enter does not confirm a purge"} {
+		"purge history for 3 archives? their conversations, turn history and snapshots go for good", "branches and their commits stay",
+		"prune 4 and purge 3?", "y prune and purge   esc cancel · enter does not confirm"} {
 		if !strings.Contains(foot, want) {
 			t.Errorf("confirm misses %q:\n%s", want, foot)
 		}
@@ -227,7 +227,7 @@ func TestPruneOnly(t *testing.T) {
 	m, r := pruneModel(t, 100, 30)
 	key(t, m, "W", "enter")
 	foot := ansi.Strip(m.footer())
-	if !strings.Contains(foot, "archive 4 workspaces?") || strings.Contains(foot, "purge") || !strings.Contains(foot, "prune 4?  [y/N]") || !strings.Contains(foot, "y prune   esc cancel") {
+	if !strings.Contains(foot, "archive 4 workspaces?") || strings.Contains(foot, "purge") || !strings.Contains(foot, "prune 4?") || !strings.Contains(foot, "y/enter prune   esc cancel") {
 		t.Fatalf("confirm:\n%s", foot)
 	}
 	key(t, m, "enter")

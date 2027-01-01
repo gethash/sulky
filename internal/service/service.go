@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // launchd labels of the two ways to start the daemon.
@@ -30,6 +32,10 @@ const (
 	// to it.
 	DevAppLabel = "io.sulky.dev.daemon"
 )
+
+// probeTimeout bounds each external command that asks the service manager
+// or the login manager a question.
+const probeTimeout = 5 * time.Second
 
 // SystemdUnit is the systemd user unit `sulky install` writes on Linux.
 // Loaded(InstallLabel) asks for it there.
@@ -104,10 +110,10 @@ func readCgroup() string {
 // instead (comma-separated, "-" for none), so no test depends on the
 // person's own launchd agents or units.
 func Loaded(label string) bool {
-	if fake, ok := os.LookupEnv("SULKY_TEST_LAUNCHD"); ok {
+	if fake, ok := testhook.Lookup("SULKY_TEST_LAUNCHD"); ok {
 		return slices.Contains(strings.Split(fake, ","), label)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	switch runtime.GOOS {
 	case "darwin":
@@ -131,13 +137,13 @@ func Domain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
 // told (outside Linux, no logind). For tests only, SULKY_TEST_LINGER
 // answers instead.
 func Linger(ctx context.Context) string {
-	if fake, ok := os.LookupEnv("SULKY_TEST_LINGER"); ok {
+	if fake, ok := testhook.Lookup("SULKY_TEST_LINGER"); ok {
 		return fake
 	}
 	if runtime.GOOS != "linux" {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "loginctl", "show-user", fmt.Sprint(os.Getuid()), "--property=Linger", "--value").Output()
 	if err != nil {

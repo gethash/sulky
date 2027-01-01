@@ -11,13 +11,13 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `j/k ↑/↓` | move the selection; in the Board, switch the pane | Inbox, Board |
 | `h/l ←/→` | the same as k/j; in the Board, the previous/next pane; on a planner’s group line in Needs you, → opens it and ← folds it, on an entry of an open group ← folds the group | Inbox, Board |
 | `1–4` | the view: Inbox, Board, Git, Activity; a narrowed project stays narrowed | Inbox, Board, Git, Activity |
-| `tab` | jump between Needs you and Projects | Inbox |
+| `tab` | jump between Needs you, Review and Projects (an empty section is skipped) | Inbox |
 | `space` | fold or unfold the project, group or planner’s group of started workspaces; on its archived line, unfold or fold its archived workspaces | Inbox |
 | `enter` | narrow to the row's project: its Board, that workspace's pane focused; on a project's archived line, unfold or fold it; on a planner’s group line, open or fold the group | Inbox |
 | `J/K` | move the project one place; across a group's edge it changes group; on a group header, move the group | Inbox |
 | `G` | new group from the project, asking for its name; on a group header, ungroup it | Inbox |
 | `[ ]` | the previous / next project, in the order of Projects; before the first and after the last, every project | Board, Git, Activity |
-| `n` | next entry that needs you | Inbox, Board |
+| `n` | next entry that needs you (Review rows are skipped: they wait for a look, not an answer) | Inbox, Board |
 | `esc` | narrowed: every project; on every project: back to the Inbox | Board, Git, Activity |
 | `q` | quit; in Board, Git and Activity, back to the Inbox | Inbox, Board, Git, Activity |
 | `ctrl+c` | quit, from every view (not while typing) | every view |
@@ -36,7 +36,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `c` | cancel the turn | Inbox, Board |
 | `s` | stop the agent (dismiss a run that ended), after a confirm | Inbox, Board |
 | `H` | hand off to the terminal, after a confirm | Inbox, Board |
-| `R` | take a handed-off or ended session back | Inbox, Board |
+| `R` | reclaim a handed-off or ended run | Inbox, Board |
 | `m` | options: model, mode, effort; on a workspace proposal or its planner's row, the agent and model it starts with; on a project's line, the project's options (agent workspaces) | Inbox, Board |
 | `shift+tab` | next stop: Plan · Ask · Edits · Auto (Edits and Auto ask first where the project asks for approvals) | Inbox, Board |
 | `v` | the run's subagents | Inbox, Board |
@@ -133,7 +133,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `space/f pgdown` | a page down | diff |
 | `b pgup` | a page up | diff |
 | `g/G` | top / end | diff |
-| `h` | History under the file list: the commits of the file's repo with the sessions that made them (the turn rail folds away meanwhile) | diff |
+| `h` | History under the file list: the commits of the file's repo with the runs that made them (the turn rail folds away meanwhile) | diff |
 | `l` | the current file's Timeline under the file list: its commits and the turns that edited it (the turn rail folds away meanwhile) | diff |
 | `esc/q/d` | back | diff |
 
@@ -147,7 +147,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `y` | copy the commit's hash (OSC 52, through the terminal) | History in the diff |
 | `o` | open the commit on the forge of the repo's origin | History in the diff |
 | `c` | the commit against the merge-base with the base: all the branch did up to it (an incoming one: what the base gained up to it) | History in the diff |
-| `t` | the workspace of the session that made the commit, its pane in the Inbox (an archived one's under its project); the flash names the turn | History in the diff |
+| `t` | the workspace of the run that made the commit, its pane in the Inbox (an archived one's under its project); the flash names the turn | History in the diff |
 | `f` | fetch origin of the workspace's project; the footer offers it while the forge says origin or the branch moved (in the diff view itself f is a page down) | History in the diff |
 | `pgup/pgdown` | scroll the right side: a commit's card or patch | History in the diff |
 | `h/esc` | close History (esc first takes a patch off the list below 100 columns) | History in the diff |
@@ -162,7 +162,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `j/k ↑/↓` | the row; with a diff over the list (below 100 columns), scroll it | Timeline in the diff |
 | `enter` | the entry's diff against the previous one at the right: a commit against its parent, an edit's turn against the state before it, the uncommitted state against the last commit; on “Load 50 more”, the next page | Timeline in the diff |
 | `y` | copy the commit's hash (OSC 52, through the terminal) | Timeline in the diff |
-| `t` | the workspace of the session that made the commit or the edit, its pane in the Inbox (an archived one's under its project); the flash names the turn | Timeline in the diff |
+| `t` | the workspace of the run that made the commit or the edit, its pane in the Inbox (an archived one's under its project); the flash names the turn | Timeline in the diff |
 | `pgup/pgdown` | scroll the right side: an entry's card or diff | Timeline in the diff |
 | `h` | History in the Timeline's place | Timeline in the diff |
 | `l/esc` | close the Timeline (esc first takes a diff off the list below 100 columns) | Timeline in the diff |
@@ -176,9 +176,9 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `alt+enter` | a new line (so does ctrl+j, and shift+enter where the terminal tells it from enter) | composer, new workspace |
 | `tab` | complete the suggested slash command | composer |
 | `ctrl+o` | attach a file to the prompt (a path; one dragged in works) | composer, new workspace |
-| `ctrl+x` | remove the attached files (for a daemon on another machine: the file attached last, and its upload stops) | composer, new workspace |
+| `ctrl+x` | remove all attached files (the N form always does; the composer on a daemon on another machine removes only the file attached last: its upload stops, or one already on the host is deleted there) | composer, new workspace |
 | `esc` | cancel (in N's branch list: back to it) | composer, new workspace |
-| `y/enter` | go ahead where sulky asks first; any other key cancels. Pushes, pull requests, Git clean-up, forced or marked archives, purges, the stop switch and leaving plan mode take y only | confirm |
+| `y/enter` | go ahead where sulky asks first; any other key cancels. Only y confirms pushes, pull requests, Git clean-up, forced archives (marked ones too, where only forced ones are left), purges, the stop switch and everything that turns approvals off (leaving plan mode, a mode in the options picker); enter confirms the rest. The line under the question always says which | confirm |
 | `F` | archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked) | confirm |
 
 ## New workspace

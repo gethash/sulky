@@ -150,6 +150,7 @@ func TestCheckOwner(t *testing.T) {
 		{service.OwnerInstall, service.DevAppLabel, api.CheckWarn},
 		{service.OwnerManual, "-", api.CheckInfo},
 	}
+	t.Setenv("SULKY_HOME", t.TempDir()) // the hook counts only under a throwaway home
 	for _, c := range cases {
 		t.Setenv("SULKY_TEST_LAUNCHD", c.loaded)
 		if it := checkOwner(c.owner); it.Status != c.status {
@@ -193,11 +194,11 @@ func TestCheckNotify(t *testing.T) {
 	if it, _ := checkNotify("linux", cfg); it.Status != api.CheckOK {
 		t.Errorf("linux with ntfy: %+v", it)
 	}
-}
-
-func TestWorse(t *testing.T) {
-	if worse(api.CheckInfo, api.CheckWarn) != api.CheckWarn || worse(api.CheckError, api.CheckOK) != api.CheckError {
-		t.Fatal("worse")
+	// ntfy takes credentials in the URL; system.check shows it redacted,
+	// as config.notify does.
+	cfg.Notify.NtfyURL = "https://u:pwsecret@ntfy.example/t?auth=authsecret"
+	if it, _ := checkNotify("linux", cfg); strings.Contains(it.Detail, "secret") || it.Detail != "ntfy: https://***@ntfy.example/t?auth=***" {
+		t.Errorf("ntfy credentials in the check: %q", it.Detail)
 	}
 }
 

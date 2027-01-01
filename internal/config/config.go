@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,11 +22,23 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/paths"
 )
+
+// DefaultHarness is the harness of a project that names none.
+const DefaultHarness = "claude"
+
+// DefaultPortBlock is how many ports one workspace gets when
+// daemon.port_block is unset.
+const DefaultPortBlock = 10
+
+// DefaultPortRange is the range workspace ports are taken from when
+// daemon.port_range is unset: [from, to], both included.
+func DefaultPortRange() []int { return []int{20000, 29999} }
 
 // DefaultClaudeCommand is the pinned Claude ACP adapter (see docs/spikes/claude-code.md).
 var DefaultClaudeCommand = []string{"npx", "-y", "@agentclientprotocol/claude-agent-acp@0.120.1"}
@@ -382,6 +395,28 @@ type Harness struct {
 	// an app-server (docs/spikes/antigravity.md, "Plan limits"). Asked only
 	// under auth = "subscription"; empty asks nothing.
 	LimitsCommand []string `toml:"limits_command"`
+	// AgentLabel names the agent in an Assisted-by trailer ("Claude",
+	// "Codex"); empty: the harness's name. A harness of one's own whose
+	// command is a built-in adapter's inherits the built-in label, so a
+	// second Claude account does not sign as "claude-work".
+	AgentLabel string `toml:"agent_label"`
+	// The fields below describe the adapter, not a setting: a built-in
+	// harness has them, a harness of one's own inherits them when its
+	// command runs the same adapter (inheritAdapter).
+	//
+	// ReportsLimits: the adapter reports plan windows itself over ACP
+	// (Claude's), so no limits_args or limits_command is needed for the
+	// account to have any.
+	ReportsLimits bool `toml:"-"`
+	// AccountOrder places the harness among account.usage's accounts,
+	// 1 first; 0 sorts after the ordered ones, by name.
+	AccountOrder int `toml:"-"`
+	// UpdateCommand is the agent's own command to update it, for an
+	// adapter that is not npx-pinned (`sulky harness update` names it).
+	UpdateCommand string `toml:"-"`
+	// WarnAnthropicModels: an anthropic/ model of this harness bills the
+	// API, never a Claude subscription (OpenCode).
+	WarnAnthropicModels bool `toml:"-"`
 }
 
 // HasLimits reports whether sulky can ask the harness for its plan
@@ -487,7 +522,7 @@ func (h Harness) AskEnvFor(servers []string) (map[string]string, error) {
 	}
 	var names []string
 	for _, srv := range servers {
-		if n := mcpNamePart(srv); n != "" && !slices.Contains(names, n) {
+		if n := acp.MCPNamePart(srv); n != "" && !slices.Contains(names, n) {
 			names = append(names, n)
 		}
 	}
@@ -633,7 +668,8 @@ var builtinHarness = map[string]Harness{
 		MCPToolName: "mcp__{server}__{tool}",
 		// No limit on an MCP call up to 620 s, and its heartbeat keeps the
 		// log busy meanwhile (docs/spikes/claude-code.md); stalled_after bounds it.
-		WaitMax: 480,
+		WaitMax:    480,
+		AgentLabel: "Claude", ReportsLimits: true, AccountOrder: 1,
 	},
 	"opencode": {
 		Command: []string{"opencode", "acp"}, Auth: "provider", KeyEnv: "ANTHROPIC_API_KEY",
@@ -659,6 +695,7 @@ var builtinHarness = map[string]Harness{
 		WaitMax: 480,
 		// Declining or cancelling its question ends the turn cancelled.
 		SkipEndsTurn: new(true),
+		AgentLabel:   "OpenCode", WarnAnthropicModels: true,
 	},
 	"codex": {
 		// ChatGPT login by default; auth = "api_key" bills OPENAI_API_KEY.
@@ -704,6 +741,7 @@ var builtinHarness = map[string]Harness{
 		// Its plan windows come from the Codex it bundles, run as an
 		// app-server (`codex-acp cli app-server`), not over ACP.
 		LimitsArgs: []string{"cli", "app-server"},
+		AgentLabel: "Codex", AccountOrder: 2,
 	},
 	"antigravity": {
 		// Antigravity CLI's own ACP server; Google ended Gemini CLI for
@@ -743,6 +781,9 @@ var builtinHarness = map[string]Harness{
 		WaitMax: 120,
 		// `agy usage --json` names the weekly window; nothing over ACP.
 		LimitsCommand: []string{"agy", "usage", "--json"},
+		AgentLabel:    "Antigravity", AccountOrder: 3,
+		// agy has no npx pin to move.
+		UpdateCommand: "agy update",
 	},
 }
 
@@ -1004,19 +1045,7 @@ func MCPToolNameOf(form, server, tool string) string {
 	if form == "" || server == "" || tool == "" {
 		return ""
 	}
-	return strings.NewReplacer("{server}", mcpNamePart(server), "{tool}", mcpNamePart(tool)).Replace(form)
-}
-
-// mcpNamePart is a server's or tool's name as the harnesses put it into a
-// tool name: Claude's adapter and OpenCode replace every character
-// outside A-Z, a-z, 0-9, _ and - with _.
-func mcpNamePart(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			return r
-		}
-		return '_'
-	}, s)
+	return strings.NewReplacer("{server}", acp.MCPNamePart(server), "{tool}", acp.MCPNamePart(tool)).Replace(form)
 }
 
 // StalledAfterDuration parses Daemon.StalledAfter (default 10m).
@@ -1082,6 +1111,9 @@ func (c *Config) applyDefaults() {
 		c.Harness[name] = mergeBuiltin(h, ok, b)
 	}
 	for name, h := range c.Harness {
+		if _, ok := builtinHarness[name]; !ok {
+			h = inheritAdapter(h)
+		}
 		if h.Auth == "" {
 			h.Auth = "subscription"
 		}
@@ -1101,7 +1133,7 @@ func (c *Config) applyDefaults() {
 			p.Name = id
 		}
 		if p.Harness == "" {
-			p.Harness = "claude"
+			p.Harness = DefaultHarness
 		}
 		for i := range p.Repo {
 			p.Repo[i].Path = paths.ExpandHome(p.Repo[i].Path)
@@ -1114,7 +1146,7 @@ func (c *Config) applyDefaults() {
 		c.Project[id] = p
 	}
 	if c.Daemon.PortBlock == 0 {
-		c.Daemon.PortBlock = 10
+		c.Daemon.PortBlock = DefaultPortBlock
 	}
 	if c.Forge.GitHub.APIURL == "" {
 		c.Forge.GitHub.APIURL = "https://api.github.com"
@@ -1128,9 +1160,62 @@ func (c *Config) applyDefaults() {
 	if len(c.Forge.Forgejo.Hosts) == 0 {
 		c.Forge.Forgejo.Hosts = []string{"codeberg.org"}
 	}
-	if len(c.Daemon.PortRange) != 2 {
-		c.Daemon.PortRange = []int{20000, 29999}
+	if len(c.Daemon.PortRange) == 0 { // a range of another length is left for Validate
+		c.Daemon.PortRange = DefaultPortRange()
 	}
+}
+
+// adapterID identifies the program a harness command runs: the package of
+// an npx command (without its version pin), else the executable's name.
+func adapterID(cmd []string) string {
+	if len(cmd) == 0 {
+		return ""
+	}
+	bin := filepath.Base(cmd[0])
+	if bin != "npx" {
+		return bin
+	}
+	for _, a := range cmd[1:] {
+		if a == "" || strings.HasPrefix(a, "-") {
+			continue
+		}
+		if i := strings.LastIndex(a, "@"); i > 0 {
+			a = a[:i]
+		}
+		return a
+	}
+	return bin
+}
+
+// inheritAdapter gives a harness of one's own, whose command runs a
+// built-in harness's adapter, what describes that adapter (agent label,
+// plan limits over ACP, account order, update command, model warnings). A
+// second account of a built-in agent therefore signs, sorts and warns as
+// the first does. What the person set wins.
+func inheritAdapter(h Harness) Harness {
+	id := adapterID(h.Command)
+	if id == "" {
+		return h
+	}
+	for _, name := range slices.Sorted(maps.Keys(builtinHarness)) {
+		b := builtinHarness[name]
+		if adapterID(b.Command) != id {
+			continue
+		}
+		if h.AgentLabel == "" {
+			h.AgentLabel = b.AgentLabel
+		}
+		h.ReportsLimits = h.ReportsLimits || b.ReportsLimits
+		if h.AccountOrder == 0 {
+			h.AccountOrder = b.AccountOrder
+		}
+		if h.UpdateCommand == "" {
+			h.UpdateCommand = b.UpdateCommand
+		}
+		h.WarnAnthropicModels = h.WarnAnthropicModels || b.WarnAnthropicModels
+		break
+	}
+	return h
 }
 
 // mergeBuiltin fills the gaps of a configured harness entry with the built-in defaults.
@@ -1217,6 +1302,17 @@ func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
 	if h.LimitsCommand == nil { // limits_command = [] turns it off
 		h.LimitsCommand = builtin.LimitsCommand
 	}
+	if h.AgentLabel == "" {
+		h.AgentLabel = builtin.AgentLabel
+	}
+	h.ReportsLimits = h.ReportsLimits || builtin.ReportsLimits
+	if h.AccountOrder == 0 {
+		h.AccountOrder = builtin.AccountOrder
+	}
+	if h.UpdateCommand == "" {
+		h.UpdateCommand = builtin.UpdateCommand
+	}
+	h.WarnAnthropicModels = h.WarnAnthropicModels || builtin.WarnAnthropicModels
 	if len(builtin.Env) > 0 {
 		env := maps.Clone(builtin.Env)
 		maps.Copy(env, h.Env) // one's own values win
@@ -1253,6 +1349,54 @@ func (f Forges) validate() []string {
 	return errs
 }
 
+// validateSettings reports the [daemon] values the daemon would otherwise
+// replace by their default without a word. The daemon's own setters hold
+// the same rules, so a value written by hand and one written by the API
+// are judged alike.
+func (d Daemon) validateSettings() []string {
+	var errs []string
+	if d.StalledAfter != "" {
+		if v, err := time.ParseDuration(d.StalledAfter); err != nil || v <= 0 {
+			errs = append(errs, fmt.Sprintf("daemon.stalled_after: %q is not a duration above 0, like 10m", d.StalledAfter))
+		}
+	}
+	if d.ConflictCheck != "" {
+		// The API also keeps a floor (the daemon's minConflictCheck)
+		// against a check that runs all the time; a short interval written
+		// by hand is the person's (and the tests') to set.
+		if v, err := time.ParseDuration(d.ConflictCheck); err != nil || v < 0 {
+			errs = append(errs, fmt.Sprintf("daemon.conflict_check: %q must be 0 (only after turns) or a duration like 30s", d.ConflictCheck))
+		}
+	}
+	if d.PortBlock < 0 || d.PortBlock > 1000 {
+		errs = append(errs, fmt.Sprintf("daemon.port_block: %d must be between 0 (the default) and 1000", d.PortBlock))
+	}
+	if r := d.PortRange; len(r) == 0 {
+		// the default range
+	} else if len(r) != 2 || r[0] < 1024 || r[1] > 65535 || r[0] > r[1] {
+		errs = append(errs, fmt.Sprintf("daemon.port_range: %v must be two ports [from, to] with 1024 <= from <= to <= 65535", r))
+	} else if d.PortBlock > 0 && r[1]-r[0]+1 < d.PortBlock {
+		errs = append(errs, fmt.Sprintf("daemon.port_range: %v is smaller than one block of %d ports", r, d.PortBlock))
+	}
+	return errs
+}
+
+// validate reports the [notify] values that would silently become the default.
+func (n Notify) validate() []string {
+	var errs []string
+	if n.MinInterval != "" {
+		if v, err := time.ParseDuration(n.MinInterval); err != nil || v < 0 {
+			errs = append(errs, fmt.Sprintf("notify.min_interval: %q is not a duration like 60s or 2m", n.MinInterval))
+		}
+	}
+	if n.NtfyURL != "" {
+		if u, err := url.Parse(n.NtfyURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			errs = append(errs, fmt.Sprintf("notify.ntfy_url: %q is not an http(s) URL of a topic, like https://ntfy.sh/my-topic", n.NtfyURL))
+		}
+	}
+	return errs
+}
+
 // Validate checks references and required fields.
 func (c *Config) Validate() error {
 	var errs []string
@@ -1274,6 +1418,8 @@ func (c *Config) Validate() error {
 	for name, h := range c.Harness {
 		errs = append(errs, validateHarness(name, h)...)
 	}
+	errs = append(errs, c.Daemon.validateSettings()...)
+	errs = append(errs, c.Notify.validate()...)
 	errs = append(errs, c.Daemon.validateUploads()...)
 	errs = append(errs, c.Forge.validate()...)
 	errs = append(errs, c.Sidebar.validate()...)
@@ -1286,7 +1432,6 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// validateHarness reports the problems of one [harness.<name>] entry.
 // The ways a reclaim reopens an agent's session ([harness.*] reclaim).
 const (
 	ReclaimResume = "resume"
@@ -1297,6 +1442,7 @@ const (
 // session/load (when the agent announces it).
 func (h Harness) Resumes() bool { return h.Reclaim != ReclaimLoad }
 
+// validateHarness reports the problems of one [harness.<name>] entry.
 func validateHarness(name string, h Harness) []string {
 	var errs []string
 	if len(h.Command) == 0 {
@@ -1504,10 +1650,24 @@ func writeFile(path string, data []byte) error {
 		tmp.Close()
 		return err
 	}
+	// Synced before the rename, and the folder after it: without it a power
+	// loss can leave the renamed config.toml empty, and the daemon would
+	// start without projects.
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	if d, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 func quote(s string) string {

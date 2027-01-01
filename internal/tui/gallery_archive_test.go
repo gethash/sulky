@@ -166,9 +166,9 @@ func (g *galleryConn) archiveChecks(q api.WorkspaceArchiveParams) api.WorkspaceA
 		if s := r.Session; s != nil && s.EndedAt == 0 {
 			switch s.State {
 			case attention.External:
-				res.Checks = append(res.Checks, api.ArchiveCheck{Kind: "session", Reason: "session " + s.ID + " is handed off to your terminal – reclaim it first", Message: msg.New(msg.HandedOff, "session", s.ID)})
+				res.Checks = append(res.Checks, api.ArchiveCheck{Kind: "session", Reason: "handed off to your terminal – reclaim it first", Message: msg.New(msg.HandedOff, "session", s.ID)})
 			case attention.NeedsApproval:
-				res.Checks = append(res.Checks, api.ArchiveCheck{Kind: "session", Reason: "session " + s.ID + " waits for an approval – answer it first", Message: msg.New(msg.ApprovalOpen, "session", s.ID)})
+				res.Checks = append(res.Checks, api.ArchiveCheck{Kind: "session", Reason: "an approval waits – answer it first", Message: msg.New(msg.ApprovalOpen, "session", s.ID)})
 			default:
 				mid := slices.Contains([]string{attention.Starting, attention.Running, attention.Stalled, attention.RateLimited}, s.State)
 				res.Checks = append(res.Checks, api.ArchiveCheck{Kind: "stop", OK: q.Stop, MidTurn: mid, Reason: fmt.Sprintf("session %s is active (%s)", s.ID, s.State)})

@@ -483,6 +483,36 @@ func TestLogPreambleCached(t *testing.T) {
 	}
 }
 
+// TestLogPreambleNotCachedOnCancel: a preamble whose reads were cancelled
+// is not marked complete, so Log never caches its zero facts; a complete
+// one of a branch without an upstream is (no upstream is an answer).
+func TestLogPreambleNotCachedOnCancel(t *testing.T) {
+	t.Parallel()
+	_, r := worktreeRepo(t)
+	commitFile(t, r.Path, "f.txt", "1\n", "one")
+	commitFile(t, r.Path, "f.txt", "2\n", "two")
+	ids, err := resolveCtx(t.Context(), r.Path, r.Branch, "HEAD", r.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := gitReadCtx(t.Context(), r.Path, "", "for-each-ref", "--format=%(objectname)%00%(*objectname)%00%(refname)", "refs/heads", "refs/remotes", "refs/tags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if f := logPreamble(ctx, r, refs, r.Branch, ids[0], ids[1], ids[2], false); f.ok {
+		t.Fatalf("a cancelled preamble is complete: %+v", f)
+	}
+	f := logPreamble(t.Context(), r, refs, r.Branch, ids[0], ids[1], ids[2], false)
+	if !f.ok || f.aheadBase != 2 || f.mergeBase != ids[2] || f.upstream != "" {
+		t.Fatalf("preamble: %+v", f)
+	}
+	if l := Log(t.Context(), r, LogOpts{}); l.Error != "" || l.AheadBase != 2 || l.MergeBase != ids[2] {
+		t.Fatalf("log: %+v", l)
+	}
+}
+
 func TestLogPagesKeepLinesAcrossTheBoundary(t *testing.T) {
 	t.Parallel()
 	dir, r := mainRepo(t)

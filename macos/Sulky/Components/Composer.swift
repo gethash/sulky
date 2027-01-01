@@ -664,7 +664,7 @@ private struct ComposerStatusLine: View {
             Text("editing in \(app)…", comment: "Composer: the draft is open in an editor").lineLimit(1)
             Button { c.stopEditor() } label: { Text("Stop Waiting", comment: "Composer: stop waiting for the editor") }.controlSize(.small)
         } else if c.dictation.listening {
-            Text("Listening · \(c.dictation.language) · ⇧⌘D stops · Esc discards", comment: "Composer hints while dictating").lineLimit(1)
+            Text("Listening · \(c.dictation.language) · ⇧⌘D stops · ↩ stops and sends · Esc discards", comment: "Composer hints while dictating").lineLimit(1)
         } else if f.handedOff {
             EmptyView()
         } else if c.sendsWhenUploadsFinish {

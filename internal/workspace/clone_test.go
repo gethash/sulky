@@ -39,21 +39,6 @@ func TestParseCloneURL(t *testing.T) {
 	}
 }
 
-func TestRedactURL(t *testing.T) {
-	for in, want := range map[string]string{
-		"https://user:s3cret@example.org/a/b.git": "https://user:***@example.org/a/b.git",
-		"https://user:s3cret@example.org":         "https://user:***@example.org",
-		"https://token@example.org/a.git":         "https://token@example.org/a.git",
-		"https://example.org/a.git":               "https://example.org/a.git",
-		"git@github.com:a/b.git":                  "git@github.com:a/b.git",
-		"/srv/git/a.git":                          "/srv/git/a.git",
-	} {
-		if got := RedactURL(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestParseCloneProgress(t *testing.T) {
 	for in, want := range map[string][2]any{
 		"remote: Enumerating objects: 5, done.":                       {CloneCounting, -1},

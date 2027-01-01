@@ -140,7 +140,7 @@ func (m *Model) termsKey(key string) (tea.Model, tea.Cmd) {
 			return m, flash(termTitle(t)+" has ended already", true)
 		}
 		id, name, ref := t.ID, termTitle(t), p.it.ref
-		return m, m.confirm("stop "+name+"? it is still running", func() tea.Cmd {
+		return m, m.confirm("stop "+name+"? it is still running", "stop", func() tea.Cmd {
 			return func() tea.Msg {
 				if err := m.call(api.MTerminalKill, api.TerminalID{ID: id}, nil); err != nil {
 					return flashMsg{err.Error(), true}

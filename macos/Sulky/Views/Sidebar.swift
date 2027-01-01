@@ -300,7 +300,7 @@ struct Sidebar: View {
     }
 
     /// A project's menu: Open Folder · Prompt in Folder… · New Workspace… ·
-    /// Project Detail, Clear Folder Conversation… while main has a
+    /// Narrow to Project, Clear Folder Conversation… while main has a
     /// conversation, Expand / Collapse, then Move to Group ▸ (every group
     /// with a check on the project's own, No Group) and New Group from
     /// Project.
@@ -308,7 +308,7 @@ struct Sidebar: View {
         Button { model.openFolder(of: project.id) } label: { Text("Open Folder", comment: "Sidebar tree: a project's menu, opens the project folder (main)") }
         Button { model.openFolder(of: project.id, focusComposer: true) } label: { Text("Prompt in Folder…", comment: "Sidebar tree: a project's menu, opens the project folder and focuses its composer") }
         Button { model.startCreating(project: project.id) } label: { Text("New Workspace…", comment: "Menu") }
-        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Project Detail", comment: "Sidebar tree: a project's menu, the project's Board") }
+        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Narrow to Project", comment: "Menu: Board, Git and Activity show only the selected project") }
         if model.folderHasConversation(project.id) {
             Divider()
             Button { model.askClearFolder(project.id) } label: { Text("Clear Folder Conversation…", comment: "Menu: archives main, the project folder's conversation") }
@@ -339,7 +339,7 @@ struct Sidebar: View {
         let layout = model.sidebarLayout
         Button { model.openFolder(of: project.id) } label: { Text("Open Folder", comment: "Sidebar tree: a project's menu, opens the project folder (main)") }
         Button { model.openFolder(of: project.id, focusComposer: true) } label: { Text("Prompt in Folder…", comment: "Sidebar tree: a project's menu, opens the project folder and focuses its composer") }
-        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Project Detail", comment: "Sidebar tree: a project's menu, the project's Board") }
+        Button { model.selection = .project(project.id); model.openProjectDetail() } label: { Text("Narrow to Project", comment: "Menu: Board, Git and Activity show only the selected project") }
         if model.folderHasConversation(project.id) {
             Button { model.askClearFolder(project.id) } label: { Text("Clear Folder Conversation…", comment: "Menu: archives main, the project folder's conversation") }
         }

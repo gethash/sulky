@@ -18,8 +18,6 @@ type Forgejo struct {
 	Client *http.Client
 }
 
-func (f *Forgejo) Name() string { return "forgejo" }
-
 func (f *Forgejo) Handles(host string) bool { return strings.EqualFold(f.Host, host) }
 
 // Ref names a pull request the way Forgejo links it in text.

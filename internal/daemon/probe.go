@@ -28,7 +28,7 @@ const (
 
 // probes are the probes of this daemon run by harness name: at most one
 // per harness and its config, coalesced, kept whether it worked or not
-// (a failure is logged once and leaves the options unknown, as before).
+// (a failure is logged once and leaves the options unknown).
 type probes struct {
 	mu sync.Mutex
 	m  map[string]*probe

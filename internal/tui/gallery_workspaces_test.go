@@ -186,6 +186,9 @@ func conceptDay() []projSpec {
 	handed := named(sess("r7", "claude", "subscription", attention.External, time.Hour, "handed off to terminal"), "Opus 5.5", 2*time.Hour)
 	handed.ResumeHint = "cd ~/.sulky/ws/infra/dns/infra && claude --resume 7f3a2c19-5b1e-4d0a-9c3e-2b8f6a1d4e90"
 
+	shopMain := conceptRepo("shop", "main", "main", 0, 0, 0)
+	shopMain.Changed = 3 // the folder the person works in, as the boards show it
+
 	return []projSpec{
 		{id: "shop", name: "shop", ws: []wsSpec{
 			{name: "round-tax", title: "Round tax per order", kind: "worktree", port: 10040,
@@ -195,7 +198,7 @@ func conceptDay() []projSpec {
 					Subagent: "Find every caller of lineTax()"}},
 				transcript: roundTax()},
 			{name: "facet-panel", title: "New facet panel", kind: "worktree", port: 10050,
-				repos: []store.WorkspaceRepo{withPR(conceptRepo("shop", "facet-panel", "sulky/search-ui", 5, 41, 17), 58, "draft", "")},
+				repos: []store.WorkspaceRepo{conceptRepo("shop", "facet-panel", "sulky/search-ui", 5, 41, 17)},
 				sess:  facet,
 				transcript: []attention.Entry{
 					{Seq: 1, Kind: kP, Text: "Replace the facet sidebar with the new panel from the design.", TS: at(9 * time.Minute)},
@@ -215,7 +218,7 @@ func conceptDay() []projSpec {
 					{Seq: 4, Kind: kT, Text: "Run go test ./cart/...", ToolCallID: "c3", ToolKind: "execute", TS: at(40 * time.Second)},
 				}},
 			{name: "coupon-api", title: "Coupon endpoint", kind: "worktree", port: 10070,
-				repos: []store.WorkspaceRepo{landed(withPR(conceptRepo("shop", "coupon-api", "sulky/coupon-api", 0, 0, 0), 9, "merged", ""))},
+				repos: []store.WorkspaceRepo{landed(withPR(conceptRepo("shop", "coupon-api", "sulky/coupon-api", 0, 0, 0), 41, "merged", ""))},
 				sess:  coupon,
 				transcript: []attention.Entry{
 					{Seq: 1, Kind: kP, Text: "Add a coupon endpoint with tests.", TS: before(3*time.Hour + 4*time.Minute)},
@@ -224,10 +227,10 @@ func conceptDay() []projSpec {
 					{Seq: 4, Kind: kM, Text: "The coupon endpoint is in and covered by tests.", TS: before(3*time.Hour + time.Minute)},
 					{Seq: 5, Kind: kTE, Text: "end_turn", TS: before(3*time.Hour + 2*time.Second)},
 				}},
-			{name: "main", kind: "main", port: 10000, repos: []store.WorkspaceRepo{conceptRepo("shop", "main", "main", 0, 0, 0)}},
+			{name: "main", kind: "main", port: 10000, repos: []store.WorkspaceRepo{shopMain}},
 		}},
 		{id: "blog", name: "blog", ws: []wsSpec{
-			{name: "redesign", title: "Blog redesign", kind: "worktree", state: store.WSError, detail: "setup failed: npm ci exited 1", port: 10100,
+			{name: "redesign", title: "Blog redesign", kind: "worktree", state: store.WSError, detail: "setup failed: npm ci exited 1", port: 10100, age: 5 * time.Minute,
 				repos: []store.WorkspaceRepo{conceptRepo("blog", "redesign", "sulky/redesign", 0, 0, 0)}},
 			{name: "rss-dates", title: "Fix RSS feed dates", kind: "worktree", port: 10110,
 				repos: []store.WorkspaceRepo{conceptRepo("blog", "rss-dates", "sulky/rss-dates", 0, 4, 1)}, sess: rss,

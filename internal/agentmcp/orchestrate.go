@@ -12,6 +12,7 @@ import (
 
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
+	"github.com/gethash/sulky/internal/store"
 )
 
 // The orchestration tools: a planning agent proposes or starts workspaces
@@ -334,7 +335,7 @@ func sleep(ctx context.Context, d time.Duration) {
 // busy: the workspace's agent works (or is about to), so a wait for it
 // has something to wait for.
 func busy(c api.WorkspaceChild) bool {
-	if c.StartPending || c.State == "setting_up" || c.PromptsQueued > 0 {
+	if c.StartPending || c.State == store.WSSettingUp || c.PromptsQueued > 0 {
 		return true
 	}
 	switch c.SessionState {
@@ -447,9 +448,9 @@ func (s *Server) wait(ctx context.Context, only []string, timeout time.Duration)
 // stateWords says what a workspace's agent does, for the agent reading it.
 func stateWords(c api.WorkspaceChild) string {
 	switch {
-	case c.SessionID == "" && c.State == "error":
+	case c.SessionID == "" && c.State == store.WSError:
 		return "did not start: " + c.StateDetail
-	case c.SessionID == "" && (c.StartPending || c.State == "setting_up"):
+	case c.SessionID == "" && (c.StartPending || c.State == store.WSSettingUp):
 		return "setting up; its agent starts when the workspace is ready"
 	case c.SessionID == "":
 		return "no agent running"
@@ -576,13 +577,13 @@ func (s *Server) readAnswer(ref string) (string, error) {
 func lastAnswer(entries []attention.Entry) string {
 	from := 0
 	for i, e := range entries {
-		if e.Kind == "prompt" {
+		if e.Kind == attention.KindPrompt {
 			from = i + 1
 		}
 	}
 	var parts []string
 	for _, e := range entries[from:] {
-		if e.Kind == "message" && e.Subagent == "" && e.Parent == "" && strings.TrimSpace(e.Text) != "" {
+		if e.Kind == attention.KindMessage && e.Subagent == "" && e.Parent == "" && strings.TrimSpace(e.Text) != "" {
 			parts = append(parts, strings.TrimSpace(e.Text))
 		}
 	}

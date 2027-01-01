@@ -278,7 +278,7 @@ private struct PurgeHistorySheet: View {
             Text("Purge history for “\(workspace.displayTitle)”?", comment: "Purge history sheet title")
                 .font(.style(.title))
                 .accessibilityAddTraits(.isHeader)
-            Text("This permanently removes the archived workspace’s sessions, turn history, and snapshots. Its branches and the commits on them stay.",
+            Text("This permanently removes the archived workspace’s conversations, turn history and snapshots. Its branches and the commits on them stay.",
                  comment: "Purge history sheet describes what is removed")
                 .foregroundStyle(Palette.dim)
                 .fixedSize(horizontal: false, vertical: true)

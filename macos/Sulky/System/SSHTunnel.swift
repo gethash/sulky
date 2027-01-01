@@ -579,14 +579,10 @@ import SulkyKit
     }
 
     /// A known_hosts file of the UI test's own, so the host key sheet shows
-    /// against this Mac's sshd. Only in a debug build driven by a UI test.
+    /// against this Mac's sshd (`AppRuntime.hooks`: a Debug build driven by
+    /// a UI test).
     private static var testKnownHosts: String? {
-        #if DEBUG
-        guard AppRuntime.isUITesting, let v = ProcessInfo.processInfo.environment["SULKY_TEST_KNOWN_HOSTS"], !v.isEmpty else { return nil }
-        return v
-        #else
-        return nil
-        #endif
+        AppRuntime.hooks.value("SULKY_TEST_KNOWN_HOSTS")
     }
 
     // MARK: Questions

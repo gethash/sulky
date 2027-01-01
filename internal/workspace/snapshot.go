@@ -70,8 +70,10 @@ func snapshotRepo(wsID string, r store.WorkspaceRepo, message string, copyFiles 
 	if err != nil {
 		return "", err
 	}
+	// Hooks off for every call: `add` into the temporary index runs
+	// post-index-change, update-ref reference-transaction.
 	run := func(extra []string, args ...string) (string, error) {
-		o, e, err := gitExec(r.Path, "", append(append([]string{}, env...), extra...), args...)
+		o, e, err := gitExec(r.Path, "", append(append([]string{}, env...), extra...), append(slices.Clip(hooksOff), args...)...)
 		if err != nil && !(args[0] == "add" && onlyIgnored(err, e)) {
 			return "", fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(e))
 		}
@@ -176,7 +178,7 @@ func snapshotRepo(wsID string, r store.WorkspaceRepo, message string, copyFiles 
 func DropSnapshots(repoPath, wsID string) error {
 	defer lockRepo(repoPath)()
 	return snapshotGit(context.Background(), io.Discard, store.WorkspaceRepo{RepoID: repoPath, Path: repoPath},
-		"-c", "core.hooksPath=/dev/null", "update-ref", "-d", SnapshotRef(wsID))
+		"update-ref", "-d", SnapshotRef(wsID))
 }
 
 // Heads is the commit each git repo of w has checked out: the From of a
@@ -310,7 +312,7 @@ func snapshotTree(ctx context.Context, repo store.WorkspaceRepo, args []string, 
 
 func snapshotGit(ctx context.Context, out io.Writer, repo store.WorkspaceRepo, args ...string) error {
 	env := []string{"GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1"}
-	e, err := gitExecTo(ctx, out, repo.Path, "", env, args...)
+	e, err := gitExecTo(ctx, out, repo.Path, "", env, append(slices.Clip(hooksOff), args...)...)
 	if err != nil {
 		return fmt.Errorf("%s: %w: %s", repo.RepoID, err, strings.TrimSpace(e))
 	}

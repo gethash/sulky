@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
@@ -33,6 +32,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/terminal"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -60,11 +60,19 @@ type Daemon struct {
 	api   *api.Server
 	terms *terminal.Manager
 
+	// conflicts is published, never edited: conflictSnapshot hands the map
+	// itself to status, workspace.conflicts and the ConflictsChanged event,
+	// which encode it after conflictMu is released. checkGit replaces it
+	// whole; anything else that wants to change it must copy it first.
 	conflictMu sync.Mutex
 	conflicts  map[string][]workspace.Conflict // by workspace ref
 	conflictAt int64
 	// gitFacts: the last git check per workspace id and repo id (ahead,
-	// behind, change size), merged into workspaces the API returns.
+	// behind, change size), merged into workspaces the API returns. Its
+	// outer map and gitRevisions may be edited in place under conflictMu
+	// (and gitCheckMu, which checkGit holds while it reads its own copy):
+	// readers take only an inner map out, and checkGit never edits an
+	// inner map once published.
 	gitFacts     map[string]map[string]store.WorkspaceRepo
 	gitRevisions map[string]int64 // by workspace id, published with its Git facts
 	gitRevision  int64            // incremented once per completed check
@@ -103,8 +111,12 @@ type Daemon struct {
 	// needs (compareWant), compareCounts by comparison (compareKey) the
 	// answer. A count never changes for the same two commits, so it is
 	// read once; counts nobody wants any more are dropped.
+	// compareFailed remembers, by the same compareKey, when a comparison
+	// failed (too large an answer, commits the forge does not know): it is
+	// not asked again for compareFailTTL, not at the end of every pass.
 	compareWant   sync.Map
 	compareCounts sync.Map
+	compareFailed sync.Map
 	// forgeReadAt: when each forge account (by keychainAccount) was last
 	// read successfully, unix ms, for api.ForgeAccount.CheckedAt.
 	forgeReadAt sync.Map
@@ -113,8 +125,8 @@ type Daemon struct {
 	// remote is a git process.
 	remotes sync.Map
 	// actLogs caches the activity log of each repo (activity.go): the
-	// Activity tab asks project.activity at least once a second, and every
-	// answer used to run one git log per repo.
+	// Activity tab asks project.activity at least once a second, and the
+	// cache spares a git log per repo on each answer.
 	actLogs activityLogCache
 	// snapMu serialises the snapshots of a workspace (by id), so the
 	// chain on its snapshot ref stays in the order they were taken.
@@ -160,6 +172,8 @@ type Daemon struct {
 
 	attachMu sync.Mutex
 	attached map[*api.Conn]map[string]*attachment // terminal streams per client
+	// connHooks: the per-connection clean-up already registered (connOnce).
+	connHooks sync.Map
 	// logFollows: system.log follows by follow_id (systemlog.go).
 	logFollows logFollows
 
@@ -205,6 +219,10 @@ type Daemon struct {
 	clones       cloneRuns
 	cloneTimeout time.Duration
 	uploads      *uploads // the files clients are sending to workspaces (uploads.go)
+
+	// archiveGate is SULKY_TEST_ARCHIVE_GATE, for tests only: archive
+	// holds between its checks and the agent's stop (archiveHold).
+	archiveGate string
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. Shims are left
@@ -280,13 +298,14 @@ func Run(ctx context.Context, opts Options) error {
 		OnWriter:    d.onWriter,
 		Terminal:    d.terminalOutput,
 	}
-	// tests: how long an attach's replay may read nothing, and a pause
-	// before each replayed envelope, for a replay that outlasts that limit
-	if t, err := time.ParseDuration(os.Getenv("SULKY_TEST_CLONE_TIMEOUT")); err == nil && t > 0 {
+	d.archiveGate = testhook.Get("SULKY_TEST_ARCHIVE_GATE")
+	if t := testhook.Duration("SULKY_TEST_CLONE_TIMEOUT"); t > 0 {
 		d.cloneTimeout = t // tests: a clone that hangs ends soon
 	}
+	// tests: how long an attach's replay may read nothing, and a pause
+	// before each replayed envelope, for a replay that outlasts that limit
 	for k, v := range map[string]*time.Duration{"SULKY_TEST_REPLAY_IDLE": &d.sup.ReplayIdle, "SULKY_TEST_REPLAY_PACE": &d.sup.ReplayPace} {
-		if t, err := time.ParseDuration(os.Getenv(k)); err == nil && t > 0 {
+		if t := testhook.Duration(k); t > 0 {
 			*v = t
 		}
 	}
@@ -297,15 +316,15 @@ func Run(ctx context.Context, opts Options) error {
 	} else {
 		d.sup.GitHooks = l.GitHooks()
 	}
-	d.sup.Init()
-	d.initRuntime()
-	defer d.terms.Detach() // terminals keep running in their shims
-
 	nctx, stopNotify := context.WithCancel(ctx)
 	defer stopNotify()
 	d.ctx = nctx
+	d.sup.Init()
+	watchSetups := d.initRuntime()
+	defer d.terms.Detach() // terminals keep running in their shims
+
 	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, Held: d.heldByWait, App: bundleAppExecutable(d.helperDir), NtfyToken: d.ntfyToken}
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_NOTIFY_SETTLE")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_NOTIFY_SETTLE"); v > 0 {
 		// tests: the fake agent and its policies answer in milliseconds, but
 		// a policy-approved permission still must not ping
 		d.notifier.Settle = max(v, 300*time.Millisecond)
@@ -337,6 +356,7 @@ func Run(ctx context.Context, opts Options) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- d.api.Serve(ctx, ln) }()
 	reattach()
+	watchSetups() // may start held sessions: only now (see initRuntime)
 	if _, shown, err := d.leftovers(d.config()); err == nil && len(shown) > 0 {
 		d.log.Warn("sessions of projects no longer in config.toml keep running; sulky doctor lists them", "sessions", strings.Join(shown, ", "))
 	}
@@ -378,6 +398,11 @@ func Run(ctx context.Context, opts Options) error {
 	track(func() { d.uploadLoop(nctx) })
 
 	d.log.Info("sulky daemon ready", "home", l.Home, "socket", l.APISocket(), "version", Version)
+	if p, ok := keystore.HookFromEnv(); ok {
+		// Keys go to a plain file here, not the key store: right for a
+		// test, a mistake anywhere else, so it shows in the log.
+		d.log.Warn("SULKY_TEST_KEYFILE is active: keys are read from and written to a test file, not the key store", "file", p)
+	}
 	if opts.Ready != nil {
 		close(opts.Ready)
 	}
@@ -510,7 +535,7 @@ func (d *Daemon) registerClients() {
 	h := d.api.Handle
 	h(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		machineID, home := hostid.Identity()
-		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
+		return api.VersionResult{API: api.Version, APIMin: api.MinClientVersion, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
 	})
 	h(api.MStatus, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		rev := d.bus.Rev()
@@ -721,7 +746,7 @@ func (d *Daemon) registerSessions() {
 			return nil, err
 		}
 		if q.Subagent == "" {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "subagent required (its id from session.subagents)"}
+			return nil, invalid("subagent required (its id from session.subagents)")
 		}
 		s, err := d.resolveSession(q.Target)
 		if err != nil {
@@ -904,14 +929,22 @@ func (d *Daemon) registerApprovals() {
 			return nil, err
 		}
 		a, err := d.sup.Decide(q.ID, q.Decision, q.OptionID, q.Confirm)
-		return a, confirmError(err)
+		if err != nil {
+			// The approval as it stands is no partial result: nothing was decided.
+			return nil, d.approvalError(q.ID, confirmError(err))
+		}
+		return a, nil
 	})
 	h(api.MApprovalAnswer, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.ApprovalAnswerParams
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		return d.sup.Answer(q.ID, q.Action, q.Answers)
+		a, err := d.sup.Answer(q.ID, q.Action, q.Answers)
+		if err != nil {
+			return nil, d.approvalError(q.ID, err)
+		}
+		return a, nil
 	})
 }
 
@@ -991,16 +1024,26 @@ func (d *Daemon) sessionAction(fn func(id string) error) api.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return s, fn(s.ID)
+		if err := fn(s.ID); err != nil {
+			return nil, err // nothing was done: no session as a partial result
+		}
+		return s, nil
 	}
 }
 
+// resolveSession finds the session a call names: by its id, else the
+// newest of the workspace named (or a bare session id given as one). One
+// that does not exist answers CodeNotFound, so no caller maps it again.
 func (d *Daemon) resolveSession(t api.Target) (store.Session, error) {
 	if t.Session != "" {
-		return d.store.Session(t.Session)
+		s, err := d.store.Session(t.Session)
+		if errors.Is(err, store.ErrNotFound) {
+			return s, noSession(t.Session)
+		}
+		return s, err
 	}
 	if t.Workspace == "" {
-		return store.Session{}, &api.Error{Code: api.CodeNotFound, Message: "session or workspace required"}
+		return store.Session{}, invalid("session or workspace required")
 	}
 	w, err := d.resolveWS(t.Workspace) // an archived one: say so, with the restore
 	if err != nil {
@@ -1030,7 +1073,7 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 // project.add refuse leave nothing on disk. Nothing is written.
 func (d *Daemon) validateNewProject(id, name string, a api.ProjectAgent) (config.Project, error) {
 	if !ids.ValidProjectID(id) {
-		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", id)}
+		return config.Project{}, invalid("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", id)
 	}
 	proj := config.Project{Name: name, Harness: a.Harness, Model: a.Model, Mode: a.Mode, Effort: a.Effort, Stop: a.Stop, Approvals: a.Approvals,
 		Branching: a.Branching, CommitTrailer: a.CommitTrailer}
@@ -1038,12 +1081,12 @@ func (d *Daemon) validateNewProject(id, name string, a api.ProjectAgent) (config
 		proj.Name = id
 	}
 	if proj.Harness == "" {
-		proj.Harness = "claude"
+		proj.Harness = config.DefaultHarness
 	}
 	switch proj.Branching {
 	case "", config.BranchingNew, config.BranchingPick, config.BranchingDirect:
 	default:
-		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
+		return config.Project{}, invalid("branching must be new, pick or direct, not %q", proj.Branching)
 	}
 	// The guards of project.update: approvals = "ask" only where the
 	// harness can be made to ask, then neither a mode nor a stop that
@@ -1052,13 +1095,13 @@ func (d *Daemon) validateNewProject(id, name string, a api.ProjectAgent) (config
 	if !ok {
 		// config.AppendProject refuses it as well, but only once a clone
 		// is on disk.
-		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("unknown harness %q", proj.Harness)}
+		return config.Project{}, invalid("unknown harness %q", proj.Harness)
 	}
 	if proj.Approvals == "ask" && h.AskMode == "" && len(h.AskEnv) == 0 {
-		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
+		return config.Project{}, invalid("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)
 	}
 	if config.ModeGuarded(proj, h) && proj.Mode != "" && !h.Asks(proj.Mode) {
-		return config.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, id, strings.Join(h.AskModes, ", "))}
+		return config.Project{}, invalid("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, id, strings.Join(h.AskModes, ", "))
 	}
 	if err := stopRefusal(id, proj, h); err != nil {
 		return config.Project{}, err
@@ -1165,7 +1208,7 @@ func startRequest(w store.Workspace, q api.SessionStartParams) supervisor.StartR
 // terminalOutput reads a terminal for an attachment (Attachment.terminal),
 // when the prompt goes out.
 func (d *Daemon) terminalOutput(id string) (supervisor.TerminalOutput, error) {
-	t, err := d.terms.Get(id)
+	t, err := d.term(id)
 	if err != nil {
 		return supervisor.TerminalOutput{}, err
 	}

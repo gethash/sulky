@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -124,5 +125,38 @@ ntfy_url = %q
 	e.must(api.MConfigSetNotify, api.NotifyPatch{NtfyToken: str(secret)}, &nc)
 	if r := test(); r.Status != "sent" || last() != "Bearer "+secret {
 		t.Fatalf("bearer over user info: %+v %q", r, last())
+	}
+}
+
+// A failing key store makes config.set_notify change nothing: the token is
+// stored before the text edit, so config.toml and the running config keep
+// the old min_interval, and the error says so.
+func TestSetNotifyTokenFailureChangesNothing(t *testing.T) {
+	if _, err := exec.LookPath("systemd-creds"); err == nil {
+		t.Skip("systemd-creds works here, so the store does not fail")
+	}
+	e := newEnv(t)
+	e.writeConfig(`
+[daemon]
+key_store = "systemd-creds"
+
+[notify]
+macos = false
+min_interval = "10s"
+`)
+	e.startDaemon()
+	interval, tok := "90s", "tk_secret"
+	err := e.call(api.MConfigSetNotify, api.NotifyPatch{MinInterval: &interval, NtfyToken: &tok}, nil)
+	if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("error: %v", err)
+	}
+	cfg, _ := os.ReadFile(e.layout.Config())
+	if strings.Contains(string(cfg), "90s") || !strings.Contains(string(cfg), "10s") {
+		t.Fatalf("config.toml changed:\n%s", cfg)
+	}
+	var nc api.NotifyConfig
+	e.must(api.MConfigNotify, nil, &nc)
+	if nc.MinInterval != "10s" {
+		t.Fatalf("running config: %+v", nc)
 	}
 }

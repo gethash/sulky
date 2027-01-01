@@ -92,7 +92,7 @@ The Mac app can run the login on the host for you (`ssh -t host <command>`): `ha
 
 Set `key_store = "file"` under `[daemon]` to stay on files even where systemd-creds works, or `"systemd-creds"` to insist on it (an error, not a silent fallback, where it does not work). Existing keys do not move when the store changes; set them again. With `auto`, a key already in a file stays readable after systemd-creds starts to work, and setting it again moves it. Secret Service (GNOME Keyring, KWallet) is not used: it rarely runs on a headless host.
 
-Forge tokens have more places to come from, in this order: the key store, the forge's environment variable (`GH_TOKEN` or `GITHUB_TOKEN`, `GITLAB_TOKEN`, `FORGEJO_TOKEN`) in the daemon's environment, and for GitHub the GitHub CLI's login (`gh auth login`, which sulky asks with `gh auth token`). An environment variable goes into the daemon through a drop-in, `systemctl --user edit sulky`:
+Forge tokens have more places to come from, in this order: the key store, the forge's environment variable (`GH_TOKEN` or `GITHUB_TOKEN` for github.com, `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` for a GitHub Enterprise `api_url`, `GITLAB_TOKEN`, `FORGEJO_TOKEN`) in the daemon's environment, and for GitHub the GitHub CLI's login (`gh auth login`, which sulky asks with `gh auth token`). An environment variable goes into the daemon through a drop-in, `systemctl --user edit sulky`:
 
 ```ini
 [Service]

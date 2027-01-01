@@ -38,6 +38,7 @@ func (g *galleryConn) acceptMany(b []byte) api.WorkspaceAcceptProposalsResult {
 			}
 			if st := e.Review.Stop; g.configs[e.ProjectID].Approvals == "ask" && (st == "edits" || st == "auto") {
 				item.Error = e.ProjectID + " asks before edits and commands"
+				item.ErrorMsg = msg.New(msg.ProjectAsks, "project", e.ProjectID)
 				break
 			}
 			b, _ := json.Marshal(api.WorkspaceAcceptProposalParams{Proposal: id})
@@ -118,7 +119,7 @@ func startAllDay() []projSpec {
 	ps[0].ws[0].proposal = nil
 	coupon := couponProposal()
 	coupon.Stop = "plan"
-	rounding := api.InboxReview{Kind: api.ReviewWorkspaceProposed, Proposal: "p9", Title: "Fix cart rounding", Harness: "codex", Model: "gpt-5.5-codex", Stop: "edits",
+	rounding := api.InboxReview{Kind: api.ReviewWorkspaceProposed, Proposal: "p9", Title: "Fix cart rounding", Harness: "codex", Model: "gpt-5.5", Stop: "edits",
 		Place: api.PlaceNew, Base: api.SpawnBaseParent, Body: "Round once per order in src/cart and fix the call sites; run npm test -- cart."}
 	docs := api.InboxReview{Kind: api.ReviewWorkspaceProposed, Proposal: "p10", Title: "Facet docs", Harness: "claude", Model: "haiku",
 		Place: api.PlaceNew, Base: api.SpawnBaseParent, Body: "Document the facet panel props in docs/facets.md."}
@@ -174,7 +175,7 @@ func manyConfigs(g *galleryConn) {
 	cfg := func(id, harness, model, stop string) {
 		g.configs[id] = api.ProjectConfig{ID: id, Name: id, Harness: harness, Model: model, DefaultStop: stop, Branching: "new", Notify: true, CommitTrailer: true, SulkyTools: true, AgentPRs: "propose", AgentWorkspaces: "propose"}
 	}
-	cfg("blog", "codex", "gpt-5.5-codex", "")
+	cfg("blog", "codex", "gpt-5.5", "")
 	cfg("website", "opencode", "sonnet-5.5", "plan")
 	cfg("docs", "claude", "opus", "")
 }

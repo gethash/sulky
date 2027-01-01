@@ -45,7 +45,7 @@ func TestPlanPagerShowsPlanAndOptions(t *testing.T) {
 		t.Fatalf("i opened view %v", m.view)
 	}
 	v := planScreenText(m)
-	for _, want := range []string{"plan · Tax on discounted items · shop", "Claude Code · Opus 5.5 · written 14:01 · approval 1m", "Round tax once per order",
+	for _, want := range []string{"plan · Tax on discounted items · shop", "Claude Code · Opus 5.5 · written 12:28 · approval 1m", "Round tax once per order",
 		"1 Exit Plan, Keep Asking", "2 Exit Plan, Auto", "3 Exit Plan, Bypass", "4 Keep Planning", "approvals off – asks to confirm",
 		"1–4 pick · x send back with a reason · j/k scroll · space/b page · g/G top/end · q/esc close", "lines 1–", "more below"} {
 		if !strings.Contains(v, want) {
@@ -110,9 +110,17 @@ func TestPlanPagerConfirmsApprovalsOff(t *testing.T) {
 		t.Fatalf("2 must ask first (mode %v, view %v)", m.mode, m.view)
 	}
 	v := planScreenText(m)
-	if !strings.Contains(v, "approvals off for this workspace – asks to confirm – go ahead?  [y/N]") || !strings.Contains(v, "2 Exit Plan, Auto · y/enter goes ahead · any other key cancels") {
+	if !strings.Contains(v, "approvals off for this workspace – asks to confirm – go ahead?") || !strings.Contains(v, "2 Exit Plan, Auto · y go ahead   esc cancel · enter does not confirm") || strings.Contains(v, "[y/N]") {
 		t.Fatalf("no question:\n%s", v)
 	}
+	if !m.confirmYesOnly {
+		t.Fatal("an option that turns approvals off must be y only")
+	}
+	key(t, m, "enter")
+	if m.mode != inputNone || m.view != viewPlan || len(c.find(api.MApprovalDecide)) != 1 {
+		t.Fatalf("enter must cancel: mode %v, view %v, calls %v", m.mode, m.view, c.find(api.MApprovalDecide))
+	}
+	key(t, m, "2")
 	key(t, m, "n")
 	if m.mode != inputNone || m.view != viewPlan {
 		t.Fatalf("n: mode %v, view %v", m.mode, m.view)
@@ -192,12 +200,12 @@ func TestPlanPagerScrolls(t *testing.T) {
 // that nothing waits.
 func TestPlanPagerReadOnlyAfterDecision(t *testing.T) {
 	m, c := planModel(t, planDecidedDay, 120, 34)
-	if v := planScreenText(m); !strings.Contains(v, "plan · Round tax once per order · 35 lines · approved 14:02") {
+	if v := planScreenText(m); !strings.Contains(v, "plan · Round tax once per order · 35 lines · approved 12:29") {
 		t.Fatalf("no plan line:\n%s", v)
 	}
 	key(t, m, "i")
 	v := planScreenText(m)
-	if m.view != viewPlan || !strings.Contains(v, "✓ approved · Exit Plan, Keep Asking · 14:02") || strings.Contains(v, "1 Exit Plan") || !strings.Contains(v, "Claude Code · Opus 5.5 · written 14:01 · running 14s") {
+	if m.view != viewPlan || !strings.Contains(v, "✓ approved · Exit Plan, Keep Asking · 12:29") || strings.Contains(v, "1 Exit Plan") || !strings.Contains(v, "Claude Code · Opus 5.5 · written 12:28 · running 14s") {
 		t.Fatalf("read-only pager (view %v):\n%s", m.view, v)
 	}
 	key(t, m, "1", "x")

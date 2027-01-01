@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -165,5 +166,41 @@ func TestBranches(t *testing.T) {
 	// a folder that is no repo fails
 	if _, err := Branches(t.TempDir(), "trunk", 0); err == nil {
 		t.Fatal("Branches outside a repo did not fail")
+	}
+}
+
+// TestRepoLockKeyedByCommonDir: the main checkout and a linked worktree of
+// one repository take one repository lock, so a `branch -m` in the
+// worktree waits for a lock taken in the main checkout; a commit's
+// checkout lock is another lock, and `worktree list` takes none.
+func TestRepoLockKeyedByCommonDir(t *testing.T) {
+	t.Parallel()
+	repo, r := worktreeRepo(t)
+	if a, b := repoKey(repo), repoKey(r.Path); a != b {
+		t.Fatalf("main %q and worktree %q key different locks", a, b)
+	}
+	unlock := lockRepo(repo)
+	m, ok := repoLocks.Load(repoKey(r.Path))
+	if !ok || m.(*sync.Mutex).TryLock() {
+		t.Fatal("the worktree's repository lock is free while the main checkout holds it")
+	}
+	// A commit's lock in the main checkout is not the repository lock.
+	unlockCheckout := lockCheckout(repo)
+	unlockCheckout()
+	done := make(chan error, 1)
+	go func() {
+		_, err := gitOut(r.Path, "branch", "-m", r.Branch, "sulky/renamed")
+		done <- err
+	}()
+	// `worktree list` is a read: it does not wait for the lock.
+	if wt := CheckedOut(repo); wt["trunk"] == "" {
+		t.Fatalf("worktree list while the lock is held: %v", wt)
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatalf("branch -m: %v", err)
+	}
+	if changesRepo([]string{"worktree", "list", "--porcelain"}) || !changesRepo([]string{"-c", "core.hooksPath=/dev/null", "branch", "-m", "a", "b"}) || !changesRepo([]string{"worktree", "add", "x"}) {
+		t.Fatal("changesRepo")
 	}
 }

@@ -88,8 +88,8 @@ struct HarnessSettings: View {
                     ?? String(localized: "\(harnessName(h.name)) bills its use to this key, per token. sulky stores it in the keychain and never shows it again.",
                               comment: "Settings › Harnesses: sheet text"),
                 note: whereNote,
-                saveTitle: remote != nil && h.keyStored
-                    ? LocalizedStringResource("Replace Key", comment: "Settings › Harnesses: sheet button when a key is already stored on the daemon's machine")
+                saveTitle: h.keyStored
+                    ? LocalizedStringResource("Replace Key", comment: "Settings › Harnesses: sheet button when a key is already stored")
                     : LocalizedStringResource("Save Key", comment: "Settings › Harnesses: sheet button")) { key in
                     guard let r = await call("key:" + h.name, { try await model.client.call(SulkyMethods.harnessSetKey, HarnessKeyParams(name: h.name, key: key)) })
                     else { return refusals.removeValue(forKey: "key:" + h.name) }
@@ -281,7 +281,7 @@ struct HarnessSettings: View {
                 }
             }
             if h.keyStored {
-                Button { settingKey = h } label: { Text("Replace Key…", comment: "Settings › Harnesses: a key is stored on the daemon's machine") }.fixedSize()
+                Button { settingKey = h } label: { Text("Replace Key…", comment: "Settings › Harnesses: a key is stored") }.fixedSize()
                     .accessibilityIdentifier("harness.replaceKey")
                 Button { removingKey = h } label: { Text("Remove Key…", comment: "Settings › Harnesses") }.fixedSize()
             } else {
@@ -308,6 +308,8 @@ struct HarnessSettings: View {
                     Text("key stored · \(provider(h.keyEnv))", comment: "Settings › Harnesses: an API key is in the keychain; its provider, e.g. ANTHROPIC")
                         .lineLimit(2)
                         .help(Text(verbatim: h.keyEnv))
+                    Button { settingKey = h } label: { Text("Replace Key…", comment: "Settings › Harnesses: a key is stored") }.fixedSize()
+                        .accessibilityIdentifier("harness.replaceKey")
                     Button { removingKey = h } label: { Text("Remove Key…", comment: "Settings › Harnesses") }.fixedSize()
                 } else {
                     Text("no key", comment: "Settings › Harnesses")

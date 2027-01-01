@@ -27,7 +27,7 @@ func TestIndexPassStateRoot(t *testing.T) {
 		t.Fatalf("before a pass: %+v %v", p, err)
 	}
 	for _, want := range []PassState{{ClosesRuns: true, Status: "awaiting_input", Root: "acp-1"}, {Status: "running", Root: "acp-2"}} {
-		if err := s.SetIndexPassState("s1", want); err != nil {
+		if err := s.AddSearchPass("s1", nil, nil, want, 1, 1); err != nil {
 			t.Fatal(err)
 		}
 		if p, err := s.IndexPassState("s1"); err != nil || p != want {

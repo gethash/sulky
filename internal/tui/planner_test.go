@@ -71,7 +71,7 @@ func TestPlannerGroupNeedsTwoNeedsYou(t *testing.T) {
 			ps[0].ws[i].sess = named(sess("c3", "claude", "subscription", attention.Running, time.Second, ""), "Sonnet 5.5", time.Minute)
 		}
 		if w.name == "cart-rounding" {
-			ps[0].ws[i].sess = named(sess("c2", "codex", "subscription", attention.Running, time.Second, ""), "GPT-5.5 Codex", time.Minute)
+			ps[0].ws[i].sess = named(sess("c2", "codex", "subscription", attention.Running, time.Second, ""), "gpt-5.5", time.Minute)
 			ps[0].ws[i].approvals = nil
 		}
 	}

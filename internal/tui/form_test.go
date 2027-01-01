@@ -469,7 +469,7 @@ func TestNewWorkspaceNothingTyped(t *testing.T) {
 	v := plain(m)
 	for _, want := range []string{
 		"branch sulky/linden · renamed from your first prompt · setup runs · ports 10100–10109",
-		"say what to do, or enter to start now",
+		"say what to do, or enter to start without a prompt",
 		"enter start now · alt+enter new line · tab place · esc cancel",
 	} {
 		if !strings.Contains(v, want) {

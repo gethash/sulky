@@ -227,16 +227,21 @@ var Events = []EventType{
 	{bus.SessionFiles, map[string]int64{}, `{"seq"}: new rows in session.files_read (a read or edit tool call completed, or a shell call's writes were recorded after it ended) – refetch; topics all, session`},
 }
 
-// ErrorCodes are the JSON-RPC error codes the daemon uses besides the
-// standard ones.
+// ErrorCodes are every JSON-RPC error code the daemon answers with: its
+// own and the standard ones, so a client takes them all from here.
 var ErrorCodes = []struct {
 	Name string
 	Code int
 	Doc  string
 }{
-	{"app", api.CodeApp, "a method failed; error.data may hold what it got done (the result type)"},
-	{"notFound", api.CodeNotFound, "no such project, workspace, session or approval"},
-	{"confirm", api.CodeConfirm, "the change would stop approval requests in a project with approvals = \"ask\": ask the person, then send it again with confirm"},
+	{"app", api.CodeApp, "a method failed; error.data may hold what it got done (the result type), only when it got something done"},
+	{"notFound", api.CodeNotFound, "the project, workspace, session, approval, terminal, repo or other thing the call named does not exist"},
+	{"confirm", api.CodeConfirm, "the change needs the person's say (it would stop approval requests in a project with approvals = \"ask\", remove a project with work in it, rewind files, purge an archive): ask the person, then send it again with confirm; a refusal confirm cannot lift never has this code"},
+	{"parseError", api.CodeParseError, "a request line that is no JSON"},
+	{"invalidRequest", api.CodeInvalidRequest, "a request over the size a daemon reads; the connection ends"},
+	{"methodNotFound", api.CodeMethodNotFound, "the daemon does not know the method: it is older than the client"},
+	{"invalidParams", api.CodeInvalidParams, "params that do not decode, or a call the daemon refuses as wrong; error.data may carry error_message"},
+	{"internalError", api.CodeInternalError, "a result that does not encode, or a handler that failed unexpectedly"},
 }
 
 // Const is a named string value a client compares against.

@@ -28,7 +28,7 @@ func failureOf(e *api.InboxEntry) *proposalFailure {
 	return &proposalFailure{reason: e.LastError, sentAt: e.Review.SentBackAt}
 }
 
-// rowWords lead the proposal row's second line in Needs you: the state the
+// rowWords lead the proposal row's second line in Review: the state the
 // proposal is in, dim, before the agent's title.
 func (f *proposalFailure) rowWords() string {
 	switch {
