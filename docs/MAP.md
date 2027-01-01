@@ -51,8 +51,12 @@ Where: `internal/daemon/`
 - `titles.go`
 - `fork.go`
 - `queue.go` – held prompts
-- `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, PR poll with the forge's base tips and pull request heads, digest
-- `forge.go` – forge accounts, commit, push (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`, the git check with the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`)
+- `inbox.go` – inbox, reviews, proposals (with the failure of opening one), `inbox.send_back`, digest
+- `forge.go` – forge accounts and their tokens (`forgeTokenCache`), which account and forge repository a repo's origin names (`forgeFor`, `forgeOf`, the remote cache), `forge.status`, `registerForge` (the table of commit, push, pull request, conflict and prune methods)
+- `commit.go` – `workspace.commit` and `commit_check` with the `Assisted-by` and session trailers, `workspace.push` (`pushError`: `push_rejected` with the remote-only commits and their cause, kept on the proposal), `project.fetch`
+- `prs.go` – `workspace.pr` (`makePRs`, linked per repo), `workspace.propose_pr`; the pull request poll (`prLoop`, `checkPRs`, `adoptPR`) with the forge's base tips and pull request heads (`checkOriginTips`, `setPRHead`) and what it last saw (`prSeen`)
+- `gitcheck.go` – the git check per workspace (`checkGit`, `gitLoop`, `kickGit`), `workspace.conflicts`, the origin hints and their commit counts (`movedFacts`, `wantCompare`, `checkCompares`), landed facts
+- `prune.go` – `workspace.prune` (`pruneReason`), the merged heads asked of the forge under one deadline (`mergedHeads`, `mergedHeadsOf`), the landed list (`withLanded`)
 - `ghtoken.go` – the token from `gh` (per host, outside the cache's lock; a timeout is not cached)
 - `editor.go` – the installed editors (cached 30 s), `config.editor` (with `[editor] remote`, which only clients on another machine read), `config.set_editor`, what `workspace.open` runs (with `remote` it names folders and the `.code-workspace` file and no editor)
 - `harness.go` – harnesses, `account.usage`; `harness.list`'s options as a fold of the newest session continued from its offset (`optionsFold`), the keychain's answers kept 30 s (`presenceCache`)
@@ -95,7 +99,9 @@ Where: `internal/daemon/`
 - `daemon_test.go` – `newEnv`, the leak check
 - `api_test.go` – every method, the spec's acceptance tests
 - `attention_test.go` – policies, stalled, inbox, notifications
-- `forge_test.go` – forge flows, including `TestProposalPushRejected` (a rejected push on a proposal, send-back)
+- `forge_test.go` – forge flows end to end: commit with trailers, push, pull requests on GitHub, GitLab and Forgejo, prune, tokens, the agent's tools
+- `gitcheck_test.go` – the origin hints (`origin_moved`, `branch_moved`) and their counts, `project.fetch`, a failed comparison not asked again
+- `prs_test.go` – one `workspace.pr` at a time, `TestProposalPushRejected` (a rejected push on a proposal, send-back)
 - `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
