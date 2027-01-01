@@ -124,6 +124,7 @@ Where: `internal/daemon/`
 - `preview_test.go` – also cost
 - `turns_test.go` – reviews, digest
 - `search_internal_test.go` – index passes cut anywhere record the same turns
+- `sighup_test.go` – a SIGHUP while the daemon starts up (right after a restart) waits and reloads instead of ending it
 - `systemlog_test.go` – system.log against a daemon with `--log`: tail, `.1`, caps, redaction, follow, stop, connection close, no `--log`
 - `systemlog_internal_test.go`, `logredact_internal_test.go` – the backward tail, the follower, the redaction and its false positives
 - `service_test.go` – logs, binary update

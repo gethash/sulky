@@ -228,6 +228,13 @@ type Daemon struct {
 // Run starts the daemon and blocks until ctx is cancelled. Shims are left
 // running on exit.
 func Run(ctx context.Context, opts Options) error {
+	// SIGHUP is taken first thing: its default action ends the process, and
+	// systemd's Restart=on-failure counts that as a clean exit and does not
+	// bring the daemon back. A HUP during start-up (a reload right after a
+	// restart) waits here and reloads once the daemon runs.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
 	if opts.Log == nil {
 		opts.Log = slog.Default()
 	}
@@ -360,10 +367,6 @@ func Run(ctx context.Context, opts Options) error {
 	if _, shown, err := d.leftovers(d.config()); err == nil && len(shown) > 0 {
 		d.log.Warn("sessions of projects no longer in config.toml keep running; sulky doctor lists them", "sessions", strings.Join(shown, ", "))
 	}
-
-	hup := make(chan os.Signal, 1)
-	signal.Notify(hup, syscall.SIGHUP)
-	defer signal.Stop(hup)
 
 	// loops tracks the background loops so Run can wait for them at stop;
 	// nctx ends them.

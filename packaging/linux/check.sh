@@ -212,14 +212,37 @@ wait_for "the daemon is not back" daemon_up
 # while linger is off; without one logind stops both at once.
 su - "$U" -c "sleep 300" >/dev/null 2>&1 &
 login=$!
-has_session() { loginctl list-sessions --no-legend | grep -q " $U "; }
+# The login sessions of U; systemd 256 and later also list the user
+# manager itself as a session of class manager, which is not one.
+user_sessions() {
+	local s c
+	for s in $(loginctl list-sessions --no-legend | awk -v u="$U" '$3 == u { print $1 }'); do
+		c=$(loginctl show-session "$s" -p Class --value 2>/dev/null)
+		case "$c" in manager*) ;; *) echo "$s" ;; esac
+	done
+}
+has_session() { [ -n "$(user_sessions)" ]; }
 wait_for "no login session for $U" has_session
 out=$(loginctl disable-linger "$U" 2>&1) || fail "loginctl disable-linger: $out"
 linger_warned() { as sulky doctor 2>&1 | grep -q "linger is off"; }
 for _ in $(seq 1 40); do linger_warned && break; sleep 0.2; done
 linger_warned || fail "doctor does not warn about linger: $(as sulky doctor 2>&1)"
 out=$(loginctl enable-linger "$U" 2>&1) || fail "loginctl enable-linger: $out"
+# Ending su leaves its sleep, and the login session with it: end the
+# session itself. Its end can restart the user manager, and the daemon with
+# it, a moment later: the next steps start from a daemon that stays.
+for sid in $(user_sessions); do
+	out=$(loginctl terminate-session "$sid" 2>&1) || fail "loginctl terminate-session: $out"
+done
 kill "$login" 2>/dev/null || true
+no_session() { ! has_session; }
+wait_for "the login session of $U did not end" no_session
+steady() {
+	local p
+	p=$(main_pid)
+	daemon_up >/dev/null 2>&1 && sleep 1 && [ "$(main_pid)" = "$p" ] && daemon_up >/dev/null 2>&1
+}
+wait_for "the daemon did not settle after linger came back" steady
 
 step "a session of the api_key harness runs with the key from the key store"
 as sulky ws new k one "ENV:FAKE_KEY" >/dev/null || fail "ws new k"
