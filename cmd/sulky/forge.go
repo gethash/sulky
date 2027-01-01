@@ -251,7 +251,8 @@ func forgeCmd() *cobra.Command {
 		Long: long("sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's " +
 			"pull_request tool). Tokens live in the key store of the daemon's machine (the macOS keychain, systemd-creds " +
 			"or a 0600 file; see `sulky doctor`). Without one there, the daemon " +
-			"takes GH_TOKEN or GITHUB_TOKEN, GITLAB_TOKEN or FORGEJO_TOKEN from its environment, and for GitHub " +
+			"takes GH_TOKEN or GITHUB_TOKEN (GH_ENTERPRISE_TOKEN for a GitHub Enterprise api_url), GITLAB_TOKEN or " +
+			"FORGEJO_TOKEN from its environment, and for GitHub " +
 			"last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from."),
 	}
 	var host string

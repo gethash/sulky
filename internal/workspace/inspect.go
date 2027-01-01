@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/gethash/sulky/internal/forge"
 )
 
 // Head is what a folder's .git says about it, read from files only.
@@ -132,35 +134,11 @@ func Inspect(ctx context.Context, dir string, limit int) RepoInfo {
 			key, val, ok := strings.Cut(e, "\n")
 			name := strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".url")
 			if ok && name != "" && name != key {
-				info.Remotes = append(info.Remotes, Remote{Name: name, URL: RedactURL(val)})
+				info.Remotes = append(info.Remotes, Remote{Name: name, URL: forge.Redact(val)})
 			}
 		}
 	}
 	return info
-}
-
-// RedactURL replaces the password in a remote's URL by ***; the user name
-// stays (git@github.com is no secret). An scp-like URL has no password to
-// hide. The URL is cut by hand: url.URL would escape the asterisks.
-func RedactURL(raw string) string {
-	scheme, rest, ok := strings.Cut(raw, "://")
-	if !ok {
-		return raw
-	}
-	authority, tail, hasPath := strings.Cut(rest, "/")
-	at := strings.LastIndex(authority, "@")
-	if at < 0 {
-		return raw
-	}
-	user, _, hasPassword := strings.Cut(authority[:at], ":")
-	if !hasPassword {
-		return raw
-	}
-	out := scheme + "://" + user + ":***" + authority[at:]
-	if hasPath {
-		out += "/" + tail
-	}
-	return out
 }
 
 func headLine(s string) string {

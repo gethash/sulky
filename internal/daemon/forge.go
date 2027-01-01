@@ -39,11 +39,10 @@ type forgeAccount struct {
 	host  string // GitLab, Forgejo: the instance
 	api   string
 	hosts []string // the remote hosts it serves
-	// envOK: the forge's environment variables may hold its token; for
-	// GitLab and Forgejo only when the kind has one host, so a token never
-	// goes to an instance it was not made for.
-	envOK bool
-	f     forge.Forge
+	// env are the environment variables that may hold its token
+	// (accountTokenEnv), none when no variable is meant for this account.
+	env []string
+	f   forge.Forge
 	// keys holds the account's token (the daemon's key store).
 	keys harness.Keychain
 }
@@ -69,6 +68,31 @@ var tokenEnv = map[string][]string{
 	config.ForgeGitHub:  {"GH_TOKEN", "GITHUB_TOKEN"},
 	config.ForgeGitLab:  {"GITLAB_TOKEN"},
 	config.ForgeForgejo: {"FORGEJO_TOKEN"},
+}
+
+// ghEnterpriseTokenEnv carry a GitHub Enterprise token, as for gh.
+var ghEnterpriseTokenEnv = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+
+// githubAPI is GitHub's own API, the default of [forge.github] api_url.
+const githubAPI = "https://api.github.com"
+
+// accountTokenEnv are the variables that may hold the token of an account,
+// so a token never goes to an instance it was not made for: GitHub's
+// GH_TOKEN and GITHUB_TOKEN only to api.github.com, any other api_url
+// (GitHub Enterprise) only the enterprise variables; GitLab's and
+// Forgejo's only when the kind has one host.
+func accountTokenEnv(kind, api string, hosts int) []string {
+	switch {
+	case kind != config.ForgeGitHub:
+		if hosts == 1 {
+			return tokenEnv[kind]
+		}
+		return nil
+	case strings.EqualFold(strings.TrimRight(api, "/"), githubAPI):
+		return tokenEnv[kind]
+	default:
+		return ghEnterpriseTokenEnv
+	}
 }
 
 // forgeTokenTTL is how long a resolved token is kept: the pull request
@@ -152,11 +176,9 @@ func (a forgeAccount) resolveToken() (token, source string, err error) {
 			return t, "keychain", nil
 		}
 	}
-	if a.envOK {
-		for _, env := range tokenEnv[a.kind] {
-			if t := os.Getenv(env); t != "" {
-				return t, env, nil
-			}
+	for _, env := range a.env {
+		if t := os.Getenv(env); t != "" {
+			return t, env, nil
 		}
 	}
 	if a.kind == config.ForgeGitHub && len(a.hosts) > 0 {
@@ -180,13 +202,14 @@ func (a forgeAccount) noToken(err error) error {
 // and Forgejo host.
 func (d *Daemon) forgeAccounts() []forgeAccount {
 	fc := d.config().Forge
-	gh := forgeAccount{kind: config.ForgeGitHub, api: fc.GitHub.APIURL, hosts: fc.GitHub.Hosts, envOK: true, keys: d.keys}
+	gh := forgeAccount{kind: config.ForgeGitHub, api: fc.GitHub.APIURL, hosts: fc.GitHub.Hosts, keys: d.keys,
+		env: accountTokenEnv(config.ForgeGitHub, fc.GitHub.APIURL, len(fc.GitHub.Hosts))}
 	gh.f = &forge.GitHub{APIURL: gh.api, Hosts: gh.hosts, Token: gh.tokenOnly}
 	out := []forgeAccount{gh}
 	for _, kind := range []string{config.ForgeGitLab, config.ForgeForgejo} {
 		hf, _ := fc.Hosted(kind)
 		for _, h := range hf.Hosts {
-			a := forgeAccount{kind: kind, host: strings.ToLower(h), api: hf.API(kind, h), hosts: []string{h}, envOK: len(hf.Hosts) == 1, keys: d.keys}
+			a := forgeAccount{kind: kind, host: strings.ToLower(h), api: hf.API(kind, h), hosts: []string{h}, env: accountTokenEnv(kind, "", len(hf.Hosts)), keys: d.keys}
 			if kind == config.ForgeGitLab {
 				a.f = &forge.GitLab{Host: a.host, APIURL: a.api, Token: a.tokenOnly}
 			} else {

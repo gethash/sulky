@@ -177,7 +177,7 @@ How an editor is told what to open: the VS Code family takes `--goto file:line`,
 | `api_url` | `"https://api.github.com"` | REST API base URL |
 | `hosts` | `["github.com"]` | remote hosts this API serves; a workspace repo's `origin` must be on one of them |
 
-The token comes from the key store (`sulky forge login github`; [`[daemon] key_store`](#daemon)), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
+The token comes from the key store (`sulky forge login github`; [`[daemon] key_store`](#daemon)), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment (only while `api_url` is `https://api.github.com`; for any other `api_url`, GitHub Enterprise, from `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead, so a github.com token never goes elsewhere), else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
 
 ## `[forge.gitlab]` and `[forge.forgejo]`
 

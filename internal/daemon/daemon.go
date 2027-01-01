@@ -392,6 +392,11 @@ func Run(ctx context.Context, opts Options) error {
 	track(func() { d.uploadLoop(nctx) })
 
 	d.log.Info("sulky daemon ready", "home", l.Home, "socket", l.APISocket(), "version", Version)
+	if p, ok := keystore.HookFromEnv(); ok {
+		// Keys go to a plain file here, not the key store: right for a
+		// test, a mistake anywhere else, so it shows in the log.
+		d.log.Warn("SULKY_TEST_KEYFILE is active: keys are read from and written to a test file, not the key store", "file", p)
+	}
 	if opts.Ready != nil {
 		close(opts.Ready)
 	}

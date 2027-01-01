@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -122,7 +123,7 @@ func TestForgeAccountTokenCached(t *testing.T) {
 		forgeTokens = oldCache
 	})
 
-	a := forgeAccount{kind: config.ForgeGitHub, api: "https://api.github.com", hosts: []string{"github.com"}, envOK: true, keys: kc}
+	a := forgeAccount{kind: config.ForgeGitHub, api: "https://api.github.com", hosts: []string{"github.com"}, env: tokenEnv[config.ForgeGitHub], keys: kc}
 	for i := 0; i < 5; i++ {
 		if tok, src, err := a.token(); err != nil || tok != "tok-1" || src != "keychain" {
 			t.Fatalf("token: %q %q %v", tok, src, err)
@@ -137,6 +138,27 @@ func TestForgeAccountTokenCached(t *testing.T) {
 	}
 	if kc.reads != 2 {
 		t.Fatalf("keychain read %d times after the drop, want 2", kc.reads)
+	}
+}
+
+// TestAccountTokenEnv: an environment token goes only to the instance it
+// was made for.
+func TestAccountTokenEnv(t *testing.T) {
+	for _, c := range []struct {
+		kind, api string
+		hosts     int
+		want      string
+	}{
+		{config.ForgeGitHub, "https://api.github.com", 1, "GH_TOKEN,GITHUB_TOKEN"},
+		{config.ForgeGitHub, "https://API.github.com/", 2, "GH_TOKEN,GITHUB_TOKEN"},
+		{config.ForgeGitHub, "https://ghe.example/api/v3", 1, "GH_ENTERPRISE_TOKEN,GITHUB_ENTERPRISE_TOKEN"},
+		{config.ForgeGitLab, "", 1, "GITLAB_TOKEN"},
+		{config.ForgeGitLab, "", 2, ""},
+		{config.ForgeForgejo, "", 1, "FORGEJO_TOKEN"},
+	} {
+		if got := strings.Join(accountTokenEnv(c.kind, c.api, c.hosts), ","); got != c.want {
+			t.Errorf("accountTokenEnv(%s, %q, %d) = %q, want %q", c.kind, c.api, c.hosts, got, c.want)
+		}
 	}
 }
 

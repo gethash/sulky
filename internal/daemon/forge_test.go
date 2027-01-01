@@ -765,12 +765,32 @@ action = "allow"
 	}
 }
 
+// TestForgeEnvTokenOnlyForGitHub: GH_TOKEN and GITHUB_TOKEN are made for
+// github.com; a [forge.github] api_url elsewhere (GitHub Enterprise) never
+// gets them, even though this one would accept the token.
+func TestForgeEnvTokenOnlyForGitHub(t *testing.T) {
+	e := newEnv(t)
+	gh := forgetest.New()
+	srv := httptest.NewServer(gh)
+	defer srv.Close()
+	e.extraEnv = []string{"GH_TOKEN=" + forgetest.Token, "GITHUB_TOKEN=" + forgetest.Token}
+	e.writeConfig(fmt.Sprintf("[forge.github]\napi_url = %q\nhosts   = [\"ghe.test\"]\n", srv.URL))
+	e.startDaemon()
+
+	var fs api.ForgeStatusResult
+	e.must(api.MForgeStatus, nil, &fs)
+	if fs.TokenSource != "" || fs.User != "" || !strings.Contains(fs.Error, "no token") {
+		t.Fatalf("a github.com token went to another api_url: %+v", fs)
+	}
+}
+
 // TestForgeMore covers what TestForgeWorkflow leaves out (spec §10.3):
 //   - a two-repo workspace opens a PR per repo and links them, and opens in
 //     VS Code as a multi-root .code-workspace;
 //   - one trailer per agent and model; none with --no-trailer or
 //     commit_trailer = false;
-//   - the token from GH_TOKEN when the keychain has none;
+//   - the token from GH_ENTERPRISE_TOKEN when the keychain has none and
+//     api_url is not GitHub's own (GH_TOKEN stays unused);
 //   - prune of a never-committed workspace with --older-than.
 func TestForgeMore(t *testing.T) {
 	e := newEnv(t)
@@ -794,7 +814,8 @@ func TestForgeMore(t *testing.T) {
 		git(dir, "remote", "set-url", "--push", "origin", bare)
 		gh.SetBare(name, bare)
 	}
-	e.extraEnv = []string{"GH_TOKEN=gh-test-token"} // keys.json has no forge token
+	// keys.json has no forge token; a github.com token must not be taken.
+	e.extraEnv = []string{"GH_TOKEN=github-com-token", "GH_ENTERPRISE_TOKEN=" + forgetest.Token}
 	e.writeConfig(fmt.Sprintf(`
 [forge.github]
 api_url = %q
@@ -832,8 +853,8 @@ command = %q
 
 	var fs api.ForgeStatusResult
 	e.must(api.MForgeStatus, nil, &fs)
-	if fs.TokenSource != "GH_TOKEN" || fs.User != "octo" {
-		t.Fatalf("token from GH_TOKEN: %+v", fs)
+	if fs.TokenSource != "GH_ENTERPRISE_TOKEN" || fs.User != "octo" {
+		t.Fatalf("token from GH_ENTERPRISE_TOKEN: %+v", fs)
 	}
 
 	// Two agents worked in the workspace, one after the other.

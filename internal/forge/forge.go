@@ -116,18 +116,52 @@ func checkCompare(from, to string) error {
 // ErrNoToken means no credentials are available for the forge.
 var ErrNoToken = errors.New("no token")
 
-// Redact removes credentials from a remote URL (https://user:token@host/…),
-// for messages.
-func Redact(remote string) string {
-	u, err := url.Parse(strings.TrimSpace(remote))
-	if err != nil || u.User == nil || u.Scheme == "" {
-		return remote // scp-like remotes (git@host:path) carry no password
+// Redact hides what in a URL may be a credential, for API results and the
+// log: it is sulky's one URL redactor. The whole user info becomes ***,
+// since a token is as often given as the user name (https://ghp_…@host) as
+// the password; only ssh URLs keep the user (ssh://git@host), which
+// names an account, not a secret, and lose a password. Every query value
+// becomes *** too: ntfy takes ?auth=, MCP servers ?api_key= or a signature,
+// and a list of names would never be complete. scp-like remotes
+// (git@host:path) and paths keep their user part. The URL is cut by hand,
+// so it is never rejected and the asterisks stay unescaped.
+func Redact(raw string) string {
+	raw = strings.TrimSpace(raw)
+	out, rest := "", raw
+	if scheme, r, ok := strings.Cut(raw, "://"); ok {
+		out, rest = scheme+"://", r
+		hostEnd := strings.IndexAny(rest, "/?#")
+		if hostEnd < 0 {
+			hostEnd = len(rest)
+		}
+		if at := strings.LastIndexByte(rest[:hostEnd], '@'); at >= 0 {
+			user, _, hasPassword := strings.Cut(rest[:at], ":")
+			switch s := strings.ToLower(scheme); {
+			case s != "ssh" && s != "git+ssh" && s != "ssh+git":
+				rest = "***" + rest[at:]
+			case hasPassword:
+				rest = user + ":***" + rest[at:]
+			}
+		}
 	}
-	u.User = nil
-	if s, ok := strings.CutPrefix(u.String(), u.Scheme+"://"); ok {
-		return u.Scheme + "://***@" + s
+	rest, frag, hasFrag := strings.Cut(rest, "#")
+	rest, query, hasQuery := strings.Cut(rest, "?")
+	out += rest
+	if hasQuery {
+		parts := strings.Split(query, "&")
+		for i, p := range parts {
+			if name, _, ok := strings.Cut(p, "="); ok {
+				parts[i] = name + "=***"
+			} else if p != "" {
+				parts[i] = "***"
+			}
+		}
+		out += "?" + strings.Join(parts, "&")
 	}
-	return u.String()
+	if hasFrag {
+		out += "#" + frag
+	}
+	return out
 }
 
 // ParseRemote extracts host, owner and name from a git remote URL:

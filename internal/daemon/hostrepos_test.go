@@ -151,6 +151,8 @@ func TestInspectPath(t *testing.T) {
 	gitIn(t, repo, "branch", "develop")
 	gitIn(t, repo, "remote", "add", "origin", "https://user:s3cret@example.invalid/org/web.git")
 	gitIn(t, repo, "remote", "add", "up.stream", "git@example.invalid:org/web.git")
+	// A token given as the user name is as secret as a password.
+	gitIn(t, repo, "remote", "add", "tok", "https://ghp_secret@example.invalid/org/web.git")
 	gitIn(t, repo, "update-ref", "refs/remotes/origin/develop", "HEAD")
 	gitIn(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
 	gitIn(t, repo, "checkout", "-q", "-b", "feature/x")
@@ -165,7 +167,8 @@ func TestInspectPath(t *testing.T) {
 	if want := []string{"develop", "feature/x", "main"}; !slices.Equal(res.Branches, want) {
 		t.Fatalf("branches %v, want %v", res.Branches, want)
 	}
-	want := []api.InspectRemote{{Name: "origin", URL: "https://user:***@example.invalid/org/web.git"}, {Name: "up.stream", URL: "git@example.invalid:org/web.git"}}
+	want := []api.InspectRemote{{Name: "origin", URL: "https://***@example.invalid/org/web.git"}, {Name: "up.stream", URL: "git@example.invalid:org/web.git"},
+		{Name: "tok", URL: "https://***@example.invalid/org/web.git"}}
 	if !slices.Equal(res.Remotes, want) {
 		t.Fatalf("remotes %+v, want %+v", res.Remotes, want)
 	}

@@ -187,7 +187,7 @@ func (m *Manager) resolve() (Store, Info, error) {
 		// SULKY_TEST_KEYFILE stands in for the keychain on every OS, so
 		// tests on Linux never reach systemd-creds or the person's
 		// $SULKY_HOME/keys (docs/testing.md).
-		_, hook := HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
+		_, hook := HookFromEnv()
 		if m.goos() == "darwin" || (hook && m.System == nil) {
 			info.Kind = Keychain
 			return m.system(), info, nil

@@ -522,7 +522,7 @@ type ForgeStatusResult struct {
 	Name        string         `json:"name"`
 	APIURL      string         `json:"api_url"`
 	Hosts       []string       `json:"hosts"`
-	TokenSource string         `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | gh (the GitHub CLI's login)
+	TokenSource string         `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | GH_ENTERPRISE_TOKEN | GITHUB_ENTERPRISE_TOKEN | gh (the GitHub CLI's login)
 	User        string         `json:"user,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	Forges      []ForgeAccount `json:"forges"`
@@ -537,7 +537,7 @@ type ForgeAccount struct {
 	Host        string   `json:"host,omitempty"` // GitLab, Forgejo: the instance
 	APIURL      string   `json:"api_url"`
 	Hosts       []string `json:"hosts"`                  // remote hosts it serves
-	TokenSource string   `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | gh | GITLAB_TOKEN | FORGEJO_TOKEN
+	TokenSource string   `json:"token_source,omitempty"` // keychain | GH_TOKEN | GITHUB_TOKEN | GH_ENTERPRISE_TOKEN | GITHUB_ENTERPRISE_TOKEN | gh | GITLAB_TOKEN | FORGEJO_TOKEN
 	User        string   `json:"user,omitempty"`
 	Error       string   `json:"error,omitempty"`
 	// CheckedAt (unix ms) is when the daemon last read this forge

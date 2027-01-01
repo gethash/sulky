@@ -193,6 +193,12 @@ func TestCheckNotify(t *testing.T) {
 	if it, _ := checkNotify("linux", cfg); it.Status != api.CheckOK {
 		t.Errorf("linux with ntfy: %+v", it)
 	}
+	// ntfy takes credentials in the URL; system.check shows it redacted,
+	// as config.notify does.
+	cfg.Notify.NtfyURL = "https://u:pwsecret@ntfy.example/t?auth=authsecret"
+	if it, _ := checkNotify("linux", cfg); strings.Contains(it.Detail, "secret") || it.Detail != "ntfy: https://***@ntfy.example/t?auth=***" {
+		t.Errorf("ntfy credentials in the check: %q", it.Detail)
+	}
 }
 
 func TestWorse(t *testing.T) {

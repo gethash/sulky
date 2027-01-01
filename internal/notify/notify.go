@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +33,7 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
 	say "github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 )
@@ -789,7 +791,7 @@ func (t *Ntfy) Send(ctx context.Context, n Notification) error {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.URL, strings.NewReader(body))
 	if err != nil {
-		return err
+		return redactURLError(err)
 	}
 	req.Header.Set("Title", mime.QEncoding.Encode("utf-8", n.Title))
 	req.Header.Set("Priority", n.Priority)
@@ -805,11 +807,22 @@ func (t *Ntfy) Send(ctx context.Context, n Notification) error {
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return err
+		return redactURLError(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("ntfy: HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// redactURLError hides the topic URL's credentials in an error of Go's
+// HTTP client, which names the URL with its query (ntfy's ?auth=) and
+// keeps a user name: the error goes to the log and to notify.test's result.
+func redactURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		ue.URL = forge.Redact(ue.URL)
+	}
+	return err
 }

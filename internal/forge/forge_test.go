@@ -197,14 +197,34 @@ func TestRestOversizedResponse(t *testing.T) {
 	}
 }
 
+// TestRedact: one rule for every URL sulky shows. A token given as the
+// user name goes as surely as a password; ssh keeps its account name; every
+// query value goes (ntfy's ?auth=); scp-like remotes and paths pass.
 func TestRedact(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://octo:ghp_secret@github.com/acme/site.git": "https://***@github.com/acme/site.git",
+		"https://ghp_secret@github.com/acme/site.git":      "https://***@github.com/acme/site.git",
+		"https://user:secret@example.org":                  "https://***@example.org",
 		"https://github.com/acme/site.git":                 "https://github.com/acme/site.git",
 		"git@github.com:acme/site.git":                     "git@github.com:acme/site.git",
+		"ssh://git@github.com/acme/site.git":               "ssh://git@github.com/acme/site.git",
+		"ssh://git:secret@host/a.git":                      "ssh://git:***@host/a.git",
+		"https://u:secret@ntfy.example/t?auth=secret&x=1":  "https://***@ntfy.example/t?auth=***&x=***",
+		"https://ntfy.sh/topic?auth=secret":                "https://ntfy.sh/topic?auth=***",
+		"https://mcp.example/sse?secret#frag":              "https://mcp.example/sse?***#frag",
+		"https://host/a@b":                                 "https://host/a@b",
+		"https://secret@host?x=1":                          "https://***@host?x=***",
+		"https://host?next=a@b":                            "https://host?next=***",
+		"  https://secret@host/a.git\n":                    "https://***@host/a.git",
+		"/srv/git/a.git":                                   "/srv/git/a.git",
+		"ntfy.example/t?auth=secret":                       "ntfy.example/t?auth=***",
+		"":                                                 "",
 	} {
 		if got := Redact(in); got != want || strings.Contains(got, "secret") {
 			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+		}
+		if got := Redact(Redact(in)); got != want {
+			t.Errorf("Redact twice (%q) = %q", in, got)
 		}
 	}
 }
@@ -222,7 +242,10 @@ func FuzzParseRemote(f *testing.F) {
 		// A URL with credentials keeps only the placeholder.
 		if in, err := url.Parse(strings.TrimSpace(remote)); err == nil && in.Scheme != "" && in.User != nil {
 			if u, err := url.Parse(Redact(remote)); err == nil && u.User != nil {
-				if _, ok := u.User.Password(); ok || u.User.Username() != "***" {
+				// ssh keeps its account name, never a password.
+				ssh := strings.Contains(strings.ToLower(u.Scheme), "ssh")
+				pw, hasPW := u.User.Password()
+				if (hasPW && (!ssh || pw != "***")) || (!ssh && u.User.Username() != "***") {
 					t.Fatalf("credentials kept in %q", Redact(remote))
 				}
 			}

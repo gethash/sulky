@@ -67,7 +67,7 @@ path = %q
 
 [[project.web.mcp]]
 name    = "tracker"
-command = ["tracker-mcp"]
+command = ["tracker-mcp", "--token", "s3cret-arg", "--api-key=s3cret-flag", "ghp_s3cretABCDEFGHIJKLMNOPQRSTUV", "--verbose"]
 env     = { TRACKER_TOKEN = "s3cret-value" }
 
 [[project.web.mcp]]
@@ -88,6 +88,9 @@ headers = { Authorization = "Bearer s3cret-header" }
 	}
 	if b, _ := json.Marshal(pc); strings.Contains(string(b), "s3cret") || !strings.Contains(pc.MCP[1].URL, "mcp.example/v1") {
 		t.Fatalf("an MCP secret reached the API: %s", b)
+	}
+	if c := pc.MCP[0].Command; len(c) != 6 || c[0] != "tracker-mcp" || c[1] != "--token" || c[5] != "--verbose" {
+		t.Fatalf("mcp command lost its shape: %q", c)
 	}
 	if err := e.call(api.MProjectConfig, api.ProjectRef{Project: "nope"}, nil); err == nil {
 		t.Fatal("config of an unknown project")

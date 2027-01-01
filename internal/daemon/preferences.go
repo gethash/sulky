@@ -16,6 +16,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/keystore"
 )
@@ -157,7 +158,7 @@ func (d *Daemon) ntfyTokenSet() bool {
 func (d *Daemon) notifyConfig() api.NotifyConfig {
 	cfg := d.config()
 	out := api.NotifyConfig{
-		MacOS: cfg.Notify.MacOSEnabled(), NtfyURL: redactURL(cfg.Notify.NtfyURL), NtfyDetails: cfg.Notify.NtfyDetails,
+		MacOS: cfg.Notify.MacOSEnabled(), NtfyURL: forge.Redact(cfg.Notify.NtfyURL), NtfyDetails: cfg.Notify.NtfyDetails,
 		NtfyTokenSet: d.ntfyTokenSet(),
 		MinInterval:  fmtDuration(cfg.Notify.MinIntervalDuration()), Projects: map[string]bool{}, Claimed: d.claimed(),
 	}

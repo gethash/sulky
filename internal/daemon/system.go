@@ -163,7 +163,7 @@ func checkNotify(goos string, cfg *config.Config) (api.CheckItem, bool) {
 	if goos == "darwin" {
 		return api.CheckItem{}, false
 	}
-	it := api.CheckItem{ID: "notify", Title: "notifications", Status: api.CheckOK, Detail: "ntfy: " + cfg.Notify.NtfyURL}
+	it := api.CheckItem{ID: "notify", Title: "notifications", Status: api.CheckOK, Detail: "ntfy: " + forge.Redact(cfg.Notify.NtfyURL)}
 	if cfg.Notify.NtfyURL == "" {
 		it.Status = api.CheckInfo
 		it.Detail = "no ntfy topic: nothing tells you when a session waits unless a client is connected"

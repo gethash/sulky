@@ -220,7 +220,7 @@ func LoginWith(h config.Harness, has func(service string) bool) (found string, c
 // keychainReadable: KeychainHas can look only on macOS, or when the test
 // key file hook is active.
 var keychainReadable = func() bool {
-	_, ok := keystore.HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
+	_, ok := keystore.HookFromEnv()
 	return runtime.GOOS == "darwin" || ok
 }
 

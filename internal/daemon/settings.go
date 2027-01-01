@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +21,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/forge"
 	"github.com/gethash/sulky/internal/harness"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/keystore"
@@ -167,36 +167,13 @@ func (d *Daemon) projectConfig(id string) (api.ProjectConfig, error) {
 		out.Repos = append(out.Repos, api.ProjectRepo{Name: r.Name, Path: r.Path, DefaultBranch: r.DefaultBranch})
 	}
 	for _, m := range p.MCP {
-		out.MCP = append(out.MCP, api.MCPInfo{Name: m.Name, Type: m.Type, Command: m.Command, URL: redactURL(m.URL),
+		out.MCP = append(out.MCP, api.MCPInfo{Name: m.Name, Type: m.Type, Command: redactArgs(m.Command), URL: forge.Redact(m.URL),
 			EnvKeys: keysOrNil(m.Env), HeaderKeys: keysOrNil(m.Headers)})
 	}
 	if len(p.Policy) > 0 {
 		out.Policies = d.policyRules(id, p.Policy)
 	}
 	return out, nil
-}
-
-// redactURL hides what in an MCP URL may be a secret: the user info and
-// the values of the query.
-func redactURL(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "(not shown: not a valid URL)"
-	}
-	if u.User != nil {
-		u.User = url.User("***")
-	}
-	if u.RawQuery != "" {
-		q := u.Query()
-		for k := range q {
-			q[k] = []string{"***"}
-		}
-		u.RawQuery = q.Encode()
-	}
-	return u.String()
 }
 
 func keysOrNil(m map[string]string) []string {

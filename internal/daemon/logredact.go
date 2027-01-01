@@ -4,13 +4,15 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/gethash/sulky/internal/forge"
 )
 
 // redactLog blanks what looks like a secret in one line of the daemon log
 // before system.log hands it to a client: token shapes (Anthropic, OpenAI,
-// GitHub, GitLab, Slack keys, Bearer and Authorization headers) and the
-// values of slog attributes and JSON keys named for a key, token, secret or
-// password.
+// GitHub, GitLab, Slack keys, Bearer and Authorization headers), a URL's
+// user info and query values, and the values of slog attributes and JSON
+// keys named for a key, token, secret or password.
 //
 // This is defense in depth, not a licence: the daemon must still never log
 // a secret. The patterns are anchored on prefixes and on whole name
@@ -23,10 +25,14 @@ func redactLog(s string) string {
 	for _, r := range redactTokens {
 		s = r.re.ReplaceAllString(s, r.repl)
 	}
+	// A URL's user info and query values go by forge.Redact, the rule API
+	// results follow: ntfy's ?auth= names no key or token, and "auth" alone
+	// cannot count as a secret name (auth=subscription is a harness's mode).
+	s = redactURLs.ReplaceAllStringFunc(s, forge.Redact)
 	s = replaceNamed(s, redactAttr, func(s string, m []int) (int, int, string) {
 		// m: whole, prefix, name, value
 		v := s[m[6]:m[7]]
-		if v == redacted || v == `"`+redacted+`"` {
+		if v == redacted || v == `"`+redacted+`"` || v == urlRedacted {
 			return 0, 0, ""
 		}
 		if strings.HasPrefix(v, `"`) {
@@ -48,6 +54,10 @@ func redactLog(s string) string {
 
 const redacted = "[redacted]"
 
+// urlRedacted is forge.Redact's mark for a query value; a secret-named
+// query parameter it already blanked (?token=***) stays as it is.
+const urlRedacted = "***"
+
 // redactTokens are shapes that are secrets wherever they appear. Each
 // starts at a word boundary, so "disk-usage" or "task-runner" never
 // match "sk-".
@@ -67,6 +77,39 @@ var redactTokens = []struct {
 	// The rest of the line: a Basic or custom scheme has no shape to
 	// anchor on.
 	{regexp.MustCompile(`(?i)\bAuthorization:\s*\S.*`), "Authorization: " + redacted},
+}
+
+// redactURLs finds a URL with a scheme; it ends before white space, a
+// quote (Go quotes a URL in its errors) or a backslash (an escaped quote
+// inside a quoted slog value).
+var redactURLs = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9+.\-]*://[^\s"'<>\\]+`)
+
+// redactArgs blanks what in an argv may be a secret, for results that show
+// a configured command (an MCP server's): the value of a flag named for a
+// secret (--token X, --api-key=X), and in every argument what redactLog
+// finds (token shapes, NAME_TOKEN=X, URL credentials).
+func redactArgs(argv []string) []string {
+	if argv == nil {
+		return nil
+	}
+	out := make([]string, len(argv))
+	hideNext := false
+	for i, a := range argv {
+		switch name, _, hasValue := strings.Cut(a, "="); {
+		case hideNext:
+			out[i], hideNext = redacted, false
+			continue
+		case strings.HasPrefix(a, "-") && secretName(strings.TrimLeft(name, "-")):
+			if !hasValue {
+				out[i], hideNext = a, true
+				continue
+			}
+			out[i] = name + "=" + redacted
+			continue
+		}
+		out[i] = redactLog(a)
+	}
+	return out
 }
 
 // redactAttr finds slog's name=value and name="quoted value", also in a

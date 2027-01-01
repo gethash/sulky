@@ -58,7 +58,7 @@ Where: `internal/daemon/`
 - `limits.go` – plan windows asked from harnesses
 - `system.go` – `system.check`: the requirements, the key store line, and with `credentials` the push access of each project's origin
 - `systemlog.go` – the system.log method: the `--log` file's last lines (read backwards, filled from `sulky.log.1`), a follow goroutine per client tailing the file
-- `logredact.go` – what system.log blanks in each line: token shapes and values named for a key, token, secret or password
+- `logredact.go` – what system.log blanks in each line: token shapes, URL credentials (`forge.Redact`) and values named for a key, token, secret or password; `redactArgs` for an MCP server's command in `project.config`
 - `settings.go`
 - `sidebar.go` – the project order and groups: `project.arrange`, `project.layout`, status in layout order
 - `policy.go`
@@ -308,7 +308,7 @@ Where: `internal/keystore/`
 - `keystore.go` – `Store`, `Manager` (the store `[daemon] key_store` names, chosen at each call; `auto` on Linux reads the file store too), the cached systemd-creds probe
 - `file.go` – the file store (0700 folder, 0600 files, atomic writes, loose modes refused) and `FileName`, the account to file name escape
 - `creds.go` – the systemd-creds store (`systemd-creds --user`, secret on stdin) and its probe
-- `keychain.go` – the macOS keychain, and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured under a temp dir only)
+- `keychain.go` – the macOS keychain, and `SULKY_TEST_KEYFILE`, the stand-in tests use (honoured only inside a `SULKY_HOME` under a temp dir; the daemon logs a warning while it is active)
 
 Tests: `*_test.go`
 
@@ -346,7 +346,7 @@ Tests:
 
 Where: `internal/forge/`
 
-- `forge.go` – the interface (pull requests, checks, `BranchHead`, `Compare`), remote URLs
+- `forge.go` – the interface (pull requests, checks, `BranchHead`, `Compare`), remote URLs, `Redact` (sulky's one URL redactor: API results, the log, ntfy errors)
 - `rest.go`
 - `github.go`
 - `gitlab.go`
