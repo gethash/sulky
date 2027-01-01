@@ -143,6 +143,7 @@ enum ComposerHints {
             self?.app.map { app in DaemonUploads { await MainActor.run { app.client } } }
         }
         uploads.limits = { [weak self] in self?.app?.uploadLimits ?? UploadLimits() }
+        uploads.defers = { [weak self] in self?.create != nil }
         uploads.changed = { [weak self] in self?.uploadsChanged() }
     }
 
@@ -193,7 +194,7 @@ enum ComposerHints {
         // Only the new-workspace composer may send an empty field; a
         // session's stays a no-op. Attachments need words: the daemon
         // starts no agent only for a call with nothing at all.
-        return create != nil && createsEmpty?() == true && promptAttachments.isEmpty
+        return create != nil && createsEmpty?() == true && promptAttachments.isEmpty && uploads.isEmpty
     }
 
     /// A `!` run still in front: ⌃B moves it to the drawer.
@@ -756,6 +757,11 @@ enum ComposerHints {
     @discardableResult func send(start: StartChoice = StartChoice(), holdOff: Bool = false) async -> Bool {
         if let create {
             guard canSend, !sending else { return false }
+            // A folder still packs: the message waits for the last chip, as in a session.
+            if uploads.gate == .wait {
+                sendWhenUploadsFinish { [self] in await send(start: start, holdOff: holdOff) }
+                return false
+            }
             sending = true
             defer { sending = false }
             if await create(promptText, promptAttachments) {

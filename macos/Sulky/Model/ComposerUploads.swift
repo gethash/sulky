@@ -42,6 +42,9 @@ import SulkyKit
     /// What the daemon takes (`system.check`); a file or folder over it is
     /// refused at the drop, before it is hashed or packed.
     @ObservationIgnored var limits: () -> UploadLimits = { UploadLimits() }
+    /// True in a new workspace's composer: there is no folder to upload to
+    /// yet, so a chip keeps its source (`.pending`) until `startPending`.
+    @ObservationIgnored var defers: () -> Bool = { false }
     /// After any chip changed phase: the composer sends a queued message
     /// when the last upload commits.
     @ObservationIgnored var changed: (() -> Void)?
@@ -167,9 +170,15 @@ import SulkyKit
 
     // MARK: Running
 
-    /// Starts or continues an item's upload.
-    private func run(_ id: UUID) {
+    /// Starts or continues an item's upload; in a new workspace's composer
+    /// it waits (`force` is `startPending`'s).
+    private func run(_ id: UUID, force: Bool = false) {
         guard let w = work[id], let item = items.first(where: { $0.id == id }) else { return }
+        if !force, defers() {
+            update(id) { $0.phase = .pending }
+            changed?()
+            return
+        }
         guard let transport = transport() else {
             update(id) { $0.phase = .failed; $0.failure = .lost }
             changed?()
@@ -220,6 +229,35 @@ import SulkyKit
         var item = items[i]
         change(&item)
         if item != items[i] { items[i] = item }
+    }
+
+    // MARK: A new workspace
+
+    /// How many chips wait for the workspace to exist.
+    var pendingCount: Int { items.filter { $0.phase == .pending }.count }
+
+    /// The workspace exists (`workspace()` names it now): the waiting chips
+    /// upload, all at once; returns when each has ended, ready, failed or
+    /// refused.
+    func startPending() async {
+        let ids = items.filter { $0.phase == .pending }.map(\.id)
+        var tasks: [Task<Void, Never>] = []
+        for id in ids {
+            run(id, force: true)
+            if let t = work[id]?.task { tasks.append(t) }
+        }
+        for t in tasks { await t.value }
+    }
+
+    /// The chips of `other` move here with what they need to run or retry:
+    /// a new workspace's composer hands them to the workspace it made.
+    func take(_ other: ComposerUploads) {
+        guard other !== self, !other.items.isEmpty else { return }
+        items += other.items
+        for (id, w) in other.work { work[id] = w }
+        other.items = []
+        other.work = [:]
+        changed?()
     }
 
     // MARK: The person's choices

@@ -576,7 +576,7 @@ enum Place: String, CaseIterable {
     /// ↩ with several projects: the list first, never a start.
     private func listProjects(prompt: String, attachments: [Attachment]) -> Bool {
         guard let app, !busy else { return false }
-        guard attachments.isEmpty else {
+        guard attachments.isEmpty, composer.uploads.isEmpty else {
             app.showHint(String(localized: "Attachments go to one project at a time – untick the others, or take them out", comment: "New workspace in several projects: the prompt has an attachment"))
             return false
         }
@@ -604,6 +604,10 @@ enum Place: String, CaseIterable {
             p.place = Place.direct.rawValue
             p.branch = ""
         }
+        // Files that upload need the workspace first (a daemon on another machine).
+        if !NewWorkspaceStart(pendingUploads: composer.uploads.pendingCount).createsWithPrompt {
+            return await createThenUpload(prompt: prompt, params: p)
+        }
         // ↩ with nothing typed: the workspace opens, no agent runs yet.
         let empty = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         busy = true
@@ -618,6 +622,74 @@ enum Place: String, CaseIterable {
             app.show(ok: true, settingUp
                      ? String(localized: "created \(ws.name) – the agent starts when setup is ready", comment: "Result line: a new workspace whose setup runs")
                      : String(localized: "created \(ws.name) – the agent starts", comment: "Result line: a new workspace"))
+        }
+        app.finishCreating()
+        app.view = .inbox
+        app.selection = .entry(ws.ref)
+        return true
+    }
+
+    /// The daemon calls of `createThenUpload`; a test gives its own.
+    struct CreateCalls {
+        var create: (WorkspaceCreateParams) async -> Workspace?
+        var start: (SessionStartParams) async -> Session?
+    }
+
+    @ObservationIgnored var calls: CreateCalls?
+
+    /// ↩ with files that wait for the workspace (`NewWorkspaceStart`): the
+    /// workspace is created without the prompt, named as the dry run named
+    /// it for the prompt; the chips upload into it; then the session starts
+    /// with the prompt, the uploaded paths and the folder notes. An upload
+    /// that fails leaves the workspace (nothing is archived): it opens with
+    /// the prompt and the chips in its own composer, where ↩ goes on.
+    private func createThenUpload(prompt: String, params p: WorkspaceCreateParams) async -> Bool {
+        guard let app else { return false }
+        busy = true
+        defer { busy = false }
+        let create: (WorkspaceCreateParams) async -> Workspace? = calls?.create ?? { await app.perform(SulkyMethods.workspaceCreate, $0) }
+        var dryName: String?
+        if p.name.isEmpty {
+            // Only the daemon knows the name the prompt gives; the dry run starts nothing.
+            var dry = p
+            (dry.dryRun, dry.attachments) = (true, [])
+            if let c = calls?.create {
+                dryName = await c(dry)?.name
+            } else {
+                dryName = try? await app.client.call(SulkyMethods.workspaceCreate, dry).name
+            }
+        }
+        // What the daemon's own start would carry goes with session.start instead.
+        var q = p
+        (q.prompt, q.attachments, q.harness, q.model, q.effort, q.stop) = ("", [], "", "", "", "")
+        q.name = NewWorkspaceStart.name(chosen: p.name, dryRun: dryName, newBranch: place == .new && p.place != Place.direct.rawValue)
+        guard let ws = await create(q) else { return false }
+
+        let uploads = composer.uploads
+        uploads.workspace = { ws.ref }
+        await uploads.startPending()
+        var session: Session?
+        if NewWorkspaceStart.starts(after: uploads.items.map(\.phase)) {
+            let sp = SessionStartParams(workspace: ws.ref, harness: start.harness, model: start.model, effort: start.effort, stop: start.stop,
+                                        prompt: UploadPlan.text(prompt, notes: uploads.notes), attachments: composer.promptAttachments, afterSetup: true)
+            session = await (calls?.start ?? { await app.perform(SulkyMethods.sessionStart, $0) })(sp)
+        }
+        if let session {
+            app.show(ok: true, session.id.isEmpty ? String(localized: "created \(ws.name) – the agent starts when setup is ready", comment: "Result line: a new workspace whose setup runs")
+                                                  : String(localized: "created \(ws.name) – the agent starts", comment: "Result line: a new workspace"))
+        } else {
+            // Nothing is lost: the workspace opens with what was typed and the chips.
+            let target = app.composer(for: ws.ref)
+            target.take(composer)
+            target.uploads.take(uploads)
+            target.start = start == StartChoice() ? nil : start
+            if target.uploads.items.contains(where: { $0.phase == .failed || $0.phase == .refused }) {
+                app.show(warning: String(localized: "created \(ws.name) – an upload did not go through: Retry it in the composer, then send", comment: "Result line: a new workspace was made, a file did not upload; the prompt waits in its composer"))
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(80))
+                target.focus()
+            }
         }
         app.finishCreating()
         app.view = .inbox

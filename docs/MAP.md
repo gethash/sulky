@@ -663,8 +663,9 @@ Where: `macos/SulkyKit/` (Swift package)
   - `RemoteBlobCache.swift` – the copies of a daemon's files on this Mac (board 611): `RemoteBlobPlan` (where a copy lives, safe names, which copies the cap evicts) and `RemoteBlobCache` (0400 files in 0700 folders under `<Caches>/<bundle id>/remote/<host>/<sha prefix>/`, least recently used out past 500 MB, cleared per machine, `purgeAll` at start)
   - `BlobAssembly.swift` – a file read in `workspace.blob` pieces: the next offset, a file that changed meanwhile read again once, the hash at the end; `TransferSize` (“2.1 of 8 MB”)
   - `AttachmentRule.swift` – how a local file can go as content to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
-  - `RemoteAttach.swift` – a file from this Mac or a paste for a remote daemon (board 404): what the stat decides (read, upload, folder, unreadable), content or upload after reading, TIFF/HEIC through a converter, the chip that tips the prompt over the total goes as an upload, `RemoteRefusal` (unreadable, over the daemon's limit, over the quota, no workspace yet)
-  - `UploadPlan.swift` – an upload in chunks (`UploadPlan`: steps from what the daemon holds, the folder note for the agent), `UploadFailure` (the daemon's `upload_*` ids, a held offset, a lost connection) with what to do about each, `UploadStrip` and `UploadGate` (the line above the composer and what ↩ does)
+  - `RemoteAttach.swift` – a file from this Mac or a paste for a remote daemon (board 404): what the stat decides (read, upload, folder, unreadable), content or upload after reading, TIFF/HEIC through a converter, the chip that tips the prompt over the total goes as an upload, `RemoteRefusal` (unreadable, over the daemon's limit, over the quota)
+  - `UploadPlan.swift` – an upload in chunks (`UploadPlan`: steps from what the daemon holds, the folder note for the agent), `UploadFailure` (the daemon's `upload_*` ids, a held offset, a lost connection) with what to do about each, `UploadFacts` with the `pending` phase of a new workspace's chip, `UploadStrip` and `UploadGate` (the line above the composer and what ↩ does)
+  - `NewWorkspaceStart.swift` – how a new workspace starts when its prompt carries files that upload for a remote daemon (create without the prompt, upload, `session.start`), the name from the dry run, when the session starts after the uploads
   - `UploadLimits.swift` – what the daemon takes of one upload (`system.check`'s `upload_max` and `upload_quota`, the daemon's defaults when absent) and the refusal at the drop for a file or a folder over it
   - `UploadSizeWords.swift` – sizes as the upload chips say them (binary units, “2.1 of 8.4 MB”)
   - `TarArchive.swift` – a folder as one .tar (`TarPacker`, own ustar/pax writer: regular files and folders, symlinks left out), its hash, and `FileDigest`
@@ -831,10 +832,10 @@ Where: `macos/Sulky/Model/`
 - `StartAllModel.swift` – the Start All N… sheet's state: rows from the inbox, ticks, the one `accept_proposals` call, the result and its line
 - `TranscriptSearch.swift` – ⌘F
 - `ComposerModel.swift`
-- `ComposerModel+Attach.swift` – Attach…, a drop and a paste: content, upload or refusal for a daemon on another machine, ↩ queued behind uploads and Esc taking it back
+- `ComposerModel+Attach.swift` – Attach…, a drop and a paste: content, upload or refusal for a daemon on another machine, ↩ queued behind uploads and Esc taking it back; a new workspace's composer keeps files as pending chips
 - `ComposerUploads.swift` – a composer's upload chips (board 404): packing a folder, running, Retry, ×, deleting a committed file on the host (`upload.delete`), what the prompt takes (paths, folder notes)
 - `PromptHistory.swift`
-- `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
+- `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`); with files that upload for a remote daemon ↩ creates, uploads, then starts the session (`createThenUpload`), and hands the prompt and chips to the new workspace's composer when an upload fails
 - `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
 - `InboxGroupModel.swift` – Needs you with the planners' groups: the rows per section or split, the fold per planner while the app runs, `n` and a peek unfolding the group they reach, Open Planner
 - `ProjectEditor.swift`
@@ -1006,7 +1007,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `RemoteRuntimeAppTests.swift` – port forwards through a stand-in for ssh (the block at once, a question for another port, declined, reconnect, refusal) and what the model offers: Open in Browser, the editor on the host
   - `HostSetupRunnerTests.swift` – the host setup runner against a fake ssh and release (steps, failures, Retry, the checksum gate, Cancel, linger), the real `tar` unpack, the remembered path; the host rows' words
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
-  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals and the daemon's limits at the drop, × aborting and deleting, ↩ waiting for the last upload, a paste, a new workspace
+  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals and the daemon's limits at the drop, × aborting and deleting, ↩ waiting for the last upload, a paste, a new workspace's pending chips and its create–upload–start order (with a failed upload)
   - `FakeUploadDaemon.swift` – the daemon's `upload.*` calls without a daemon: offset and hash checked as `internal/daemon/uploads.go` does, the same message ids, a dropped connection or a held put on request
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon

@@ -7,7 +7,8 @@ import Foundation
 /// anything else, a folder included, is uploaded into the workspace first
 /// (`UploadPlan`) and goes as the path the daemon returns. Only a file the
 /// Mac cannot read, or one the daemon refuses (`UploadFailure`), stays as a
-/// refused chip.
+/// refused chip. In a new workspace's composer the upload waits for the
+/// workspace (`NewWorkspaceStart`).
 public enum RemoteAttach {
     /// The most read from this Mac to decide between content and upload. A
     /// file over what an image may be is uploaded without being read, so a
@@ -89,7 +90,8 @@ public enum RemoteOutcome: Equatable, Sendable {
     case refused(RemoteRefusal)
 }
 
-/// Why a file stays on this Mac; the chip says it (board 404).
+/// Why a file stays on this Mac; the chip says it (board 404). (A new
+/// workspace's file is no refusal: its chip waits, `UploadFacts.Phase.pending`.)
 public enum RemoteRefusal: Equatable, Sendable {
     /// Missing, unreadable, or neither a file nor a folder.
     case unreadable
@@ -99,6 +101,4 @@ public enum RemoteRefusal: Equatable, Sendable {
     /// and what the workspace already holds (nil for a folder over the
     /// quota alone).
     case overQuota(bytes: Int, limit: Int, used: Int?)
-    /// A new workspace has no folder to upload to yet.
-    case noWorkspace
 }

@@ -219,6 +219,8 @@ struct UploadsTests {
         let fake = FakeUploadDaemon()
         let dropped = NewWorkspaceDraft(project: "shop", fixed: false, app: app)
         dropped.composer.uploads.transport = { fake }
+        // A draft's chips wait for the workspace; this one is made to upload, to see a drop delete it.
+        dropped.composer.uploads.defers = { false }
         dropped.composer.uploads.addFile(try big(dir, "a.log"), size: 6 << 20)
         try await waitUntil("ready") { allReady(dropped.composer) }
         app.creating = dropped
@@ -228,6 +230,7 @@ struct UploadsTests {
 
         let parked = NewWorkspaceDraft(project: "shop", fixed: false, app: app)
         parked.composer.uploads.transport = { fake }
+        parked.composer.uploads.defers = { false }
         parked.composer.uploads.addFile(try big(dir, "b.log"), size: 6 << 20)
         try await waitUntil("ready") { allReady(parked.composer) }
         parked.composer.setDraft("words keep the draft")
@@ -280,16 +283,131 @@ struct UploadsTests {
         #expect(here.uploads.items.first.map { UploadWords.how($0) } == "too large to send · 5 MB")
     }
 
-    /// A new workspace has no folder to upload to: its file chip says so.
-    @Test func aNewWorkspaceHasNothingToUploadTo() async throws {
+    /// A new workspace has no folder to upload to yet: a file, a paste and a
+    /// folder keep their source in a pending chip that says so, and nothing
+    /// is begun; content that fits still goes within the prompt.
+    @Test func aNewWorkspaceKeepsItsFilesPending() async throws {
         let dir = try scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
+        let assets = dir.appending(path: "assets")
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: assets.appending(path: "a.txt"))
+        try Data("19.99".utf8).write(to: dir.appending(path: "rounding.txt"))
         let fake = FakeUploadDaemon()
         let c = composer(fake)
         c.create = { _, _ in true }
-        await c.attachFiles([try big(dir)])
-        #expect(c.uploads.items.map(\.refusal) == [.noWorkspace])
+        await c.attachFiles([try big(dir), dir.appending(path: "rounding.txt"), assets])
+        c.attachPasted(Self.png + Data(repeating: 0, count: AttachmentRule.maxImage), name: "pasted-image.png")
+        try await waitUntil("pending") { c.uploads.items.count == 3 && c.uploads.items.allSatisfy { $0.phase == .pending } }
+        #expect(c.attachments.map(\.name) == ["rounding.txt"])
+        #expect(c.uploads.pendingCount == 3 && c.uploads.gate == .clear && c.uploads.strip == .none)
+        #expect(UploadWords.how(c.uploads.items[0]) == "6 MB · uploads when the workspace is created")
+        #expect(c.uploads.items.map(\.kind) == [.file, .folder, .paste])
+        #expect(c.uploads.items[1].files == 1)
+        // A chip in waiting needs words: the empty ↩ would lose it.
+        c.attachments = []
+        c.createsEmpty = { true }
+        #expect(!c.canSend)
+        c.setDraft("Compare")
+        #expect(c.canSend)
         #expect(await fake.beginCount() == 0)
+    }
+
+    /// ↩ in a new workspace with files for a daemon elsewhere: the
+    /// workspace is created without the prompt, named as the dry run named
+    /// it, the chips upload into it, and only then the session starts with
+    /// the prompt, the uploaded paths and the folder's note.
+    @Test func aNewWorkspaceUploadsAfterCreateThenStarts() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let assets = dir.appending(path: "assets")
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: assets.appending(path: "a.txt"))
+        let fake = FakeUploadDaemon()
+        let draft = NewWorkspaceDraft(project: "shop", fixed: false, app: app)
+        draft.composer.uploads.transport = { fake }
+        var events: [String] = []
+        var created: [WorkspaceCreateParams] = []
+        var started: [SessionStartParams] = []
+        draft.calls = .init(
+            create: { p in
+                if p.dryRun {
+                    events.append("dry run")
+                    return Workspace(name: "round-shipping")
+                }
+                events.append("create")
+                created.append(p)
+                #expect(await fake.beginCount() == 0, "the workspace exists before anything uploads")
+                return Workspace(projectId: "shop", name: "round-shipping", state: WorkspaceState.settingUp, startPending: true)
+            },
+            start: { p in
+                events.append("start")
+                started.append(p)
+                #expect(await fake.beginCount() == 2 && p.afterSetup)
+                return Session()
+            })
+        draft.start = StartChoice(harness: "claude", model: "haiku", stop: "plan")
+        draft.composer.setDraft("Compare the invoice")
+        await draft.composer.attachFiles([try big(dir, "invoice.pdf"), assets])
+        try await waitUntil("pending") { draft.composer.uploads.pendingCount == 2 }
+        app.creating = draft
+
+        #expect(await draft.composer.send())
+        #expect(events == ["dry run", "create", "start"])
+        let q = try #require(created.first)
+        #expect(q.name == "round-shipping" && q.prompt.isEmpty && q.attachments.isEmpty && q.harness.isEmpty && q.stop.isEmpty)
+        #expect(await fake.begins.map(\.workspace) == ["shop/round-shipping", "shop/round-shipping"])
+        let s = try #require(started.first)
+        #expect(s.workspace == "shop/round-shipping" && s.harness == "claude" && s.model == "haiku" && s.stop == "plan")
+        #expect(s.attachments.count == 2 && s.attachments.allSatisfy { $0.path.contains("/.sulky/uploads/") })
+        #expect(s.prompt.hasPrefix("Compare the invoice\n\nThe folder assets is attached as the tar archive .sulky/uploads/"))
+        // Sent: the chips are gone without a delete, and the draft is done.
+        #expect(draft.composer.uploads.isEmpty && app.creating == nil)
+        #expect(app.selection == .entry("shop/round-shipping"))
+        #expect(await fake.deleted.isEmpty)
+    }
+
+    /// An upload that fails after the workspace exists archives nothing: the
+    /// workspace opens with the prompt and the chips in its composer, and
+    /// Retry there lets ↩ start the agent.
+    @Test func aFailedUploadLeavesThePromptInTheNewWorkspace() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        await fake.configure(failPutAt: 0)
+        let draft = NewWorkspaceDraft(project: "shop", fixed: false, app: app)
+        draft.composer.uploads.transport = { fake }
+        var started = 0
+        draft.calls = .init(
+            create: { p in p.dryRun ? Workspace(name: "lost-words") : Workspace(projectId: "shop", name: "lost-words") },
+            start: { _ in started += 1; return Session() })
+        draft.composer.setDraft("Run the log through it")
+        await draft.composer.attachFiles([try big(dir)])
+        try await waitUntil("pending") { draft.composer.uploads.pendingCount == 1 }
+        app.creating = draft
+
+        #expect(await draft.composer.send())
+        #expect(started == 0)
+        let target = app.composer(for: "shop/lost-words")
+        target.uploads.transport = { fake }
+        #expect(target.plainText == "Run the log through it")
+        #expect(target.uploads.items.map(\.phase) == [.failed] && !target.canSend)
+        #expect(draft.composer.uploads.isEmpty && app.creating == nil && app.selection == .entry("shop/lost-words"))
+
+        target.uploads.retry(target.uploads.items[0].id)
+        try await waitUntil("ready") { target.uploads.items.first?.phase == .ready }
+        #expect(target.canSend && target.promptAttachments.count == 1)
+        // Retry continues the upload the daemon holds: one begin in all.
+        #expect(await fake.begins.map(\.workspace) == ["shop/lost-words"])
+    }
+
+    /// Several projects take no attachments, as before: a waiting chip is one.
+    @Test func severalProjectsRefuseWaitingFiles() async throws {
+        let draft = NewWorkspaceDraft(staged: "shop", config: Fixtures.shopConfig, preview: nil, branches: [], app: app, also: ["blog"])
+        draft.composer.uploads.addPaste(Data(repeating: 1, count: 6 << 20), name: "pasted-image.png")
+        #expect(draft.composer.uploads.pendingCount == 1)
+        #expect(await draft.create(prompt: "one prompt", attachments: []) == false)
+        #expect(draft.confirming == nil)
     }
 
     /// A folder over the quota is refused before it is packed.

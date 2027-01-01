@@ -139,6 +139,9 @@ public enum UploadFailure: Equatable, Sendable {
 /// are uploading (board 404).
 public struct UploadFacts: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
+        /// A new workspace's chip: the file waits here until the workspace
+        /// exists (`NewWorkspaceStart`), then uploads.
+        case pending
         /// Hashing or packing a folder: nothing sent yet.
         case preparing
         case uploading
@@ -175,7 +178,7 @@ public enum UploadStrip: Equatable, Sendable {
             self = .blocked(failed: failed, refused: refused)
             return
         }
-        let uploads = items.filter { $0.phase != .refused }
+        let uploads = items.filter { $0.phase != .refused && $0.phase != .pending }
         guard uploads.contains(where: { $0.phase == .preparing || $0.phase == .uploading }) else {
             self = .none
             return

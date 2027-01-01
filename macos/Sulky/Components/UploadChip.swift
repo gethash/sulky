@@ -8,6 +8,10 @@ enum UploadWords {
     static func how(_ item: ComposerUploads.Item, host: String? = nil) -> String {
         let folder = item.kind == .folder
         switch item.phase {
+        case .pending:
+            let size = UploadSizeWords.size(item.total)
+            return folder ? String(localized: "folder · \(size) · uploads when the workspace is created", comment: "Upload chip in a new workspace: a folder waits until the workspace exists; its size")
+                : String(localized: "\(size) · uploads when the workspace is created", comment: "Upload chip in a new workspace: the file waits until the workspace exists; its size")
         case .preparing:
             if folder {
                 return item.files > 0 ? String(localized: "folder · \(files(item.files)) · packing…", comment: "Upload chip: a folder is being read into one .tar; its file count")
