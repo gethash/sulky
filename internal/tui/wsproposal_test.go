@@ -32,7 +32,7 @@ func TestWorkspaceProposalRefusedWithoutCommits(t *testing.T) {
 	m, r := conceptModel(t, planDay())
 	r.failWith(func(method, _ string) error {
 		if method == api.MWorkspaceAcceptProposal {
-			return fmt.Errorf("shop has no commits yet: make a first commit, or start a direct workspace")
+			return fmt.Errorf("shop has no commits yet – make a first commit, or start a direct workspace")
 		}
 		return nil
 	})

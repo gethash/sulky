@@ -57,7 +57,7 @@ path = %q
 	wantNoCommits(t, "dry run", e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "p", Name: "x", Place: api.PlaceNew, DryRun: true}, nil), "p/app")
 	err := e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "p", Name: "x", Place: api.PlaceNew}, nil)
 	wantNoCommits(t, "new", err, "p/app")
-	if want := "app has no commits yet: make a first commit, or start a direct workspace"; err.Error() != want {
+	if want := "app has no commits yet – make a first commit, or start a direct workspace"; err.Error() != want {
 		t.Fatalf("text: %q, want %q", err, want)
 	}
 	wantNoCommits(t, "new from main", e.call(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "p", Name: "x", Place: api.PlaceNew, Base: "main"}, nil), "p/app")

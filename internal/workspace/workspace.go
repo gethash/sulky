@@ -692,7 +692,7 @@ type NoCommitsError struct {
 }
 
 func (e *NoCommitsError) Error() string {
-	return e.Name + " has no commits yet: make a first commit, or start a direct workspace"
+	return e.Name + " has no commits yet – make a first commit, or start a direct workspace"
 }
 
 // Message is the error as a text clients say in their own language.

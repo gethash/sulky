@@ -61,7 +61,7 @@ func (d *Daemon) registerHarness() {
 				_, name, _ := strings.Cut(r.RepoID, "/") // project/name
 				nc := &workspace.NoCommitsError{Repo: r.RepoID, Name: name}
 				f = append(f, harness.Finding{Repo: r.RepoID, Level: "warn", Msg: nc.Message(),
-					Message: nc.Name + " has no commits yet: a new workspace needs a first commit; a direct workspace works now"})
+					Message: nc.Error()})
 			}
 		}
 		cfg := d.config()
