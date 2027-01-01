@@ -75,7 +75,7 @@ func setLook(dark bool, p colorprofile.Profile) {
 	cYellow = pick("#7D6000", "#F5C26B")
 	cCyan = pick("#00727A", "#6CD4DD")
 	cSignal = pick("#B84200", "#FF6A1A")
-	cBlue = pick("#2C6A8D", "#609EC3")
+	cBlue = pick("#2C6A8D", "#64A1EE")
 
 	sDim = lipgloss.NewStyle().Foreground(cDim)
 	sErr = lipgloss.NewStyle().Foreground(cRed)

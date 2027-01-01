@@ -6,7 +6,7 @@ Every board on the canvas **sulky - Mac boards** has a three-digit number: the c
 - **No letter suffixes**, and a number is never reused, not even after its board is removed.
 - **Before 2026-12-22** boards had ids such as `15k` or `48h`. Each board's head still names its old id ("was 15k"), and the table below maps both ways, so older commit messages and notes stay findable. The old and the new numbers overlap: old board 113 is not board 113.
 
-The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows the gallery's screens, named by the board they follow.
+The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows the gallery's screens. The board-number rule for scene ids above is the app gallery's: the TUI gallery's scenes keep their descriptive ids (`overview-review`, `plan-pager-confirm`), and only scenes made for a board since 2026-12-22 start with its number (`930-outline-heading`).
 
 
 ## 0 · Overview
@@ -56,7 +56,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 212 | Peek and reply | 16 |
 | 213 | Triage: splits, snooze, acknowledge, rules | 17 |
 | 214 | All caught up | 18 |
-| 215 | Sidebar: + on every project, and a richer row (open idea) | 110 |
+| 215 | Sidebar: + on every project (open idea) | 110 |
 | 216 | Inbox: a planner’s started workspaces in one row | — |
 
 ## 3 · Transcript & agents
@@ -215,5 +215,8 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 930 | T: the outline, a turn to read | — |
 | 931 | a: answer a question in a small form | — |
 | 932 | On another machine: the header, o, attachments, offline | — |
+| 933 | m: project options | — |
+| 934 | ⇧⇥: the stop switch | — |
+| 935 | H, R, s: hand off, take back, stop | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).
