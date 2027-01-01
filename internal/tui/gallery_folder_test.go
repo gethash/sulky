@@ -30,7 +30,7 @@ func folderDay() []projSpec {
 			w := &ps[pi].ws[wi]
 			if ps[pi].id == "shop" && w.name == "main" {
 				w.sess = rest("m1", 26*time.Hour, "Bumped the lockfile and ran the cart tests.")
-				w.transcript = tr(kP, "Bump the lockfile and run the cart tests.", kT, "Run npm test -- cart", kM, "Bumped the lockfile and ran the cart tests.", kTE, "end_turn", kS, "session stopped")
+				w.transcript = tr(kP, "Bump the lockfile and run the cart tests.", kT, "Run npm test -- cart", kM, "Bumped the lockfile and ran the cart tests.", kTE, "end_turn", kS, "harness exited (0)")
 				w.repos[0].Changed = 3
 			}
 		}

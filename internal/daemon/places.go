@@ -148,7 +148,8 @@ func noCommits(err error) error {
 // needCommits refuses a new worktree in the project before anything is
 // proposed or made when one of its git repos has no commit yet: an agent
 // learns it from its tool call, and a proposal accepted later gets the
-// same refusal and stays in the inbox.
+// same refusal and stays in the inbox. The agent is told only to make a
+// first commit, since it cannot start a direct workspace itself.
 func (d *Daemon) needCommits(projectID string) error {
 	repos, err := d.store.Repos(projectID)
 	if err != nil {
@@ -157,7 +158,7 @@ func (d *Daemon) needCommits(projectID string) error {
 	for _, r := range repos {
 		if r.IsGit && !workspace.HasCommits(r.Path) {
 			nc := &workspace.NoCommitsError{Repo: r.ID, Name: r.Name}
-			return &api.Error{Code: acp.CodeInvalidParams, Message: r.Name + " has no commits yet: a new workspace needs a first commit in it", Msg: nc.Message()}
+			return &api.Error{Code: acp.CodeInvalidParams, Message: r.Name + " has no commits yet – make a first commit", Msg: nc.Message()}
 		}
 	}
 	return nil

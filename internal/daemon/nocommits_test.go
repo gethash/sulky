@@ -159,7 +159,7 @@ path = %q
 	err := e.call(api.MWorkspaceSpawn, api.WorkspaceSpawnParams{Session: planner.ID, Name: "late", Prompt: "hello late"}, nil)
 	wantNoCommits(t, "spawn", err, "web/web")
 	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: "web/plan"}, Text: `MCPCALL:sulky.start_workspace {"name":"kid","prompt":"hello kid"}`}, nil)
-	e.waitSummary("web/plan", "mcp error: web has no commits yet: a new workspace needs a first commit in it")
+	e.waitSummary("web/plan", "mcp error: web has no commits yet – make a first commit")
 	if n := proposals(); n != 1 {
 		t.Fatalf("a refused spawn reached the inbox: %d proposals", n)
 	}
