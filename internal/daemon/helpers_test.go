@@ -150,6 +150,7 @@ func TestCheckOwner(t *testing.T) {
 		{service.OwnerInstall, service.DevAppLabel, api.CheckWarn},
 		{service.OwnerManual, "-", api.CheckInfo},
 	}
+	t.Setenv("SULKY_HOME", t.TempDir()) // the hook counts only under a throwaway home
 	for _, c := range cases {
 		t.Setenv("SULKY_TEST_LAUNCHD", c.loaded)
 		if it := checkOwner(c.owner); it.Status != c.status {

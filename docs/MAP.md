@@ -554,8 +554,9 @@ Tests: `*_test.go`
 
 ## Test environment
 
-Where: `internal/testenv/`
+Where: `internal/testenv/`, `internal/testhook/`
 
+- `testhook.go` – the one reader of the `SULKY_TEST_*` hooks, honoured only under a throwaway `SULKY_HOME` (`Throwaway`, `Lookup`, `Get`, `Duration`); `testhook_test.go` also fails for a hook read around it or missing from docs/testing.md
 - `build.go` – builds sulky and fakeagent once
 - `testenv.go` – minimal environment, `Eventually`, `LeaveSession` (drops a surrounding sulky session's git hooks and variables)
 - `shims.go` – `Shims`/`KillShims`: finds and ends the session and terminal shims a test's daemon left, with what they run

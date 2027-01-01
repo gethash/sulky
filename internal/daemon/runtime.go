@@ -25,6 +25,7 @@ import (
 	"github.com/gethash/sulky/internal/shim"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/terminal"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -41,7 +42,7 @@ var (
 // daemon's context and the sessions as Recover left them.
 func (d *Daemon) initRuntime() (watchSetups func()) {
 	d.terms = terminal.NewManager(filepath.Join(d.opts.Layout.RunDir(), "t"), d.spawnTerminalShim)
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_TSHIM_LINGER")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_TSHIM_LINGER"); v > 0 {
 		d.terms.Linger = v // tests: an ended terminal's shim goes soon without a daemon
 	}
 	d.loadTerminalTitles()

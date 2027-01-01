@@ -11,6 +11,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -45,10 +46,10 @@ type refWatch struct {
 func newRefWatch() *refWatch {
 	rw := &refWatch{poll: defaultRefPoll, debounce: defaultRefDebounce, ttl: api.WatchLeaseSeconds * time.Second,
 		leases: map[string]map[*api.Conn]time.Time{}, stops: map[string]context.CancelFunc{}, conns: map[*api.Conn]bool{}}
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_REFWATCH_POLL")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_REFWATCH_POLL"); v > 0 {
 		rw.poll = v
 	}
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_REFWATCH_LEASE")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_REFWATCH_LEASE"); v > 0 {
 		rw.ttl = v
 	}
 	return rw

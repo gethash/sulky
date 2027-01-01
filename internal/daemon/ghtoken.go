@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gethash/sulky/internal/flight"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // GitHub's token can also come from the GitHub CLI's login (`gh auth
@@ -61,7 +62,7 @@ type ghResult struct {
 // stand-in for gh ("-": there is none), so a test never asks the person's
 // real gh.
 func ghCommand() string {
-	if fake, ok := os.LookupEnv("SULKY_TEST_GH"); ok {
+	if fake, ok := testhook.Lookup("SULKY_TEST_GH"); ok {
 		if fake == "-" {
 			return ""
 		}

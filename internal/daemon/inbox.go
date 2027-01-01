@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -635,7 +635,7 @@ const prCheckInterval = 2 * time.Minute
 // Without a forge token it does nothing.
 func (d *Daemon) prLoop(ctx context.Context) {
 	interval := prCheckInterval
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_PR_CHECK")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_PR_CHECK"); v > 0 {
 		interval = v // tests: a fake forge answers at once
 	}
 	for {

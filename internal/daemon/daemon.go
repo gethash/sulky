@@ -32,6 +32,7 @@ import (
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/terminal"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -297,14 +298,14 @@ func Run(ctx context.Context, opts Options) error {
 		OnWriter:    d.onWriter,
 		Terminal:    d.terminalOutput,
 	}
-	d.archiveGate = os.Getenv("SULKY_TEST_ARCHIVE_GATE")
-	if t, err := time.ParseDuration(os.Getenv("SULKY_TEST_CLONE_TIMEOUT")); err == nil && t > 0 {
+	d.archiveGate = testhook.Get("SULKY_TEST_ARCHIVE_GATE")
+	if t := testhook.Duration("SULKY_TEST_CLONE_TIMEOUT"); t > 0 {
 		d.cloneTimeout = t // tests: a clone that hangs ends soon
 	}
 	// tests: how long an attach's replay may read nothing, and a pause
 	// before each replayed envelope, for a replay that outlasts that limit
 	for k, v := range map[string]*time.Duration{"SULKY_TEST_REPLAY_IDLE": &d.sup.ReplayIdle, "SULKY_TEST_REPLAY_PACE": &d.sup.ReplayPace} {
-		if t, err := time.ParseDuration(os.Getenv(k)); err == nil && t > 0 {
+		if t := testhook.Duration(k); t > 0 {
 			*v = t
 		}
 	}
@@ -323,7 +324,7 @@ func Run(ctx context.Context, opts Options) error {
 	defer d.terms.Detach() // terminals keep running in their shims
 
 	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, Held: d.heldByWait, App: bundleAppExecutable(d.helperDir), NtfyToken: d.ntfyToken}
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_NOTIFY_SETTLE")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_NOTIFY_SETTLE"); v > 0 {
 		// tests: the fake agent and its policies answer in milliseconds, but
 		// a policy-approved permission still must not ping
 		d.notifier.Settle = max(v, 300*time.Millisecond)

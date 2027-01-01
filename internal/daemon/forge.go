@@ -26,6 +26,7 @@ import (
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -1676,7 +1677,7 @@ const forgeAskParallel = 4
 // forgeAskDeadline is the overall time of those questions (20 seconds;
 // SULKY_TEST_FORGE_ASK shortens it for tests).
 func forgeAskDeadline() time.Duration {
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_FORGE_ASK")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_FORGE_ASK"); v > 0 {
 		return v
 	}
 	return 20 * time.Second

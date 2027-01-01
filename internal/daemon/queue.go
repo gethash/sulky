@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
@@ -14,6 +13,7 @@ import (
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // defaultResetGrace is how long after the limit's announced end a held
@@ -23,7 +23,7 @@ const defaultResetGrace = 10 * time.Second
 // resetGrace is defaultResetGrace, or SULKY_TEST_RESET_GRACE in tests: a
 // fake agent's clock is ours.
 func resetGrace() time.Duration {
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_RESET_GRACE")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_RESET_GRACE"); v > 0 {
 		return v
 	}
 	return defaultResetGrace

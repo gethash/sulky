@@ -7,10 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 var runtimeGOOS = runtime.GOOS
@@ -125,20 +126,21 @@ func SystemKeychain(goos string) Store {
 // HookFromEnv is HookKeyFile for this process: SULKY_TEST_KEYFILE inside
 // SULKY_HOME.
 func HookFromEnv() (string, bool) {
-	return HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE"), os.Getenv("SULKY_HOME"))
+	v, ok := testhook.Lookup("SULKY_TEST_KEYFILE")
+	if !ok {
+		return "", false
+	}
+	return HookKeyFile(v, os.Getenv("SULKY_HOME"))
 }
 
 // HookKeyFile reports the key file SULKY_TEST_KEYFILE (v) names and whether
 // the hook is active. The hook exists so tests never touch the real
 // keychain (docs/testing.md); a release binary must not honour it, so it is
-// active only for a throwaway home: SULKY_HOME (home) lies under a temp dir
-// (os.TempDir(), or /tmp, where testenv.Home and the app's DaemonFixture put
-// the test homes) and the key file lies inside that home. A person's own
-// home (~/.sulky) never passes, and neither does a key file anywhere else
-// in a /tmp that other users share. On macOS both temp dirs are symlinks
-// (/var → /private/var, /tmp → /private/tmp), so every side is resolved
-// before comparing. The values come in as arguments so the check can be
-// tested without touching the environment.
+// active only for a throwaway home (testhook.Throwaway) and a key file
+// inside that home: a person's own home (~/.sulky) never passes, and
+// neither does a key file anywhere else in a /tmp that other users share.
+// Both sides are resolved before comparing. The values come in as
+// arguments so the check can be tested without touching the environment.
 func HookKeyFile(v, home string) (string, bool) {
 	if v == "" || home == "" {
 		return "", false
@@ -160,21 +162,10 @@ func HookKeyFile(v, home string) (string, bool) {
 		}
 		p = filepath.Join(d, filepath.Base(v))
 	}
-	if !within(h, p) {
+	if !testhook.Within(h, p) || !testhook.Throwaway(h) {
 		return "", false
 	}
-	for _, r := range [2]string{os.TempDir(), "/tmp"} {
-		if root, rerr := filepath.EvalSymlinks(r); rerr == nil && within(root, h) {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-// within reports whether p lies strictly inside dir; both are resolved.
-func within(dir, p string) bool {
-	rel, err := filepath.Rel(dir, p)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+	return p, true
 }
 
 // HookHas reports whether the test key file holds an entry; with

@@ -36,6 +36,7 @@ import (
 	"github.com/gethash/sulky/internal/forge"
 	say "github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // Notification is one message.
@@ -656,8 +657,8 @@ func DefaultSenders(cfg *config.Config, app string, log *slog.Logger) []Sender {
 	// SULKY_TEST_OSASCRIPT and SULKY_TEST_APP_POSTER are for tests only:
 	// stand-ins for osascript and the app's poster, so a test can see what
 	// would be posted (on any OS) without posting it.
-	fake := os.Getenv("SULKY_TEST_OSASCRIPT")
-	if p := os.Getenv("SULKY_TEST_APP_POSTER"); p != "" {
+	fake := testhook.Get("SULKY_TEST_OSASCRIPT")
+	if p := testhook.Get("SULKY_TEST_APP_POSTER"); p != "" {
 		app = p
 	}
 	if (runtime.GOOS == "darwin" || fake != "") && cfg.Notify.MacOSEnabled() {
@@ -742,8 +743,13 @@ func (m MacOS) throughApp(ctx context.Context, ev api.Notification) error {
 // the tests' stand-ins for Notification Center and the app's settings.
 func posterEnv() []string {
 	var env []string
-	for _, k := range []string{"HOME", "USER", "LOGNAME", "TMPDIR", "SULKY_TEST_NOTIFY_FILE", "SULKY_TEST_DEFAULTS"} {
+	for _, k := range []string{"HOME", "USER", "LOGNAME", "TMPDIR"} {
 		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	for _, k := range []string{"SULKY_TEST_NOTIFY_FILE", "SULKY_TEST_DEFAULTS"} {
+		if v, ok := testhook.Lookup(k); ok {
 			env = append(env, k+"="+v)
 		}
 	}

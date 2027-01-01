@@ -20,6 +20,7 @@ import (
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
+	"github.com/gethash/sulky/internal/testhook"
 	"github.com/gethash/sulky/internal/upload"
 )
 
@@ -64,7 +65,7 @@ type uploads struct {
 
 func newUploads() *uploads {
 	u := &uploads{stale: uploadStale, now: time.Now, byID: map[string]*pendingUpload{}}
-	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_UPLOAD_STALE")); err == nil && v > 0 {
+	if v := testhook.Duration("SULKY_TEST_UPLOAD_STALE"); v > 0 {
 		u.stale = v
 	}
 	return u
