@@ -7287,11 +7287,13 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var arch: String
     public var machineId: String
     public var home: String
+    public var uploadMax: Int
+    public var uploadQuota: Int
     public var keyStore: KeyStoreInfo?
     public var credentials: [CredentialCheck]
     public var items: [CheckItem]
 
-    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", keyStore: KeyStoreInfo? = nil, credentials: [CredentialCheck] = [], items: [CheckItem] = []) {
+    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", uploadMax: Int = 0, uploadQuota: Int = 0, keyStore: KeyStoreInfo? = nil, credentials: [CredentialCheck] = [], items: [CheckItem] = []) {
         self.daemon = daemon
         self.api = api
         self.owner = owner
@@ -7300,6 +7302,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         self.arch = arch
         self.machineId = machineId
         self.home = home
+        self.uploadMax = uploadMax
+        self.uploadQuota = uploadQuota
         self.keyStore = keyStore
         self.credentials = credentials
         self.items = items
@@ -7314,6 +7318,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         case arch
         case machineId = "machine_id"
         case home
+        case uploadMax = "upload_max"
+        case uploadQuota = "upload_quota"
         case keyStore = "key_store"
         case credentials
         case items
@@ -7329,6 +7335,8 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         arch = try c.decodeIfPresent(String.self, forKey: .arch) ?? ""
         machineId = try c.decodeIfPresent(String.self, forKey: .machineId) ?? ""
         home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
+        uploadMax = try c.decodeIfPresent(Int.self, forKey: .uploadMax) ?? 0
+        uploadQuota = try c.decodeIfPresent(Int.self, forKey: .uploadQuota) ?? 0
         keyStore = try c.decodeIfPresent(KeyStoreInfo.self, forKey: .keyStore)
         credentials = try c.decodeIfPresent([CredentialCheck].self, forKey: .credentials) ?? []
         items = try c.decodeIfPresent([CheckItem].self, forKey: .items) ?? []
@@ -8034,6 +8042,27 @@ public struct UploadCommitResult: Codable, Sendable, Equatable {
         relative = try c.decodeIfPresent(String.self, forKey: .relative) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+    }
+}
+
+public struct UploadDeleteParams: Codable, Sendable, Equatable {
+    public var workspace: String
+    public var name: String
+
+    public init(workspace: String = "", name: String = "") {
+        self.workspace = workspace
+        self.name = name
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case workspace
+        case name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
     }
 }
 
@@ -10395,6 +10424,7 @@ public enum SulkyMethods {
     public static let uploadPut = SulkyMethod<UploadPutParams, UploadPutResult>("upload.put")
     public static let uploadCommit = SulkyMethod<UploadCommitParams, UploadCommitResult>("upload.commit")
     public static let uploadAbort = SulkyMethod<UploadAbortParams, Empty>("upload.abort")
+    public static let uploadDelete = SulkyMethod<UploadDeleteParams, Empty>("upload.delete")
 }
 
 /// Messages the daemon sends without being asked, with their params type.

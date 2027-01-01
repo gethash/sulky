@@ -6758,6 +6758,12 @@
         },
         "owner": {
           "type": "string"
+        },
+        "upload_max": {
+          "type": "integer"
+        },
+        "upload_quota": {
+          "type": "integer"
         }
       },
       "required": [
@@ -7304,6 +7310,21 @@
         "relative",
         "name",
         "size"
+      ],
+      "type": "object"
+    },
+    "UploadDeleteParams": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "name"
       ],
       "type": "object"
     },
@@ -10247,6 +10268,14 @@
       },
       "result": {
         "$ref": "#/$defs/UploadCommitResult"
+      }
+    },
+    "upload.delete": {
+      "params": {
+        "$ref": "#/$defs/UploadDeleteParams"
+      },
+      "result": {
+        "type": "object"
       }
     },
     "upload.put": {

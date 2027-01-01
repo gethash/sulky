@@ -170,6 +170,7 @@ var Methods = []Method{
 	{api.MUploadPut, api.UploadPutParams{}, api.UploadPutResult{}},
 	{api.MUploadCommit, api.UploadCommitParams{}, api.UploadCommitResult{}},
 	{api.MUploadAbort, api.UploadAbortParams{}, Empty{}},
+	{api.MUploadDelete, api.UploadDeleteParams{}, Empty{}},
 }
 
 // Notification is a message the daemon sends without being asked.

@@ -11,7 +11,7 @@ Where: `cmd/sulky/`
 - `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`
 - `commands.go` – status, project, `ws ls`, `s`, approve
 - `wsnew.go`
-- `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar) and the uploads with progress on a terminal
+- `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar), refused against the daemon's `upload_max`/`upload_quota` from `system.check` and the uploads with progress on a terminal
 - `workspace.go` – the other `ws` commands
 - `wsget.go` – `ws get`: a workspace file downloaded in `workspace.blob` chunks, its hash checked, written atomically (`downloadBlob`, tested in `wsget_test.go`)
 - `forge.go` – commit, push, pr, prune
@@ -82,7 +82,7 @@ Where: `internal/daemon/`
 - `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time
 - `refwatch.go` – the ref watcher behind the leases
 - `autoarchive.go` – the sweep behind `archive_landed`
-- `uploads.go` – `upload.begin`, `put`, `commit`, `abort` (what is in flight, the quota, the part files), the loop that drops stale uploads and sweeps `.sulky/uploads`, the purge's cleanup
+- `uploads.go` – `upload.begin`, `put`, `commit`, `abort`, `delete` (what is in flight, the quota, the part files), the loop that drops stale uploads and sweeps `.sulky/uploads`, the purge's cleanup
 
 Tests: in the next section.
 
@@ -137,7 +137,7 @@ Where: `internal/api/`
 - `types_*.go` – the same by topic
 - `types_history.go` – git history, a file's timeline, ref watch, `cancel`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
-- `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
+- `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks, and deleted again
 - `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
 - `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)

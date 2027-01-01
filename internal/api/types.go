@@ -170,6 +170,13 @@ type SystemCheckResult struct {
 	MachineID string `json:"machine_id,omitempty"`
 	// Home is the daemon user's home directory on its machine.
 	Home string `json:"home,omitempty"`
+	// UploadMax is the most bytes one uploaded file may be on this daemon
+	// (`[daemon] upload_max`, at most the quota), and UploadQuota what one
+	// workspace folder may hold in all (`upload_quota`), so a client can
+	// refuse a file before it reads it. Absent from older daemons; clients
+	// then assume the defaults.
+	UploadMax   int64 `json:"upload_max,omitempty"`
+	UploadQuota int64 `json:"upload_quota,omitempty"`
 	// KeyStore says where this daemon keeps API keys and forge tokens;
 	// absent from older daemons.
 	KeyStore *KeyStoreInfo `json:"key_store,omitempty"`
