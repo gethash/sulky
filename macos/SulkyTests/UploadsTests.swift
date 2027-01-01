@@ -173,6 +173,70 @@ struct UploadsTests {
         #expect(open == 0 && committed.isEmpty)
     }
 
+    /// × on a chip the daemon holds deletes it there, by the stored name (the
+    /// commit's last path element, the short id included); a chip that is
+    /// cleared after the message went keeps its file, the agent has it.
+    @Test func aRemovedReadyChipIsDeletedOnTheHost() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        let c = composer(fake)
+        await c.attachFiles([try big(dir, "sent.log"), try big(dir, "dropped.log")])
+        try await waitUntil("ready") { c.uploads.items.count == 2 && allReady(c) }
+        let relative = try #require(c.uploads.items[1].result?.relative)
+        #expect(relative.hasSuffix("-dropped.log") && c.uploads.items[1].result?.name == "dropped.log")
+
+        c.uploads.remove(c.uploads.items[0].id, deleting: false)
+        c.uploads.remove(c.uploads.items[0].id)
+        try await waitUntil("deleted") { await fake.deleted.count == 1 }
+        #expect(await fake.deleted == [["shop/checkout-v2", (relative as NSString).lastPathComponent]])
+        #expect(c.uploads.isEmpty)
+    }
+
+    /// What ↩ sent is not deleted: clear() runs after a send.
+    @Test func aSentMessageKeepsItsUploads() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        let c = composer(fake)
+        await c.attachFiles([try big(dir, "sent.log")])
+        try await waitUntil("ready") { allReady(c) }
+        c.clear()
+        #expect(c.uploads.isEmpty)
+        // A later removal is the marker: by then a delete for the first would have landed.
+        await c.attachFiles([try big(dir, "later.log")])
+        try await waitUntil("ready again") { allReady(c) }
+        c.uploads.remove(c.uploads.items[0].id)
+        try await waitUntil("deleted") { await fake.deleted.count == 1 }
+        #expect(await fake.deleted.map { $0[1] }.allSatisfy { $0.hasSuffix("-later.log") })
+    }
+
+    /// A chip still uploading is aborted, not deleted; a dropped draft
+    /// deletes what it holds on the host, a parked one keeps it.
+    @Test func aDroppedDraftDeletesItsUploads() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeUploadDaemon()
+        let dropped = NewWorkspaceDraft(project: "shop", fixed: false, app: app)
+        dropped.composer.uploads.transport = { fake }
+        dropped.composer.uploads.addFile(try big(dir, "a.log"), size: 6 << 20)
+        try await waitUntil("ready") { allReady(dropped.composer) }
+        app.creating = dropped
+        app.endCreating()
+        #expect(app.creating == nil && app.parkedDraft == nil)
+        try await waitUntil("deleted") { await fake.deleted.count == 1 }
+
+        let parked = NewWorkspaceDraft(project: "shop", fixed: false, app: app)
+        parked.composer.uploads.transport = { fake }
+        parked.composer.uploads.addFile(try big(dir, "b.log"), size: 6 << 20)
+        try await waitUntil("ready") { allReady(parked.composer) }
+        parked.composer.setDraft("words keep the draft")
+        app.creating = parked
+        app.endCreating()
+        #expect(app.parkedDraft === parked && !parked.composer.uploads.isEmpty)
+        #expect(await fake.deleted.count == 1)
+    }
+
     /// ↩ while an upload runs: the message waits, Esc takes it back, and
     /// what waits goes out by itself with the last commit.
     @Test func returnWaitsForTheLastUpload() async throws {

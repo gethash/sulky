@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SulkyKit
 
 /// The files of one composer that go to the workspace before the prompt
@@ -29,6 +30,8 @@ import SulkyKit
 
         var facts: UploadFacts { UploadFacts(phase: phase, sent: sent, total: total) }
     }
+
+    nonisolated private static let log = Logger(subsystem: "io.sulky", category: "uploads")
 
     private(set) var items: [Item] = []
 
@@ -228,8 +231,10 @@ import SulkyKit
         changed?()
     }
 
-    /// × on a chip: an upload under way is cancelled and the daemon told.
-    func remove(_ id: UUID) {
+    /// × on a chip: an upload under way is cancelled and the daemon told; a
+    /// file the daemon already holds is deleted there (`deleting`: false
+    /// once the message that carries it was sent, when the agent has it).
+    func remove(_ id: UUID, deleting: Bool = true) {
         let was = items.first { $0.id == id }
         let w = work.removeValue(forKey: id)
         w?.task?.cancel()
@@ -237,14 +242,26 @@ import SulkyKit
             // A failed upload keeps its partial file on the daemon until told.
             Task.detached { await t.abort(id: upload) }
         }
+        if deleting, was?.phase == .ready, let relative = was?.result?.relative, let t = transport() {
+            // The UI never waits on the daemon: a file that stays is swept with its workspace.
+            let ws = workspace()
+            let name = UploadPlan.storedName(relative: relative)
+            Task.detached {
+                do { try await t.delete(workspace: ws, name: name) } catch {
+                    Self.log.error("upload.delete \(name, privacy: .public) in \(ws, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
         if let tar = w?.tar { try? FileManager.default.removeItem(at: tar) }
         items.removeAll { $0.id == id }
         changed?()
     }
 
-    /// Everything goes: after the message was sent, or the draft was dropped.
-    func removeAll() {
-        for id in items.map(\.id) { remove(id) }
+    /// Everything goes. `deleting` is true where the draft is dropped (the
+    /// files on the daemon's machine go with it) and false after the message
+    /// was sent (the agent has them now).
+    func removeAll(deleting: Bool) {
+        for id in items.map(\.id) { remove(id, deleting: deleting) }
     }
 
     private func discardTar(_ id: UUID) {

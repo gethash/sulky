@@ -257,7 +257,8 @@ enum ComposerHints {
         attachments = []
         queuedSend = nil
         sendsWhenUploadsFinish = false
-        uploads.removeAll()
+        // Sent (or answered): the agent has the files, nothing is deleted.
+        uploads.removeAll(deleting: false)
         pastes = []
         runs.removeAll { !$0.running }
         editingQueued = nil
@@ -265,6 +266,13 @@ enum ComposerHints {
         history.reset()
         popover = nil
         setDraft("")
+    }
+
+    /// The draft is thrown away, not sent: what it uploaded to the daemon's
+    /// machine goes too (a session's composer after an archive does not
+    /// call this: its worktree goes anyway).
+    func discard() {
+        uploads.removeAll(deleting: true)
     }
 
     /// Deny with Reason… (⌥⌘⌫) with an empty field: asks for the reason.

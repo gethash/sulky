@@ -214,6 +214,8 @@ enum Place: String, CaseIterable {
         project = id
         // The words go along; references named files of the other project.
         let words = composer.plainText
+        // Only the words go along: the files it uploaded are not wanted any more.
+        composer.discard()
         composer = ComposerModel(ref: Self.mainRef(id, app), app: app)
         hook()
         if !words.isEmpty { composer.setDraft(words) }
@@ -629,6 +631,7 @@ enum Place: String, CaseIterable {
         guard let app, goesThere, let h = checkedOut else { return }
         let target = app.composer(for: h.workspace)
         target.take(composer)
+        composer.discard()
         app.finishCreating()
         app.view = .inbox
         app.selection = .entry(h.workspace)

@@ -832,7 +832,7 @@ Where: `macos/Sulky/Model/`
 - `TranscriptSearch.swift` – ⌘F
 - `ComposerModel.swift`
 - `ComposerModel+Attach.swift` – Attach…, a drop and a paste: content, upload or refusal for a daemon on another machine, ↩ queued behind uploads and Esc taking it back
-- `ComposerUploads.swift` – a composer's upload chips (board 404): packing a folder, running, Retry, ×, what the prompt takes (paths, folder notes)
+- `ComposerUploads.swift` – a composer's upload chips (board 404): packing a folder, running, Retry, ×, deleting a committed file on the host (`upload.delete`), what the prompt takes (paths, folder notes)
 - `PromptHistory.swift`
 - `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
 - `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
@@ -959,7 +959,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `RemotePresenter.swift` – a file of another machine shown here (board 611): the fetch panel (Space or Esc stops the transfer, shown after 250 ms), Quick Look on the cached copy titled “name · host · read-only”, Save a Copy…, the Download… popover
 - `RemoteFilePromise.swift` – the drag out of the tree when the files are elsewhere: an `NSFilePromiseProvider` whose fetch starts at the drop, with a published `Progress`
 - `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap (a larger file uploads unread), content, upload, folder or refusal, TIFF/HEIC to PNG with ImageIO
-- `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (the app's client; a stand-in in tests) and `UploadSource`
+- `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (begin/put/commit/abort/delete; the app's client, a stand-in in tests) and `UploadSource`
 - `Perf.swift` – signposts
 - `Support/`:
   - `Info.plist`
@@ -1006,7 +1006,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `RemoteRuntimeAppTests.swift` – port forwards through a stand-in for ssh (the block at once, a question for another port, declined, reconnect, refusal) and what the model offers: Open in Browser, the editor on the host
   - `HostSetupRunnerTests.swift` – the host setup runner against a fake ssh and release (steps, failures, Retry, the checksum gate, Cancel, linger), the real `tar` unpack, the remembered path; the host rows' words
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
-  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals, × aborting, ↩ waiting for the last upload, a paste, a new workspace
+  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals and the daemon's limits at the drop, × aborting and deleting, ↩ waiting for the last upload, a paste, a new workspace
   - `FakeUploadDaemon.swift` – the daemon's `upload.*` calls without a daemon: offset and hash checked as `internal/daemon/uploads.go` does, the same message ids, a dropped connection or a held put on request
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon

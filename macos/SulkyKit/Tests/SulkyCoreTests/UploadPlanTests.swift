@@ -28,6 +28,13 @@ struct UploadPlanTests {
         #expect(UploadPlan.text("Look", notes: []) == "Look")
     }
 
+    /// `upload.delete` takes the stored name, the short id included.
+    @Test func theStoredName() {
+        #expect(UploadPlan.storedName(relative: ".sulky/uploads/a1b2c3-shot.png") == "a1b2c3-shot.png")
+        #expect(UploadPlan.storedName(relative: "a1b2c3-shot.png") == "a1b2c3-shot.png")
+        #expect(UploadPlan.storedName(relative: "") == "")
+    }
+
     private func rpc(_ id: String, _ args: [String: String] = [:]) -> SulkyError {
         let message = JSONValue.object(["id": .string(id), "args": .object(args.mapValues { .string($0) })])
         return .rpc(RPCError(code: -32000, message: "english", data: .object(["error_message": message])))

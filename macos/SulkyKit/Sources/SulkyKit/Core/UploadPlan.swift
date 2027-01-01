@@ -49,6 +49,13 @@ public struct UploadPlan: Equatable, Sendable {
         return "The folder \(folder) is attached as the tar archive \(relative), in this workspace. Unpack it first with `tar -xf \(relative) -C \(into)`; the files are then in \(into)/\(folder)/."
     }
 
+    /// The name `upload.delete` takes for a committed file: the last element
+    /// of `UploadCommitResult.relative` (`a1b2c3-shot.png`, the daemon's
+    /// short id included), not `UploadCommitResult.name`, which lacks the id.
+    public static func storedName(relative: String) -> String {
+        relative.split(separator: "/").last.map(String.init) ?? relative
+    }
+
     /// The prompt's text with a note for each folder appended, as the CLI does.
     public static func text(_ text: String, notes: [String]) -> String {
         guard !notes.isEmpty else { return text }

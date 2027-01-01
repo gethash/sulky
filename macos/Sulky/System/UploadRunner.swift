@@ -1,7 +1,8 @@
 import Foundation
 import SulkyKit
 
-/// The four calls of an upload (`upload.begin`, `put`, `commit`, `abort`).
+/// The calls of an upload (`upload.begin`, `put`, `commit`, `abort`, and
+/// `delete` for a committed file).
 /// The app's own connection carries them (`DaemonUploads`); tests give a
 /// stand-in.
 nonisolated protocol UploadTransport: Sendable {
@@ -10,6 +11,9 @@ nonisolated protocol UploadTransport: Sendable {
     func commit(id: String) async throws -> UploadCommitResult
     /// Best effort: an upload that is gone is no error, and nobody waits for the answer.
     func abort(id: String) async
+    /// `upload.delete`: a committed file leaves the workspace's upload
+    /// folder. `name` is the stored one (`UploadPlan.storedName`).
+    func delete(workspace: String, name: String) async throws
 }
 
 /// Uploads over the app's client; `client` reads the current one at each call, so a
@@ -31,6 +35,10 @@ nonisolated struct DaemonUploads: UploadTransport {
 
     func abort(id: String) async {
         _ = try? await client().call(SulkyMethods.uploadAbort, UploadAbortParams(id: id))
+    }
+
+    func delete(workspace: String, name: String) async throws {
+        _ = try await client().call(SulkyMethods.uploadDelete, UploadDeleteParams(workspace: workspace, name: name))
     }
 }
 
