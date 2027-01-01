@@ -435,6 +435,21 @@ func (d *Daemon) purgeFiltered(ctx context.Context, q api.WorkspacePurgeParams) 
 	return res, nil
 }
 
+// forgetGitCache drops a purged workspace's git check entries: they are
+// only read for workspaces the store still knows. d.conflicts stays as it
+// is: it is keyed by ref and holds only active workspaces, so the purged
+// ref is either absent or an active workspace's of the same name, and
+// readers encode it outside conflictMu (see its declaration).
+func (d *Daemon) forgetGitCache(w store.Workspace) {
+	d.gitCheckMu.Lock()
+	defer d.gitCheckMu.Unlock()
+	delete(d.gitDiffs, w.ID)
+	d.conflictMu.Lock()
+	delete(d.gitFacts, w.ID)
+	delete(d.gitRevisions, w.ID)
+	d.conflictMu.Unlock()
+}
+
 // purgeArchive deletes only w's history. Each ref deletion and session
 // directory removal can safely be retried.
 func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.WorkspacePurgeResult, error) {
@@ -491,16 +506,7 @@ func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.Work
 		return res, err
 	}
 	d.removeUploads(w) // a folder that stays (main, direct) keeps nothing of the purged workspace's
-	// The workspace's cache entries go with it: they are only read for
-	// workspaces the store still knows.
-	d.gitCheckMu.Lock()
-	delete(d.gitDiffs, w.ID)
-	d.conflictMu.Lock()
-	delete(d.conflicts, w.Ref())
-	delete(d.gitFacts, w.ID)
-	delete(d.gitRevisions, w.ID)
-	d.conflictMu.Unlock()
-	d.gitCheckMu.Unlock()
+	d.forgetGitCache(w)
 	d.gitKickMu.Lock()
 	delete(d.gitPending, w.ID)
 	d.gitKickMu.Unlock()

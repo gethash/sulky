@@ -60,11 +60,19 @@ type Daemon struct {
 	api   *api.Server
 	terms *terminal.Manager
 
+	// conflicts is published, never edited: conflictSnapshot hands the map
+	// itself to status, workspace.conflicts and the ConflictsChanged event,
+	// which encode it after conflictMu is released. checkGit replaces it
+	// whole; anything else that wants to change it must copy it first.
 	conflictMu sync.Mutex
 	conflicts  map[string][]workspace.Conflict // by workspace ref
 	conflictAt int64
 	// gitFacts: the last git check per workspace id and repo id (ahead,
-	// behind, change size), merged into workspaces the API returns.
+	// behind, change size), merged into workspaces the API returns. Its
+	// outer map and gitRevisions may be edited in place under conflictMu
+	// (and gitCheckMu, which checkGit holds while it reads its own copy):
+	// readers take only an inner map out, and checkGit never edits an
+	// inner map once published.
 	gitFacts     map[string]map[string]store.WorkspaceRepo
 	gitRevisions map[string]int64 // by workspace id, published with its Git facts
 	gitRevision  int64            // incremented once per completed check

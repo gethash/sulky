@@ -822,6 +822,8 @@ func prBody(w store.Workspace, subjects []string) string {
 
 // ---- git check: facts per workspace and conflicts ----
 
+// conflictSnapshot returns the published map itself, not a copy: it is
+// never edited in place (see Daemon.conflicts).
 func (d *Daemon) conflictSnapshot() (int64, map[string][]workspace.Conflict) {
 	d.conflictMu.Lock()
 	defer d.conflictMu.Unlock()

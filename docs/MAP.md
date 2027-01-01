@@ -104,6 +104,7 @@ Where: `internal/daemon/`
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
 - `githistory_internal_test.go` – `commit_url`, a timeline page's merge
+- `conflicts_internal_test.go` – a purge leaves the published conflicts map (and an active namesake's entry) untouched while a reader iterates it
 - `filehistory_test.go` – a file's timeline: renames, edits per turn, pages, archived
 - `ntfytoken_test.go` – the ntfy token: stored in the file key store, never in a result or `config.toml`, sent as a bearer token (winning over user info in the URL), removed by an empty string
 - `keystore_test.go` – `[daemon] key_store`: the file store end to end (modes, a session gets the key, forge tokens, a loose file refused), `config.set_daemon`, `system.check` with `credentials`
