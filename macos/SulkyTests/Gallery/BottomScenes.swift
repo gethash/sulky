@@ -36,8 +36,8 @@ extension Fixtures {
 extension Scenes {
     static let bottomScenes: [GalleryScene] = [
         GalleryScene(id: "PlanChip", source: .component, title: "The Plan chip after the PR chip: to approve, approved, sent back; folded into +n", width: 860) {
-            @MainActor func header(_ caption: String, plan: LastPlan, approval: Approval?, width: CGFloat? = nil) -> some View {
-                let m = Fixtures.planApp(plan: plan, approval: approval)
+            @MainActor func header(_ caption: String, plan: LastPlan, approval: Approval?, tasks: [PlanEntry] = [], width: CGFloat? = nil) -> some View {
+                let m = Fixtures.planApp(plan: plan, tasks: tasks, approval: approval)
                 let row = m.row(for: "shop/checkout-v2") ?? Fixtures.rows[0]
                 return VStack(alignment: .leading, spacing: 4) {
                     Caption(caption)
@@ -50,10 +50,36 @@ extension Scenes {
                 header("Its Approve Plan card is open", plan: Fixtures.lastPlan(), approval: Fixtures.planApproval)
                 header("Approved", plan: Fixtures.lastPlan(decided: approved), approval: nil)
                 header("Sent back with Keep Planning", plan: Fixtures.lastPlan(decided: sentBack), approval: nil)
-                header("Narrow: the Plan chip is the last in, the first out", plan: Fixtures.lastPlan(decided: approved), approval: nil, width: 330)
+                header("Narrow: the Tasks chip folds into +n before the Plan chip", plan: Fixtures.lastPlan(decided: approved), approval: nil, tasks: Fixtures.plan, width: 330)
             }.padding(16))
         },
-        GalleryScene(id: "PlanRow", source: .component, title: "The plan once, at the end of its turn, before the turn end; the checklist stays pinned while a turn runs", width: 700) {
+        GalleryScene(id: "414-tasks", source: .board, title: "Tasks: the agent's checklist in the header, live while a turn runs, plain after it; its popover", width: 760) {
+            @MainActor func app(_ state: String, _ plan: [PlanEntry]) -> AppModel {
+                var status = Fixtures.status
+                let i = status.rows.firstIndex { $0.ref == "shop/checkout-v2" }!
+                var s = Fixtures.session("s1", state: state, since: Fixtures.ago(60), harness: "claude", model: "Opus 5.5")
+                s.plan = plan
+                status.rows[i].session = s
+                return AppModel.staged(status: status, inbox: [], selected: "shop/checkout-v2")
+            }
+            @MainActor func header(_ caption: String, _ state: String, _ plan: [PlanEntry], width: CGFloat? = nil) -> some View {
+                let m = app(state, plan)
+                return VStack(alignment: .leading, spacing: 4) {
+                    Caption(caption)
+                    HeaderChips(row: m.row(for: "shop/checkout-v2") ?? Fixtures.rows[0]).environment(m).frame(width: width, alignment: .leading)
+                }
+            }
+            let finished = Fixtures.plan.map { PlanEntry(content: $0.content, priority: $0.priority, status: PlanStatus.completed) }
+            return AnyView(VStack(alignment: .leading, spacing: 14) {
+                header("A turn runs with an entry open: the capsule", SessionState.running, Fixtures.plan)
+                header("After the turn: plain, the chip stays", SessionState.awaitingInput, Fixtures.plan)
+                header("Every entry done", SessionState.awaitingInput, finished)
+                header("Narrow: folded into +n", SessionState.running, Fixtures.plan, width: 150)
+                Caption("Its popover: done dim with a check, the open entry with the ink dot, the rest a ring")
+                Scenes.popover { TasksPopover(entries: Fixtures.plan) }
+            }.padding(16))
+        },
+        GalleryScene(id: "PlanRow", source: .component, title: "The plan once, at the end of its turn, before the turn end", width: 700) {
             let plan = Fixtures.lastPlan(decided: PlanDecision(kind: "allow_once", name: "Exit Plan, Keep Asking", at: Fixtures.ago(780)))
             let entries = Fixtures.planTurn
             let item = PlanItem(markdown: plan.markdown, outcome: PlanReaderText.rowOutcome(plan, approvalOpen: false))
@@ -65,8 +91,6 @@ extension Scenes {
                     ForEach(blocks) { TranscriptBlockView(block: $0) }
                 }
                 .environment(\.readPlan, EnvironmentAction(id: "gallery") { _ in })
-                Caption("Above the cards while a turn runs: only the live checklist")
-                PlanList(entries: Fixtures.plan)
             }
             .font(.style(.body)).padding(16))
         },

@@ -55,12 +55,13 @@ enum Scenes {
         + remoteFilesScenes
         + hostSetupScenes
 
-    /// More chips than a narrow column holds (Branch, PR, Run, Subagents),
+    /// More chips than a narrow column holds (Branch, PR, Tasks, Run, Subagents),
     /// for the header's clipping.
     @MainActor static var wideChips: some View {
         HStack(spacing: 6) {
             HeaderChip(action: {}) { TextRuns().adding("sulky/round-tax-per-order", Palette.ink).adding(" ↑3 · +36 −7", Palette.dim).text }
             HeaderChip(action: {}) { TextRuns().adding("PR #57", Palette.ink).adding(" draft", Palette.dim).text }
+            HeaderChip(live: true, action: {}) { TextRuns().adding("Tasks", Palette.ink).adding(" 3/8", Palette.dim).text }
             HeaderChip(live: true, action: {}) {
                 HStack(spacing: 5) {
                     Dot(color: Palette.ok, size: Layout.smallDot)
@@ -987,16 +988,13 @@ enum Scenes {
                         OneLineRow(state: SessionState.running, workspace: "cart-tax", project: "shop",
                                    accessory: OneLineRow.accessory(state: SessionState.running, since: Fixtures.ago(120), stop: StopID.ask))
                     }
-                    Caption("The plan pinned above the activity line while it runs (board 402)")
+                    Caption("The activity line names the checklist's step (boards 402, 414)")
+                    ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test", turnStarted: Fixtures.now.addingTimeInterval(-48), tools: 4,
+                                                 step: 4, steps: Fixtures.plan.count, lastOutput: Fixtures.now))
+                    Caption("A markdown plan (plan mode) as its transcript row has it: collapsed, then open")
                     VStack(alignment: .leading, spacing: 6) {
-                        PlanList(entries: Fixtures.plan)
-                        ActivityLine(activity: .init(what: String(localized: "Running %@"), argument: "npm test", turnStarted: Fixtures.now.addingTimeInterval(-48), tools: 4,
-                                                     lastOutput: Fixtures.now))
-                    }
-                    Caption("A markdown plan (plan mode) as its transcript row has it: collapsed, then open (never pinned)")
-                    VStack(alignment: .leading, spacing: 6) {
-                        PlanList(entries: [PlanEntry](), markdown: Fixtures.markdownPlan)
-                        PlanList(entries: [PlanEntry](), markdown: Fixtures.markdownPlan, expanded: true)
+                        PlanList(markdown: Fixtures.markdownPlan)
+                        PlanList(markdown: Fixtures.markdownPlan, expanded: true)
                     }
                 }
                 .frame(width: 520)

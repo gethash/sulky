@@ -181,6 +181,95 @@ struct HeaderChipsTests {
     }
 }
 
+/// The Tasks chip (board 414): the agent's checklist in the header.
+@MainActor
+struct TasksChipTests {
+    /// Fixtures.plan: three done, one in progress, four to do.
+    @Test func theChipSaysHowFarTheChecklistHasCome() {
+        let p = TaskProgress(Fixtures.plan)
+        #expect(TaskWords.title == String(localized: "Tasks"))
+        #expect(TaskWords.chipCount(p) == "3/8")
+        #expect(TaskWords.spoken(p) == String(localized: "Tasks, \(3) of \(8) done"))
+        let finished = TaskProgress(Fixtures.plan.map { PlanEntry(content: $0.content, priority: $0.priority, status: PlanStatus.completed) })
+        #expect(TaskWords.chipCount(finished) == "8/8 " + String(localized: "done"))
+        #expect(TaskWords.allDone(finished) == String(localized: "all \(8) done"))
+    }
+
+    /// The capsule only while a turn runs with an entry open; the chip stays
+    /// plain after the turn and when everything is done.
+    @Test func theChipIsLiveWhileTheAgentWorksThroughIt() {
+        let p = TaskProgress(Fixtures.plan)
+        #expect(HeaderChipLook.isLive(.tasks, HeaderChipFacts(tasksOpen: HeaderChipLook.tasksOpen(p, turnRunning: true))))
+        #expect(!HeaderChipLook.isLive(.tasks, HeaderChipFacts(tasksOpen: HeaderChipLook.tasksOpen(p, turnRunning: false))))
+        #expect(HeaderChipKind.allCases.filter(\.isObject).firstIndex(of: .tasks) == HeaderChipKind.allCases.filter(\.isObject).firstIndex(of: .plan)! + 1,
+                "Tasks follows Plan, so it folds into “+n” first")
+    }
+
+    /// The popover lists every entry, wrapped, and scrolls past 320 pt.
+    @Test func thePopoverKeepsEveryEntry() {
+        let host = NSHostingController(rootView: TasksPopover(entries: Fixtures.plan))
+        let size = host.sizeThatFits(in: CGSize(width: 330, height: 1_000))
+        #expect(size.width == 330 && size.height > 100 && size.height <= TasksPopover.maxHeight + 100)
+        let long = Fixtures.plan + (0..<30).map { PlanEntry(content: "entry \($0)", status: PlanStatus.pending) }
+        let tall = NSHostingController(rootView: TasksPopover(entries: long)).sizeThatFits(in: CGSize(width: 330, height: 2_000))
+        #expect(tall.height <= TasksPopover.maxHeight + 100, "a long checklist scrolls: \(tall.height) pt")
+    }
+
+    @Test func theCommandIsInTheWorkspaceMenu() {
+        let c = AppCommand.command(.showTasks)
+        #expect(c.menu == .workspace && c.shortcut == Shortcut("l", [.command, .control]))
+        #expect(!c.isEnabled(AppModel(settings: AppSettings(store: MemoryStore()))), "no workspace, no checklist")
+    }
+
+    /// The step after the tools; none without a checklist or once it is done.
+    @Test func theActivityLineNamesTheStep() throws {
+        var running = Session(id: "s1", state: SessionState.running, turnStartedAt: 1_000)
+        let prompt = Entry(seq: 1, ts: 1_000, kind: "prompt", text: "go")
+        #expect(ActivityLine.Activity.from([prompt], session: running)?.step == nil)
+        running.plan = Fixtures.plan
+        let a = ActivityLine.Activity.from([prompt], session: running)
+        #expect(a?.step == 4 && a?.steps == 8)
+        let now = Date()
+        var live = try #require(a)
+        live.turnStarted = now.addingTimeInterval(-60)
+        live.lastOutput = now
+        live.tools = 4
+        let inputs = ActivityAnimation.Inputs(activity: live, escCancels: true, shown: true, reduceMotion: false, fixedTime: nil, colorScheme: .dark, font: nil,
+                                              layoutDirection: .leftToRight, locale: Locale(identifier: "en_US"))
+        let words = ActivityAnimation.details(inputs, now: now, quiet: 0).components(separatedBy: " · ")
+        let tools = String(localized: "\(4) tools"), step = String(localized: "step \(4) of \(8)"), esc = String(localized: "esc to interrupt")
+        #expect(words.contains(step))
+        #expect(words.firstIndex(of: step)! == words.firstIndex(of: tools)! + 1 && words.last == esc, "after the tools, before “esc to interrupt”")
+        running.plan = Fixtures.plan.map { PlanEntry(content: $0.content, priority: $0.priority, status: PlanStatus.completed) }
+        #expect(ActivityLine.Activity.from([prompt], session: running)?.step == nil, "every entry done: no step")
+    }
+
+    /// A running row says how far it is, then how long it runs.
+    @Test func theSidebarRowSaysTheProgress() {
+        func row(plan: [PlanEntry]) -> BoardRow {
+            BoardRow(project: Project(id: "shop", name: "shop"),
+                     workspace: Workspace(id: "a", projectId: "shop", name: "a", kind: "worktree", state: WorkspaceState.ready),
+                     session: Session(id: "s-a", state: SessionState.running, stateSince: Fixtures.ago(38 * 60), plan: plan),
+                     terminals: [])
+        }
+        let text = ProjectRollup.treeAccessory(row(plan: Fixtures.plan)).text
+        #expect(text.hasPrefix("3/8 · "), "\(text)")
+        let done = Fixtures.plan.map { PlanEntry(content: $0.content, priority: $0.priority, status: PlanStatus.completed) }
+        for plan in [[], done] {
+            #expect(ProjectRollup.treeAccessory(row(plan: plan)).text.hasPrefix(String(localized: StateStyle(SessionState.running).word)),
+                    "without an open entry: the state word and age")
+        }
+    }
+
+    /// The hover card: “Tasks 3 of 8” and the open entry on the next row.
+    @Test func theCardNamesTheOpenEntry() {
+        let row = BoardRow(project: Project(id: "shop", name: "shop"), workspace: Workspace(id: "a", projectId: "shop", name: "a"), session: nil, terminals: [])
+        let open = WorkspaceCardWords.line(.tasks(done: 3, total: 8, current: "Wire the form"), row: row)
+        #expect(open?.plain == "Tasks 3 of 8, Wire the form" && open?.detail == "Wire the form")
+        #expect(WorkspaceCardWords.line(.tasks(done: 8, total: 8, current: nil), row: row)?.plain == "Tasks · all 8 done")
+    }
+}
+
 /// The activity line's words for a subagent's approval.
 @MainActor
 struct ActivityLineTests {

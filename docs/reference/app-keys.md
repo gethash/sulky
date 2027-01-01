@@ -163,6 +163,7 @@ Send to Agent (`b`, also in the peek and in `z`'s menu) is for an agent's pull r
 |---|---|---|---|---|---|
 | diff | ⌘D | d | main | Diff | diff |
 | readPlan | ⌃⌘P | – | main | Read Plan | – |
+| showTasks | ⌃⌘L | – | main | Show Tasks | – |
 | commit | ⇧⌘C | C | main | Commit… | commit |
 | push | ⇧⌘P | P | main | Push and Open Pull Requests… | push and PR |
 | fetch | – | – | main | Fetch | – |

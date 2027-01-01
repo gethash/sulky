@@ -45,7 +45,7 @@ struct HeaderChip<Label: View>: View {
     }
 }
 
-/// The chips after Agent: Branch, PR, Plan, Run and Subagents, each only
+/// The chips after Agent: Branch, PR, Plan, Tasks, Run and Subagents, each only
 /// when it has something to say, in two groups (the identity chips, a
 /// hairline, the object chips); the shim note closes the row. Branch and PR are the summary of the files
 /// sidebar's Changes lens and open it; Run, Subagents and Started keep
@@ -106,6 +106,7 @@ struct HeaderChips: View {
         // `v` either shows Subagents in this popover (folded: it stays open
         // through showSubagents) or opens their own; again, it closes.
         .onChange(of: model.showSubagents) { moreOpen = false; moreShown = nil }
+        .onChange(of: model.showTasks) { moreOpen = false; moreShown = nil }
     }
 
     /// How many chips fit in `available` before “+n” (all when every chip
@@ -148,6 +149,7 @@ struct HeaderChips: View {
         if branchRuns != nil { out.append(.branch) } else if folderRuns != nil { out.append(.folder) }
         if prLabel != nil { out.append(.pr) }
         if planChip != nil { out.append(.plan) }
+        if tasksChip != nil { out.append(.tasks) }
         if runChip != nil { out.append(.run) }
         if !subagents.isEmpty { out.append(.subagents) }
         // The last chip: what this workspace's agent started, or who
@@ -167,7 +169,8 @@ struct HeaderChips: View {
         let counts = HeaderChipFacts.subagentCounts(subagents)
         var planToApprove = false
         if case .toApprove? = planChip?.state { planToApprove = true }
-        return HeaderChipFacts(planToApprove: planToApprove, run: runChip?.look, subagentsRunning: counts.running,
+        let turnRunning = model.session.row?.ref == row.ref && model.session.turnRunning
+        return HeaderChipFacts(planToApprove: planToApprove, tasksOpen: HeaderChipLook.tasksOpen(tasks, turnRunning: turnRunning), run: runChip?.look, subagentsRunning: counts.running,
                                subagentsWaiting: counts.waiting, startedWaiting: model.startedWaiting(row.ref))
     }
 
@@ -211,6 +214,13 @@ struct HeaderChips: View {
                 .accessibilityLabel(Text(verbatim: planChip?.spoken ?? ""))
                 .accessibilityHint(Text("opens the plan window", comment: "Header chip for VoiceOver: the Plan chip opens the plan window"))
                 .accessibilityIdentifier("header.plan")
+        case .tasks:
+            HeaderChip(open: model.showTasks, live: live, action: { model.showAgent = false; model.showSubagents = false; model.showTasks.toggle() }) { label(.tasks) }
+                .help(Text(verbatim: AppCommand.command(.showTasks).tooltip))
+                .popover(isPresented: $model.showTasks, arrowEdge: .bottom) { content(.tasks) }
+                .accessibilityLabel(Text(verbatim: tasksChip?.spoken ?? ""))
+                .accessibilityHint(Text("opens the tasks list", comment: "Header chip for VoiceOver: the Tasks chip opens the checklist"))
+                .accessibilityIdentifier("header.tasks")
         case .run:
             HeaderChip(open: runOpen, live: live, action: { runOpen.toggle() }) { label(.run) }
                 .help(Text(verbatim: forwardTooltip))
@@ -308,6 +318,8 @@ struct HeaderChips: View {
             prLabel
         case .plan:
             planChip?.text
+        case .tasks:
+            tasksChip?.text
         case .run:
             if let run = runChip {
                 HStack(spacing: 5) {
@@ -333,6 +345,7 @@ struct HeaderChips: View {
         switch kind {
         // Branch and PR open no popover (`more` opens Changes for them).
         case .branch, .pr, .folder, .plan: label(kind).font(.style(.meta)).padding(Space.s4)
+        case .tasks: TasksPopover(entries: tasks.entries)
         case .run: RunPopover(row: row).environment(model)
         case .subagents:
             SubagentsPopover(subagents: subagents, harness: model.session.session?.harness ?? "",
@@ -369,8 +382,16 @@ struct HeaderChips: View {
     /// chip folded, so there is one popover at this chip.
     private func more(_ folded: [Kind], _ facts: HeaderChipFacts) -> some View {
         let subagentsHere = folded.contains(.subagents)
-        let open = Binding(get: { moreOpen || (subagentsHere && model.showSubagents) },
-                           set: { if !$0 { moreOpen = false; moreShown = nil; if subagentsHere { model.showSubagents = false } } })
+        let tasksHere = folded.contains(.tasks)
+        let open = Binding(get: { moreOpen || (subagentsHere && model.showSubagents) || (tasksHere && model.showTasks) },
+                           set: {
+                               if !$0 {
+                                   moreOpen = false
+                                   moreShown = nil
+                                   if subagentsHere { model.showSubagents = false }
+                                   if tasksHere { model.showTasks = false }
+                               }
+                           })
         return HeaderChip(open: open.wrappedValue, action: {
             if open.wrappedValue { open.wrappedValue = false } else { moreShown = nil; moreOpen = true }
         }) {
@@ -380,6 +401,8 @@ struct HeaderChips: View {
             let close = { open.wrappedValue = false }
             if subagentsHere && model.showSubagents {
                 content(.subagents, close: close)
+            } else if tasksHere && model.showTasks {
+                content(.tasks, close: close)
             } else if let k = moreShown {
                 content(k, close: close)
             } else {
@@ -520,6 +543,20 @@ struct HeaderChips: View {
     static var planTooltip: String {
         String(localized: "Read Plan", comment: "Approve plan card, row menu and plan line: open the plan in its own window")
             + " " + (AppCommand.command(.readPlan).shortcut?.display ?? "")
+    }
+
+    // MARK: Tasks
+
+    /// The agent's checklist (`Session.plan`), which stays after the turn.
+    private var tasks: TaskProgress { model.tasks(of: row.ref) }
+
+    /// “Tasks 6/10”, “Tasks 10/10 done”: “Tasks” in `ink`, the rest in
+    /// `dim`; only while the agent reported a checklist.
+    private var tasksChip: (text: Text, spoken: String)? {
+        let progress = tasks
+        guard progress.total > 0 else { return nil }
+        let runs = TextRuns().adding(TaskWords.title, Palette.ink).adding(" " + TaskWords.chipCount(progress), Palette.dim)
+        return (runs.text, TaskWords.spoken(progress))
     }
 
     // MARK: Run

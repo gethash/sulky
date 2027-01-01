@@ -99,6 +99,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 411 | Context across workspaces | 34 |
 | 412 | Usage window | 37 |
 | 413 | Money, models and alerts | 38 |
+| 414 | Tasks: the agent’s checklist in the header | — |
 
 ## 5 · Workspace lifecycle
 
@@ -215,5 +216,6 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 930 | T: the outline, a turn to read | — |
 | 931 | a: answer a question in a small form | — |
 | 932 | On another machine: the header, o, attachments, offline | — |
+| 936 | L: the agent’s tasks | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

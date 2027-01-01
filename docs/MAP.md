@@ -420,6 +420,7 @@ Where: `internal/tui/`
 - `subagents.go` – `v`
 - `sublanes.go` – subagent lanes
 - `rewind.go` – `z`; the prompts of turns older than the loaded transcript come from `session.outline`
+- `tasks.go` – `L`, the agent's checklist over the pane (board 936), the header's `tasks n/m` and the running step; reads `Session.plan` from the status row, nothing fetched
 - `outline.go` – `T`, the outline of the run over the pane (`session.outline`: turns oldest first with their facts, the reply's headings under each, a selection kept by turn number) and the pager that reads one turn (`session.transcript` paged back to the turn's start, scrolled to a heading's message):
   - `outline_test.go`
   - `gallery_outline_test.go`: board 930
@@ -700,6 +701,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `BranchName.swift` – the New Workspace Branch field: typing normalized to the daemon's name rule, and the field's four states (follows the prompt, own, taken, continues)
   - `QuickArchive.swift` – when the quick archive skips the sheet, what Undo restores (`QuickArchive.Undo`), the Clean up pop-up's values (`CleanUp`)
   - `RowFact.swift` – the one fact of a sidebar tree row, by priority
+  - `TaskProgress.swift` – the agent's checklist counted: done of all, the entry in progress, the step (board 414)
   - `LastActivity.swift` – when a workspace last moved, stale after seven days
   - `WorkspaceFacts.swift` – the workspace hover card's lines
   - `HoverCardLayout.swift` – a hover card's delay, grace and place beside its anchor
@@ -785,7 +787,8 @@ Where: `macos/Sulky/Components/`
 - `ToolGlyphHost.swift` – the running icon's layer host: frames drawn once per loop and look, one shared 30 fps clock that runs only while an icon is visible (`ToolGlyphClock`)
 - `AnimationVisibility.swift` – when a layer animation may tick (window visible and unoccluded, in the viewport, display awake), shared by the activity line and the tool icons
 - `SourceChips.swift`
-- `PlanList.swift`
+- `PlanList.swift` – a markdown plan's line in the transcript (disclosure, title, length, outcome, Read Plan)
+- `TasksPopover.swift` – the Tasks chip's popover: every entry of the agent's checklist with its state (board 414)
 - `ApprovalBar.swift` – approval and ask cards (an ask card's command with a note under it)
 - `QuestionCard.swift` – an agent's question with choices above the composer (board 317): steps, Skip and Send Answer; `QuestionForm`, the option rows, preview and Other field it shares with the peek (board 318)
 - `SuggestedRule.swift`

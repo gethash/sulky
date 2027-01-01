@@ -2,16 +2,16 @@ import Foundation
 
 /// The chips after Agent in the workspace header's row, in their order:
 /// the identity group (Branch, or the folder of a workspace without git)
-/// and the object chips (PR, Plan, Run, Subagents, Started, Started by).
+/// and the object chips (PR, Plan, Tasks, Run, Subagents, Started, Started by).
 public enum HeaderChipKind: Hashable, Sendable, CaseIterable {
-    case branch, folder, pr, plan, run, subagents, started, startedBy
+    case branch, folder, pr, plan, tasks, run, subagents, started, startedBy
 
     /// The chips after the hairline: facts about what the workspace made or
     /// started, not about where it lives.
     public var isObject: Bool {
         switch self {
         case .branch, .folder: false
-        case .pr, .plan, .run, .subagents, .started, .startedBy: true
+        case .pr, .plan, .tasks, .run, .subagents, .started, .startedBy: true
         }
     }
 }
@@ -29,6 +29,8 @@ public enum HeaderChipRun: Equatable, Sendable {
 public struct HeaderChipFacts: Equatable, Sendable {
     /// The Plan chip reads “to approve”: its Approve Plan card is open.
     public var planToApprove = false
+    /// The Tasks chip's checklist has an entry left and a turn runs.
+    public var tasksOpen = false
     /// The dev server's state; nil without a Run chip.
     public var run: HeaderChipRun?
     public var subagentsRunning = 0
@@ -36,9 +38,10 @@ public struct HeaderChipFacts: Equatable, Sendable {
     /// Started workspaces that wait for the person.
     public var startedWaiting = 0
 
-    public init(planToApprove: Bool = false, run: HeaderChipRun? = nil, subagentsRunning: Int = 0,
+    public init(planToApprove: Bool = false, tasksOpen: Bool = false, run: HeaderChipRun? = nil, subagentsRunning: Int = 0,
                 subagentsWaiting: Int = 0, startedWaiting: Int = 0) {
         self.planToApprove = planToApprove
+        self.tasksOpen = tasksOpen
         self.run = run
         self.subagentsRunning = subagentsRunning
         self.subagentsWaiting = subagentsWaiting
@@ -59,10 +62,17 @@ public enum HeaderChipLook {
         switch kind {
         case .branch, .folder, .pr, .startedBy: false
         case .plan: facts.planToApprove
+        case .tasks: facts.tasksOpen
         case .run: facts.run == .running || facts.run == .failed
         case .subagents: facts.subagentsRunning > 0 || facts.subagentsWaiting > 0
         case .started: facts.startedWaiting > 0
         }
+    }
+
+    /// Tasks go live while a turn runs and an entry is open; after the
+    /// turn the chip stays as plain text.
+    public static func tasksOpen(_ progress: TaskProgress, turnRunning: Bool) -> Bool {
+        turnRunning && progress.hasOpen
     }
 
     /// The hairline between the groups shows when an object chip is in the row.
