@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -869,7 +870,30 @@ path = %q
 
 	var sc api.SystemCheckResult
 	e.must(api.MSystemCheck, nil, &sc)
-	if sc.Host == "" || sc.OS == "" || sc.Arch == "" {
-		t.Fatalf("system.check: host %q os %q arch %q", sc.Host, sc.OS, sc.Arch)
+	if sc.Host == "" || sc.OS == "" || sc.Arch == "" || sc.Home == "" {
+		t.Fatalf("system.check: host %q os %q arch %q home %q", sc.Host, sc.OS, sc.Arch, sc.Home)
+	}
+}
+
+// machineIDHex is the shape of an app-specific machine id: 32 lowercase
+// hex characters.
+var machineIDHex = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// TestMachineIDReported: api.version and system.check carry the same
+// machine id, an app-specific hash of the daemon machine's id; a client
+// compares it with its own to tell local from remote.
+func TestMachineIDReported(t *testing.T) {
+	e := newEnv(t)
+	apiProject(t, e, "")
+	e.startDaemon()
+	var v api.VersionResult
+	e.must(api.MVersion, nil, &v)
+	var sc api.SystemCheckResult
+	e.must(api.MSystemCheck, nil, &sc)
+	if v.MachineID != sc.MachineID {
+		t.Fatalf("api.version machine %q, system.check %q", v.MachineID, sc.MachineID)
+	}
+	if v.MachineID != "" && !machineIDHex.MatchString(v.MachineID) {
+		t.Fatalf("machine id %q is not 32 lowercase hex chars", v.MachineID)
 	}
 }

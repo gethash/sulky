@@ -612,7 +612,7 @@ private struct DiffDetail: View {
         } else if f.partial, f.hunks.isEmpty {
             // The clause naming the editor goes with its button.
             Group {
-                if let name = diff.editorAction.titleName {
+                if let name = diff.editorAction.shownName {
                     Text("the patch is longer than shown – Open in \(name)", comment: "Diff window")
                 } else {
                     Text("the patch is longer than shown", comment: "Diff window: no editor to open it in")
@@ -621,7 +621,7 @@ private struct DiffDetail: View {
             .font(.style(.meta)).foregroundStyle(Palette.dim)
         } else if f.partial {
             Group {
-                if let name = diff.editorAction.titleName {
+                if let name = diff.editorAction.shownName {
                     Text("the patch is cut off here – the rest of this file is not shown; Open in \(name)", comment: "Diff window: a truncated patch")
                 } else {
                     Text("the patch is cut off here – the rest of this file is not shown", comment: "Diff window: a truncated patch, no editor to open it in")
@@ -725,7 +725,7 @@ private struct EditorButton: View {
     let diff: DiffModel
 
     var body: some View {
-        if let name = diff.editorAction.titleName {
+        if let name = diff.editorAction.shownName {
             Button { diff.openInEditor() } label: {
                 HStack(spacing: Space.s2) {
                     Text("Open in \(name)", comment: "Menu")
@@ -1097,7 +1097,7 @@ private struct FilePreview: View {
                     .environment(\.layoutDirection, .leftToRight)
                     if content.truncated {
                         Group {
-                            if let name = diff.editorAction.titleName {
+                            if let name = diff.editorAction.shownName {
                                 Text("the file is longer than shown – Open in \(name)", comment: "Diff window: a file preview")
                             } else {
                                 Text("the file is longer than shown", comment: "Diff window: a file preview, no editor to open it in")

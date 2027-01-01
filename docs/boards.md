@@ -34,6 +34,9 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 112 | Ambient: the panel and the digest | 07b |
 | 113 | Connecting, daemon not reachable, version mismatch | 60 |
 | 114 | Errors and refusals in place | 61 |
+| 115 | Connecting to a remote daemon: host key, refused key, security key | — |
+| 116 | The daemon’s log in a window, for a daemon on another machine | — |
+| 117 | Set up or update sulky on a host: the steps, progress, errors | — |
 
 ## 2 · Main window: inbox, sidebar, board, triage
 
@@ -122,6 +125,8 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 519 | Purge several archives at once | 24f |
 | 520 | Prune: report first, then apply – and purge old archives | 25 |
 | 521 | New workspace in several projects: one prompt, one list, one result | — |
+| 522 | A new project on another machine: path completion and Clone from URL | — |
+| 523 | Ports, editors and Hand Off on another machine | — |
 
 ## 6 · Files & git sidebar
 
@@ -137,6 +142,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 608 | History: the branch as a graph, each commit with its agent | 48g |
 | 609 | Commit card: the whole commit when the pointer rests on it | 48h |
 | 610 | Timeline: one file’s commits and agent edits | 46b |
+| 611 | Files on another machine: Quick Look, Save a Copy, drag out, images, links | — |
 
 ## 7 · Git & diff
 
@@ -208,5 +214,6 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 929 | Needs you: a planner’s started workspaces in one line | — |
 | 930 | T: the outline, a turn to read | — |
 | 931 | a: answer a question in a small form | — |
+| 932 | On another machine: the header, o, attachments, offline | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

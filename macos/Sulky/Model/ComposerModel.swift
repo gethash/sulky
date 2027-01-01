@@ -77,6 +77,14 @@ enum ComposerHints {
     /// Changes when the field should take focus.
     private(set) var focusToken = 0
     var attachments: [Attachment] = []
+    /// Files for a daemon on another machine that go to the workspace
+    /// first, each an upload chip (board 404): uploading, ready, failed, or
+    /// refused with its reason.
+    let uploads = ComposerUploads()
+    /// ↩ pressed while uploads run: the message waits and goes out with the
+    /// last commit; Esc takes it back.
+    var sendsWhenUploadsFinish = false
+    @ObservationIgnored var queuedSend: (() async -> Void)?
     private(set) var pastes: [FoldedPaste] = []
     private(set) var runs: [ShellRun] = []
 
@@ -130,6 +138,11 @@ enum ComposerHints {
     init(ref: String, app: AppModel?) {
         self.ref = ref
         self.app = app
+        uploads.workspace = { [ref] in ref }
+        uploads.transport = { [weak self] in
+            self?.app.map { app in DaemonUploads { await MainActor.run { app.client } } }
+        }
+        uploads.changed = { [weak self] in self?.uploadsChanged() }
     }
 
     // MARK: Reading the draft
@@ -163,7 +176,7 @@ enum ComposerHints {
     var promptAttachments: [Attachment] {
         var seen = Set<String>()
         var out: [Attachment] = []
-        for a in attachments + tokens.map(\.attachment) + runs.compactMap(\.attachment) {
+        for a in attachments + uploads.attachments + tokens.map(\.attachment) + runs.compactMap(\.attachment) {
             let key = "\(a.path)#\(a.range?.from ?? 0)-\(a.range?.to ?? 0)|\(a.terminal?.id ?? "")|\(a.name)|\(a.data.count)"
             if seen.insert(key).inserted { out.append(a) }
         }
@@ -172,6 +185,9 @@ enum ComposerHints {
 
     var canSend: Bool {
         guard editorApp == nil else { return false }
+        // A failed upload or a file the daemon refuses holds the message
+        // back until Retry or × (board 404).
+        if uploads.gate == .blocked { return false }
         if !promptText.isEmpty { return true }
         // Only the new-workspace composer may send an empty field; a
         // session's stays a no-op. Attachments need words: the daemon
@@ -238,6 +254,9 @@ enum ComposerHints {
 
     func clear() {
         attachments = []
+        queuedSend = nil
+        sendsWhenUploadsFinish = false
+        uploads.removeAll()
         pastes = []
         runs.removeAll { !$0.running }
         editingQueued = nil
@@ -738,6 +757,11 @@ enum ComposerHints {
         }
         // Only the shown workspace's composer sends (the session model is its).
         guard let app, app.session.ref == ref, canSend, !sending else { return false }
+        // Uploads run: the message waits and goes out with the last commit.
+        if uploads.gate == .wait {
+            sendWhenUploadsFinish { [self] in await send(start: start, holdOff: holdOff) }
+            return false
+        }
         sending = true
         defer { sending = false }
         if let id = editingQueued, let s = session {
@@ -771,6 +795,10 @@ enum ComposerHints {
             await submit()
             return
         }
+        if uploads.gate == .wait {
+            sendWhenUploadsFinish { [self] in await sendNow() }
+            return
+        }
         sending = true
         defer { sending = false }
         if await s.sendNow(sentText, attachments: promptAttachments) { clear() }
@@ -788,6 +816,10 @@ enum ComposerHints {
         lastEscape = .distantPast
         if popover != nil {
             closePopover()
+            return true
+        }
+        if sendsWhenUploadsFinish {
+            takeBackQueuedSend()
             return true
         }
         if dictation.listening {

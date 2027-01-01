@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/paths"
 	"github.com/gethash/sulky/internal/tui"
 )
 
@@ -45,7 +46,30 @@ func uiCmd() *cobra.Command {
 				}
 				return uiConn{c}, nil
 			}
-			p := tea.NewProgram(tui.New(dial, tui.SelfExec()), tea.WithColorProfile(profile))
+			// The TUI's children (sulky ws term, …) run this binary
+			// again; when the socket is overridden they must reach the
+			// same one, so they get SULKY_SOCKET.
+			// Only an overridden socket may lead to a daemon on another
+			// machine; then the TUI compares machine ids (board 932).
+			selfExec := tui.SelfExec()
+			var opts []tui.Option
+			if socket, overridden, err := paths.ResolveSocket(socketFlag, os.Getenv); err == nil && overridden {
+				opts = append(opts, tui.OtherSocket(), tui.SSHHost(os.Getenv(sshHostEnv)))
+				// The app's Open TUI sets both: the socket is its connection,
+				// and it goes when the app quits.
+				if socketFlag == "" && os.Getenv("SULKY_SOCKET") != "" && os.Getenv(sshHostEnv) != "" {
+					opts = append(opts, tui.ViaApp(socket))
+				}
+				if selfExec != nil {
+					inner := selfExec
+					selfExec = func(args ...string) *exec.Cmd {
+						cmd := inner(args...)
+						cmd.Env = append(os.Environ(), "SULKY_SOCKET="+socket)
+						return cmd
+					}
+				}
+			}
+			p := tea.NewProgram(tui.New(dial, selfExec, opts...), tea.WithColorProfile(profile))
 			_, err = p.Run()
 			return err
 		},

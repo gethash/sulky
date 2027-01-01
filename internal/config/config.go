@@ -23,6 +23,7 @@ import (
 
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/paths"
 )
 
@@ -60,6 +61,76 @@ type Daemon struct {
 	// ConflictCheck is how often overlapping changes between workspaces
 	// are computed (default 5m, "0" disables).
 	ConflictCheck string `toml:"conflict_check"`
+	// CloneDir is the folder project.clone clones into when the caller
+	// names no target: <CloneDir>/<repo name>. A leading ~ is the daemon
+	// user's home. Empty: ~/src.
+	CloneDir string `toml:"clone_dir"`
+	// UploadMax, UploadQuota and UploadKeep limit the files a client sends
+	// to a workspace (upload.*): the most for one file (default 200MB), the
+	// most a workspace holds in .sulky/uploads, committed and in flight
+	// (default 1GB), and how long a committed upload stays in a direct or
+	// main workspace, where no worktree takes it along when archived
+	// (default 14d). Sizes read as 512KB, 200MB, 1GB or plain bytes.
+	UploadMax   string `toml:"upload_max"`
+	UploadQuota string `toml:"upload_quota"`
+	UploadKeep  string `toml:"upload_keep"`
+	// KeyStore is where API keys and forge tokens are kept: auto (the
+	// default: the macOS keychain; on Linux systemd-creds where it works,
+	// else a 0600 file store), keychain, systemd-creds or file
+	// (internal/keystore).
+	KeyStore string `toml:"key_store"`
+}
+
+// DefaultCloneDir is [daemon] clone_dir without a setting.
+const DefaultCloneDir = "~/src"
+
+// CloneDirOrDefault is the absolute folder project.clone clones into by
+// default (a relative clone_dir is refused: it would depend on where the
+// daemon was started).
+func (d Daemon) CloneDirOrDefault() (string, error) {
+	dir := strings.TrimSpace(d.CloneDir)
+	if dir == "" {
+		dir = DefaultCloneDir
+	}
+	dir = paths.ExpandHome(dir)
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("%q must be an absolute path or start with ~", d.CloneDir)
+	}
+	return filepath.Clean(dir), nil
+}
+
+// Defaults of the upload limits.
+const (
+	DefaultUploadMax   = 200 << 20
+	DefaultUploadQuota = 1 << 30
+	DefaultUploadKeep  = 14 * 24 * time.Hour
+)
+
+// UploadMaxBytes is UploadMax in bytes (default 200 MB).
+func (d Daemon) UploadMaxBytes() int64 { return sizeOr(d.UploadMax, DefaultUploadMax) }
+
+// UploadQuotaBytes is UploadQuota in bytes (default 1 GB).
+func (d Daemon) UploadQuotaBytes() int64 { return sizeOr(d.UploadQuota, DefaultUploadQuota) }
+
+// UploadKeepAge is UploadKeep as a duration (default 14 days).
+func (d Daemon) UploadKeepAge() time.Duration {
+	if d.UploadKeep == "" {
+		return DefaultUploadKeep
+	}
+	if v, err := ParseAge(d.UploadKeep); err == nil {
+		return v
+	}
+	return DefaultUploadKeep
+}
+
+func sizeOr(s string, def int64) int64 {
+	if s == "" {
+		return def
+	}
+	if n, err := ParseSize(s); err == nil {
+		return n
+	}
+	return def
 }
 
 // Editor is [editor]: the program that "open in editor" starts. The daemon
@@ -72,6 +143,12 @@ type Editor struct {
 	// vscode: a name looked up along PATH, or a path. It needs a Name,
 	// since the editor decides how a folder and a line are passed.
 	Command string `toml:"command"`
+	// Remote is the editor that opens a workspace of a daemon on another
+	// machine, from the machine the person sits at: "auto" (the default:
+	// the first installed editor that can), "off", or an editor id with a
+	// remote form (internal/editor). Read by clients, not the daemon: the
+	// editors are the ones installed where the client runs.
+	Remote string `toml:"remote"`
 }
 
 // SearchPath is Path with a leading ~ expanded in every entry ("" if unset).
@@ -228,6 +305,11 @@ type Harness struct {
 	// LoginFix tells a person how to log in when sulky doctor finds no
 	// login; empty: a generic hint.
 	LoginFix string `toml:"login_fix"`
+	// LoginCommand is the command that logs the harness in, run in a
+	// terminal on the machine the daemon runs on (a client offers it as
+	// "Log in on <host>" over ssh -t); empty when the harness has none
+	// that sulky knows.
+	LoginCommand []string `toml:"login_command"`
 	// ProcessDir is where the harness process starts: "workspace" (default)
 	// or "session" (its directory under ~/.sulky/sessions). The agent works
 	// in the workspace either way (the cwd of session/new). "session" keeps
@@ -542,6 +624,7 @@ var builtinHarness = map[string]Harness{
 		Login:         []string{"keychain:Claude Code-credentials", "file:~/.claude/.credentials.json"},
 		LoginProvider: "Claude",
 		LoginFix:      "run `claude` in a terminal and log in (/login)",
+		LoginCommand:  []string{"claude", "/login"},
 		// The adapter works in the cwd of session/new (docs/spikes/claude-code.md).
 		ProcessDir: ProcessDirSession,
 		CLIVersion: "@anthropic-ai/claude-agent-sdk/package.json:claudeCodeVersion",
@@ -567,6 +650,7 @@ var builtinHarness = map[string]Harness{
 		Resume:        "cd {cwd} && opencode --session {id}",
 		ResumeInstall: "npm install -g opencode-ai",
 		Login:         []string{"file:~/.local/share/opencode/auth.json"},
+		LoginCommand:  []string{"opencode", "auth", "login"},
 		// Its tool ids (docs/spikes/opencode.md); it asks for MCP tools only with
 		// a permission config that covers them.
 		MCPToolName: "{server}_{tool}",
@@ -602,6 +686,9 @@ var builtinHarness = map[string]Harness{
 		// command line tool resumed without the flag above for one.
 		InUseReason: "thread_active_writer", InUseFix: "codex app-server daemon stop",
 		Login: []string{"file:~/.codex/auth.json"},
+		// The command line tool's, which sulky's npx run does not put on
+		// the PATH (see ResumeInstall).
+		LoginCommand: []string{"codex", "login"},
 		// The login is a ChatGPT account (docs/spikes/codex.md).
 		LoginProvider: "ChatGPT",
 		// Like Claude's adapter it works in the cwd of session/new.
@@ -981,6 +1068,9 @@ func (c *Config) applyDefaults() {
 	if c.Editor.Name == "" {
 		c.Editor.Name = editor.Auto
 	}
+	if c.Editor.Remote == "" {
+		c.Editor.Remote = editor.RemoteAuto
+	}
 	for name, b := range builtinHarness {
 		h, ok := c.Harness[name]
 		c.Harness[name] = mergeBuiltin(h, ok, b)
@@ -1094,6 +1184,9 @@ func mergeBuiltin(have Harness, ok bool, builtin Harness) Harness {
 	if h.LoginFix == "" {
 		h.LoginFix = builtin.LoginFix
 	}
+	if h.LoginCommand == nil {
+		h.LoginCommand = builtin.LoginCommand
+	}
 	if h.ProcessDir == "" {
 		h.ProcessDir = builtin.ProcessDir
 	}
@@ -1157,15 +1250,25 @@ func (f Forges) validate() []string {
 // Validate checks references and required fields.
 func (c *Config) Validate() error {
 	var errs []string
+	if _, err := c.Daemon.CloneDirOrDefault(); err != nil {
+		errs = append(errs, "daemon.clone_dir: "+err.Error())
+	}
 	if !editor.Valid(c.Editor.Name) {
 		errs = append(errs, fmt.Sprintf("editor.name: unknown editor %q (%s)", c.Editor.Name, strings.Join(editor.IDs(), ", ")))
+	}
+	if k := c.Daemon.KeyStore; k != "" && !slices.Contains(keystore.Settings, k) {
+		errs = append(errs, fmt.Sprintf("daemon.key_store: unknown key store %q (%s)", k, strings.Join(keystore.Settings, ", ")))
 	}
 	if c.Editor.Command != "" && (c.Editor.Name == "" || c.Editor.Name == editor.Auto) {
 		errs = append(errs, "editor.command needs an editor.name: the editor decides how a folder and a line are passed")
 	}
+	if !editor.ValidRemote(c.Editor.Remote) {
+		errs = append(errs, fmt.Sprintf("editor.remote: %q is neither an editor that can open files on another machine nor auto or off (%s)", c.Editor.Remote, strings.Join(editor.RemoteIDs(), ", ")))
+	}
 	for name, h := range c.Harness {
 		errs = append(errs, validateHarness(name, h)...)
 	}
+	errs = append(errs, c.Daemon.validateUploads()...)
 	errs = append(errs, c.Forge.validate()...)
 	errs = append(errs, c.Sidebar.validate()...)
 	for _, id := range c.ProjectIDs() {

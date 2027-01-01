@@ -356,9 +356,9 @@ struct MenuBarContent: View {
             item(LocalizedStringResource("Usage…", comment: "Menu bar"), symbol: "chart.bar", shortcut: AppCommand.command(.usage).shortcut?.display ?? "") { AppCommand.command(.usage).run(model) }
         }
         item(LocalizedStringResource("Open TUI in Terminal", comment: "Menu bar"), symbol: "terminal") {
-            DaemonService.openTUI(sulkyHome: model.settings.sulkyHome, external: model.settings.useExternalDaemon)
+            model.openTUI()
         }
-        item(LocalizedStringResource("Open Log", comment: "Menu bar"), symbol: "doc.text") { DaemonService.openLog(sulkyHome: model.settings.sulkyHome) }
+        item(LocalizedStringResource("Open Log", comment: "Menu bar"), symbol: "doc.text") { model.openLog() }
     }
 
     /// Daemon down: the reason, Restart Daemon, Open Log.
@@ -372,7 +372,7 @@ struct MenuBarContent: View {
         if !model.settings.useExternalDaemon {
             item(LocalizedStringResource("Restart Daemon", comment: "Menu bar"), symbol: "arrow.clockwise") { model.restartDaemon() }
         }
-        item(LocalizedStringResource("Open Log", comment: "Menu bar"), symbol: "doc.text") { DaemonService.openLog(sulkyHome: model.settings.sulkyHome) }
+        item(LocalizedStringResource("Open Log", comment: "Menu bar"), symbol: "doc.text") { model.openLog() }
     }
 
     private func item(_ title: LocalizedStringResource, symbol: String, shortcut: String = "", action: @escaping () -> Void) -> some View {

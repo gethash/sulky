@@ -152,6 +152,16 @@ The Timeline shows one file's history: the branch's commits that changed it (ren
 
 Revert, cherry-pick into a session and squashing agent commits before a pull request are planned, each behind a confirmation, and not built. Blame, bisect, interactive rebase and stash have no view of their own; Open in Editor covers them.
 
+### 16.2 A daemon on another machine
+
+One daemon on another machine, typically a headless Linux host, serves the CLI, the TUI and the app over an SSH socket forward; the daemon itself opens no port. The CLI and TUI take the forwarded socket with `--socket` or `SULKY_SOCKET`. The app keeps its own SSH connection: a control master that forwards nothing of the person's SSH configuration, signs in with keys or an SSH agent only, checks host keys as ssh does (an unknown key needs the person's trust in a sheet, a changed key stops it) and ends with the app. After a drop it reconnects on a backoff and asks the person only for what it cannot do itself (a refused key, a passphrase, a password).
+
+A client knows the daemon runs elsewhere when its socket was overridden and the daemon's app-specific machine id differs from its own; an unknown id counts as elsewhere. Then the client never hands the daemon a path of its own machine and never opens a daemon path itself.
+
+Files go to the daemon as content: pictures and text that fit the daemon's limits within the prompt, every other file (a folder as a tar) as an upload into the workspace's `.sulky/uploads` (`upload.*`; `[daemon] upload_max`, `upload_quota`, `upload_keep`), and the prompt names the uploaded path. Files of the daemon's machine come back through the API (`workspace.blob` for the workspace's files, `session.image` for an image a message names) into a read-only cache that the client clears with the connection: Quick Look, Save a Copy… and dragging out work on that copy. A file link in the transcript opens sulky's own file view or stays inert. New projects take folders on the host (`fs.dirs`, `project.inspect_path`) or a clone into `[daemon] clone_dir` (`project.clone`).
+
+Open in Editor starts an editor of the client's machine that opens the files over SSH, where the editor has a remote form (`[editor] remote`). Open in Browser and `localhost` links go through a port forward over the app's SSH connection; a port outside the workspace's block needs the person's yes. Terminals and the TUI opened from the app run its bundled `sulky` against the tunnel. The daemon's log is read through the API (`system.log`). On a Linux host API keys and tokens live in `systemd-creds` or, without it, a 0600 file. The app sets up and updates sulky on a Linux host over its SSH connection (a verified release into `~/.local/bin/sulky`, then `sulky install`; linger stays a command for the person to run); it never takes over a remote daemon. What is left is in the [open points](open-points.md).
+
 ## 17. Delivery status
 
 The daemon, CLI, TUI and native macOS app are implemented. Packaging exists for the app and for headless Linux. Signed public macOS releases have been published since v0.1.0, with the Homebrew tap and the Sparkle appcast in place. See [release verification](handtest.md#release).

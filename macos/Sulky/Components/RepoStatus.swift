@@ -210,7 +210,7 @@ struct RepoStatus: View {
             }
             .fixedSize()
             // Left out, not dimmed, without an editor; nothing under it moves.
-            if let name = model.editorAction.titleName {
+            if let name = model.editorAction.shownName {
                 Button { Task { await model.openInEditor(ref: row.ref) } } label: {
                     Text("Open in \(name)", comment: "Inspector")
                 }

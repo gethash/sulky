@@ -95,7 +95,15 @@ struct ResultAction {
     let settings: AppSettings
     let session: SessionModel
 
-    private(set) var connection: Connection = .connecting
+    private(set) var connection: Connection = .connecting {
+        didSet {
+            if oldValue == .connected, connection != .connected {
+                // The copies of the daemon's files go with the connection (board 611).
+                remoteFilesStorage?.connectionEnded()
+                connectionLost()
+            }
+        }
+    }
     private(set) var version: VersionResult?
     /// `system.check` of an external daemon: its host, OS and owner.
     private(set) var daemonSystem: SystemCheckResult?
@@ -104,8 +112,18 @@ struct ResultAction {
     var editorConfig: EditorConfig?
     /// The daemon predates `config.editor`: it opens VS Code by the old way.
     var editorLegacy = false
-    /// The forward to an external daemon over SSH.
+    /// The app's own ssh connection to an external daemon on another
+    /// machine; observable itself (its phase, the host key question).
     @ObservationIgnored let tunnel = SSHTunnel()
+    /// The daemon's ports forwarded over that connection (AppModel+Ports).
+    @ObservationIgnored var remotePorts = RemotePorts()
+    /// What `sulky editor argv --remote` says per `[editor] remote` choice
+    /// (`auto`, an editor's id): which editor on this Mac opens the files of
+    /// a daemon on another machine, or why none does (AppModel+Editor).
+    var remoteEditorProbes: [String: RemoteEditorCommand.Outcome] = [:]
+    /// Fetching files that live on the daemon's other machine, made on
+    /// first use (`remoteFiles`, board 611).
+    @ObservationIgnored var remoteFilesStorage: RemoteFileService?
     /// Registers the global hotkey again after Settings › Keyboard changed it.
     @ObservationIgnored var applyHotKey: (() -> Void)?
     /// The board. Replaced only when it changes in more than `rev` and the
@@ -161,6 +179,22 @@ struct ResultAction {
     var openUsageWindow: (() -> Void)?
     /// Opens sulky › About sulky (set by the app scene).
     var openAboutWindow: (() -> Void)?
+    /// The sulky version of a daemon that speaks another API ("0.4.0"),
+    /// once asked (`lookUpMismatchedDaemon`); nil otherwise.
+    var mismatchedDaemon: String?
+    /// The waits when a daemon on another machine went out of reach, for
+    /// the summary when it comes back (`ReconnectSummary`).
+    @ObservationIgnored var reconnectSummary: ReconnectSummary?
+    /// Opens the log window of a daemon on another machine (board 116; set
+    /// by the app scene).
+    var openLogWindow: (() -> Void)?
+    /// The sheet that sets up or updates sulky on the daemon's host (board
+    /// 117) and the scene's opener; see AppModel+HostSetup.
+    var hostSetup: HostSetupRunner?
+    var openHostSetupWindow: (() -> Void)?
+    /// A fresher `system.check` of the daemon than the one taken at connect
+    /// (Settings › Daemon's push check asks again).
+    func noteSystemCheck(_ system: SystemCheckResult) { daemonSystem = system }
     /// The gallery's Activity and Usage data: Activity's answers per
     /// project (a project without one did nothing in the range).
     var stagedActivity: [ProjectActivityResult]?
@@ -527,6 +561,8 @@ struct ResultAction {
     /// Brings the main window forward (set by the app scene).
     var openWindow: (() -> Void)?
     private var feedTask: Task<Void, Never>?
+    /// The socket the running feed dials.
+    @ObservationIgnored private var feedSocket: String?
     /// When the grace period began (`ConnectionGrace`): at each feed start
     /// and when a connection drops. A failed dial within it stays
     /// `.connecting`; the task turns it `.offline` once it ends.
@@ -539,6 +575,9 @@ struct ResultAction {
     /// the inbox again. Set in `handle`, consumed by the refresh task; a
     /// snapshot always fetches it regardless.
     @ObservationIgnored private var inboxDue = false
+    /// Who waits for `project.clone_progress` and `project.clone_done`
+    /// (`watchClones`).
+    @ObservationIgnored var cloneWatchers: [UUID: AsyncStream<CloneUpdate>.Continuation] = [:]
     private var refreshTask: Task<Void, Never>?
     private var resultTask: Task<Void, Never>?
 
@@ -621,7 +660,9 @@ struct ResultAction {
     // MARK: Connection
 
     /// Starts (or restarts, after a socket change) the live board feed; for
-    /// an external daemon over SSH the forward first.
+    /// an external daemon over SSH the tunnel first, and the feed only while
+    /// the tunnel is ready (`tunnelChanged`). A tunnel that already runs to
+    /// the same host and socket stays; Reconnect starts it afresh.
     func connect() {
         feedTask?.cancel()
         daemonSystem = nil
@@ -629,26 +670,78 @@ struct ResultAction {
         editorConfig = nil
         editorLegacy = false
         if settings.useExternalDaemon, !settings.sshHost.isEmpty {
-            connection = .connecting
-            let host = settings.sshHost, remote = settings.externalRemoteSocket.trimmingCharacters(in: .whitespaces)
-            feedTask = Task { [weak self] in
-                guard let self else { return }
-                if let error = await tunnel.ensure(host: host, remote: remote.isEmpty ? "~/.sulky/run/sulky.sock" : remote) {
-                    connection = .offline(error)
-                    return
-                }
-                guard !Task.isCancelled else { return }
+            tunnel.onChange = { [weak self] in self?.tunnelChanged() }
+            if tunnel.isReady, tunnel.host == settings.sshHost, tunnel.localSocket == settings.socketPath {
                 startFeed()
+                return
             }
+            stopFeed()
+            connection = .connecting
+            // A failure counts as connecting through the grace, as a dial does.
+            graceStart = AppClock.now
+            tunnel.connect(host: settings.sshHost, remote: settings.remoteSocket)
             return
         }
         tunnel.stop()
         startFeed()
     }
 
+    /// The Reconnect buttons: over SSH a fresh connection, its retries from
+    /// the first step; else the feed again.
+    func reconnect() {
+        guard settings.useExternalDaemon, !settings.sshHost.isEmpty else { return connect() }
+        feedTask?.cancel()
+        daemonSystem = nil
+        stopFeed()
+        tunnel.onChange = { [weak self] in self?.tunnelChanged() }
+        tunnel.connect(host: settings.sshHost, remote: settings.remoteSocket)
+    }
+
+    /// The tunnel's phase changed: the feed runs only while it is ready.
+    private func tunnelChanged() {
+        guard settings.useExternalDaemon, !settings.sshHost.isEmpty else { return }
+        defer { ambient.update() }
+        forwardsFollowTunnel()
+        switch tunnel.phase {
+        case .ready:
+            if feedSocket != settings.socketPath || feedTask == nil { startFeed() }
+        case .idle:
+            break
+        case .connecting:
+            // ssh asks about a host key: its sheet is on the main window.
+            if tunnel.hostKeyQuestion != nil { openWindow?() }
+            stopFeed()
+            // A drop keeps the last snapshot dimmed through the grace; an
+            // attempt after an offline state keeps saying so.
+            if connection == .connected { disconnected(String(localized: "reconnecting over ssh…", comment: "SSH tunnel")) }
+        case .waiting(let p, _), .paused(let p):
+            stopFeed()
+            disconnected(p.line)
+        case .needsYou(let p):
+            // Waiting would not change it: offline at once.
+            stopFeed()
+            graceTask?.cancel()
+            graceTask = nil
+            lastOfflineError = p.line
+            connection = .offline(p.line)
+        }
+    }
+
+    /// Ends the feed and its connection while the tunnel is down.
+    private func stopFeed() {
+        feedTask?.cancel()
+        feedTask = nil
+        feedSocket = nil
+        files.refsLease.disconnect()
+        session.detach()
+        let old = client
+        Task { await old.close() }
+    }
+
     private func startFeed() {
         feedTask?.cancel()
         let path = settings.socketPath
+        feedSocket = path
         files.refsLease.disconnect()
         let old = client
         Task { await old.close() }
@@ -674,6 +767,7 @@ struct ResultAction {
                 case .connected(let v):
                     version = v
                     connection = .connected
+                    tunnel.noteDaemonAnswered()
                     graceTask?.cancel()
                     graceTask = nil
                     notifier.flush()
@@ -682,7 +776,7 @@ struct ResultAction {
                     // must not wait for the checks.
                     let c = client
                     Task { [weak self] in
-                        let system = try? await c.call(SulkyMethods.systemCheck)
+                        let system = try? await c.call(SulkyMethods.systemCheck, SystemCheckParams())
                         self?.daemonSystem = system
                         self?.checkDaemonVersion(system)
                     }
@@ -691,6 +785,7 @@ struct ResultAction {
                     apply(st)
                     files.refsLease.connect(to: client)
                     await refreshInbox()
+                    summarizeReconnect()
                     // A resync or reconnect may have missed file or ref changes.
                     await refreshDiff()
                     for diff in diffModels.values where files.refsLease.hasHolder(diff.watchHolder) {
@@ -706,6 +801,10 @@ struct ResultAction {
                 case .disconnected(let error, _):
                     defer { ambient.update() }
                     if case .apiMismatch(let d, let a) = error {
+                        if connection != .mismatch(daemon: d, app: a) {
+                            mismatchedDaemon = nil
+                            lookUpMismatchedDaemon()
+                        }
                         connection = .mismatch(daemon: d, app: a)
                     } else {
                         disconnected(error.description)
@@ -742,6 +841,27 @@ struct ResultAction {
         }
     }
 
+    /// A daemon on another machine went out of reach: what waited then,
+    /// for the summary when it is back. Over ssh only: such a daemon
+    /// reaches this Mac through the app's claim alone.
+    private func connectionLost() {
+        guard settings.tunnel, reconnectSummary == nil else { return }
+        reconnectSummary = ReconnectSummary(since: AppClock.now, before: Set(needsYou.map(Self.waitKey)))
+    }
+
+    /// Back after more than a minute: one notification for what began to
+    /// wait meanwhile, "3 waiting on devbox"; nothing when nothing did.
+    private func summarizeReconnect() {
+        guard let summary = reconnectSummary else { return }
+        reconnectSummary = nil
+        guard settings.tunnel, let n = summary.waiting(now: needsYou.map(Self.waitKey), at: AppClock.now) else { return }
+        notifier.reconnected(host: remoteHost ?? settings.sshHost, waiting: n)
+    }
+
+    static func waitKey(_ e: InboxEntry) -> String {
+        ReconnectSummary.key(id: e.id, state: e.state, since: e.since)
+    }
+
     /// Stops the feeds and closes the connection (tests).
     func disconnect() {
         feedTask?.cancel()
@@ -752,6 +872,7 @@ struct ResultAction {
         planTickTask = nil
         session.detach()
         files.refsLease.disconnect()
+        remoteFilesStorage?.connectionEnded()
         let old = client
         Task { await old.close() }
     }
@@ -793,6 +914,11 @@ struct ResultAction {
         // (and on a snapshot); every other event leaves it to the next of
         // these or to the next snapshot.
         if Self.inboxEventTypes.contains(e.type) { inboxDue = true }
+        // A clone's progress is the sheet's; it must not refresh the board.
+        if let clone = CloneUpdate(e) {
+            publishClone(clone)
+            if case .progress = clone { return }
+        }
         switch e.type {
         case EventType.notification:
             if let n = try? e.decodeData(as: SulkyKit.Notification.self) { notifier.post(n) }

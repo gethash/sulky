@@ -37,7 +37,7 @@ Its mode `auto` also ran a deletion without asking; like every `auto` stop it ne
 Every session records and shows its billing mode:
 
 - `subscription`: your Claude (or ChatGPT, or Google) login. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and the harness's `key_env` (`OPENAI_API_KEY` for Codex, `GEMINI_API_KEY` for Antigravity) are never passed to such a session, and sulky warns if they are set.
-- `api_key`: sulky reads the key from the macOS keychain (`sulky harness key set <harness>`, from stdin) and passes it in `key_env` (default `ANTHROPIC_API_KEY`). A key set or removed with the command, or a login made in a harness's own tool, shows in Settings within 30 seconds; one set in Settings shows at once.
+- `api_key`: sulky reads the key from its key store, the macOS keychain or on Linux systemd-creds or a 0600 file ([`key_store`](../reference/configuration.md#daemon); `sulky harness key set <harness>`, from stdin) and passes it in `key_env` (default `ANTHROPIC_API_KEY`). A key set or removed with the command, or a login made in a harness's own tool, shows in Settings within 30 seconds; one set in Settings shows at once.
 - `provider`: the harness uses the providers configured in its own settings (OpenCode).
 
 Claude models in OpenCode need an API key; sulky warns otherwise.
@@ -89,19 +89,28 @@ An agent's proposal sends one as well, under the workspace of the agent that pro
   - `ws new`, `ws commit` and `ws push` run your repository's hooks and filters like plain git would.
 - **No silent API billing.** `ANTHROPIC_API_KEY` is never passed to a subscription session, and sulky warns if it is set. Without that rule, usage could be billed to the API without you noticing.
 - Claude models in OpenCode need an API key; sulky warns otherwise.
-- **Secrets.** API keys and forge tokens live only in the macOS keychain.
+- **Secrets.** API keys and forge tokens live only in the OS key store: the macOS keychain, or on Linux systemd-creds or a 0600 file ([sulky on Linux](linux.md#api-keys-and-forge-tokens)).
   - The values of an MCP server's `env` and `headers` (tokens) are replaced with `[redacted]` in the session's `events.jsonl` (`acp.RedactSecrets`, applied by the supervisor to `session/new`, `session/load`, `session/resume` and `session/fork` before the frame goes to the shim); the harness still gets the real values. Names stay, and so does everything else in the frame. A shim from before protocol 2 that is still running logs the frame as sent, so its log keeps the tokens in plain text; the log is readable only by your user.
   - `[harness.*] env` values are expanded with the daemon's environment, so do not copy secrets through them.
 - **Network.** sulky opens no network port. The API socket is guarded by its directory's permissions (only your user).
 
 ## Remote use
 
-To use sulky from another machine, forward the daemon's socket over SSH. The client finds the socket under `$SULKY_HOME/run/`, so forward it there:
+To use sulky from another machine, forward the daemon's socket over SSH and point the client at its local end: `--socket <path>`, else `SULKY_SOCKET`, else `$SULKY_HOME/run/sulky.sock`.
 
 ```bash
-mkdir -p /tmp/skr/run
-ssh -N -L /tmp/skr/run/sulky.sock:/Users/<you>/.sulky/run/sulky.sock <host> &
-SULKY_HOME=/tmp/skr sulky ui
+ssh -N -L /tmp/sk-devbox.sock:/home/<you>/.sulky/run/sulky.sock <host> &
+SULKY_SOCKET=/tmp/sk-devbox.sock sulky ui
+sulky --socket /tmp/sk-devbox.sock inbox
 ```
 
-Use the absolute path on the remote side; a `$HOME` there would be expanded by your local shell. A daemon on a Linux machine, and the macOS app's own SSH forward to it: [sulky on Linux](linux.md#access-over-ssh).
+Use the absolute path on the remote side; a `$HOME` there would be expanded by your local shell. The override is for clients only: the daemon, its shims, `sulky install` and the agents' own sulky tools always use their home's socket, and `sulky path --save` refuses an override, since it would store this machine's `PATH` in a daemon that may run elsewhere.
+
+With an overridden socket the client compares the daemon's machine id (`api.version`) with its own; a daemon that reports none counts as elsewhere. When it runs on another machine:
+
+- `sulky ws open` prints the path, the line and the editor's command line on that machine instead of opening anything here.
+- `--attach` sends a file's content, never its path: pictures (PNG, JPEG, GIF, WebP) up to 5 MB as sent, text up to 1 MB, 20 MB in one prompt; any other file, or a folder, stops the command with its reason before the prompt goes out.
+- `sulky ui` names the host in its first line, `o` prints where the files are, and attachments follow the same rule ([TUI guide](tui.md#a-daemon-on-another-machine)).
+- `sulky log [-n N] [-f]` reads the daemon's log through the socket, with secrets redacted.
+
+A daemon on a Linux machine, and the macOS app's own SSH connection to it: [sulky on Linux](linux.md#access-over-ssh).

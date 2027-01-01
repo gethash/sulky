@@ -145,17 +145,77 @@ const (
 
 // Requirements check: what a fresh machine still needs, for `sulky
 // doctor` and the app's first start.
-const MSystemCheck = "system.check" // no params; result SystemCheckResult
+const MSystemCheck = "system.check" // params SystemCheckParams (optional); result SystemCheckResult
+
+// SystemCheckParams: what the check does besides its usual items. Params
+// are optional; an older client sends none.
+type SystemCheckParams struct {
+	// Credentials also asks each project's origin whether git can reach it
+	// without a prompt (CredentialCheck). It talks to the network, so it
+	// runs only when asked, never on a client's refresh.
+	Credentials bool `json:"credentials,omitempty"`
+}
 
 type SystemCheckResult struct {
 	Daemon string `json:"daemon"` // version
 	API    int    `json:"api"`
 	Owner  string `json:"owner"` // who started the daemon: install | app | manual
 	// Where the daemon runs, for a client connected to a remote one.
-	Host  string      `json:"host"`
-	OS    string      `json:"os"`   // e.g. "macOS 26.2"
-	Arch  string      `json:"arch"` // e.g. arm64
-	Items []CheckItem `json:"items"`
+	Host string `json:"host"`
+	OS   string `json:"os"`   // e.g. "macOS 26.2"
+	Arch string `json:"arch"` // e.g. arm64
+	// MachineID is an app-specific hash of the daemon machine's id; a
+	// client compares it with its own to tell local from remote; empty
+	// when unknown.
+	MachineID string `json:"machine_id,omitempty"`
+	// Home is the daemon user's home directory on its machine.
+	Home string `json:"home,omitempty"`
+	// KeyStore says where this daemon keeps API keys and forge tokens;
+	// absent from older daemons.
+	KeyStore *KeyStoreInfo `json:"key_store,omitempty"`
+	// Credentials is the answer to SystemCheckParams.Credentials, one entry
+	// per git repository of each project; absent when not asked.
+	Credentials []CredentialCheck `json:"credentials,omitempty"`
+	Items       []CheckItem       `json:"items"`
+}
+
+// KeyStoreInfo is the store `[daemon] key_store` resolved to.
+type KeyStoreInfo struct {
+	// Kind is the store in use: keychain, systemd-creds or file.
+	Kind string `json:"kind"`
+	// Setting is `[daemon] key_store` as configured (auto when unset).
+	Setting string `json:"setting"`
+	// Path is the folder of the encrypted or plain files on the daemon's
+	// machine; absent for the keychain.
+	Path string `json:"path,omitempty"`
+	// Detail says why auto chose as it did, or why the configured store
+	// cannot be used (Error).
+	Detail string `json:"detail,omitempty"`
+	// Error is set when the configured store cannot be used here; no key
+	// can be stored or read until it is fixed.
+	Error string `json:"error,omitempty"`
+}
+
+// Push access states of a CredentialCheck.
+const (
+	CredentialOK          = "ok"
+	CredentialMissing     = "missing"     // no key, token or login for the remote
+	CredentialPassphrase  = "passphrase"  // an ssh key that needs a passphrase no agent holds
+	CredentialUnreachable = "unreachable" // no answer from the remote (or no such repository)
+	CredentialNoOrigin    = "no_origin"   // the repository has no remote "origin"
+)
+
+// CredentialCheck is the result of reading one repository's origin with
+// every prompt off (`git ls-remote`): whether a push would find its
+// credentials, found without sending anything.
+type CredentialCheck struct {
+	Project string `json:"project"`
+	Repo    string `json:"repo"`
+	// Remote is origin's URL without credentials; empty without an origin.
+	Remote string `json:"remote,omitempty"`
+	State  string `json:"state"`
+	// Detail is the line of git's error that says why, for a person.
+	Detail string `json:"detail,omitempty"`
 }
 
 // CheckItem is one requirement. Fix is a command to run or, failing that,
@@ -166,6 +226,52 @@ type CheckItem struct {
 	Status string `json:"status"` // ok | info | warn | error
 	Detail string `json:"detail,omitempty"`
 	Fix    string `json:"fix,omitempty"`
+}
+
+// Daemon log: the lines of the file the daemon writes with --log
+// ($SULKY_HOME/logs/sulky.log), for a client that cannot open it (one
+// connected to a daemon on another machine). Every line is redacted (token
+// shapes, values named for a key, token, secret or password) and cut at
+// 4 KiB, marked with "…". A daemon started without --log answers with an
+// error.
+const (
+	MSystemLog = "system.log" // params SystemLogParams; result SystemLogResult
+	// MSystemLogStop ends a follow. One that already ended (its
+	// connection closed, the daemon stopping) answers CodeNotFound.
+	MSystemLogStop = "system.log.stop" // params SystemLogStopParams; result {}
+)
+
+type SystemLogParams struct {
+	Lines int `json:"lines,omitempty"` // the last lines; 0: 200, at most 5000
+	// Follow: send the lines appended after these as system.log.lines
+	// notifications until system.log.stop or the connection ends.
+	Follow bool `json:"follow,omitempty"`
+}
+
+type SystemLogResult struct {
+	Path string `json:"path"` // the log on the daemon's machine
+	// Lines, oldest first. When the file holds fewer than asked, the
+	// generation before the last rotation (path + ".1") fills up.
+	Lines []string `json:"lines"`
+	// Truncated: older lines were left out to keep the answer under
+	// 1 MiB.
+	Truncated bool `json:"truncated,omitempty"`
+	// FollowID names the follow (with follow) in its notifications and
+	// for system.log.stop. The first notification can, rarely, arrive
+	// before this answer.
+	FollowID string `json:"follow_id,omitempty"`
+}
+
+type SystemLogStopParams struct {
+	FollowID string `json:"follow_id"`
+}
+
+// SystemLogLines is a system.log.lines notification: lines appended to
+// the log, oldest first, at most about 256 KiB together. A log that was
+// truncated or replaced is followed again from its start.
+type SystemLogLines struct {
+	FollowID string   `json:"follow_id"`
+	Lines    []string `json:"lines"`
 }
 
 // CheckItem statuses, in increasing severity.
@@ -207,6 +313,10 @@ type HarnessInfo struct {
 	// a file); LoginChecked says whether the harness names a place to look.
 	Login        string `json:"login,omitempty"`
 	LoginChecked bool   `json:"login_checked,omitempty"`
+	// LoginCommand is the command that logs the harness in, to run in a
+	// terminal on the daemon's machine (`ssh -t host <command>`); empty
+	// when sulky knows none for it.
+	LoginCommand []string `json:"login_command,omitempty"`
 	// LoginProvider names whom the harness's own login belongs to
 	// ("Claude", "ChatGPT"; config login_provider); empty when it can hold
 	// several providers' keys (OpenCode).
@@ -438,9 +548,10 @@ type ForgeAccount struct {
 
 // Notification methods.
 const (
-	NEvent          = "event"           // bus.Event
-	NTerminalOutput = "terminal.output" // TerminalOutput
-	NTerminalExit   = "terminal.exit"   // TerminalExit
+	NEvent          = "event"            // bus.Event
+	NTerminalOutput = "terminal.output"  // TerminalOutput
+	NTerminalExit   = "terminal.exit"    // TerminalExit
+	NSystemLogLines = "system.log.lines" // SystemLogLines
 )
 
 // WorkspaceRef addresses a workspace ("project/name" or "project" for main).
@@ -462,6 +573,11 @@ type WorkspaceOpenParams struct {
 	Path      string `json:"path,omitempty"` // relative to the repo
 	Line      int    `json:"line,omitempty"`
 	Editor    string `json:"editor,omitempty"` // an editor id (config.editor's found list) instead of the configured one
+	// Remote: the client opens the files itself with an editor of its own
+	// machine, over SSH (the daemon is on another machine). The daemon
+	// resolves no editor then (no Argv, no "no editor" answer) and writes
+	// the .code-workspace file of several repos, whatever its own editor.
+	Remote bool `json:"remote,omitempty"`
 }
 
 // WorkspaceOpenResult says what to open and, since the daemon knows which
@@ -474,8 +590,15 @@ type WorkspaceOpenResult struct {
 	// workspace with several repos (also written when no editor is
 	// found, for clients that open it themselves).
 	Target string `json:"target"`
-	File   string `json:"file,omitempty"` // absolute path of Path, when given
-	Line   int    `json:"line,omitempty"`
+	// Folders are the repos' worktrees (the workspace's folder for a
+	// single repo) and CodeWorkspace the generated .code-workspace file
+	// of several repos, empty when none was written (always written with
+	// Remote and several repos): what a client on another machine
+	// composes Target from, for the editor it opens with.
+	Folders       []string `json:"folders,omitempty"`
+	CodeWorkspace string   `json:"code_workspace,omitempty"`
+	File          string   `json:"file,omitempty"` // absolute path of Path, when given
+	Line          int      `json:"line,omitempty"`
 	// Argv is the whole command line, its first element the program.
 	Argv []string `json:"argv,omitempty"`
 	// Editor is the opened editor's name as a person reads it (VS Code).
@@ -730,6 +853,12 @@ type VersionResult struct {
 	// its start (the API serves meanwhile; those sessions answer that
 	// they are being reattached).
 	Recovering int `json:"recovering,omitempty"`
+	// MachineID is an app-specific hash of the daemon machine's id; a
+	// client compares it with its own to tell local from remote; empty
+	// when unknown.
+	MachineID string `json:"machine_id,omitempty"`
+	// Home is the daemon user's home directory on its machine.
+	Home string `json:"home,omitempty"`
 }
 
 // StatusResult is a board snapshot; follow up with subscribe and apply
@@ -1352,10 +1481,13 @@ type NotifyConfig struct {
 	// NtfyURL is shown without user info and query values, which may hold
 	// a token; the topic in the path is the secret ntfy relies on, and the
 	// person needs to see it. Send a whole new URL to change it.
-	NtfyURL     string          `json:"ntfy_url,omitempty"`
-	NtfyDetails bool            `json:"ntfy_details,omitempty"` // agent text and commands to ntfy too
-	MinInterval string          `json:"min_interval"`           // between two notifications of one session
-	Projects    map[string]bool `json:"projects"`               // project id → notify
+	NtfyURL     string `json:"ntfy_url,omitempty"`
+	NtfyDetails bool   `json:"ntfy_details,omitempty"` // agent text and commands to ntfy too
+	// NtfyTokenSet: the key store holds a bearer token for the ntfy server
+	// (NotifyPatch.NtfyToken). The token itself never comes back.
+	NtfyTokenSet bool            `json:"ntfy_token_set,omitempty"`
+	MinInterval  string          `json:"min_interval"` // between two notifications of one session
+	Projects     map[string]bool `json:"projects"`     // project id → notify
 	// Claimed: a client holds notify.claim, so Notification Center is left
 	// to it (ntfy is not).
 	Claimed bool `json:"claimed,omitempty"`
@@ -1364,9 +1496,13 @@ type NotifyConfig struct {
 // NotifyPatch changes what it names: nil stays, an empty string removes
 // the key (back to its default). Projects changes only the projects given.
 type NotifyPatch struct {
-	MacOS       *bool           `json:"macos,omitempty"`
-	NtfyURL     *string         `json:"ntfy_url,omitempty"`
-	NtfyDetails *bool           `json:"ntfy_details,omitempty"`
+	MacOS       *bool   `json:"macos,omitempty"`
+	NtfyURL     *string `json:"ntfy_url,omitempty"`
+	NtfyDetails *bool   `json:"ntfy_details,omitempty"`
+	// NtfyToken is write-only: a bearer token for a private ntfy server,
+	// stored in the daemon's key store (never config.toml) and sent as
+	// `Authorization: Bearer`. An empty string removes it.
+	NtfyToken   *string         `json:"ntfy_token,omitempty"`
 	MinInterval *string         `json:"min_interval,omitempty"`
 	Projects    map[string]bool `json:"projects,omitempty"`
 }
@@ -1397,7 +1533,14 @@ type DaemonConfig struct {
 	ConflictCheck string `json:"conflict_check"` // how often the git check runs; "0": only after turns
 	PortRange     []int  `json:"port_range"`     // [from, to], inclusive
 	PortBlock     int    `json:"port_block"`     // ports per workspace
-	Note          string `json:"note,omitempty"`
+	// KeyStore is `[daemon] key_store`: auto, keychain, systemd-creds or
+	// file. Where it resolves to is in system.check's key_store.
+	KeyStore string `json:"key_store,omitempty"`
+	// CloneDir is `[daemon] clone_dir` as written, or ~/src: where
+	// project.clone puts a clone without a target (a leading ~ is the
+	// daemon user's home).
+	CloneDir string `json:"clone_dir,omitempty"`
+	Note     string `json:"note,omitempty"`
 	// ConfigFile is the daemon's config.toml (on the daemon's machine), to
 	// open in an editor.
 	ConfigFile string `json:"config_file"`
@@ -1410,6 +1553,8 @@ type DaemonPatch struct {
 	ConflictCheck *string `json:"conflict_check,omitempty"`
 	PortRange     *[]int  `json:"port_range,omitempty"` // two numbers; empty: default
 	PortBlock     *int    `json:"port_block,omitempty"` // 0: default
+	KeyStore      *string `json:"key_store,omitempty"`  // auto, keychain, systemd-creds, file; "": auto
+	CloneDir      *string `json:"clone_dir,omitempty"`  // absolute or ~/…; "": ~/src
 }
 
 // ---- the editor ([editor]) ----
@@ -1419,6 +1564,9 @@ type EditorInfo struct {
 	ID   string `json:"id"`             // what [editor] name says: vscode, zed, …
 	Name string `json:"name"`           // VS Code, Zed, …
 	Path string `json:"path,omitempty"` // its command, or its app when it has none here
+	// Remote: it can open files on another machine over SSH (a value of
+	// [editor] remote); set in Known only.
+	Remote bool `json:"remote,omitempty"`
 }
 
 // EditorConfig is [editor] with what the daemon found. Editors are looked
@@ -1427,6 +1575,10 @@ type EditorInfo struct {
 type EditorConfig struct {
 	Name    string `json:"name"`              // auto, or an editor id
 	Command string `json:"command,omitempty"` // replaces the editor's own command
+	// Remote is [editor] remote: auto, off, or the id of the editor that
+	// opens files of a daemon on another machine. Clients on that other
+	// machine read it and look for the editor there; the daemon never uses it.
+	Remote string `json:"remote"`
 	// NameLabel is the name of the configured editor as a person reads it;
 	// empty for auto.
 	NameLabel string `json:"name_label,omitempty"`
@@ -1446,6 +1598,7 @@ type EditorConfig struct {
 type EditorPatch struct {
 	Name    *string `json:"name,omitempty"`
 	Command *string `json:"command,omitempty"`
+	Remote  *string `json:"remote,omitempty"`
 }
 
 // ---- previews and sums (priority 3 of the app's gap list) ----

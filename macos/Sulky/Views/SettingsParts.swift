@@ -147,33 +147,168 @@ struct SecretSheet: View {
     }
 }
 
-/// A folder typed as a path: with an external daemon the repos live on
-/// its host, where no open panel reaches. The daemon expands “~” and says
-/// whether the path is a git repository.
+/// A folder typed as a path: with a daemon on another machine the repos
+/// live on its host, where no open panel reaches. The daemon expands “~”
+/// and reads the folder; as one types, the host's own folders complete
+/// below the field (`fs.dirs`, board 522): each with its repository label
+/// and branch, ↑↓ choose, Tab completes, ↩ adds. Names only, never contents.
 struct TypedPathField: View {
-    let add: (String) -> Void
+    @Environment(AppModel.self) private var model
+    /// Adds the path; the refusal (it is no folder there) stays under the
+    /// field with what was typed.
+    let add: (String) async -> String?
     @State private var path = ""
+    @State private var completion = PathCompletion()
+    @State private var note: String?
+    @State private var asking: Task<Void, Never>?
 
-    var body: some View {
-        HStack(spacing: Space.s2) {
-            TextField(text: $path, prompt: Text(verbatim: "~/code/shop-web")) {
-                Text("Path on the daemon's host", comment: "A repo folder typed for an external daemon")
-            }
-            .labelsHidden()
-            .textFieldStyle(.roundedBorder)
-            .font(.style(.code))
-            .onSubmit(submit)
-            Button(action: submit) { Text("Add", comment: "Add a typed repo path") }
-                .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-        .help(Text("Path on the daemon's host", comment: "A repo folder typed for an external daemon"))
+    init(add: @escaping (String) -> Void) {
+        self.add = { add($0); return nil }
     }
 
-    private func submit() {
-        let p = path.trimmingCharacters(in: .whitespaces)
+    init(checked add: @escaping (String) async -> String?) {
+        self.add = add
+    }
+
+    /// The field as the gallery shows it: typed text and the list it got.
+    init(staged path: String, completion: PathCompletion, note: String? = nil) {
+        add = { _ in nil }
+        _path = State(initialValue: path)
+        _completion = State(initialValue: completion)
+        _note = State(initialValue: note)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Space.s2) {
+                TextField(text: $path, prompt: Text(verbatim: "~/code/shop-web")) {
+                    Text("Path on the daemon's host", comment: "A repo folder typed for an external daemon")
+                }
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.style(.code))
+                .onSubmit { Task { await submit() } }
+                .onChange(of: path) { typed($1) }
+                .onKeyPress(.downArrow) { arrow { completion.moveDown() } }
+                .onKeyPress(.upArrow) { arrow { completion.moveUp() } }
+                .onKeyPress(.tab) {
+                    guard let next = completion.tabCompletion else { return .ignored }
+                    path = next
+                    return .handled
+                }
+                .accessibilityIdentifier("typedPath.field")
+                Button { Task { await submit() } } label: { Text("Add", comment: "Add a typed repo path") }
+                    .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .help(Text("Path on the daemon's host", comment: "A repo folder typed for an external daemon"))
+            if completion.isShown { list }
+            if let note {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                    Dot(color: Palette.red).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                    Text(verbatim: note).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.style(.meta))
+            }
+        }
+    }
+
+    /// The host's folders below the field: the chosen row in the selected
+    /// fill, the typed part of each name in the medium weight, and a foot
+    /// line with the keys.
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(completion.rows.prefix(Self.visibleRows).enumerated()), id: \.element.id) { index, row in
+                    HStack(spacing: Space.s2) {
+                        Image(systemName: "folder").foregroundStyle(Palette.dim)
+                        Self.rowText(row).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: Space.s2)
+                        Text(verbatim: Self.labelText(row.label)).font(.style(.meta)).foregroundStyle(Palette.dim)
+                    }
+                    .padding(.horizontal, Space.s2)
+                    .frame(height: 24)
+                    .background(index == completion.selected ? Palette.fill2 : Color.clear, in: RoundedRectangle(cornerRadius: Radius.key))
+                    .contentShape(Rectangle())
+                    .onTapGesture { path = row.completed }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(index == completion.selected ? .isSelected : [])
+                }
+            }
+            .padding(Space.s1)
+            Text(foot).font(.style(.meta)).foregroundStyle(Palette.dim)
+                .padding(.horizontal, Space.s3).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.row))
+        .overlay(RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Palette.lineStrong, lineWidth: 0.5))
+    }
+
+    private static let visibleRows = 6
+
+    private var foot: String {
+        let more = completion.rows.count > Self.visibleRows || completion.truncated
+        let keys = String(localized: "↑↓ choose · Tab completes · ↩ adds", comment: "New Project: the path list's keys")
+        let from = String(localized: "from \(model.hostWord)", comment: "New Project: the path list's foot, the machine the folders are read on")
+        let tail = more ? " · " + String(localized: "type more to narrow", comment: "New Project: the path list shows only the first folders") : ""
+        return "\(from) · \(keys)\(tail)"
+    }
+
+    /// The typed part of a row's name carries the weight.
+    private static func rowText(_ row: PathCompletion.Row) -> Text {
+        let parent = String(row.display.dropLast(row.name.count))
+        let typed = String(row.name.prefix(row.matched))
+        let rest = String(row.name.dropFirst(row.matched))
+        let code = Font.style(.code)
+        return TextRuns()
+            .adding(parent, Palette.dim, font: code)
+            .adding(typed, Palette.ink, font: code.weight(.semibold))
+            .adding(rest, Palette.ink, font: code)
+            .text
+    }
+
+    /// “git · main”, “git · detached”, “no git”: as `fs.dirs` read the folder.
+    static func labelText(_ label: RepoLabel) -> String {
+        switch label {
+        case .noGit: String(localized: "no git", comment: "New Project: a folder in the path list that is no git repository")
+        case .noCommits: String(localized: "git · no commits yet", comment: "New Project: a git repository whose HEAD has no commit")
+        case .detached: String(localized: "git · detached", comment: "New Project: a git repository whose HEAD is a commit")
+        case .git(let branch): branch.isEmpty ? "git" : "git · \(branch)"
+        }
+    }
+
+    private func arrow(_ move: () -> Void) -> KeyPress.Result {
+        guard completion.isShown else { return .ignored }
+        move()
+        return .handled
+    }
+
+    /// Debounced, and the newest question's answer wins: an earlier one is
+    /// cancelled, and one that comes late is dropped by the list itself.
+    private func typed(_ text: String) {
+        completion.typing(text)
+        note = nil
+        asking?.cancel()
+        guard PathCompletion.wantsCompletion(text), !AppRuntime.isTesting else { return }
+        let question = text.trimmingCharacters(in: .whitespaces)
+        asking = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let answer = await model.completions(for: question), !Task.isCancelled else { return }
+            completion.update(typed: question, result: answer)
+        }
+    }
+
+    private func submit() async {
+        // The answer for what was typed decides what ↩ adds.
+        await asking?.value
+        let p = completion.submission.trimmingCharacters(in: .whitespaces)
         guard !p.isEmpty else { return }
-        add(p)
+        if let refusal = await add(p) {
+            note = refusal
+            return
+        }
         path = ""
+        completion.clear()
+        note = nil
     }
 }
 

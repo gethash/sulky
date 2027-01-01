@@ -53,6 +53,8 @@ Whether the files sidebar is open and how wide it is are remembered per window (
 
 At launch the middle shows the sulky wordmark with its cursor blinking until the daemon answers; the sidebar's foot says “connecting to the daemon…” beside a grey ring. Only when the daemon has not answered for 10 seconds does the window say “Daemon not reachable” and offer Restart Daemon; it keeps retrying every 2 seconds. The same 10 seconds apply after Restart Daemon and when a connection drops, then the window keeps what it showed, dimmed, instead of the wordmark. A daemon that speaks another API version is named at once.
 
+With a daemon on another machine ([Settings › Daemon](#settings--daemon)) the offline pane names what failed (“devbox refused the key”, “The host key of devbox changed”), ssh's last line, the next try (“next try in 5 s – your agents keep running on devbox”) and Reconnect. When it stays offline for more than 60 seconds while agents wait there, one notification says so (“2 waiting on devbox”).
+
 ### Sidebar
 
 Needs you, then the project tree. A click on a row selects it and gives the list the keys: → unfolds a project, ← folds it (Space does both while single-key shortcuts are on), ← on a workspace selects its project; a click or ↩ on a project opens its folder, and ↑↓ skip a folder that has no row. Folding is remembered per project and moves the selection off a workspace it hides. Searching lists the workspaces whose title or short name matches, also in folded projects.
@@ -76,7 +78,7 @@ The title and its project, and a row of chips, each only when it has something t
 - **Branch**: the branch and its files; “· overlaps” with a yellow dot when another workspace changes the same files; “· shared with …” when others work in the same folder (the tooltip says a direct workspace works directly in the project folder; a project folder without git says “direct · shared with …”). A click opens Changes, where the branch, Commit…, Push, Fetch and Open in `<editor>` are.
 - **PR**: the pull request's number and state (“PR #57 draft”, open, merged, closed); a click opens Changes, where its checks are. An agent's proposal is a card above the composer.
 - **Plan**: “Plan 14:01” for a written plan, “Plan to approve”, “Plan approved 11:18”, “Plan sent back 11:20”, “Plan closed 11:20”; a click reads it.
-- **Run**: the dev server and its port, also before its first start (“run :10040” with a green dot while it runs, a ring while it is stopped, a red dot and “exited 1” after an error): Start, Stop, Restart, the page.
+- **Run**: the dev server and its port, also before its first start (“run :10040” with a green dot while it runs, a ring while it is stopped, a red dot and “exited 1” after an error): Start, Stop, Restart, the page. With a daemon on another machine Open in Browser forwards the workspace's whole port block to this Mac through the app's ssh connection (see [Ports on another machine](#ports-on-another-machine)).
 - **Subagents** (`v`, Workspace › Show Subagents).
 - **Started**, the last chip of a workspace whose agent started or proposed others ([agents that start workspaces](workspaces.md#agents-that-start-workspaces)): “Started 3 · 1 waits for you” (“Started none yet · 3 proposed” before the first). Its popover, the Started list, has a row per workspace (dot, title, state and age; agent · model · stop · API key $ · branch ↑ · pull request, the stop named only when it is not Ask; its ask or the first lines of its last answer) and a row per proposal that waits for you; ↑↓ move, ↩ opens, Esc closes.
 - **Started by** in a workspace an agent started: “Started by `<title>`”, a click opens that workspace (⌘[ comes back). When it branched from the planner's branch, the Branch chip adds “· from `<branch>`”.
@@ -101,7 +103,7 @@ With Reduce Motion the display is lit and still, one word plainly fades into the
 
 The agent's words show their Markdown as such, in a column at most 660 pt wide: headings, lists (nested ones too, task lists with a box that shows whether the task is done), quotes, rules, links (a click opens one, ⌘-click copies it), tables (a wide one scrolls sideways) and fenced code as a block with its language and a Copy button (for VoiceOver: the action Copy Code).
 
-An image with an absolute path shows as a thumbnail with its path and size (a click opens Quick Look); a remote image shows as a chip with its host and loads only when you click it; raw HTML stays text. A finished turn, the latest too, folds its work into one row (“Worked 1m 40s · 4 reads · 2 edits +18 −4 · 2 commands”): a click, ↩ or → opens it, ← closes it; the last answer, a failure, a call that waits and a subagent still running stay visible, and a search hit inside opens the fold.
+An image with an absolute path shows as a thumbnail with its path and size (a click opens Quick Look); a remote image shows as a chip with its host and loads only when you click it; raw HTML stays text. With a daemon on another machine the app never reads a path of that machine here: an image the message names loads through the daemon (`workspace.blob` inside a repo, `session.image` elsewhere, up to 10 MB) with “from devbox” under it, a link to a file inside a workspace's repo opens it in sulky's file tab, an image link outside the repos offers Download…, and any other path stays inert, with a tooltip that says where it is. A finished turn, the latest too, folds its work into one row (“Worked 1m 40s · 4 reads · 2 edits +18 −4 · 2 commands”): a click, ↩ or → opens it, ← closes it; the last answer, a failure, a call that waits and a subagent still running stay visible, and a search hit inside opens the fold.
 
 #### Edits and changed files
 
@@ -261,7 +263,7 @@ Queued prompts show as a list above the composer: drag to reorder, ⌫ or ✕ re
 
 ### Files and text
 
-⌘V pastes an image, files can be dropped anywhere on a workspace, and each chip says how the file goes to the agent (a link, the image, or its text embedded). A paste over 12 lines or 1,000 characters becomes a chip and is sent in full. ⌥⌘E edits the draft as a Markdown file in the app your Mac opens such files with (not `$EDITOR`, and not the editor of Open in Editor) and takes it back on save; ⇧⌘D dictates on the Mac (no audio leaves it).
+⌘V pastes an image, files can be dropped anywhere on a workspace, and each chip says how the file goes to the agent (a link, the image, or its text embedded). With a daemon on another machine nothing goes as a path of this Mac: pictures (TIFF and HEIC become PNG) up to 5 MB and text up to 1 MB go as content, 20 MB in one prompt; every other file, and one that would tip the total, uploads into the workspace's `.sulky/uploads` as soon as it is attached (a thin bar and “2.1 of 8.4 MB” on the chip, × stops it; a folder goes as one `.tar`, “folder · 120 files · 4.3 of 12 MB as .tar”, with a note to unpack it), and the prompt names the uploaded path. A line above the composer sums them (“Uploading 3 files to devbox · 12.8 of 27.6 MB”). ↩ while uploads run holds the message (“Sends when uploads finish”; Esc takes it back) and sends it with the last one. A failed upload (Retry continues where the daemon holds the file) and a refused file (over `[daemon] upload_max`, over the quota) keep Send off until you retry or remove them. The New Workspace composer cannot upload yet, since the workspace has no folder before it starts: such a file is refused there with “attach it once the workspace exists”. A paste over 12 lines or 1,000 characters becomes a chip and is sent in full. ⌥⌘E edits the draft as a Markdown file in the app your Mac opens such files with (not `$EDITOR`, and not the editor of Open in Editor) and takes it back on save; ⇧⌘D dictates on the Mac (no audio leaves it).
 
 ### Mode
 
@@ -389,7 +391,7 @@ The eye marks files in the agent’s context, including files the agent only edi
 
 ### Keyboard
 
-Changes and Agent are one keyboard list: ↑↓ move, ↩ or a click opens a preview tab, a double click keeps it, ⌥↩ adds the file to the prompt, Space shows the file in Quick Look (Space again closes it; not with a daemon on another Mac), Esc returns to Chat. In the tree, folders that hold nothing else but one folder share a row (`src/cart`); a folder offers Show Ignored Files, Copy Path (⌥⌘C) and Reveal in Finder.
+Changes and Agent are one keyboard list: ↑↓ move, ↩ or a click opens a preview tab, a double click keeps it, ⌥↩ adds the file to the prompt, Space shows the file in Quick Look (Space again closes it; with a daemon on another machine Quick Look, Reveal in Finder and dragging files out are off, since the files are there), Esc returns to Chat. In the tree, folders that hold nothing else but one folder share a row (`src/cart`); a folder offers Show Ignored Files, Copy Path (⌥⌘C) and Reveal in Finder.
 
 ### A stale file
 
@@ -529,7 +531,7 @@ The drawer (⌃`) shows the terminal itself, and the strip becomes its tab row. 
 
 ### Open in Terminal
 
-Open in Terminal (⌃⌘T) attaches Terminal.app to the daemon's terminals (`sulky ws term`); `r` or ⌃⌘R starts and stops the dev server (the Run chip has the same).
+Open in Terminal (⌃⌘T) attaches Terminal.app to the daemon's terminals (`sulky ws term`); `r` or ⌃⌘R starts and stops the dev server (the Run chip has the same). With a daemon on another machine it runs the app's own `sulky` on this Mac against the SSH connection (`SULKY_SOCKET`), as does Help › Open TUI in Terminal; such a terminal loses its daemon when the app quits.
 
 ## Usage, notifications and settings
 
@@ -557,7 +559,14 @@ A token the daemon takes from its environment or, for GitHub, from the GitHub CL
 
 ### Settings › Daemon
 
-Settings › Daemon names the daemon's `config.toml` (Show in Finder for the bundled daemon) and also connects to a daemon on another machine: with a host set, the app runs `ssh -N -L` to its socket and every title bar says “on `<host>`”; Open in Editor is off then, since the files are on that machine (terminals open via ssh).
+Settings › Daemon names the daemon's `config.toml` (Show in Finder for the bundled daemon) and also connects to a daemon on another machine: turn on “Use an external daemon”, enter the host (anything `ssh` accepts) and the remote socket (default `~/.sulky/run/sulky.sock`). The app then keeps an SSH connection of its own, keys or your ssh agent only, and every title bar says “on `<host>`”; what it runs and what the host needs is in [sulky on Linux](linux.md#the-macos-app). The Status row shows ssh's last line while it is not connected, the next try and Reconnect.
+
+- **Host keys.** An unknown host key opens a sheet with ssh's fingerprint, Cancel as its default (compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host, then Trust and Connect). A changed key is a hard stop: the app does not connect and offers nothing to accept.
+- **Keys.** A refused key, a key that needs its passphrase or PIN, or a host that asks for a password stops the tries with a hint (“put the key in your ssh agent, then Reconnect”); a security key shows a panel to touch it.
+- **Reconnecting** waits 1, 2, 5, 10, then 30 seconds, and after sleep or a network change checks the connection before it starts a new one. Quitting the app ends the connection; so does a killed app.
+- **Files of the host.** Space, the preview's Fetch and Preview, and dragging a file to the Finder fetch it into a read-only copy on this Mac (a panel with its progress after 250 ms; the copies live under `~/Library/Caches/<bundle id>/remote/`, at most 500 MB, and go when the connection ends); Save a Copy… replaces Reveal in Finder. Attachments go as content or as uploads (see [Files and text](#files-and-text)). New Project completes folders from the host as you type and clones from a URL into `[daemon] clone_dir` (default `~/src`), with git's progress and Cancel Clone. Open in Editor opens them in an editor here over ssh ([below](#open-in-editor)), and Open in Browser goes through a port forward ([below](#ports-on-another-machine)).
+- **Setting up and updating.** Set up <host>… (with no sulky answering on the host) and Update sulky on <host>… (with another API version) download the release for the host's architecture on this Mac, check it against `SHA256SUMS`, copy it to `~/.local/bin/sulky` on the host without sudo and run `sulky install` there through the login shell; if the user's systemd instance lingers off, the last step shows the `sudo loginctl enable-linger` command to run yourself. The app never takes over a daemon on another machine. Settings › Daemon then shows the host's sulky, its service, its key store and a Check of git push per project.
+- **Open Log** shows the daemon's log in a window of its own (`system.log`, secrets redacted), following new lines.
 
 ### Open in Editor
 
@@ -565,11 +574,21 @@ The label carries the editor's name (“Open in Zed”, ⌘O, in the Workspace m
 
 Settings › Daemon has an Editor row beside PATH: Automatic or a pick of the editors found, “found: /usr/local/bin/code” below it, “not found” beside a configured editor that is not installed, and “No editor found – install one, or check PATH” when there is none. The editor opens at the file and line; a workspace with several repos opens as one window where the editor can.
 
+With a daemon on another machine the editor is one on this Mac that opens the files over ssh (the VS Code family, Grok Build, Windsurf and Zed can; JetBrains IDEs, VSCodium, Sublime Text, TextMate and Xcode cannot). The item reads “Open in VS Code on devbox”, and the Editor row of Settings › Daemon becomes “Editor on devbox”: Automatic (the first of those found on this Mac), the editors that open files on devbox, the ones that cannot with their reasons, and Off (`[editor] remote` in `config.toml`). The app asks its bundled `sulky` which editor and command (`sulky editor argv --remote`), the daemon only says what to open (`workspace.open` with `remote`). The terminals and the TUI the app opens for such a daemon know the host (`SULKY_SSH_HOST`), so `o` in the TUI and `sulky ws open` do the same.
+
+### Ports on another machine
+
+With a daemon on another machine `localhost` in a dev server's page is not this Mac. Open in Browser asks the app's ssh connection for forwards of the workspace's whole block of ports (`[daemon] port_block`, from the workspace's port base) on first use, each bound to `127.0.0.1` on a free port of this Mac, and opens the local one. The Run chip's tooltip and the popover's Port row read “10040 → localhost:52011”, the host's port first. The forwards last as long as the connection: they end with it and are made again on the next use after a reconnect. A link to `http://localhost:<port>` in the transcript uses the same forward without asking when the port is in the block; another port asks once per port and connection in a sheet (“Forward port 5173 from devbox?”), and nothing else on the host becomes reachable.
+
+### Hand Off on another machine
+
+The resume command of a handed-off session runs on the host, so the card shows `ssh -t <host> …` with the resume command inside `bash -lc` (a login shell, which has `claude` or `codex` on its PATH), to run from a terminal on this Mac, and Copy copies that line.
+
 The sidebar's rows follow System Settings › Appearance › Sidebar icon size, as Finder's and Mail's do: Small makes them compact (one-line rows 24 instead of 28 pt, two-line rows 38 instead of 44).
 
 ### First start
 
-The first start opens a welcome window that registers the daemon, saves your shell's PATH, links the command-line tool, asks for notifications and checks the machine. Quitting the app leaves the daemon running (⌥⌘Q stops it too).
+The first start opens a welcome window that registers the daemon, saves your shell's PATH, links the command-line tool, asks for notifications and checks the machine. Saving PATH is only offered for a daemon on this Mac. Quitting the app leaves the daemon running (⌥⌘Q stops it too).
 
 ## Keys
 

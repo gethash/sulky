@@ -64,6 +64,7 @@ func newRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.PersistentFlags().StringVar(&socketFlag, "socket", "", "the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward")
 	root.AddGroup(
 		&cobra.Group{ID: groupAttention, Title: "Inbox and overview:"},
 		&cobra.Group{ID: groupWorkspace, Title: "Workspaces:"},
@@ -92,8 +93,9 @@ func newRoot() *cobra.Command {
 	add(groupSession, sessionCmd(), searchCmd())
 	add(groupProject, projectCmd(), policyCmd())
 	add(groupAccounts, harnessCmd(), forgeCmd())
-	add(groupSetup, installCmd(), uninstallCmd(), doctorCmd(), pathCmd(), notifyCmd(), daemonCmd())
-	root.AddCommand(shimCmd(), tshimCmd(), mcpCmd()) // hidden: the daemon starts them
+	add(groupSetup, installCmd(), uninstallCmd(), doctorCmd(), logCmd(), pathCmd(), notifyCmd(), daemonCmd())
+	root.AddCommand(shimCmd(), tshimCmd(), mcpCmd())             // hidden: the daemon starts them
+	root.AddCommand(sshGuardCmd(), sshAskpassCmd(), editorCmd()) // hidden: the Mac app runs them
 	refuseUnknownSubcommands(root)
 	// A group runs only to show its help (refuseUnknownSubcommands), so
 	// its usage leaves out the line that would offer it as a command.
@@ -273,6 +275,7 @@ func daemonCmd() *cobra.Command {
 			"`sulky install` runs the daemon as a launchd agent (macOS) or systemd user unit (Linux) instead."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts := daemon.Options{Layout: layout()}
 			if logFile {
 				l := layout()
 				if err := l.Ensure(); err != nil {
@@ -281,6 +284,7 @@ func daemonCmd() *cobra.Command {
 				if err := logToFile(l.DaemonLog()); err != nil {
 					return err
 				}
+				opts.LogFile = l.DaemonLog()
 			}
 			lvl := slog.LevelInfo
 			if debug {
@@ -289,7 +293,8 @@ func daemonCmd() *cobra.Command {
 			log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return daemon.Run(ctx, daemon.Options{Layout: layout(), Log: log})
+			opts.Log = log
+			return daemon.Run(ctx, opts)
 		},
 	}
 	c.Flags().BoolVar(&debug, "debug", false, "log at debug level")
@@ -330,7 +335,7 @@ func mcpCmd() *cobra.Command {
 			if maxWait < 0 {
 				return fmt.Errorf("--max-wait must not be negative")
 			}
-			s := &agentmcp.Server{Session: session, NoCommit: noCommit, NoGit: noGit, Orchestrate: orchestrate, WaitCap: maxWait, Call: call, Version: version}
+			s := &agentmcp.Server{Session: session, NoCommit: noCommit, NoGit: noGit, Orchestrate: orchestrate, WaitCap: maxWait, Call: localCall, Version: version}
 			return s.Serve(os.Stdin, os.Stdout)
 		},
 	}
@@ -354,9 +359,19 @@ func shimCmd() *cobra.Command {
 	}
 }
 
-// client connects to the daemon.
+// socketFlag is --socket: the daemon socket clients connect to. Empty means
+// $SULKY_SOCKET, else the layout's socket.
+var socketFlag string
+
+// client connects to the daemon: --socket, else $SULKY_SOCKET, else the
+// layout's socket.
 func client() (*api.Client, error) {
-	return api.Dial(layout().APISocket())
+	socket, _, err := paths.ResolveSocket(socketFlag, os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sulky:", err)
+		os.Exit(1)
+	}
+	return api.Dial(socket)
 }
 
 func call(method string, params, result any) error {
@@ -365,12 +380,33 @@ func call(method string, params, result any) error {
 		return err
 	}
 	defer c.Close()
+	return callOn(c, method, params, result)
+}
+
+// localCall is call on the layout's socket, never --socket or
+// SULKY_SOCKET: for the hidden commands the daemon itself starts (the
+// agents' MCP server), which always talk to their own daemon.
+func localCall(method string, params, result any) error {
+	c, err := api.Dial(layout().APISocket())
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return callOn(c, method, params, result)
+}
+
+// callOn calls method on an open client.
+func callOn(c *api.Client, method string, params, result any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	err = c.Call(ctx, method, params, result)
+	return olderDaemon(method, c.Call(ctx, method, params, result))
+}
+
+// olderDaemon says what "method not found" means: after an update the
+// running daemon may still be the old binary.
+func olderDaemon(method string, err error) error {
 	var ae *api.Error
 	if errors.As(err, &ae) && ae.Code == acp.CodeMethodNotFound {
-		// After an update the running daemon may still be the old binary.
 		return fmt.Errorf("the daemon does not know %s: it is older than this sulky – restart it (sulky install, or quit and reopen the app)", method)
 	}
 	return err

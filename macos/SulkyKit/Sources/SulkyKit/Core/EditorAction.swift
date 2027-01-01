@@ -12,17 +12,33 @@ public struct EditorAction: Equatable, Sendable {
     /// The editor's name as the daemon returns it (“Zed”, “GoLand”); empty
     /// when none resolves.
     public let name: String
+    /// The daemon's machine, when the editor runs here and opens its files
+    /// over ssh (board 523): the title then reads “VS Code on devbox”.
+    public let onHost: String?
 
     /// - config: `config.editor`, nil until it arrived or when the call failed.
     /// - legacy: the daemon is older than the setting (no `config.editor`):
     ///   it only knows VS Code, which `workspace.open` opens by the old way.
-    /// - remote: the daemon runs on another machine, so an editor on this
-    ///   Mac cannot open its files.
-    public init(config: EditorConfig?, legacy: Bool = false, remote: Bool) {
+    /// - remote: the daemon runs on another machine, so an editor found on
+    ///   that machine cannot open its files here. What can is the editor on
+    ///   this Mac that `sulky editor argv --remote` resolved
+    ///   (`remoteEditor`, with the ssh `host` it goes through); without one
+    ///   Open in Editor is off.
+    public init(config: EditorConfig?, legacy: Bool = false, remote: Bool,
+                remoteEditor: RemoteEditorCommand.Outcome? = nil, host: String? = nil) {
+        if remote {
+            if let r = remoteEditor?.resolved, let host, !host.isEmpty {
+                (id, name, usable, onHost) = (r.id, r.editor, true, host)
+            } else {
+                (id, name, usable, onHost) = ("", "", false, nil)
+            }
+            return
+        }
+        onHost = nil
         if let r = config?.resolved, config?.available == true {
-            (id, name, usable) = (r.id, r.name, !remote)
+            (id, name, usable) = (r.id, r.name, true)
         } else if config == nil, legacy {
-            (id, name, usable) = ("vscode", "VS Code", !remote)
+            (id, name, usable) = ("vscode", "VS Code", true)
         } else {
             (id, name, usable) = ("", "", false)
         }
@@ -36,7 +52,10 @@ public struct EditorAction: Equatable, Sendable {
 
     /// The editor's name for “Open in %@”; nil gives “Open in Editor”,
     /// which the menu shows disabled.
-    public var titleName: String? { usable && !name.isEmpty ? name : nil }
+    public var titleName: String? {
+        guard usable, !name.isEmpty else { return nil }
+        return onHost.map { "\(name) on \($0)" } ?? name
+    }
 
     /// The editors that take several repos as one `.code-workspace` file;
     /// the others open the folders, so the repo head's tooltip about the

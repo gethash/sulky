@@ -1329,6 +1329,13 @@ extension EnvironmentValues {
     /// (`PathDisplay`, against the shown workspace's folder); without one,
     /// only the home folder reads `~`.
     @Entry var pathDisplay = PathDisplay()
+    /// What a path an agent names may do (`DaemonFiles`, board 301): an
+    /// image never read, a link that opens the file tab or none. The
+    /// default: the daemon's files are this Mac's (`DaemonFilesScope`).
+    @Entry var daemonFiles = DaemonFiles()
+    /// Opens a file of the shown workspace as sulky's file tab: the repo's
+    /// folder and the path inside it.
+    @Entry var openDaemonFile: EnvironmentAction<(root: String, path: String)>? = nil
     /// The hunks of each edit, by tool call id (`EditHunks`); empty: the
     /// edit lines say nothing about hunks.
     @Entry var editHunks: [String: Int] = [:]

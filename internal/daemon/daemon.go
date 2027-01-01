@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,7 +23,9 @@ import (
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/hostid"
 	"github.com/gethash/sulky/internal/ids"
+	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/notify"
 	"github.com/gethash/sulky/internal/paths"
@@ -42,6 +45,9 @@ type Options struct {
 	Log         *slog.Logger
 	// Ready, if set, is closed once the API socket accepts connections.
 	Ready chan struct{}
+	// LogFile is the file the daemon's own output goes to (sulky daemon
+	// --log), which system.log reads; "" when it writes to its terminal.
+	LogFile string
 }
 
 type Daemon struct {
@@ -132,6 +138,9 @@ type Daemon struct {
 	// keychainSeen: whether keychain items exist, for keychainTTL, so
 	// harness.list does not run /usr/bin/security per harness each time.
 	keychainSeen presenceCache
+	// keys is where API keys and forge tokens are kept (internal/keystore):
+	// the store `[daemon] key_store` names, chosen at each use.
+	keys *keystore.Manager
 	// probes: the options of harnesses that never ran a session, read by
 	// starting them once without a prompt (probe.go).
 	probes probes
@@ -141,14 +150,18 @@ type Daemon struct {
 	// files: the file index per workspace and the hashing of what the
 	// agents read (files.go); termSizes: the size each connection asks
 	// for per terminal (termsize.go).
-	files     fileState
-	termSizes termSizes
+	files fileState
+	// blobHashes holds the hashes of files being downloaded in chunks.
+	blobHashes workspace.HashCache
+	termSizes  termSizes
 	// shell: the tool calls that can change files, to tell which files an
 	// execute call wrote (shellwrites.go).
 	shell shellState
 
 	attachMu sync.Mutex
 	attached map[*api.Conn]map[string]*attachment // terminal streams per client
+	// logFollows: system.log follows by follow_id (systemlog.go).
+	logFollows logFollows
 
 	cfgMu    sync.RWMutex
 	cfg      *config.Config
@@ -186,6 +199,12 @@ type Daemon struct {
 	refs *refWatch // the clients that want a workspace's refs watched (refwatch.go)
 
 	editors editorCache // the editors installed on this machine (editor.go)
+
+	// clones: the project.clone runs in progress (clone.go); cloneTimeout
+	// bounds one (0: workspace.CloneTimeout).
+	clones       cloneRuns
+	cloneTimeout time.Duration
+	uploads      *uploads // the files clients are sending to workspaces (uploads.go)
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. Shims are left
@@ -206,6 +225,12 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer unlock()
+
+	// The machine id and home are read once, starting now: ioreg takes
+	// ~30 ms on macOS (up to its 5 s timeout), which overlaps the rest of
+	// the start-up instead of delaying it; the first api.version waits for
+	// it only if it is still running.
+	go hostid.Identity()
 
 	// The system-end read (syslog on macOS, ~22 ms, up to 5 s) starts here
 	// and overlaps the rest of the start-up, the project sync above all;
@@ -228,7 +253,8 @@ func Run(ctx context.Context, opts Options) error {
 	defer st.Close()
 
 	d := &Daemon{opts: opts, log: opts.Log, store: st, bus: bus.New(), basePath: os.Getenv("PATH"), gitKick: make(chan struct{}, 1), queueKick: make(chan struct{}, 1),
-		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), sweepKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch()}
+		holdKick: make(chan struct{}, 1), prKick: make(chan struct{}, 1), compareKick: make(chan struct{}, 1), sweepKick: make(chan struct{}, 1), limits: newLimiter(), refs: newRefWatch(), uploads: newUploads()}
+	d.keys = &keystore.Manager{Setting: func() string { return d.config().Daemon.KeyStore }, Dir: keystore.DirFor(l.Home), GOOS: runtime.GOOS}
 	d.ws = &workspace.Manager{Layout: l, Store: st}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -244,7 +270,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	supervisor.Version = Version
 	d.sup = &supervisor.Supervisor{
-		Layout: l, Store: st, Bus: d.bus, Config: d.config, ShimCommand: opts.ShimCommand, Log: opts.Log,
+		Layout: l, Store: st, Bus: d.bus, Config: d.config, ShimCommand: opts.ShimCommand, Log: opts.Log, Keychain: d.keys,
 		BeforePrompt: func(wsID, sessionID string) { d.snapshot(wsID, sessionID, store.SnapshotStart, 0) },
 		OnTurnEnd: func(wsID, sessionID string, seq int64) {
 			d.dropFileIndex(wsID)
@@ -256,6 +282,9 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	// tests: how long an attach's replay may read nothing, and a pause
 	// before each replayed envelope, for a replay that outlasts that limit
+	if t, err := time.ParseDuration(os.Getenv("SULKY_TEST_CLONE_TIMEOUT")); err == nil && t > 0 {
+		d.cloneTimeout = t // tests: a clone that hangs ends soon
+	}
 	for k, v := range map[string]*time.Duration{"SULKY_TEST_REPLAY_IDLE": &d.sup.ReplayIdle, "SULKY_TEST_REPLAY_PACE": &d.sup.ReplayPace} {
 		if t, err := time.ParseDuration(os.Getenv(k)); err == nil && t > 0 {
 			*v = t
@@ -275,7 +304,7 @@ func Run(ctx context.Context, opts Options) error {
 	nctx, stopNotify := context.WithCancel(ctx)
 	defer stopNotify()
 	d.ctx = nctx
-	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, Held: d.heldByWait, App: bundleAppExecutable(d.helperDir)}
+	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, Held: d.heldByWait, App: bundleAppExecutable(d.helperDir), NtfyToken: d.ntfyToken}
 	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_NOTIFY_SETTLE")); err == nil && v > 0 {
 		// tests: the fake agent and its policies answer in milliseconds, but
 		// a policy-approved permission still must not ping
@@ -346,6 +375,7 @@ func Run(ctx context.Context, opts Options) error {
 	track(func() { d.prLoop(nctx) })
 	track(func() { d.archiveLoop(nctx) })
 	track(func() { d.limitsLoop(nctx) })
+	track(func() { d.uploadLoop(nctx) })
 
 	d.log.Info("sulky daemon ready", "home", l.Home, "socket", l.APISocket(), "version", Version)
 	if opts.Ready != nil {
@@ -359,7 +389,8 @@ func Run(ctx context.Context, opts Options) error {
 	d.api.Close()
 	d.sup.Close()
 	d.waitSnapshots(snapshotWait)
-	stopNotify() // the loops end with nctx
+	stopNotify() // the loops end with nctx; so do the clones, which remove what they wrote
+	d.waitClones(snapshotWait)
 	// Wait for the loops, bounded like waitSnapshots: a stopping daemon
 	// never hangs on one.
 	done := make(chan struct{})
@@ -446,6 +477,7 @@ func lock(path string) (func(), error) {
 func (d *Daemon) register() {
 	d.registerClients()
 	d.registerConfig()
+	d.registerHostRepos()
 	d.registerWorkspaces()
 	d.registerRuntime()
 	d.registerWorkspaceViews()
@@ -462,11 +494,13 @@ func (d *Daemon) register() {
 	d.registerInbox()
 	d.registerOrchestrate()
 	d.registerFiles()
+	d.registerBlobs()
 	d.registerFork()
 	d.registerSessions()
 	d.registerTranscripts()
 	d.registerApprovals()
 	d.registerSessionOptions()
+	d.registerUploads()
 }
 
 // registerClients serves what every client reads first and again after a
@@ -475,7 +509,8 @@ func (d *Daemon) register() {
 func (d *Daemon) registerClients() {
 	h := d.api.Handle
 	h(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
-		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering()}, nil
+		machineID, home := hostid.Identity()
+		return api.VersionResult{API: api.Version, Daemon: Version, Methods: d.api.Methods(), Recovering: d.sup.Recovering(), MachineID: machineID, Home: home}, nil
 	})
 	h(api.MStatus, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		rev := d.bus.Rev()
@@ -986,8 +1021,13 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	if err := api.Decode(p, &q); err != nil {
 		return nil, err
 	}
+	return d.addProject(q)
+}
+
+// addProject is project.add: also what a finished project.clone does.
+func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
 	if !ids.ValidProjectID(q.ID) {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
+		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project id %q: lower-case letters, digits, - and _, starting with a letter or digit, no dots", q.ID)}
 	}
 	proj := config.Project{Name: q.Name, Harness: q.Harness, Model: q.Model, Mode: q.Mode, Effort: q.Effort, Stop: q.Stop, Approvals: q.Approvals,
 		Branching: q.Branching, CommitTrailer: q.CommitTrailer}
@@ -1000,34 +1040,34 @@ func (d *Daemon) projectAdd(ctx context.Context, c *api.Conn, p json.RawMessage)
 	switch proj.Branching {
 	case "", config.BranchingNew, config.BranchingPick, config.BranchingDirect:
 	default:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
+		return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("branching must be new, pick or direct, not %q", proj.Branching)}
 	}
 	// The guards of project.update: approvals = "ask" only where the
 	// harness can be made to ask, then neither a mode nor a stop that
 	// stops asking as the default.
 	if h, ok := d.config().Harness[proj.Harness]; ok {
 		if proj.Approvals == "ask" && h.AskMode == "" && len(h.AskEnv) == 0 {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
+			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("harness %s has neither ask_mode nor ask_env, so approvals = \"ask\" cannot be enforced", proj.Harness)}
 		}
 		if config.ModeGuarded(proj, h) && proj.Mode != "" && !h.Asks(proj.Mode) {
-			return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))}
+			return store.Project{}, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("mode %q does not ask, and project %s has approvals = \"ask\" (asking modes: %s)", proj.Mode, q.ID, strings.Join(h.AskModes, ", "))}
 		}
 		if err := stopRefusal(q.ID, proj, h); err != nil {
-			return nil, err
+			return store.Project{}, err
 		}
 	}
 	for _, r := range q.Repos {
 		abs, err := filepath.Abs(paths.ExpandHome(r.Path))
 		if err != nil {
-			return nil, err
+			return store.Project{}, err
 		}
 		proj.Repo = append(proj.Repo, config.Repo{Name: r.Name, Path: abs, DefaultBranch: r.DefaultBranch})
 	}
 	if err := config.AppendProject(d.opts.Layout.Config(), q.ID, proj); err != nil {
-		return nil, err
+		return store.Project{}, err
 	}
 	if err := d.reload(); err != nil {
-		return nil, err
+		return store.Project{}, err
 	}
 	return d.store.Project(q.ID)
 }

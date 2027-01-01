@@ -76,7 +76,7 @@ final class PlanReaderModel {
     /// The plan's file, when the harness wrote one this machine can open:
     /// none while the daemon runs on another machine (its paths are remote).
     var file: String? {
-        guard let p = live?.path, !p.isEmpty, app?.remoteHost == nil,
+        guard let p = live?.path, !p.isEmpty, app?.filesAreLocal == true,
               FileManager.default.fileExists(atPath: p) else { return nil }
         return p
     }

@@ -378,7 +378,7 @@ struct ProjectSettings: View {
                     }
                 }
             }
-            if model.settings.useExternalDaemon {
+            if !model.filesAreLocal {
                 // The daemon's host holds the folders: typed, not picked here.
                 TypedPathField { editor.addRepo(path: $0) }.frame(width: 360)
             } else {

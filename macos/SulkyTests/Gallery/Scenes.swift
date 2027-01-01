@@ -48,7 +48,12 @@ enum Scenes {
         + planReaderScenes
         + questionScenes
         + editorScenes
+        + remoteRuntimeScenes
         + fetchScenes
+        + remoteKeysScenes
+        + cloneScenes
+        + remoteFilesScenes
+        + hostSetupScenes
 
     /// More chips than a narrow column holds (Branch, PR, Run, Subagents),
     /// for the header's clipping.
@@ -115,6 +120,17 @@ enum Scenes {
             .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Palette.line, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             .fixedSize()
+    }
+
+    /// The app connected over ssh to a daemon on devbox (Linux, home
+    /// /home/berk).
+    @MainActor static func devboxModel() -> AppModel {
+        var devbox = Fixtures.doctor
+        (devbox.host, devbox.os, devbox.owner, devbox.home) = ("devbox", "linux", "install", "/home/berk")
+        let m = AppModel.staged(status: Fixtures.status, inbox: [], system: devbox)
+        m.settings.useExternalDaemon = true
+        m.settings.externalSSHHost = "devbox"
+        return m
     }
 
     /// The main window as the boards draw it: 1328 × 740 pt.
@@ -473,6 +489,44 @@ enum Scenes {
             let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, selected: "shop/checkout-v2", options: Fixtures.claudeAsk,
                                     connection: .offline("dial unix ~/.sulky/run/sulky.sock: connection refused"))
             return mainWindow(m)
+        },
+        GalleryScene(id: "113-remote-mismatch", source: .board, title: "API mismatch with a daemon on another machine: no Take Over", width: 1100, height: 600, window: true) {
+            let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs, connection: .mismatch(daemon: 1, app: 2))
+            m.settings.useExternalDaemon = true
+            m.settings.externalSSHHost = "devbox"
+            m.mismatchedDaemon = "0.4.0"
+            return mainWindow(m)
+        },
+        GalleryScene(id: "116-remote-log", source: .board, title: "The daemon's log in a window, for a daemon on another machine", width: 1100, height: 520, window: true) {
+            AnyView(LogWindow(staged: LogWindowModel(staged: Fixtures.remoteLog, path: "/home/berk/.sulky/logs/sulky.log", state: .following))
+                .environment(devboxModel()))
+        },
+        GalleryScene(id: "116-remote-log-none", source: .board, title: "A daemon without a log file", width: 760, height: 300, window: true) {
+            AnyView(LogWindow(staged: LogWindowModel(staged: [], path: "", state: .noLogFile))
+                .environment(devboxModel()))
+        },
+        GalleryScene(id: "115-remote-connect",source: .board, title: "Connecting to a remote daemon: host key, security key", width: 1180) {
+            let prompt = """
+            The authenticity of host 'devbox (100.64.0.7)' can't be established.
+            ED25519 key fingerprint is SHA256:Fp1x0cWl2u8m2vJxKq9b5wQ8m1t3o0b7cXz3hN6yQ0E.
+            This key is not known by any other names.
+            Are you sure you want to continue connecting (yes/no/[fingerprint])?
+            """
+            let other = """
+            The authenticity of host 'devbox (100.64.0.7)' can't be established
+            but keys of different type are already known for this host.
+            ECDSA key fingerprint is SHA256:Q3n0aZ2b9mF0vY7c1x8kq2RrT5o4uW6eH1jL0pN9sDg.
+            Are you sure you want to continue connecting (yes/no/[fingerprint])?
+            """
+            return AnyView(VStack(alignment: .leading, spacing: Space.s4) {
+                HStack(alignment: .top, spacing: Space.s4) {
+                    HostKeySheet(host: "devbox", question: .init(id: 1, keyType: "ED25519", otherTypesKnown: false, text: prompt)) { _ in }
+                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.panel))
+                    HostKeySheet(host: "devbox", question: .init(id: 2, keyType: "ECDSA", otherTypesKnown: true, text: other)) { _ in }
+                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.panel))
+                }
+                SecurityKeyPanel(host: "devbox", presence: .init(id: 3, keyType: "ED25519-SK")) {}
+            }.padding(Space.s4))
         },
         GalleryScene(id: "114-errors", source: .board, title: "Errors and refusals in place", width: 1180, height: 640, window: true) {
             var row = Fixtures.rows.first { $0.ref == "blog/redesign" }!
@@ -982,6 +1036,39 @@ enum Scenes {
                 }
             }.padding(16))
         },
+        GalleryScene(id: "404-attach-remote", source: .board, title: "Attachments for a daemon on another machine", width: 1100) {
+            AnyView(VStack(alignment: .leading, spacing: 12) {
+                Caption("With a daemon on another machine: the bytes go along – or the file stays here")
+                ComposerFrame(hints: "/ commands · @ files · ! shell · # memory · ↑ history") {
+                    HStack(spacing: 6) {
+                        AttachmentChip(name: "checkout-mobile.png", how: "image · 412 KB")
+                        AttachmentChip(name: "rounding.txt", how: "embedded · 3 KB")
+                        UploadChip(item: UploadScenes.item("invoice.pdf", .ready, 8_808_038), host: "devbox")
+                        UploadChip(item: UploadScenes.item("dump.sql", .refused, 0, refusal: .overLimit(bytes: 431_000_000, limit: 200 << 20)), host: "devbox")
+                    }
+                } field: {
+                    Text(verbatim: "Compare the invoice with the cart").foregroundStyle(Palette.ink)
+                }
+            }.padding(16))
+        },
+        GalleryScene(id: "404-attach-uploading", source: .board, title: "Uploading for a daemon on another machine: a thin bar and a ×", width: 1100) {
+            AnyView(UploadScenes.frame(
+                caption: "Uploading: image and text still go as content, everything else shows a thin bar and a ×; ↩ is allowed",
+                strip: .uploading(files: 3, sent: 13_421_773, total: 28_940_698),
+                items: UploadScenes.uploading))
+        },
+        GalleryScene(id: "404-attach-queued", source: .board, title: "↩ while uploads run: the message waits", width: 1100) {
+            AnyView(UploadScenes.frame(
+                caption: "↩ pressed while uploads run: the message waits, and goes out by itself when the last upload commits",
+                strip: .uploading(files: 3, sent: 26_109_542, total: 28_940_698),
+                items: UploadScenes.nearlyDone, queued: 0.97))
+        },
+        GalleryScene(id: "404-attach-failed", source: .board, title: "A failed upload and files too large: Send waits", width: 1100) {
+            AnyView(UploadScenes.frame(
+                caption: "Failed and too large: a failed upload keeps its place and offers Retry; the refused chip is only for what really cannot go",
+                strip: .blocked(failed: 1, refused: 2),
+                items: UploadScenes.failed, canSend: false))
+        },
         GalleryScene(id: "405-dictation", source: .board, title: "Dictate a prompt", width: 700) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 Caption("Listening")
@@ -1084,9 +1171,10 @@ enum Scenes {
         },
         GalleryScene(id: "506-create", source: .board, title: "New Project", width: 600) {
             let folders = ["shop-web", "shop-api", "shop-docs"].map { NSHomeDirectory() + "/code/\($0)" }
-            let labels = [folders[0]: "git · main", folders[1]: "git · main", folders[2]: "no git – referenced"]
+            let facts = [folders[0]: RepoFacts(path: folders[0], label: .git(branch: "main")), folders[1]: RepoFacts(path: folders[1], label: .git(branch: "main")),
+                         folders[2]: RepoFacts(path: folders[2], label: .noGit)]
             return AnyView(NewProjectSheet(staged: "shop", folders: folders, choice: StartChoice(harness: "claude", model: "opus", mode: "default", effort: "high"),
-                                           labels: labels)
+                                           facts: facts)
                 .environment(Fixtures.creating()))
         },
         GalleryScene(id: "513-archive", source: .board, title: "Archive, with refusals and Force", width: 540) {

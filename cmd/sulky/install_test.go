@@ -50,7 +50,7 @@ func testInstaller(t *testing.T, goos string, env map[string]string) (installer,
 }
 
 func TestRenderUnit(t *testing.T) {
-	unit, err := renderUnit("/opt/my tools/sulky", map[string]string{"SULKY_HOME": `/srv/100%/"x"`})
+	unit, err := renderUnit("/opt/my tools/sulky", map[string]string{"SULKY_HOME": `/srv/100%/"x"`}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +70,13 @@ func TestRenderUnit(t *testing.T) {
 	if q, _ := unitQuote("/a/$HOME/b", true); q != `"/a/$$HOME/b"` {
 		t.Errorf("command quote: %s", q)
 	}
-	if again, _ := renderUnit("/opt/my tools/sulky", map[string]string{"SULKY_HOME": `/srv/100%/"x"`}); !bytes.Equal(again, unit) {
+	if again, _ := renderUnit("/opt/my tools/sulky", map[string]string{"SULKY_HOME": `/srv/100%/"x"`}, ""); !bytes.Equal(again, unit) {
 		t.Error("unit differs between renders")
 	}
-	if plain, _ := renderUnit("/usr/local/bin/sulky", nil); strings.Contains(string(plain), "Environment=") {
+	if plain, _ := renderUnit("/usr/local/bin/sulky", nil, ""); strings.Contains(string(plain), "Environment=") {
 		t.Errorf("no environment without SULKY_HOME:\n%s", plain)
 	}
-	if _, err := renderUnit("/usr/local/bin/sulky\nExecStartPre=/bin/evil", nil); err == nil {
+	if _, err := renderUnit("/usr/local/bin/sulky\nExecStartPre=/bin/evil", nil, ""); err == nil {
 		t.Error("a line break must not reach the unit")
 	}
 	// systemd-analyze (Linux) checks the unit as systemd would load it.
@@ -87,7 +87,7 @@ func TestRenderUnit(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "sulky")
 	os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755)
-	plain, _ := renderUnit(exe, map[string]string{"SULKY_HOME": dir})
+	plain, _ := renderUnit(exe, map[string]string{"SULKY_HOME": dir}, "")
 	p := filepath.Join(dir, "sulky.service")
 	os.WriteFile(p, plain, 0o644)
 	if out, err := exec.Command(analyze, "verify", "--user", p).CombinedOutput(); err != nil {

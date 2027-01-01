@@ -3,9 +3,6 @@ package daemon
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -13,7 +10,6 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/msg"
-	"github.com/gethash/sulky/internal/paths"
 )
 
 // editorCacheTTL is how long the installed editors are remembered: long
@@ -32,22 +28,6 @@ type editorCache struct {
 	at    time.Time
 	found []editor.Found
 	path  string
-}
-
-// editorAppDirs are the folders that hold macOS apps. SULKY_TEST_EDITOR_APPS
-// is for tests only: a list of folders instead ("-": none), so a test never
-// finds the editors of the machine it runs on.
-func editorAppDirs() []string {
-	if v, ok := os.LookupEnv("SULKY_TEST_EDITOR_APPS"); ok {
-		if v == "-" || v == "" {
-			return nil
-		}
-		return filepath.SplitList(v)
-	}
-	if runtime.GOOS != "darwin" {
-		return nil
-	}
-	return []string{"/Applications", paths.ExpandHome("~/Applications")}
 }
 
 // editorPath is the PATH the editors are looked up along: [daemon] path,
@@ -73,7 +53,7 @@ func (d *Daemon) installedEditors() ([]editor.Found, string) {
 	c.mu.Unlock()
 
 	path := d.editorPath()
-	found := editor.Detect(path, editorAppDirs())
+	found := editor.Detect(path, editor.AppDirs())
 
 	c.mu.Lock()
 	if c.gen == gen {
@@ -112,12 +92,12 @@ func editorInfo(f editor.Found) api.EditorInfo {
 func (d *Daemon) editorConfig() api.EditorConfig {
 	cfg := d.config()
 	found, _ := d.installedEditors()
-	out := api.EditorConfig{Name: cfg.Editor.Name, Command: cfg.Editor.Command, Found: []api.EditorInfo{}, Known: []api.EditorInfo{}}
+	out := api.EditorConfig{Name: cfg.Editor.Name, Command: cfg.Editor.Command, Remote: cfg.Editor.Remote, Found: []api.EditorInfo{}, Known: []api.EditorInfo{}}
 	for _, f := range found {
 		out.Found = append(out.Found, editorInfo(f))
 	}
 	for _, e := range editor.Editors {
-		out.Known = append(out.Known, api.EditorInfo{ID: e.ID, Name: e.Name})
+		out.Known = append(out.Known, api.EditorInfo{ID: e.ID, Name: e.Name, Remote: e.HasRemote()})
 	}
 	if e, ok := editor.ByID(cfg.Editor.Name); ok {
 		out.NameLabel = e.Name
@@ -137,6 +117,9 @@ func (d *Daemon) setEditor(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	if q.Name != nil && !editor.Valid(*q.Name) {
 		return nil, invalid("name %q is not an editor (%s)", *q.Name, strings.Join(editor.IDs(), ", "))
 	}
+	if q.Remote != nil && !editor.ValidRemote(*q.Remote) {
+		return nil, invalid("remote %q is neither auto, off nor an editor that can open files on another machine (%s)", *q.Remote, strings.Join(editor.RemoteIDs(), ", "))
+	}
 	// A name with a command, or none, is checked with the file as it will
 	// be (editKeys parses it): command needs a name.
 	err := d.editKeys(func(e *keyEdit) {
@@ -145,6 +128,9 @@ func (d *Daemon) setEditor(ctx context.Context, c *api.Conn, p json.RawMessage) 
 		}
 		if q.Command != nil {
 			e.setOrDelete("editor", "command", *q.Command, *q.Command == "")
+		}
+		if q.Remote != nil {
+			e.setOrDelete("editor", "remote", *q.Remote, *q.Remote == "")
 		}
 	})
 	if err != nil {

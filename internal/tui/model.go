@@ -28,6 +28,7 @@ import (
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
+	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
 	"github.com/gethash/sulky/internal/terminal"
@@ -223,7 +224,23 @@ type Model struct {
 	// through the path line, attaching = that line is open).
 	attachments []string
 	attaching   bool
-	picker      *picker
+	// attPlan: the attachments as a daemon on another machine gets them
+	// (remote.go), read when one is added; nil for a local daemon.
+	attPlan []remoteAtt
+	// sendHold: ↩ pressed while uploads run; the message goes when the last
+	// one commits (uploads.go).
+	sendHold *sendHold
+	machine  machine // where the daemon runs (board 932)
+	// viaApp is the socket of the sulky app's connection when the app opened
+	// this TUI ($SULKY_SOCKET with $SULKY_SSH_HOST): when it goes away, the
+	// app quit and the offline text says so.
+	viaApp string
+	// sshHost is the SSH host that reaches a remote daemon (SULKY_SSH_HOST,
+	// set by the app); "" when none is known. editorEnv is where editors
+	// are looked up on this machine.
+	sshHost   string
+	editorEnv func() (path string, appDirs []string)
+	picker    *picker
 	// harnesses: harness.list, for what a workspace proposal would start
 	// (its agent's billing and model names); asked once one is in the inbox.
 	harnesses      []api.HarnessInfo
@@ -270,6 +287,7 @@ type Model struct {
 	flash          string
 	flashErr       bool
 	flashBusy      bool            // the flash is dim, with no mark: what is under way, or why a key did nothing
+	flashPlain     string          // the busy flash's tail drawn plain (o's host path); ignored once the flash no longer ends in it
 	fetching       map[string]bool // projects with a project.fetch in flight
 	openingPR      map[string]bool // workspace refs with a workspace.pr in flight
 	flashAt        time.Time
@@ -356,10 +374,10 @@ type turnFacts struct {
 }
 
 // New creates the model.
-func New(dial Dialer, execFn ExecFunc) *Model {
+func New(dial Dialer, execFn ExecFunc, opts ...Option) *Model {
 	ti := newInput()
 	ti.CharLimit = 4000
-	return &Model{
+	m := &Model{
 		dial: dial, exec: execFn, after: tea.Tick, now: time.Now, input: ti, ta: newComposer(),
 		transcripts: map[string]*transcript{}, subscribed: map[string]bool{}, details: map[string]*wsDetail{},
 		options:       map[string]api.SessionOptionsResult{},
@@ -368,7 +386,13 @@ func New(dial Dialer, execFn ExecFunc) *Model {
 		folded:        map[string]bool{}, plannerOpen: map[string]bool{}, subagents: map[string][]attention.Subagent{}, history: map[string]*history{},
 		turns:    map[string]*turnFacts{},
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
+		machine:   machine{localID: localID},
+		editorEnv: func() (string, []string) { return editor.LocalPath(), editor.AppDirs() },
 	}
+	for _, o := range opts {
+		o(m)
+	}
+	return m
 }
 
 // ---- messages ----
@@ -730,7 +754,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.paste(msg)
 	}
 	// Each group handles its own message types; no type is in two.
-	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline} {
+	for _, update := range []func(tea.Msg) (tea.Cmd, bool){m.updateConn, m.updateSession, m.updateWorkspace, m.updateFlash, m.updateProposals, m.updateProject, m.updateViews, m.updateArchive, m.updatePrune, m.updateHistory, m.updateTimeline, m.updateMachine, m.updateUploads} {
 		if cmd, ok := update(msg); ok {
 			return m, cmd
 		}
@@ -765,7 +789,7 @@ func (m *Model) updateConn(msg tea.Msg) (tea.Cmd, bool) {
 				delete(m.transcripts, id)
 			}
 		}
-		return tea.Batch(waitEvent(m.conn), m.fetchSnapshot()), true
+		return tea.Batch(waitEvent(m.conn), m.fetchSnapshot(), m.checkMachine()), true
 
 	case disconnectedMsg:
 		m.connected = false
@@ -2312,6 +2336,9 @@ func (m *Model) workspaceKey(key string, it item) tea.Cmd {
 	case "r":
 		return m.execAttach("ws", "run", it.ref)
 	case "o":
+		if m.remote() {
+			return m.openThere(it.ref, openWhat(it.ws))
+		}
 		if !m.editorAvailable() {
 			return flash("no editor found – set [editor] in config.toml", true)
 		}
@@ -2591,7 +2618,8 @@ func (m *Model) nextWaiting() tea.Cmd {
 func (m *Model) startInput(mode inputMode, it item, prompt string) tea.Cmd {
 	m.mode, m.inputTarget = mode, it
 	m.composeNote = ""
-	m.attachments, m.attaching = nil, false
+	m.clearAttachments()
+	m.attaching = false
 	if m.composing() {
 		m.composeLabel = composeLabel(mode, it)
 		m.ta.Reset()
@@ -2829,22 +2857,28 @@ func cleanPath(p string) string {
 	return b.String()
 }
 
-// apiAttachments turns the composer's paths into attachments: ~ and
-// relative paths resolved here, where the person typed them.
+// apiAttachments turns the composer's paths into attachments for a daemon
+// on this machine, which reads the files itself.
 func apiAttachments(paths []string) []api.Attachment {
 	var out []api.Attachment
 	for _, p := range paths {
-		if rest, ok := strings.CutPrefix(p, "~/"); ok {
-			if home, err := os.UserHomeDir(); err == nil {
-				p = filepath.Join(home, rest)
-			}
-		}
-		if abs, err := filepath.Abs(p); err == nil {
-			p = abs
-		}
-		out = append(out, api.Attachment{Path: p})
+		out = append(out, api.Attachment{Path: localPath(p)})
 	}
 	return out
+}
+
+// localPath resolves a path as typed in the composer: ~ and relative
+// paths are resolved here, where the person typed them.
+func localPath(p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			p = filepath.Join(home, rest)
+		}
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	return p
 }
 
 func (m *Model) closeInput() {
@@ -2861,7 +2895,7 @@ func (m *Model) closeInput() {
 func (m *Model) paste(p tea.PasteMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch {
-	case m.mode == inputNone || m.mode == inputConfirm || (m.mode == inputRestore && (m.restore == nil || m.restore.editing == "")):
+	case m.mode == inputNone || m.mode == inputConfirm || m.sendHold != nil || (m.mode == inputRestore && (m.restore == nil || m.restore.editing == "")):
 	case m.attaching || (m.mode != inputNewForm && !m.composing()):
 		m.input, cmd = m.input.Update(p)
 	case m.mode == inputNewForm && m.form.naming:
@@ -2909,19 +2943,27 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.attaching = false
 			return m, m.ta.Focus()
 		case "enter":
+			var up tea.Cmd
 			if p := cleanPath(m.input.Value()); p != "" {
 				m.attachments = append(m.attachments, p)
+				up = m.planAttachments()
 			}
 			m.attaching = false
 			if m.mode == inputNewForm {
 				m.focusForm()
-				return m, nil
+				return m, up
 			}
-			return m, m.ta.Focus()
+			return m, tea.Batch(up, m.ta.Focus())
 		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(k)
 		return m, cmd
+	}
+	if m.sendHold != nil { // the message waits for its uploads: only esc takes it back
+		if k.String() == "esc" {
+			return m, m.releaseHold()
+		}
+		return m, nil
 	}
 	switch k.String() {
 	case "ctrl+o":
@@ -2935,7 +2977,11 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "ctrl+x":
 		if m.attachable() && len(m.attachments) > 0 {
-			m.attachments = nil
+			if m.remote() { // a file at a time: each has its own upload
+				m.removeLastFile()
+			} else {
+				m.attachments = nil
+			}
 			return m, nil
 		}
 	case "tab":
@@ -2945,11 +2991,16 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "esc":
+		m.clearAttachments() // stops what uploads
 		m.closeInput()
 		return m, nil
 	case "enter":
+		if m.attachable() && m.remote() && m.pendingUploads() > 0 { // sends when the last upload commits
+			m.holdSend()
+			return m, nil
+		}
 		mode, it := m.mode, m.inputTarget
-		paths := m.attachments
+		paths, plan := m.attachments, m.attPlan
 		var text string
 		if m.composing() {
 			text = strings.TrimSpace(m.ta.Value())
@@ -2957,7 +3008,7 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			text = strings.TrimSpace(m.input.Value())
 		}
 		m.closeInput()
-		return m, m.submit(mode, it, draft{text: text, paths: paths})
+		return m, m.submit(mode, it, draft{text: text, paths: paths, plan: plan})
 	}
 	var cmd tea.Cmd
 	if m.composing() {
@@ -3046,7 +3097,8 @@ func (m *Model) submit(mode inputMode, it item, d draft) tea.Cmd {
 // send fails, so nothing typed is lost.
 type draft struct {
 	text  string
-	paths []string // attachments as typed
+	paths []string    // attachments as typed
+	plan  []remoteAtt // for a remote daemon: how they go, with the uploads that committed
 }
 
 // draftFailedMsg reopens the composer for ref with the draft and says why
@@ -3075,7 +3127,7 @@ func busy(s *store.Session) bool {
 // replaced.
 func (m *Model) send(it item, d draft) tea.Cmd {
 	s, title, ref := it.session, wsTitle(it.ws), it.ref
-	text, atts := d.text, apiAttachments(d.paths)
+	atts, text := m.sendAttachments(d)
 	failed := func(err string) tea.Msg { return draftFailedMsg{ref: ref, d: d, err: err} }
 	switch {
 	case s != nil && s.EndedAt == 0 && s.State != attention.External:
@@ -3151,9 +3203,10 @@ func (m *Model) reopenDraft(msg draftFailedMsg) tea.Cmd {
 	cmd := m.startInput(mode, it, "")
 	m.ta.SetValue(msg.d.text)
 	m.ta.CursorEnd()
-	m.attachments = msg.d.paths
+	m.attachments, m.attPlan = msg.d.paths, msg.d.plan // what uploaded stays uploaded
+	up := m.planAttachments()
 	m.resizeComposer()
-	return tea.Batch(cmd, errFlash)
+	return tea.Batch(cmd, up, errFlash)
 }
 
 // itemByRef is the workspace ref as it stands now.

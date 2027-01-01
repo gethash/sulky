@@ -94,6 +94,35 @@ func CheckSocket(p string) error {
 	return nil
 }
 
+// ResolveSocket is the daemon socket a client connects to: a non-empty
+// flag, else $SULKY_SOCKET, else the layout's socket; an override has a
+// leading ~ expanded and is resolved to an absolute path. It is for clients only – the daemon, the
+// shims and install always use the layout's socket.
+func ResolveSocket(flag string, getenv func(string) string) (socket string, overridden bool, err error) {
+	switch {
+	case flag != "":
+		socket, overridden = flag, true
+	case getenv("SULKY_SOCKET") != "":
+		socket, overridden = getenv("SULKY_SOCKET"), true
+	default:
+		l, err := Default()
+		if err != nil {
+			return "", false, err
+		}
+		socket = l.APISocket()
+	}
+	// A ~ in SULKY_SOCKET reaches us unexpanded (shells expand it only
+	// at the start of a word).
+	abs, err := filepath.Abs(ExpandHome(socket))
+	if err != nil {
+		return "", overridden, err
+	}
+	if err := CheckSocket(abs); err != nil {
+		return "", overridden, err
+	}
+	return abs, overridden, nil
+}
+
 // ExpandHome replaces a leading ~ with the user's home directory.
 func ExpandHome(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {

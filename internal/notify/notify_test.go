@@ -521,3 +521,24 @@ func TestMacOSThroughApp(t *testing.T) {
 		t.Fatal("no app: osascript did not run")
 	}
 }
+
+// A token is sent as a bearer token and wins over user info in the URL.
+func TestNtfyBearer(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Get("Authorization") }))
+	defer srv.Close()
+	n := Notification{Title: "t", Short: "s", Priority: "default"}
+	withInfo := strings.Replace(srv.URL, "http://", "http://u:p@", 1)
+	if err := (&Ntfy{URL: srv.URL, Token: "tk"}).Send(context.Background(), n); err != nil || got != "Bearer tk" {
+		t.Fatalf("bearer: %q %v", got, err)
+	}
+	if err := (&Ntfy{URL: withInfo, Token: "tk"}).Send(context.Background(), n); err != nil || got != "Bearer tk" {
+		t.Fatalf("bearer over user info: %q %v", got, err)
+	}
+	if err := (&Ntfy{URL: withInfo}).Send(context.Background(), n); err != nil || !strings.HasPrefix(got, "Basic ") {
+		t.Fatalf("user info alone: %q %v", got, err)
+	}
+	if err := (&Ntfy{URL: srv.URL}).Send(context.Background(), n); err != nil || got != "" {
+		t.Fatalf("no auth: %q %v", got, err)
+	}
+}

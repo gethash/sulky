@@ -77,15 +77,18 @@ struct DaemonSettings: View {
     @State private var host = ""
     @State private var socket = ""
     private var staged = false
+    /// The gallery's answer of the push check (board 805).
+    private var stagedHostCredentials: HostRows.Credentials?
 
     init() {}
 
     /// The gallery's tab: the check and the PATH given instead of asked.
-    init(staged check: SystemCheckResult, path: ConfigPathResult, daemon: DaemonConfig? = nil) {
+    init(staged check: SystemCheckResult, path: ConfigPathResult, daemon: DaemonConfig? = nil, hostCredentials: HostRows.Credentials? = nil) {
         _check = State(initialValue: check)
         _path = State(initialValue: path)
         _daemon = State(initialValue: daemon)
         staged = true
+        stagedHostCredentials = hostCredentials
     }
 
     var body: some View {
@@ -168,7 +171,7 @@ struct DaemonSettings: View {
                     }
                     Button { showCheck = true } label: { Text("Check…", comment: "Settings › Daemon") }
                         .accessibilityIdentifier("daemon.check")
-                    Button { DaemonService.openLog(sulkyHome: model.settings.sulkyHome) } label: { Text("Open Log", comment: "Settings › Daemon") }
+                    Button { model.openLog() } label: { Text("Open Log", comment: "Settings › Daemon") }
                     Button { model.restartDaemon() } label: { Text("Restart", comment: "Settings › Daemon: restart the daemon") }
                 }
             }
@@ -278,6 +281,10 @@ struct DaemonSettings: View {
         }
         GridRow {
             FormLabel(LocalizedStringResource("Status", comment: "Settings › Daemon"))
+            if !settings.sshHost.isEmpty, model.connection != .connected, !isMismatch {
+                // Over SSH: ssh's own line, the next try, Reconnect.
+                RemoteStatusRow().formValueWidth()
+            } else {
             HStack(spacing: 6) {
                 switch model.connection {
                 case .connected:
@@ -294,12 +301,24 @@ struct DaemonSettings: View {
                     Text(verbatim: model.daemonLine).lineLimit(2)
                 }
                 Spacer(minLength: Space.s2)
-                Button { apply() } label: { Text("Reconnect", comment: "Settings › Daemon") }
+                // An older daemon on another machine: update sulky there
+                // (board 805), or the steps to do it by hand.
+                if case .mismatch(let d, let a) = model.connection, d < a, settings.tunnel {
+                    Button { model.beginHostSetup(.update) } label: { Text("Update sulky on \(settings.sshHost)…", comment: "Settings › Daemon: opens the host setup sheet") }
+                        .accessibilityIdentifier("daemon.update")
+                    Button { model.copyUpdateSteps() } label: { Text("Copy Update Steps", comment: "Settings › Daemon") }
+                }
+                Button { apply(reconnect: true) } label: { Text("Reconnect", comment: "Settings › Daemon") }
             }
             // One line, Reconnect on the trailing margin.
             .formValueWidth()
+            }
         }
-        editorRow
+        // A daemon on another machine that answers: what runs there (board 805).
+        if settings.tunnel, model.connection == .connected {
+            DaemonHostRows(staged: stagedHostCredentials)
+        }
+        if model.editorRemote { RemoteEditorRow() } else { editorRow }
         configFileRow(reveal: false)
         GridRow {
             Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
@@ -307,7 +326,7 @@ struct DaemonSettings: View {
                 if settings.sshHost.isEmpty {
                     Text("An external daemon (development, a socket forward you run yourself) is only connected to: sulky does not register, restart or take it over.", comment: "Settings › Daemon")
                 } else {
-                    Text("sulky runs ssh -N -L <local socket>:<remote socket> \(settings.sshHost) and connects to the local end. Notifications come to this Mac; terminals open via ssh; Open in Editor is off.", comment: "Settings › Daemon")
+                    Text("sulky keeps its own ssh connection to \(settings.sshHost) – keys or your agent only, the host key checked as ssh does, nothing forwarded to \(settings.sshHost) – and talks to the daemon through it. Notifications come to this Mac; terminals, the TUI, ports and editors reach \(settings.sshHost) through it.", comment: "Settings › Daemon")
                 }
             }
             .font(.style(.meta))
@@ -317,16 +336,12 @@ struct DaemonSettings: View {
     }
 
     /// The Editor row (EditorPicker): which editor Open in <editor> uses, from
-    /// what the daemon found. With a daemon on another machine it only says
-    /// why Open in Editor is off.
+    /// what the daemon found. With a daemon on another machine `RemoteEditorRow`
+    /// takes its place.
     @ViewBuilder private var editorRow: some View {
         GridRow {
             FormLabel(LocalizedStringResource("Editor", comment: "Settings › Daemon: the editor Open in Editor uses"))
-            if model.editorRemote {
-                Text("off with a daemon on another machine – files live on \(model.remoteHost ?? model.settings.sshHost)", comment: "Settings › Daemon: the Editor row with an external daemon")
-                    .font(.style(.meta)).foregroundStyle(Palette.dim)
-                    .accessibilityIdentifier("daemon.editor.note")
-            } else if let c = model.editorConfig {
+            if let c = model.editorConfig {
                 let choices = EditorChoices(c)
                 HStack(spacing: Space.s2) {
                     Picker(selection: Binding(get: { choices.selection }, set: { id in Task { await model.setEditor(id) } })) {
@@ -374,6 +389,11 @@ struct DaemonSettings: View {
         }
     }
 
+    private var isMismatch: Bool {
+        if case .mismatch = model.connection { return true }
+        return false
+    }
+
     private var connectedLine: String {
         let v = model.version?.daemon ?? ""
         let sessions = String(localized: "\(model.activeSessions) agents", comment: "Daemon line: agents running")
@@ -405,7 +425,7 @@ struct DaemonSettings: View {
             if let check { CheckList(items: check.items) } else { ProgressView().controlSize(.small) }
             HStack {
                 Spacer()
-                Button { Task { check = await model.perform(SulkyMethods.systemCheck, Empty()) } } label: { Text("Recheck", comment: "Settings › Daemon") }
+                Button { Task { check = await model.perform(SulkyMethods.systemCheck, SystemCheckParams()) } } label: { Text("Recheck", comment: "Settings › Daemon") }
                     .keyboardShortcut("r", modifiers: .command)
                 Button { showCheck = false } label: { Text("Done", comment: "Settings › Daemon") }
                     .keyboardShortcut(.defaultAction)
@@ -415,7 +435,7 @@ struct DaemonSettings: View {
         .frame(width: 760)
         .task {
             guard !staged else { return }
-            check = await model.perform(SulkyMethods.systemCheck, Empty())
+            check = await model.perform(SulkyMethods.systemCheck, SystemCheckParams())
         }
     }
 
@@ -426,7 +446,8 @@ struct DaemonSettings: View {
     }
 
     /// Host and socket as typed: over SSH the socket is the remote one.
-    private func apply() {
+    /// Reconnect starts the connection afresh even when nothing changed.
+    private func apply(reconnect: Bool = false) {
         let h = host.trimmingCharacters(in: .whitespaces)
         model.settings.externalSSHHost = h
         if h.isEmpty {
@@ -434,7 +455,7 @@ struct DaemonSettings: View {
         } else {
             model.settings.externalRemoteSocket = socket.isEmpty ? "~/.sulky/run/sulky.sock" : socket
         }
-        model.connect()
+        if reconnect { model.reconnect() } else { model.connect() }
     }
 
     private func setDaemon(_ p: DaemonPatch) {
@@ -578,38 +599,82 @@ struct NotificationSettings: View {
     @State private var config: NotifyConfig?
     @State private var ntfy = ""
     @State private var testResult = ""
+    private var staged = false
+    private var stagedOutcome: NtfyTestOutcome?
+
+    init() {}
+
+    /// The gallery's tab with a daemon's config given instead of asked.
+    init(staged config: NotifyConfig, outcome: NtfyTestOutcome? = nil) {
+        _config = State(initialValue: config)
+        _ntfy = State(initialValue: config.ntfyUrl)
+        staged = true
+        stagedOutcome = outcome
+    }
+
+    /// The daemon's host while it runs on another machine without a
+    /// Notification Center (a Linux host): ntfy is the way out while sulky
+    /// is closed, and the tab says so (board 804). A remote Mac keeps the
+    /// tab as it is.
+    private var phoneHost: String? {
+        NtfySetup.phoneHost(remoteHost: model.remoteHost, os: model.daemonSystem?.os)
+    }
 
     var body: some View {
         @Bindable var settings = model.settings
         SettingsForm {
-            GridRow {
-                FormLabel(LocalizedStringResource("macOS", comment: "Settings › Notifications"))
-                VStack(alignment: .leading, spacing: 8) {
-                    NoteToggle(isOn: Binding(get: { config?.macos ?? true }, set: { v in patch(NotifyPatch(macos: v)) }),
-                               title: Text("Notification Center", comment: "Settings › Notifications"),
-                               note: Text("while sulky is closed the daemon posts them, as sulky, without buttons", comment: "Settings › Notifications"))
-                    NoteToggle(isOn: $settings.notificationsInApp.onSet { model.connect() },
-                               title: Text("Through sulky.app, while it runs", comment: "Settings › Notifications"),
-                               note: Text("with buttons; otherwise the daemon posts plain notifications", comment: "Settings › Notifications"))
-                    if model.notifier.deniedByMacOS {
-                        // A no in macOS is a no: the app keeps its claim, so nothing posts
-                        // around it.
-                        HStack(spacing: 6) {
-                            Dot(color: Palette.yellow)
-                            Text("Off for sulky in macOS – turn them on in System Settings › Notifications", comment: "Settings › Notifications: macOS denied notifications")
-                                .font(.style(.meta)).foregroundStyle(Palette.dim)
-                            Button {
-                                if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
-                            } label: { Text("Open System Settings", comment: "Settings › Notifications") }
-                                .controlSize(.small)
-                        }
+            if let host = phoneHost {
+                GridRow {
+                    FormLabel(LocalizedStringResource("This Mac", comment: "Settings › Notifications: the app's own notifications with a daemon on another machine"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        NoteToggle(isOn: $settings.notificationsInApp.onSet { model.connect() },
+                                   title: Text("Through sulky.app, while it runs", comment: "Settings › Notifications"),
+                                   note: Text("\(host)'s agents notify you here, with buttons", comment: "Settings › Notifications: with a daemon on another machine"))
+                        Toggle(isOn: $settings.quietForShownSession) { Text("Not for the workspace on screen", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.groupNotificationsByProject) { Text("Group by project", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.soundForApprovals) { Text("Sound for approvals only", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
                     }
-                    Toggle(isOn: $settings.quietForShownSession) { Text("Not for the workspace on screen", comment: "Settings › Notifications") }
-                        .toggleStyle(.checkbox)
-                    Toggle(isOn: $settings.groupNotificationsByProject) { Text("Group by project", comment: "Settings › Notifications") }
-                        .toggleStyle(.checkbox)
-                    Toggle(isOn: $settings.soundForApprovals) { Text("Sound for approvals only", comment: "Settings › Notifications") }
-                        .toggleStyle(.checkbox)
+                }
+                GridRow {
+                    FormLabel(LocalizedStringResource("Phone", comment: "Settings › Notifications: ntfy with a daemon on another machine"))
+                    NtfyPhoneSettings(host: host, config: config, outcome: stagedOutcome,
+                                      apply: { p in await applyPatch(p) },
+                                      test: { await model.perform(SulkyMethods.notifyTest, NotifyTestParams(sender: "ntfy")) })
+                        .id(config?.ntfyUrl ?? "")
+                }
+            } else {
+                GridRow {
+                    FormLabel(LocalizedStringResource("macOS", comment: "Settings › Notifications"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        NoteToggle(isOn: Binding(get: { config?.macos ?? true }, set: { v in patch(NotifyPatch(macos: v)) }),
+                                   title: Text("Notification Center", comment: "Settings › Notifications"),
+                                   note: Text("while sulky is closed the daemon posts them, as sulky, without buttons", comment: "Settings › Notifications"))
+                        NoteToggle(isOn: $settings.notificationsInApp.onSet { model.connect() },
+                                   title: Text("Through sulky.app, while it runs", comment: "Settings › Notifications"),
+                                   note: Text("with buttons; otherwise the daemon posts plain notifications", comment: "Settings › Notifications"))
+                        if model.notifier.deniedByMacOS {
+                            // A no in macOS is a no: the app keeps its claim, so nothing posts
+                            // around it.
+                            HStack(spacing: 6) {
+                                Dot(color: Palette.yellow)
+                                Text("Off for sulky in macOS – turn them on in System Settings › Notifications", comment: "Settings › Notifications: macOS denied notifications")
+                                    .font(.style(.meta)).foregroundStyle(Palette.dim)
+                                Button {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+                                } label: { Text("Open System Settings", comment: "Settings › Notifications") }
+                                    .controlSize(.small)
+                            }
+                        }
+                        Toggle(isOn: $settings.quietForShownSession) { Text("Not for the workspace on screen", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.groupNotificationsByProject) { Text("Group by project", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                        Toggle(isOn: $settings.soundForApprovals) { Text("Sound for approvals only", comment: "Settings › Notifications") }
+                            .toggleStyle(.checkbox)
+                    }
                 }
             }
             GridRow {
@@ -638,20 +703,22 @@ struct NotificationSettings: View {
                     }
                 }
             }
-            GridRow {
-                FormLabel(LocalizedStringResource("ntfy", comment: "Settings › Notifications"))
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        TextField(text: $ntfy, prompt: Text(verbatim: "https://ntfy.sh/your-topic")) { EmptyView() }
-                            .font(.style(.code))
-                            .frame(maxWidth: 420)
-                            .onSubmit { patch(NotifyPatch(ntfyUrl: ntfy)) }
-                        Button { Task { await test() } } label: { Text("Send Test", comment: "Settings › Notifications") }
+            if phoneHost == nil {
+                GridRow {
+                    FormLabel(LocalizedStringResource("ntfy", comment: "Settings › Notifications"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            TextField(text: $ntfy, prompt: Text(verbatim: "https://ntfy.sh/your-topic")) { EmptyView() }
+                                .font(.style(.code))
+                                .frame(maxWidth: 420)
+                                .onSubmit { patch(NotifyPatch(ntfyUrl: ntfy)) }
+                            Button { Task { await test() } } label: { Text("Send Test", comment: "Settings › Notifications") }
+                        }
+                        NoteToggle(isOn: Binding(get: { config?.ntfyDetails ?? false }, set: { v in patch(NotifyPatch(ntfyDetails: v)) }),
+                                   title: Text("Include agent text and commands", comment: "Settings › Notifications"),
+                                   note: Text("– the topic may be on someone else's server", comment: "Settings › Notifications"))
+                        if !testResult.isEmpty { Text(verbatim: testResult).font(.style(.meta)).foregroundStyle(Palette.dim) }
                     }
-                    NoteToggle(isOn: Binding(get: { config?.ntfyDetails ?? false }, set: { v in patch(NotifyPatch(ntfyDetails: v)) }),
-                               title: Text("Include agent text and commands", comment: "Settings › Notifications"),
-                               note: Text("– the topic may be on someone else's server", comment: "Settings › Notifications"))
-                    if !testResult.isEmpty { Text(verbatim: testResult).font(.style(.meta)).foregroundStyle(Palette.dim) }
                 }
             }
             GridRow {
@@ -669,8 +736,15 @@ struct NotificationSettings: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let host = phoneHost {
+                GridRow {
+                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                    Text("There is no Notification Center switch: \(host) has none.", comment: "Settings › Notifications: foot with a daemon on another machine")
+                        .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
-        .task { await load() }
+        .task { if !staged { await load() } }
     }
 
     private var timing: String {
@@ -686,10 +760,19 @@ struct NotificationSettings: View {
     }
 
     private func patch(_ p: NotifyPatch) {
-        Task {
-            if let c = await model.perform(SulkyMethods.configSetNotify, p) {
-                config = c
-            }
+        Task { await applyPatch(p) }
+    }
+
+    private func applyPatch(_ p: NotifyPatch) async {
+        if staged {
+            // The gallery has no daemon: what the person did shows as the daemon would.
+            config?.ntfyDetails = p.ntfyDetails ?? config?.ntfyDetails ?? false
+            if let url = p.ntfyUrl { config?.ntfyUrl = url }
+            if let t = p.ntfyToken { config?.ntfyTokenSet = !t.isEmpty }
+            return
+        }
+        if let c = await model.perform(SulkyMethods.configSetNotify, p) {
+            config = c
         }
     }
 

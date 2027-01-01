@@ -17,6 +17,7 @@ struct PlanReaderWindow: View {
     var body: some View {
         if let p = model.planReaders[ref] {
             PlanReaderContent(reader: p)
+                .modifier(DaemonFilesScope(ref: ref))
         } else if model.status != nil, model.row(for: ref) == nil {
             // Restored for a workspace that is gone: say so, load nothing.
             Text("\(shortName(ref)) no longer exists – it was archived", comment: "Plan window of an archived workspace")
@@ -106,7 +107,7 @@ struct PlanReaderContent: View {
         ToolbarSpacer(.flexible)
         ToolbarItemGroup {
             // Left out, not dimmed, without a file this Mac can open or an editor.
-            if reader.canOpenInEditor, let name = model.editorAction.titleName {
+            if reader.canOpenInEditor, let name = model.editorAction.shownName {
                 Button(action: reader.openInEditor) {
                     HStack(spacing: Space.s2) {
                         Text("Open in \(name)", comment: "Menu")

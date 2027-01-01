@@ -68,7 +68,12 @@ struct LensList<Content: View>: View {
                 quickLook = nil
                 return .handled
             }
-            guard let url = items.first(where: { $0.id == files.lensSelected })?.quickLookURL(remote: model.settings.useExternalDaemon) else { return .ignored }
+            let item = items.first(where: { $0.id == files.lensSelected })
+            // The daemon's machine: fetched, then looked at (board 611).
+            if !model.filesAreLocal, let tab = item?.tab, let path = tab.path {
+                return model.quickLookRemote(repoPath: tab.repo, path: path) ? .handled : .ignored
+            }
+            guard let url = item?.quickLookURL(remote: !model.filesAreLocal) else { return .ignored }
             quickLook = url
             return .handled
         case .escape where mods.isEmpty && model.fileTabInFront:

@@ -43,7 +43,9 @@ var Methods = []Method{
 	{api.MInboxSendBack, api.InboxSendBackParams{}, api.InboxResult{}},
 	{api.MDigest, api.DigestParams{}, api.DigestResult{}},
 	{api.MAccountUsage, nil, api.AccountUsageResult{}},
-	{api.MSystemCheck, nil, api.SystemCheckResult{}},
+	{api.MSystemCheck, api.SystemCheckParams{}, api.SystemCheckResult{}},
+	{api.MSystemLog, api.SystemLogParams{}, api.SystemLogResult{}},
+	{api.MSystemLogStop, api.SystemLogStopParams{}, Empty{}},
 	{api.MConfigPath, nil, api.ConfigPathResult{}},
 	{api.MConfigSetPath, api.ConfigSetPathParams{}, api.ConfigPathResult{}},
 	{api.MConfigReload, nil, Empty{}},
@@ -63,6 +65,10 @@ var Methods = []Method{
 	{api.MProjectCheck, api.WorkspaceRef{}, []harness.Finding{}},
 	{api.MProjectUsage, api.ProjectUsageParams{}, api.ProjectUsageResult{}},
 	{api.MProjectActivity, api.ProjectActivityParams{}, api.ProjectActivityResult{}},
+	{api.MFSDirs, api.FSDirsParams{}, api.FSDirsResult{}},
+	{api.MProjectInspect, api.ProjectInspectParams{}, api.ProjectInspectResult{}},
+	{api.MProjectClone, api.ProjectCloneParams{}, api.ProjectCloneResult{}},
+	{api.MProjectCloneCancel, api.ProjectCloneRef{}, Empty{}},
 
 	{api.MWorkspaceList, api.WorkspaceListParams{}, []store.Workspace{}},
 	{api.MWorkspaceCreate, api.WorkspaceCreateParams{}, store.Workspace{}},
@@ -74,6 +80,7 @@ var Methods = []Method{
 	{api.MWorkspaceCommits, api.WorkspaceCommitsParams{}, api.WorkspaceCommitsResult{}},
 	{api.MWorkspaceFiles, api.WorkspaceFilesParams{}, api.WorkspaceFilesResult{}},
 	{api.MWorkspaceFile, api.WorkspaceFileParams{}, workspace.FileContent{}},
+	{api.MWorkspaceBlob, api.WorkspaceBlobParams{}, api.WorkspaceBlobResult{}},
 	{api.MWorkspaceArchive, api.WorkspaceArchiveParams{}, api.WorkspaceArchiveResult{}},
 	{api.MWorkspacePurge, api.WorkspacePurgeParams{}, api.WorkspacePurgeResult{}},
 	{api.MWorkspaceArchiveCheck, api.WorkspaceArchiveParams{}, api.WorkspaceArchiveCheckResult{}},
@@ -94,6 +101,7 @@ var Methods = []Method{
 	{api.MSessionEvents, api.SessionEventsParams{}, api.SessionEventsResult{}},
 	{api.MSessionTranscript, api.SessionTranscriptParams{}, api.SessionTranscriptResult{}},
 	{api.MSessionToolOutput, api.SessionToolOutputParams{}, api.SessionToolOutputResult{}},
+	{api.MSessionImage, api.SessionImageParams{}, api.SessionImageResult{}},
 	{api.MSessionOutline, api.SessionOutlineParams{}, api.SessionOutlineResult{}},
 	{api.MSessionHandoff, api.Target{}, supervisor.HandoffResult{}},
 	{api.MSessionReclaim, api.Target{}, supervisor.ReclaimResult{}},
@@ -158,6 +166,10 @@ var Methods = []Method{
 	{api.MWorkspaceWatch, api.WorkspaceWatchParams{}, Empty{}},
 	{api.MWorkspaceFileHistory, api.WorkspaceFileHistoryParams{}, api.FileHistory{}},
 	{api.MCancel, api.CancelParams{}, Empty{}},
+	{api.MUploadBegin, api.UploadBeginParams{}, api.UploadBeginResult{}},
+	{api.MUploadPut, api.UploadPutParams{}, api.UploadPutResult{}},
+	{api.MUploadCommit, api.UploadCommitParams{}, api.UploadCommitResult{}},
+	{api.MUploadAbort, api.UploadAbortParams{}, Empty{}},
 }
 
 // Notification is a message the daemon sends without being asked.
@@ -170,6 +182,7 @@ var Notifications = []Notification{
 	{api.NEvent, api.Event{}},
 	{api.NTerminalOutput, api.TerminalOutput{}},
 	{api.NTerminalExit, api.TerminalExit{}},
+	{api.NSystemLogLines, api.SystemLogLines{}},
 }
 
 // EventType is one bus event type and what its data holds. Data nil: none.
@@ -202,6 +215,8 @@ var Events = []EventType{
 	{bus.ConflictsChanged, map[string][]workspace.Conflict{}, "overlapping changes by workspace ref"},
 	{bus.WorkspaceGitChecked, nil, "Git check completed without changing board facts; refetch status for the workspace check revisions"},
 	{bus.ProjectChanged, nil, "config.toml was reloaded – refetch"},
+	{bus.ProjectCloneProgress, api.CloneProgress{}, "a project.clone is at this phase and percentage; topic all"},
+	{bus.ProjectCloneDone, api.CloneDone{}, "a project.clone ended: the project was added, it failed or it was cancelled (the partial folder is removed); topic all"},
 	{bus.AccountUsage, nil, "a harness reported new plan windows – refetch account.usage"},
 	{bus.Warning, "", "a warning for a session (e.g. a model the agent does not offer)"},
 	{bus.Notification, api.Notification{}, "a notification the daemon decided to send; topic notify only"},

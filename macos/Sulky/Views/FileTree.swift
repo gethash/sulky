@@ -167,12 +167,12 @@ struct FileTreeView: View {
             },
         ]
         // Left out, not dimmed, without an editor.
-        if let name = model.editorAction.titleName {
+        if let name = model.editorAction.shownName {
             out.append(.item(String(localized: "Open in \(name)", comment: "Menu"), shortcut: AppCommand.command(.openInEditor).shortcut) {
                 Task { await model.openInEditor(ref: row.ref, repo: n.repo.repoId, path: n.path) }
             })
         }
-        if !model.settings.useExternalDaemon {
+        if model.filesAreLocal {
             out.append(.item(String(localized: "Reveal in Finder", comment: "File tree menu")) { reveal(n) })
         }
         out += [
@@ -181,6 +181,12 @@ struct FileTreeView: View {
         ]
         if relativePath {
             out.append(.item(String(localized: "Copy Relative Path", comment: "File tree menu")) { copy(n.path) })
+        }
+        // Nothing of the file is on this Mac to reveal; a copy can be made (board 611).
+        if !model.filesAreLocal {
+            out.append(.item(String(localized: "Save a Copy…", comment: "File tree menu: fetches a file of the daemon's machine and saves it here")) {
+                model.saveCopy(ref: row.ref, repo: n.repo, path: n.path)
+            })
         }
         out += [
             .separator,
@@ -208,7 +214,7 @@ struct FileTreeView: View {
         if !n.path.isEmpty {
             out.append(.item(String(localized: "Copy Relative Path", comment: "File tree menu")) { copy(n.path) })
         }
-        if !model.settings.useExternalDaemon {
+        if model.filesAreLocal {
             out.append(.item(String(localized: "Reveal in Finder", comment: "File tree menu")) { reveal(n) })
         }
         return out
@@ -241,12 +247,17 @@ struct FileTreeView: View {
             doubleClick: { n in if !clickOpens, !n.dir { open(n.repo, n.path) } },
             activate: { n in activate(n) },
             quickLook: { n in
-                guard !n.dir, !model.settings.useExternalDaemon else { return false }
+                guard !n.dir else { return false }
+                guard model.filesAreLocal else {
+                    model.quickLookRemote(ref: row.ref, repo: n.repo, path: n.path)
+                    return true
+                }
                 quickLook = URL(fileURLWithPath: absolute(n))
                 return true
             },
             menu: { n in menu(n, tree: tree) },
-            url: { n in URL(fileURLWithPath: absolute(n)) })
+            url: { n in model.filesAreLocal ? URL(fileURLWithPath: absolute(n)) : nil },
+            promise: model.filesAreLocal ? nil : { n in model.remoteDrag(ref: row.ref, repo: n.repo, path: n.path, dir: n.dir) })
     }
 
     private func select(_ n: Node?) {
@@ -485,8 +496,12 @@ struct FileOutline: NSViewRepresentable {
         /// Space; false when there is nothing to look at.
         let quickLook: (FileTree.Node) -> Bool
         let menu: (FileTree.Node) -> [MenuEntry]
-        /// What a drag carries: the file's URL.
-        let url: (FileTree.Node) -> URL
+        /// What a drag carries: the file's URL; nil: no drag (the daemon's
+        /// files are on another machine, so no URL here names them).
+        let url: (FileTree.Node) -> URL?
+        /// What a drag carries instead of a URL when the daemon's files are
+        /// on another machine: a promise, fetched at the drop (board 611).
+        var promise: ((FileTree.Node) -> NSPasteboardWriting?)? = nil
         /// Keys before the outline's own (the files browser's lenses); true
         /// when taken. The selected row, if any.
         var key: ((NSEvent, FileTree.Node?) -> Bool)? = nil
@@ -629,7 +644,8 @@ struct FileOutline: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
             guard let item = item as? Item, let p = parent, !item.node.root else { return nil }
-            return p.actions.url(item.node) as NSURL
+            if let promise = p.actions.promise { return promise(item.node) }
+            return p.actions.url(item.node).map { $0 as NSURL }
         }
 
         // MARK: What the person does

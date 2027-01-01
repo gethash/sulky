@@ -130,9 +130,13 @@ struct R4bWorkspacesTests {
             let git = try await d.createRepo("shop")
             let plain = d.home + "/repos/notes"
             try FileManager.default.createDirectory(atPath: plain, withIntermediateDirectories: true)
-            #expect(NewProjectSheet.gitLabel(URL(fileURLWithPath: git)) == "git · main")
-            #expect(NewProjectSheet.gitBranch(URL(fileURLWithPath: plain)) == nil)
-            #expect(NewProjectSheet.gitLabel(URL(fileURLWithPath: plain)) == "no git – referenced")
+            // The sheet's one way to look at a folder: the daemon's.
+            let gitFacts = try #require(await model.inspect(path: git))
+            #expect(NewProjectSheet.rowLabel(gitFacts.label) == "git · main" && gitFacts.problem == nil)
+            let plainFacts = try #require(await model.inspect(path: plain))
+            #expect(plainFacts.label == .noGit && NewProjectSheet.rowLabel(plainFacts.label) == "no git – referenced")
+            let missing = try #require(await model.inspect(path: d.home + "/repos/nope"))
+            #expect(missing.problem == .missing)
 
             let (p, err) = await model.addProject(ProjectAddParams(id: "shop", harness: "fake",
                                                                    repos: [ProjectRepo(name: "shop", path: git), ProjectRepo(name: "notes", path: plain)]))

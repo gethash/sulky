@@ -15,10 +15,16 @@ stalled_after = "10m"           # running without any event this long → "stall
 port_range    = [20000, 29999]
 port_block    = 10              # ports per workspace: $PORT … $PORT+9
 conflict_check = "5m"           # how often the git check runs: overlapping changes, ahead/behind, change size ("0" turns it off)
+clone_dir     = "~/src"         # where `sulky project clone` clones into when no folder is named
+upload_max    = "200MB"         # the most one uploaded file may be
+upload_quota  = "1GB"           # the most a workspace holds in .sulky/uploads
+upload_keep   = "14d"           # how long an upload stays in a main or direct workspace
+key_store     = "auto"          # where API keys and forge tokens are kept: auto, keychain, systemd-creds or file
 
 [editor]
 name    = "auto"                # "auto": the first installed editor sulky knows; or vscode, zed, sublime, goland, xcode, …
 command = ""                    # replaces the named editor's command, e.g. "code-insiders" with name = "vscode"
+remote  = "auto"                # the editor for a daemon on another machine: "auto", "off", or vscode, grokbuild, windsurf, zed
 
 [notify]
 macos        = true
@@ -132,18 +138,28 @@ Durations use Go syntax (`90s`, `10m`, `1h30m`).
 | `stalled_after` | `"10m"` | a running session without any message for this long counts as stalled; a planner's `wait` stays 120 s below it (see `wait_max`) |
 | `port_range` | `[20000, 29999]` | ports handed out to workspaces |
 | `port_block` | `10` | ports per workspace |
+| `key_store` | `"auto"` | where API keys (`sulky harness key set`) and forge tokens (`sulky forge login`) are kept on the daemon's machine. `auto`: the macOS keychain on macOS; on Linux `systemd-creds` where `systemd-creds --user` really encrypts and decrypts here (a probe, systemd 256 or later with a user manager), else the file store. `keychain`: macOS only. `systemd-creds`: one credential per account in `$SULKY_HOME/keys/<account>.cred`, encrypted by systemd for your user (`systemd-creds --user encrypt`); a copy of the folder is useless without the host's credential key. `file`: one file per account in `$SULKY_HOME/keys/<account>`, folder mode 0700, files 0600, written atomically; a folder or file that group or others can access is refused with the `chmod` to run, as ssh does for a private key. Account names are percent-escaped into file names (`forge:github` is `forge%3Agithub`). The file store and systemd-creds protect against other users of the machine, not against a process of your own user, which is also all the macOS keychain does. An explicit value is never replaced by another store: if it cannot work here, `sulky doctor` says so and keys cannot be stored. With `auto` on Linux, a key already in the file store stays readable once systemd-creds works, and setting it again moves it. Changing the value does not move existing keys; set them again. Takes effect at once |
 | `conflict_check` | `"5m"` | how often the git check runs (overlapping changes between workspaces, commits ahead and behind, change size); it also runs for a workspace at once when a turn there ends, after a commit, push or fetch, on pull request progress and when its refs change; `"0"` turns it off, and with it the git numbers in `status`, `ws ls` and the TUI |
+| `clone_dir` | `"~/src"` | the folder `project.clone` (`sulky project clone <url>`) clones into when the caller names no target: `<clone_dir>/<repository name>`. A leading `~` is the daemon user's home; a relative path is refused. The clone must not exist or be an empty folder. It runs no hooks, no filters and no submodules of the repository, and fails or is cancelled without leaving a partial folder |
+| `upload_max` | `"200MB"` | the most one file may be that a client uploads to a workspace (`upload.begin` refuses a bigger one before any byte is sent). A size is digits with an optional unit: `512KB`, `200MB`, `1GB` (powers of 1024), or plain bytes. A value above `upload_quota` is limited by it |
+| `upload_quota` | `"1GB"` | the most a workspace holds in `.sulky/uploads`, counting what is committed and what is still being sent. Direct workspaces and `main` share the project folder, so they share its quota |
+| `upload_keep` | `"14d"` | how long an uploaded file stays in a `main` or direct workspace, where archiving removes no folder (an age like `14d` or `36h`). In a worktree uploads go with the worktree when it is archived |
+
+### Uploads
+
+A client of a daemon on another machine cannot hand it a path, so a file that is no picture and no text the prompt can carry (a PDF, a binary, anything big) and a folder (as one `.tar`) are uploaded first: `upload.begin`, `upload.put`, `upload.commit` (`sulky s prompt --attach` does it). The file lands in `<workspace>/.sulky/uploads/<short id>-<name>` (mode 0600, folders 0700; a name is cut to one safe path element of at most 120 bytes) and the prompt names it by path, so the agent reads it itself, under its own permission rules; nothing of its content goes into the session's log. sulky adds `.sulky/` to the repository's `info/exclude` (for a worktree, in the common git directory) so git and diffs never see it. It writes nothing through a `.sulky` or `uploads` that is a symlink or no folder, and removes only files under `.sulky/uploads`: an upload that nobody sent a chunk to for 10 minutes, the part files of a daemon that restarted mid-upload, and in `main` and direct workspaces what is older than `upload_keep`. Purging an archived workspace empties what its folder still holds when no active workspace shares it.
 
 ## `[editor]`
 
-The editor that Open in Editor (the app's ⌘O, `o` in `sulky ui`, `sulky ws open`) starts. The daemon looks for editors on its own machine, along `[daemon] path` and in `/Applications` and `~/Applications`, and hands clients a ready command line; a client runs it where the daemon runs, so with a daemon on another machine there is no editor to open (the app turns Open in Editor off then). Detection runs no code from a repo.
+The editor that Open in Editor (the app's ⌘O, `o` in `sulky ui`, `sulky ws open`) starts. The daemon looks for editors on its own machine, along `[daemon] path` and in `/Applications` and `~/Applications`, and hands clients a ready command line; a client runs it where the daemon runs, so with a daemon on another machine that command is of no use: `remote` says which editor of the client's own machine opens the files there instead. Detection runs no code from a repo.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `name` | `"auto"` | `"auto"` takes the first editor found, in this order: VS Code, Grok Build, Windsurf, Zed, VSCodium, Sublime Text, JetBrains, Nova, BBEdit, Xcode. Or an editor id: `vscode`, `grokbuild`, `windsurf`, `vscodium`, `zed`, `sublime`, `idea`, `webstorm`, `pycharm`, `goland`, `rustrover`, `phpstorm`, `clion`, `rubymine`, `datagrip`, `nova`, `bbedit`, `xcode`. An unknown name is refused when the file loads, `cursor` too: Cursor is now Grok Build, write `grokbuild`. A named editor that is not installed counts as none found: Open in Editor is off, it does not fall back to another |
 | `command` | – | the command to run instead of the editor's own, a name looked up along `path` or a path (`code-insiders`, `/opt/bin/zed`). It needs a `name`, since the editor decides how a folder and a line are passed |
+| `remote` | `"auto"` | the editor that opens the workspace of a daemon on another machine, looked up on the machine the client runs on (not the daemon's), over SSH to the host the person configured in the app. `"auto"` takes the first installed editor that can, in the order above: VS Code, Grok Build, Windsurf or Zed. `"off"` never opens files on another machine. Or one of `vscode`, `grokbuild`, `windsurf`, `zed`; any other editor is refused when the file loads, since it cannot open files on another machine (VSCodium and Sublime Text have no remote form, a JetBrains IDE needs Gateway, whose link wants more than an SSH alias). A named editor that is not installed there counts as none. Clients read it from `config.editor`; the daemon does not use it |
 
-How an editor is told what to open: the VS Code family takes `--goto file:line`, and a workspace with several repos opens through a generated `.code-workspace` file; Zed and Sublime Text take each repo's folder (`file:line` for the line) and show them in one window; the JetBrains IDEs, Nova, BBEdit and Xcode take the workspace folder, or only the file (`--line N`, `-l N`, `+N`, as each one writes it). An app that ships no command opens through `open -a`, without the line. `sulky ws open --editor <id>` overrides the setting for one call. The app's Settings › Daemon edits the same keys; an editor installed meanwhile is found within 30 seconds.
+How an editor is told what to open: the VS Code family takes `--goto file:line`, and a workspace with several repos opens through a generated `.code-workspace` file; Zed and Sublime Text take each repo's folder (`file:line` for the line) and show them in one window; the JetBrains IDEs, Nova, BBEdit and Xcode take the workspace folder, or only the file (`--line N`, `-l N`, `+N`, as each one writes it). An app that ships no command opens through `open -a`, without the line. `sulky ws open --editor <id>` overrides the setting for one call. Over SSH, VS Code, Grok Build and Windsurf take `--remote ssh-remote+<host>` before the same folder and `--goto file:line`, with the generated `.code-workspace` file for several repos; Zed takes `ssh://<host>/<path>` for each folder and `ssh://<host>/<file>:<line>` for the file. `sulky ws open` and `o` in `sulky ui` use it when the app set `SULKY_SSH_HOST` in their terminal, else they print the path on the daemon's machine. The app's Settings › Daemon edits the same keys; an editor installed meanwhile is found within 30 seconds.
 
 ## `[notify]`
 
@@ -151,7 +167,7 @@ How an editor is told what to open: the VS Code family takes `--goto file:line`,
 |---|---|---|
 | `macos` | `true` | macOS Notification Center: through the app while it runs, through the app's executable (as sulky) while it is closed, through `osascript` (as Script Editor) for a daemon from `sulky install` |
 | `ntfy_url` | – | full ntfy topic URL; empty means no ntfy |
-| `ntfy_details` | `false` | also send agent text and commands to ntfy |
+| `ntfy_details` | `false` | also send agent text and commands to ntfy (a private server's token is no key here: `config.set_notify`'s `ntfy_token` stores it in the key store, account `notify:ntfy`) |
 | `min_interval` | `"60s"` | at most one notification per session in this interval (approvals on this machine excepted) |
 
 ## `[forge.github]`
@@ -161,7 +177,7 @@ How an editor is told what to open: the VS Code family takes `--goto file:line`,
 | `api_url` | `"https://api.github.com"` | REST API base URL |
 | `hosts` | `["github.com"]` | remote hosts this API serves; a workspace repo's `origin` must be on one of them |
 
-The token comes from the keychain (`sulky forge login github`), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
+The token comes from the key store (`sulky forge login github`; [`[daemon] key_store`](#daemon)), else from `GH_TOKEN` or `GITHUB_TOKEN` in the daemon's environment, else from the GitHub CLI's login: `gh auth token --hostname <first of hosts>`, with `gh` found in the daemon's `PATH` (`[daemon] path`). gh runs with a 5-second timeout and only the variables it needs to find its login (`HOME`, `PATH`, `XDG_*`, `GH_CONFIG_DIR`, …); its answer is used again for 30 seconds. `sulky forge status` names the source (`keychain`, `GH_TOKEN`, `gh`, …).
 
 ## `[forge.gitlab]` and `[forge.forgejo]`
 
@@ -256,7 +272,7 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 |---|---|---|
 | `command` | see [Harnesses](../guide/harnesses.md#harnesses) / required for a new one | the ACP agent's command line |
 | `auth` | `subscription` / `provider` / `subscription` | `subscription`, `api_key` or `provider` |
-| `key_env` | `ANTHROPIC_API_KEY` (Codex: `OPENAI_API_KEY`, Antigravity: `GEMINI_API_KEY`) | variable that gets the keychain key when `auth = "api_key"` |
+| `key_env` | `ANTHROPIC_API_KEY` (Codex: `OPENAI_API_KEY`, Antigravity: `GEMINI_API_KEY`) | variable that gets the key from the key store when `auth = "api_key"` |
 | `ask_mode` | `default` / – / – (Codex: `read-only`, Antigravity: `default`) | ACP mode that makes the agent ask (`approvals = "ask"`) |
 | `ask_env` | – / permission config / – | extra environment that makes the agent ask |
 | `resume` | see [Harnesses](../guide/harnesses.md#harnesses) / – | command shown on handoff; `{cwd}` and `{id}` are replaced |
@@ -269,6 +285,7 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 | `env` | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, `CLAUDE_CODE_ENABLE_TASKS=1` (the checklist as plan entries), `CLAUDE_CODE_ARTIFACT=1` (the claude.ai artifact tools) / – / – | extra environment for the harness (your keys win over the built-in ones); values are expanded with the daemon's environment, except that with `auth = "subscription"` a variable that looks like a secret (`ANTHROPIC_*`, `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`) expands to nothing, with a warning |
 | `login` | Claude Code's keychain item and `~/.claude/.credentials.json` / `~/.local/share/opencode/auth.json` / – (Antigravity: `keychain:gemini`) | where the harness keeps its own login, for `sulky doctor`: `keychain:<service>` or `file:<path>`; any one found counts |
 | `login_provider` | `Claude` / – / – (Codex: `ChatGPT`, Antigravity: `Google`) | whom that login belongs to, shown with it (`harness.list`); empty for a login that holds keys of several providers |
+| `login_command` | `claude /login` / `opencode auth login` / – (Codex: `codex login`; Antigravity: none) | the command that logs the harness in, run in a terminal on the daemon's machine; shown in `harness.list` (`login_command`) so a client can offer "Log in on <host>" (`ssh -t host <command>`) for a daemon on another machine. Antigravity's is empty: where `agy` keeps its login on Linux is not known |
 | `login_fix` | how to log in with `claude` / – / – (Antigravity: `agy acp --login`) | what `sulky doctor` tells you to do when it finds no login; empty: a generic hint |
 | `cli_version` | the SDK's `claudeCodeVersion` / – / – | where an npx adapter's installation names the agent it bundles, `<file under node_modules>:<JSON key>`; shown by `harness.list` |
 | `stops` | see [stops](../guide/sessions.md#mode-model-and-effort) / – | what each stop sets: `{ plan = ["plan"], ask = ["default"], … }`, each entry a value of the mode option or `option=value` (an option's id or category), applied in order; a stop left out is not available |

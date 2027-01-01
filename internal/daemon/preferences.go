@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -12,7 +14,10 @@ import (
 
 	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/harness"
+	"github.com/gethash/sulky/internal/keystore"
 )
 
 // registerPreferences serves the daemon-wide settings: [notify] with each
@@ -45,6 +50,13 @@ func (d *Daemon) registerPreferences() {
 				return nil, invalid("ntfy_url %q is not an http(s) URL of a topic, like https://ntfy.sh/my-topic", *q.NtfyURL)
 			}
 		}
+		tok := ""
+		if q.NtfyToken != nil {
+			tok = strings.TrimSpace(*q.NtfyToken)
+			if strings.ContainsAny(tok, "\r\n") {
+				return nil, invalid("ntfy_token must be one line")
+			}
+		}
 		err := d.editKeys(func(e *keyEdit) {
 			if q.MacOS != nil {
 				e.set("notify", "macos", *q.MacOS)
@@ -64,6 +76,11 @@ func (d *Daemon) registerPreferences() {
 		})
 		if err != nil {
 			return nil, err
+		}
+		if q.NtfyToken != nil {
+			if err := d.setNtfyToken(tok); err != nil {
+				return nil, err
+			}
 		}
 		reloadErr := d.reload()
 		return d.notifyConfig(), reloadErr
@@ -90,11 +107,48 @@ func (d *Daemon) registerPreferences() {
 	h(api.MConfigSetEditor, d.setEditor)
 }
 
+// ntfyTokenAccount is the key store account of the ntfy server's bearer
+// token (a private server): the same stores as harness keys, never
+// config.toml.
+const ntfyTokenAccount = "notify:ntfy"
+
+// setNtfyToken stores the token, or removes it when tok is empty. It goes
+// nowhere else: not into config.toml, a result or the log.
+func (d *Daemon) setNtfyToken(tok string) error {
+	if tok == "" {
+		if err := d.keys.Delete(harness.KeychainService, ntfyTokenAccount); err != nil && !errors.Is(err, keystore.ErrNotFound) {
+			return fmt.Errorf("remove the ntfy token: %v", err)
+		}
+	} else if err := d.keys.Set(harness.KeychainService, ntfyTokenAccount, tok); err != nil {
+		return err
+	}
+	d.keychainSeen.forget(keyStoredKey(ntfyTokenAccount))
+	return nil
+}
+
+// ntfyToken reads the token for the ntfy sender ("" for none).
+func (d *Daemon) ntfyToken() string {
+	tok, err := d.keys.Get(harness.KeychainService, ntfyTokenAccount)
+	if err != nil {
+		return ""
+	}
+	return tok
+}
+
+// ntfyTokenSet says whether a token is stored (cached like a harness's key).
+func (d *Daemon) ntfyTokenSet() bool {
+	return d.keychainSeen.has(keyStoredKey(ntfyTokenAccount), func() bool {
+		_, err := d.keys.Get(harness.KeychainService, ntfyTokenAccount)
+		return err == nil
+	})
+}
+
 func (d *Daemon) notifyConfig() api.NotifyConfig {
 	cfg := d.config()
 	out := api.NotifyConfig{
 		MacOS: cfg.Notify.MacOSEnabled(), NtfyURL: redactURL(cfg.Notify.NtfyURL), NtfyDetails: cfg.Notify.NtfyDetails,
-		MinInterval: fmtDuration(cfg.Notify.MinIntervalDuration()), Projects: map[string]bool{}, Claimed: d.claimed(),
+		NtfyTokenSet: d.ntfyTokenSet(),
+		MinInterval:  fmtDuration(cfg.Notify.MinIntervalDuration()), Projects: map[string]bool{}, Claimed: d.claimed(),
 	}
 	for id, p := range cfg.Project {
 		out.Projects[id] = p.NotifyEnabled()
@@ -106,7 +160,8 @@ func (d *Daemon) daemonConfig() api.DaemonConfig {
 	cfg := d.config()
 	return api.DaemonConfig{
 		Path: cfg.Daemon.Path, StalledAfter: fmtDuration(cfg.StalledAfterDuration()), ConflictCheck: fmtDuration(cfg.Daemon.ConflictCheckInterval()),
-		PortRange: append([]int{}, cfg.Daemon.PortRange...), PortBlock: cfg.Daemon.PortBlock,
+		PortRange: append([]int{}, cfg.Daemon.PortRange...), PortBlock: cfg.Daemon.PortBlock, KeyStore: cmp.Or(cfg.Daemon.KeyStore, keystore.Auto),
+		CloneDir:   cmp.Or(strings.TrimSpace(cfg.Daemon.CloneDir), config.DefaultCloneDir),
 		ConfigFile: d.opts.Layout.Config(),
 	}
 }
@@ -127,6 +182,14 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	if q.ConflictCheck != nil && *q.ConflictCheck != "" {
 		if v, err := time.ParseDuration(*q.ConflictCheck); err != nil || v < 0 || (v > 0 && v < minConflictCheck) {
 			return nil, invalid("conflict_check %q must be 0 (only after turns) or a duration of at least %s, like 30s", *q.ConflictCheck, fmtDuration(minConflictCheck))
+		}
+	}
+	if q.KeyStore != nil && *q.KeyStore != "" && !slices.Contains(keystore.Settings, *q.KeyStore) {
+		return nil, invalid("key_store %q is not one of %s", *q.KeyStore, strings.Join(keystore.Settings, ", "))
+	}
+	if q.CloneDir != nil && *q.CloneDir != "" {
+		if _, err := (config.Daemon{CloneDir: *q.CloneDir}).CloneDirOrDefault(); err != nil {
+			return nil, invalid("clone_dir %v", err)
 		}
 	}
 	// The range and the block are checked together, as they will be.
@@ -179,11 +242,23 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 		if q.PortBlock != nil {
 			e.setOrDelete("daemon", "port_block", *q.PortBlock, *q.PortBlock == 0)
 		}
+		if q.KeyStore != nil {
+			e.setOrDelete("daemon", "key_store", *q.KeyStore, *q.KeyStore == "")
+		}
+		if q.CloneDir != nil {
+			dir := strings.TrimSpace(*q.CloneDir)
+			e.setOrDelete("daemon", "clone_dir", dir, dir == "")
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
 	reloadErr := d.reload()
+	if q.KeyStore != nil { // keys of the other store are not these
+		d.keychainSeen.clear()
+		forgeTokens.clear()
+		d.bus.Publish(bus.Event{Type: bus.ProjectChanged})
+	}
 	out := d.daemonConfig()
 	if q.PortRange != nil || q.PortBlock != nil {
 		out.Note = "new workspaces get ports from the new range; existing ones keep their base port, with the new block size"

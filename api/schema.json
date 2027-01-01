@@ -567,6 +567,52 @@
       ],
       "type": "object"
     },
+    "CloneDone": {
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        },
+        "clone_id": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id",
+        "dir"
+      ],
+      "type": "object"
+    },
+    "CloneProgress": {
+      "properties": {
+        "clone_id": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "percent": {
+          "type": "integer"
+        },
+        "phase": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id",
+        "phase",
+        "percent"
+      ],
+      "type": "object"
+    },
     "CommitInfo": {
       "properties": {
         "repo": {
@@ -691,12 +737,43 @@
       ],
       "type": "object"
     },
+    "CredentialCheck": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "repo",
+        "state"
+      ],
+      "type": "object"
+    },
     "DaemonConfig": {
       "properties": {
+        "clone_dir": {
+          "type": "string"
+        },
         "config_file": {
           "type": "string"
         },
         "conflict_check": {
+          "type": "string"
+        },
+        "key_store": {
           "type": "string"
         },
         "note": {
@@ -732,7 +809,27 @@
     },
     "DaemonPatch": {
       "properties": {
+        "clone_dir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "conflict_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key_store": {
           "anyOf": [
             {
               "type": "string"
@@ -924,6 +1021,9 @@
         "name_label": {
           "type": "string"
         },
+        "remote": {
+          "type": "string"
+        },
         "resolved": {
           "anyOf": [
             {
@@ -937,6 +1037,7 @@
       },
       "required": [
         "name",
+        "remote",
         "available",
         "found",
         "known"
@@ -953,6 +1054,9 @@
         },
         "path": {
           "type": "string"
+        },
+        "remote": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -974,6 +1078,16 @@
           ]
         },
         "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remote": {
           "anyOf": [
             {
               "type": "string"
@@ -1187,6 +1301,72 @@
         "seq",
         "ts",
         "direction"
+      ],
+      "type": "object"
+    },
+    "FSDir": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "detached": {
+          "type": "boolean"
+        },
+        "git": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FSDirsParams": {
+      "properties": {
+        "hidden": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "FSDirsResult": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "dirs": {
+          "items": {
+            "$ref": "#/$defs/FSDir"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dir",
+        "prefix",
+        "dirs"
       ],
       "type": "object"
     },
@@ -1762,6 +1942,15 @@
         "login_checked": {
           "type": "boolean"
         },
+        "login_command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "login_provider": {
           "type": "string"
         },
@@ -2241,6 +2430,21 @@
       ],
       "type": "object"
     },
+    "InspectRemote": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "type": "object"
+    },
     "InstructionFinding": {
       "properties": {
         "level": {
@@ -2267,6 +2471,30 @@
         "repo",
         "level",
         "message"
+      ],
+      "type": "object"
+    },
+    "KeyStoreInfo": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "setting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "setting"
       ],
       "type": "object"
     },
@@ -2517,6 +2745,9 @@
         "ntfy_details": {
           "type": "boolean"
         },
+        "ntfy_token_set": {
+          "type": "boolean"
+        },
         "ntfy_url": {
           "type": "string"
         },
@@ -2563,6 +2794,16 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ntfy_token": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -3441,6 +3682,56 @@
       ],
       "type": "object"
     },
+    "ProjectCloneParams": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "ProjectCloneRef": {
+      "properties": {
+        "clone_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id"
+      ],
+      "type": "object"
+    },
+    "ProjectCloneResult": {
+      "properties": {
+        "clone_id": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clone_id",
+        "dir",
+        "id"
+      ],
+      "type": "object"
+    },
     "ProjectConfig": {
       "properties": {
         "agent_prs": {
@@ -3634,6 +3925,76 @@
       "required": [
         "name",
         "projects"
+      ],
+      "type": "object"
+    },
+    "ProjectInspectParams": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "ProjectInspectResult": {
+      "properties": {
+        "branches": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "current_branch": {
+          "type": "string"
+        },
+        "default_branch": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "has_commits": {
+          "type": "boolean"
+        },
+        "is_dir": {
+          "type": "boolean"
+        },
+        "is_git": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "remotes": {
+          "items": {
+            "$ref": "#/$defs/InspectRemote"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "exists",
+        "is_dir",
+        "is_git",
+        "has_commits",
+        "branches",
+        "remotes"
       ],
       "type": "object"
     },
@@ -5404,6 +5765,51 @@
       "required": [],
       "type": "object"
     },
+    "SessionImageParams": {
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "src"
+      ],
+      "type": "object"
+    },
+    "SessionImageResult": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "mime": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "data",
+        "mime",
+        "size",
+        "sha256"
+      ],
+      "type": "object"
+    },
     "SessionOption": {
       "properties": {
         "category": {
@@ -6290,6 +6696,15 @@
       "required": [],
       "type": "object"
     },
+    "SystemCheckParams": {
+      "properties": {
+        "credentials": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
     "SystemCheckResult": {
       "properties": {
         "api": {
@@ -6298,7 +6713,19 @@
         "arch": {
           "type": "string"
         },
+        "credentials": {
+          "items": {
+            "$ref": "#/$defs/CredentialCheck"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "daemon": {
+          "type": "string"
+        },
+        "home": {
           "type": "string"
         },
         "host": {
@@ -6312,6 +6739,19 @@
             "array",
             "null"
           ]
+        },
+        "key_store": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyStoreInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine_id": {
+          "type": "string"
         },
         "os": {
           "type": "string"
@@ -6328,6 +6768,77 @@
         "os",
         "arch",
         "items"
+      ],
+      "type": "object"
+    },
+    "SystemLogLines": {
+      "properties": {
+        "follow_id": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "follow_id",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "SystemLogParams": {
+      "properties": {
+        "follow": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "SystemLogResult": {
+      "properties": {
+        "follow_id": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "SystemLogStopParams": {
+      "properties": {
+        "follow_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "follow_id"
       ],
       "type": "object"
     },
@@ -6705,6 +7216,128 @@
       ],
       "type": "object"
     },
+    "UploadAbortParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "UploadBeginParams": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "name",
+        "size",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "UploadBeginResult": {
+      "properties": {
+        "chunk": {
+          "type": "integer"
+        },
+        "free": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "max": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "chunk",
+        "max",
+        "free"
+      ],
+      "type": "object"
+    },
+    "UploadCommitParams": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "UploadCommitResult": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "relative": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "relative",
+        "name",
+        "size"
+      ],
+      "type": "object"
+    },
+    "UploadPutParams": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "offset",
+        "data"
+      ],
+      "type": "object"
+    },
+    "UploadPutResult": {
+      "properties": {
+        "received": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "received"
+      ],
+      "type": "object"
+    },
     "UsageDay": {
       "properties": {
         "cache_read_tokens": {
@@ -6918,6 +7551,12 @@
           "type": "integer"
         },
         "daemon": {
+          "type": "string"
+        },
+        "home": {
+          "type": "string"
+        },
+        "machine_id": {
           "type": "string"
         },
         "methods": {
@@ -7181,6 +7820,77 @@
         }
       },
       "required": [],
+      "type": "object"
+    },
+    "WorkspaceBlobParams": {
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "length": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorkspaceBlobResult": {
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "length": {
+          "type": "integer"
+        },
+        "mtime": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "offset",
+        "length",
+        "data",
+        "size",
+        "sha256"
+      ],
       "type": "object"
     },
     "WorkspaceChild": {
@@ -7747,6 +8457,9 @@
         "path": {
           "type": "string"
         },
+        "remote": {
+          "type": "boolean"
+        },
         "repo": {
           "type": "string"
         },
@@ -7770,11 +8483,23 @@
             "null"
           ]
         },
+        "code_workspace": {
+          "type": "string"
+        },
         "editor": {
           "type": "string"
         },
         "file": {
           "type": "string"
+        },
+        "folders": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "line": {
           "type": "integer"
@@ -8622,6 +9347,18 @@
       "data": null,
       "description": "config.toml was reloaded – refetch"
     },
+    "project.clone_done": {
+      "data": {
+        "$ref": "#/$defs/CloneDone"
+      },
+      "description": "a project.clone ended: the project was added, it failed or it was cancelled (the partial folder is removed); topic all"
+    },
+    "project.clone_progress": {
+      "data": {
+        "$ref": "#/$defs/CloneProgress"
+      },
+      "description": "a project.clone is at this phase and percentage; topic all"
+    },
     "resync": {
       "data": null,
       "description": "this client lost events – take a fresh snapshot"
@@ -8890,6 +9627,14 @@
         "$ref": "#/$defs/ForgeStatusResult"
       }
     },
+    "fs.dirs": {
+      "params": {
+        "$ref": "#/$defs/FSDirsParams"
+      },
+      "result": {
+        "$ref": "#/$defs/FSDirsResult"
+      }
+    },
     "harness.delete_key": {
       "params": {
         "$ref": "#/$defs/HarnessKeyParams"
@@ -9074,6 +9819,22 @@
         ]
       }
     },
+    "project.clone": {
+      "params": {
+        "$ref": "#/$defs/ProjectCloneParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectCloneResult"
+      }
+    },
+    "project.clone_cancel": {
+      "params": {
+        "$ref": "#/$defs/ProjectCloneRef"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
     "project.config": {
       "params": {
         "$ref": "#/$defs/ProjectRef"
@@ -9088,6 +9849,14 @@
       },
       "result": {
         "$ref": "#/$defs/ProjectFetchResult"
+      }
+    },
+    "project.inspect_path": {
+      "params": {
+        "$ref": "#/$defs/ProjectInspectParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ProjectInspectResult"
       }
     },
     "project.layout": {
@@ -9220,6 +9989,14 @@
         "$ref": "#/$defs/HandoffResult"
       }
     },
+    "session.image": {
+      "params": {
+        "$ref": "#/$defs/SessionImageParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SessionImageResult"
+      }
+    },
     "session.options": {
       "params": {
         "$ref": "#/$defs/Target"
@@ -9339,9 +10116,27 @@
       }
     },
     "system.check": {
-      "params": null,
+      "params": {
+        "$ref": "#/$defs/SystemCheckParams"
+      },
       "result": {
         "$ref": "#/$defs/SystemCheckResult"
+      }
+    },
+    "system.log": {
+      "params": {
+        "$ref": "#/$defs/SystemLogParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SystemLogResult"
+      }
+    },
+    "system.log.stop": {
+      "params": {
+        "$ref": "#/$defs/SystemLogStopParams"
+      },
+      "result": {
+        "type": "object"
       }
     },
     "terminal.attach": {
@@ -9430,6 +10225,38 @@
         "type": "object"
       }
     },
+    "upload.abort": {
+      "params": {
+        "$ref": "#/$defs/UploadAbortParams"
+      },
+      "result": {
+        "type": "object"
+      }
+    },
+    "upload.begin": {
+      "params": {
+        "$ref": "#/$defs/UploadBeginParams"
+      },
+      "result": {
+        "$ref": "#/$defs/UploadBeginResult"
+      }
+    },
+    "upload.commit": {
+      "params": {
+        "$ref": "#/$defs/UploadCommitParams"
+      },
+      "result": {
+        "$ref": "#/$defs/UploadCommitResult"
+      }
+    },
+    "upload.put": {
+      "params": {
+        "$ref": "#/$defs/UploadPutParams"
+      },
+      "result": {
+        "$ref": "#/$defs/UploadPutResult"
+      }
+    },
     "workspace.accept_proposal": {
       "params": {
         "$ref": "#/$defs/WorkspaceAcceptProposalParams"
@@ -9460,6 +10287,14 @@
       },
       "result": {
         "$ref": "#/$defs/WorkspaceArchiveCheckResult"
+      }
+    },
+    "workspace.blob": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceBlobParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceBlobResult"
       }
     },
     "workspace.children": {
@@ -9704,6 +10539,9 @@
   "notifications": {
     "event": {
       "$ref": "#/$defs/Event"
+    },
+    "system.log.lines": {
+      "$ref": "#/$defs/SystemLogLines"
     },
     "terminal.exit": {
       "$ref": "#/$defs/TerminalExit"

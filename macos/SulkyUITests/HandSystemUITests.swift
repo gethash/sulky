@@ -463,10 +463,12 @@ final class HandSystemUITests: XCTestCase {
 
     // MARK: Settings › Daemon over SSH
 
-    /// With a host the app tunnels over `ssh -N -L` to the daemon's socket and
-    /// titles say “on <host>”. The host is this very Mac (ssh to localhost
-    /// with a key of the VM user); the app is told another Mac is “here”
-    /// (SULKY_TEST_LOCAL_HOST), since a daemon on the same host is not remote.
+    /// With a host the app keeps its own ssh control master (under `sulky
+    /// ssh-guard`), adds the socket forward through it and titles say “on
+    /// <host>”. The host is this very Mac (ssh to localhost with a key of the
+    /// VM user); the app is told another Mac is “here”
+    /// (SULKY_TEST_LOCAL_MACHINE_ID, and SULKY_TEST_LOCAL_HOST for the host
+    /// name), since a daemon on the same machine is not remote.
     @MainActor
     func testExternalDaemonOverAnSSHTunnel() async throws {
         let t = try await UITestApp()
@@ -477,12 +479,15 @@ final class HandSystemUITests: XCTestCase {
         defaults?.set(host, forKey: "externalSSHHost")
         defaults?.set(t.daemon.socket, forKey: "externalRemoteSocket")
         t.app.launchEnvironment["SULKY_TEST_LOCAL_HOST"] = "elsewhere"
-        let socketMarker = "sulky-\(getuid())-\(user)_localhost.sock"
-        // The tunnel is the app's child and outlives it: end it by its socket.
+        t.app.launchEnvironment["SULKY_TEST_LOCAL_MACHINE_ID"] = "elsewhere"
+        let uid = UInt32(getuid())
+        let control = SSHCommand.controlPath(uid: uid, host: host, remote: t.daemon.socket)
+        let local = SSHCommand.localSocket(uid: uid, host: host, remote: t.daemon.socket)
+        // Quit ends the master; this is the net under a failed test.
         addTeardownBlock { @Sendable in
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-            p.arguments = ["-f", socketMarker]
+            p.arguments = ["-f", control]
             try? p.run()
             p.waitUntilExit()
         }
@@ -493,9 +498,13 @@ final class HandSystemUITests: XCTestCase {
         let connected = await t.holds(within: 40) { foot.exists && foot.label.contains("daemon ") && !foot.label.localizedCaseInsensitiveContains("not reachable") }
         XCTAssertTrue(connected, "the app connects through the tunnel: foot '\(foot.label)'")
         XCTAssertTrue(t.treeRow("web/a").waitForExistence(timeout: 10), "the daemon's workspace shows in the tree")
-        // ssh -N -L runs, to the host, to this daemon's socket.
-        let ps = DaemonFixtureShell.output("/usr/bin/pgrep", ["-fl", "ssh -N"])
-        XCTAssertTrue(ps.contains("-L") && ps.contains(socketMarker) && ps.contains(t.daemon.socket) && ps.contains(host), "ssh -N -L …\(socketMarker):\(t.daemon.socket) \(host) runs: \(ps)")
+        // The master runs under the guard, forwards nothing of its own, and
+        // the forward's local end exists.
+        let ps = DaemonFixtureShell.output("/usr/bin/pgrep", ["-fl", "ssh -M"])
+        XCTAssertTrue(ps.contains(control) && ps.contains("ClearAllForwardings=yes") && ps.contains(host) && !ps.contains("-L"), "ssh -M -S \(control) … \(host) runs: \(ps)")
+        XCTAssertTrue(DaemonFixtureShell.output("/usr/bin/pgrep", ["-fl", "ssh-guard"]).contains(control), "the master runs under sulky ssh-guard")
+        var st = stat()
+        XCTAssertTrue(lstat(local, &st) == 0 && st.st_mode & S_IFMT == S_IFSOCK, "the forward's local socket \(local) exists")
         // Titles: “on <the daemon's host>”.
         var buffer = [CChar](repeating: 0, count: 256)
         gethostname(&buffer, buffer.count)

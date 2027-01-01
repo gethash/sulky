@@ -101,6 +101,7 @@ struct MessageBody: View {
         // (and its selection).
         MessageBlocks(blocks: blocks, marks: marks, message: message, entry: entry, quiet: quiet)
             .modifier(LinkClicks())
+            .environment(\.messageSeq, entry)
     }
 
     /// The code of the blocks, also inside lists and quotes, for the
@@ -326,14 +327,40 @@ nonisolated func autolinked(_ a: AttributedString) -> AttributedString {
 }
 
 /// A click on a link in the transcript opens the browser; ⌘-click copies
-/// it.
+/// it. With the daemon's files elsewhere a file link opens sulky's file
+/// tab or nothing, never the file with that path on this Mac (board 301).
 struct LinkClicks: ViewModifier {
+    @Environment(\.daemonFiles) private var files
+    @Environment(\.openDaemonFile) private var open
+    @Environment(\.remoteFiles) private var remote
+    @Environment(\.messageSeq) private var seq
+
     func body(content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { url in
-            guard NSEvent.modifierFlags.contains(.command) else { return .systemAction }
-            FencedCode.copy(url.absoluteString)
-            return .handled
+            if NSEvent.modifierFlags.contains(.command) {
+                FencedCode.copy(url.absoluteString)
+                return .handled
+            }
+            return DaemonLinks.route(url, files: files, open: open, remote: remote, seq: seq, anchor: .pointer) ? .handled : .systemAction
         })
+    }
+}
+
+/// The transcripts below it learn whether the daemon's files are this
+/// Mac's and which repos open in the file tab (`daemonFiles`): those of
+/// workspace `ref`, or of the selected one.
+struct DaemonFilesScope: ViewModifier {
+    @Environment(AppModel.self) private var model
+    var ref: String?
+
+    func body(content: Content) -> some View {
+        let shown = ref ?? model.selectedRef
+        content
+            .environment(\.daemonFiles, model.daemonFiles(ref: shown))
+            .environment(\.remoteFiles, model.remoteFilesScope(ref: shown))
+            .environment(\.openDaemonFile, shown.map { r in
+                EnvironmentAction(id: r) { model.openLinkedFile(ref: r, root: $0.root, path: $0.path) }
+            })
     }
 }
 
@@ -355,14 +382,27 @@ struct LinkUnderline: ViewModifier {
 /// thumbnail up to 320 × 150 with its path and size, Quick Look on click;
 /// a remote image is not loaded until you click its chip (a request the
 /// agent did not make); a relative path shows as a chip with the path.
+/// With the daemon on another machine a host path is never read here
+/// (whatever has that path on this Mac is another file): the image comes
+/// through the daemon (`RemoteMessageImage`, board 611); where that is not
+/// possible (no workspace in view) a chip with the path and “image on
+/// <host>” (board 301).
 struct MessageImage: View {
     let source: String
     let alt: String
+    @Environment(\.daemonFiles) private var files
+    @Environment(\.remoteFiles) private var remote
+    @Environment(\.messageSeq) private var seq
     @State private var quickLook: URL?
     @State private var load = false
 
     var body: some View {
-        if let url = localURL, let image = NSImage(contentsOf: url) {
+        if let remote, let seq, let request = remote.request(files.imageSource(source), seq: seq) {
+            // Another machine's file, fetched through the daemon (board 611).
+            RemoteMessageImage(request: request, source: source, alt: alt, scope: remote)
+        } else if files.imageIsElsewhere(source) {
+            elsewhere
+        } else if let url = localURL, let image = NSImage(contentsOf: url) {
             VStack(alignment: .leading, spacing: 4) {
                 Button { quickLook = url } label: {
                     Image(nsImage: image)
@@ -404,6 +444,23 @@ struct MessageImage: View {
     private var remoteURL: URL? {
         guard let u = URL(string: source), u.scheme == "https" || u.scheme == "http" else { return nil }
         return u
+    }
+
+    /// The board's chip on `fill-1`: the photo symbol, the path in SF Mono,
+    /// where it is in `dim`.
+    private var elsewhere: some View {
+        let host = files.host ?? String(localized: "another machine", comment: "Transcript: the daemon's host while unknown")
+        return HStack(spacing: Space.s2) {
+            Image(systemName: "photo").foregroundStyle(Palette.dim)
+            Text(verbatim: source).font(.style(.code)).foregroundStyle(Palette.ink)
+                .lineLimit(1).truncationMode(.middle)
+            Text("image on \(host)", comment: "Transcript: an image whose path is on the daemon's machine")
+                .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: Radius.row).fill(Palette.fill1))
+        .accessibilityElement(children: .combine)
     }
 
     private func chip(_ label: String) -> some View {

@@ -16,6 +16,8 @@ struct HarnessSettings: View {
     /// `system.check`'s harness rows: whether a subscription login was found.
     @State private var checks: [String: CheckItem] = [:]
     @State private var forge: ForgeStatusResult?
+    /// `system.check`'s `key_store`: where the daemon keeps keys (board 802).
+    @State private var keyStore: KeyStoreInfo?
     @State private var updates: [String: String] = [:]
     @State private var refusals: [String: String] = [:]
     @State private var settingKey: HarnessInfo?
@@ -36,8 +38,9 @@ struct HarnessSettings: View {
     }
 
     /// Harnesses and the forge without a daemon (the gallery).
-    init(staged harnesses: [HarnessInfo], checks: [CheckItem] = [], forge: ForgeStatusResult? = nil) {
+    init(staged harnesses: [HarnessInfo], checks: [CheckItem] = [], forge: ForgeStatusResult? = nil, keyStore: KeyStoreInfo? = nil) {
         staged = true
+        _keyStore = State(initialValue: keyStore)
         _stagedHarnesses = State(initialValue: harnesses)
         _checks = State(initialValue: Dictionary(checks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
         _forge = State(initialValue: forge)
@@ -51,8 +54,7 @@ struct HarnessSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s3) {
                 table
-                Text(verbatim: Self.foot(harnesses))
-                    .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                footView
                 if !updates.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(updates.keys.sorted(), id: \.self) { n in
@@ -73,13 +75,22 @@ struct HarnessSettings: View {
         .frame(minHeight: fitted, maxHeight: fitted ?? .infinity, alignment: .topLeading)
         .background(Palette.window)
         .task { await load() }
+        // A login made in Terminal ends outside the app: look again when it is back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !staged, remote != nil { Task { await load() } }
+        }
         .sheet(item: $settingKey) { h in
             SecretSheet(
-                title: String(localized: "API key for \(harnessName(h.name))", comment: "Settings › Harnesses: sheet title"),
-                message: String(localized: "\(harnessName(h.name)) bills its use to this key, per token. sulky stores it in the keychain and never shows it again.",
-                                comment: "Settings › Harnesses: sheet text"),
+                title: remote.map { String(localized: "API key for \(harnessName(h.name)) on \($0)", comment: "Settings › Harnesses: sheet title with a daemon on another machine") }
+                    ?? String(localized: "API key for \(harnessName(h.name))", comment: "Settings › Harnesses: sheet title"),
+                message: remote.map { String(localized: "\(harnessName(h.name)) bills its use to this key, per token. sulky sends it to \($0) once and never shows it again.",
+                                             comment: "Settings › Harnesses: sheet text with a daemon on another machine") }
+                    ?? String(localized: "\(harnessName(h.name)) bills its use to this key, per token. sulky stores it in the keychain and never shows it again.",
+                              comment: "Settings › Harnesses: sheet text"),
                 note: whereNote,
-                saveTitle: LocalizedStringResource("Save Key", comment: "Settings › Harnesses: sheet button")) { key in
+                saveTitle: remote != nil && h.keyStored
+                    ? LocalizedStringResource("Replace Key", comment: "Settings › Harnesses: sheet button when a key is already stored on the daemon's machine")
+                    : LocalizedStringResource("Save Key", comment: "Settings › Harnesses: sheet button")) { key in
                     guard let r = await call("key:" + h.name, { try await model.client.call(SulkyMethods.harnessSetKey, HarnessKeyParams(name: h.name, key: key)) })
                     else { return refusals.removeValue(forKey: "key:" + h.name) }
                     model.replaceHarness(r)
@@ -89,8 +100,10 @@ struct HarnessSettings: View {
         .sheet(item: $settingToken) { a in
             SecretSheet(
                 title: String(localized: "Token for \(a.title)", comment: "Settings › Harnesses: sheet title"),
-                message: String(localized: "Push and pull requests use this token. sulky stores it in the keychain and never shows it again.",
-                                comment: "Settings › Harnesses: sheet text"),
+                message: remote.map { String(localized: "Push and pull requests use this token. sulky sends it to \($0) once and never shows it again.",
+                                             comment: "Settings › Harnesses: sheet text with a daemon on another machine") }
+                    ?? String(localized: "Push and pull requests use this token. sulky stores it in the keychain and never shows it again.",
+                              comment: "Settings › Harnesses: sheet text"),
                 note: whereNote,
                 saveTitle: LocalizedStringResource("Save Token", comment: "Settings › Harnesses: sheet button")) { token in
                     guard let r = await call(a.key, { try await model.client.call(SulkyMethods.forgeSetToken, ForgeTokenParams(forge: a.forge, host: a.host, token: token)) })
@@ -100,7 +113,7 @@ struct HarnessSettings: View {
                 }
         }
         .sheet(isPresented: $addingAccount) {
-            AddAccountSheet { params in
+            AddAccountSheet(sentTo: remote) { params in
                 let key = "forge:add"
                 guard let r = await call(key, { try await model.client.call(SulkyMethods.forgeSetToken, params) })
                 else { return refusals.removeValue(forKey: key) }
@@ -130,7 +143,11 @@ struct HarnessSettings: View {
                 }
             } label: { Text("Sign Out", comment: "Settings › Harnesses") }
         } message: { _ in
-            Text("sulky removes the token from the keychain. Push and pull requests need a new one.", comment: "Settings › Harnesses: confirmation text")
+            if let host = remote {
+                Text("sulky removes the token from the key store of \(host). Push and pull requests need a new one.", comment: "Settings › Harnesses: confirmation text with a daemon on another machine")
+            } else {
+                Text("sulky removes the token from the keychain. Push and pull requests need a new one.", comment: "Settings › Harnesses: confirmation text")
+            }
         }
     }
 
@@ -153,8 +170,8 @@ struct HarnessSettings: View {
                 head(LocalizedStringResource("Auth", comment: "Settings › Harnesses: column")).frame(width: Col.auth, alignment: .leading)
                 head(LocalizedStringResource("Login / key", comment: "Settings › Harnesses: column")).frame(maxWidth: .infinity, alignment: .leading)
                 head(LocalizedStringResource("Ask", comment: "Settings › Harnesses: column, how approvals are enforced")).frame(width: Col.ask, alignment: .leading)
-                // Holds the place of the Update buttons, whose width follows the language.
-                updateButton(nil).hidden()
+                // Holds the place of the buttons, whose width follows the language.
+                actions(nil).hidden()
             }
             .padding(.bottom, Space.s2)
             ForEach(harnesses, id: \.name) { h in
@@ -176,12 +193,32 @@ struct HarnessSettings: View {
             auth(h).lineLimit(1).frame(width: Col.auth, alignment: .leading)
             login(h).frame(maxWidth: .infinity, alignment: .leading)
             ask(h).lineLimit(1).frame(width: Col.ask, alignment: .leading)
-            updateButton(h)
+            // Rows without a login (Antigravity CLI) keep Update at the edge.
+            ZStack(alignment: .trailing) {
+                actions(nil).hidden()
+                actions(h)
+            }
         }
         .frame(minHeight: 38)
         // One element per harness (5-accessibility.md: rows are one
         // element); the buttons stay reachable as its actions.
         .accessibilityElement(children: .combine)
+    }
+
+    /// Log in on devbox… (a daemon on another machine) and Update.
+    private func actions(_ h: HarnessInfo?) -> some View {
+        HStack(spacing: Space.s2) {
+            if let host = remote, RemoteLogin.validHost(sshAlias), h.map({ canLogin($0) }) ?? true {
+                Button {
+                    if let h { openLogin(h) }
+                } label: { Text("Log in on \(host)…", comment: "Settings › Harnesses: open the harness's login in Terminal on this Mac through ssh") }
+                    .fixedSize()
+                    .disabled(h == nil || h?.installed == false)
+                    .help(h.map { Text(verbatim: RemoteLogin.display(host: sshAlias, command: $0.loginCommand)) } ?? Text(verbatim: ""))
+                    .accessibilityIdentifier("harness.login")
+            }
+            updateButton(h)
+        }
     }
 
     private func updateButton(_ h: HarnessInfo?) -> some View {
@@ -230,8 +267,40 @@ struct HarnessSettings: View {
         }
     }
 
+    /// A key's line with a daemon on another machine (board 802): the state,
+    /// then Replace Key… and Remove Key…, wrapping where the column ends.
+    private func remoteKeyLine(_ h: HarnessInfo) -> some View {
+        ChipFlow(spacing: Space.s2, itemWidth: 400) {
+            HStack(spacing: Space.s2) {
+                Dot(color: h.keyStored ? Palette.ok : Palette.yellow)
+                if h.keyStored {
+                    Text("key stored · \(provider(h.keyEnv))", comment: "Settings › Harnesses: an API key is in the keychain; its provider, e.g. ANTHROPIC")
+                        .help(Text(verbatim: h.keyEnv))
+                } else {
+                    Text("no key", comment: "Settings › Harnesses")
+                }
+            }
+            if h.keyStored {
+                Button { settingKey = h } label: { Text("Replace Key…", comment: "Settings › Harnesses: a key is stored on the daemon's machine") }.fixedSize()
+                    .accessibilityIdentifier("harness.replaceKey")
+                Button { removingKey = h } label: { Text("Remove Key…", comment: "Settings › Harnesses") }.fixedSize()
+            } else {
+                Button { settingKey = h } label: { Text("Set Key…", comment: "Settings › Harnesses") }.fixedSize()
+                    .accessibilityIdentifier("harness.setKey")
+            }
+            if h.keyInEnv {
+                Text("\(h.keyEnv) in the environment is not used", comment: "Settings › Harnesses: the API key variable is set in the daemon's environment, but sessions get only the keychain's key")
+                    .font(.style(.meta)).foregroundStyle(Palette.dim)
+                    .help(Text("Agents get only the key in the keychain; \(h.keyEnv) in the daemon's environment never reaches them.",
+                               comment: "Settings › Harnesses: tooltip of a key in the daemon's environment"))
+            }
+        }
+    }
+
     @ViewBuilder private func login(_ h: HarnessInfo) -> some View {
-        if h.auth == "api_key" {
+        if h.auth == "api_key", remote != nil {
+            remoteKeyLine(h)
+        } else if h.auth == "api_key" {
             HStack(spacing: Space.s2) {
                 Dot(color: h.keyStored ? Palette.ok : Palette.yellow)
                 if h.keyStored {
@@ -271,6 +340,10 @@ struct HarnessSettings: View {
                     if let provider = Self.loginProvider(h) {
                         Text(verbatim: "· " + provider).font(.style(.meta)).foregroundStyle(Palette.dim)
                     }
+                } else if remote != nil {
+                    // Log in on devbox… sits beside it.
+                    Dot(color: Palette.red)
+                    Text("not signed in", comment: "Settings › Harnesses: a subscription harness without a login on the daemon's machine").help(Text(verbatim: c.fix))
                 } else {
                     Dot(color: Palette.yellow)
                     Text("no login found", comment: "Settings › Harnesses").help(Text(verbatim: c.fix))
@@ -284,7 +357,13 @@ struct HarnessSettings: View {
     /// The table's foot: where keys live; with Codex or
     /// Antigravity CLI on a subscription how they sign in and where their
     /// plan windows come from.
-    static func foot(_ harnesses: [HarnessInfo]) -> String {
+    /// With a daemon on another machine (`remoteHost`, board 802) the foot
+    /// says where its keys live (`place`, from `system.check`'s `key_store`),
+    /// that they never are on this Mac, and – with an ssh alias to log in
+    /// through – what Log in on devbox… runs.
+    static func foot(_ harnesses: [HarnessInfo], remoteHost: String? = nil, place: KeyPlace? = nil, home: String? = nil,
+                     sshAlias: String = "") -> String {
+        if let host = remoteHost { return remoteFoot(harnesses, host: host, place: place, home: home, sshAlias: sshAlias) }
         func listed(_ name: String) -> Bool { harnesses.contains { $0.name == name && $0.auth == "subscription" } }
         var parts = [listed("codex")
             ? String(localized: "API keys live only in the keychain of the Mac the daemon runs on. An agent on a subscription never receives ANTHROPIC_API_KEY. Codex signs in with ChatGPT (~/.codex/auth.json); the daemon reads its plan limits from Codex.",
@@ -296,6 +375,90 @@ struct HarnessSettings: View {
                                 comment: "Settings › Harnesses: foot of the table when Antigravity CLI is listed, after the sentences about keys and Codex"))
         }
         return parts.joined(separator: " ")
+    }
+
+    /// The foot with a daemon on another machine.
+    private static func remoteFoot(_ harnesses: [HarnessInfo], host: String, place: KeyPlace?, home: String?, sshAlias: String) -> String {
+        var parts: [String]
+        switch place {
+        case .systemdCreds:
+            parts = [String(localized: "Keys: stored in \(host)'s encrypted key store (systemd-creds), never on this Mac and never shown again.",
+                            comment: "Settings › Harnesses: foot with a daemon on another machine, keys in systemd-creds")]
+        case .file(let path):
+            parts = [String(localized: "Keys: stored in \(host)'s file key store, \(KeyPlace.shortPath(path, home: home)), readable by your user, never on this Mac and never shown again.",
+                            comment: "Settings › Harnesses: foot with a daemon on another machine, keys in a 0600 file; the folder")]
+        case .keychain:
+            parts = [String(localized: "Keys: stored in \(host)'s keychain, never on this Mac and never shown again.",
+                            comment: "Settings › Harnesses: foot with a daemon on another machine, keys in its keychain")]
+        case .unusable(let error):
+            parts = [String(localized: "Keys: \(host)'s key store cannot be used: \(error)",
+                            comment: "Settings › Harnesses: foot with a daemon on another machine whose key store does not work; the daemon's reason")]
+        case .other, nil:
+            parts = [String(localized: "Keys: stored in \(host)'s key store, never on this Mac and never shown again.",
+                            comment: "Settings › Harnesses: foot with a daemon on another machine, key store unknown")]
+        }
+        parts.append(String(localized: "An agent on a subscription never receives ANTHROPIC_API_KEY.", comment: "Settings › Harnesses: foot of the table"))
+        // The example: Codex's login when listed, else the first harness with one.
+        let withLogin = harnesses.filter { RemoteLogin.canLogin(command: $0.loginCommand, host: sshAlias) }
+        if let example = withLogin.first(where: { $0.name == "codex" }) ?? withLogin.first {
+            parts.append(String(localized: "Log in on \(host)… opens Terminal on this Mac with ssh -t \(sshAlias) and the harness's own login command, e.g. \(RemoteLogin.display(host: sshAlias, command: example.loginCommand)).",
+                                comment: "Settings › Harnesses: foot with a daemon on another machine: what Log in does; the ssh alias; an example line"))
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// The note under a key's field with a daemon on another machine: where
+    /// it lands, in the board's words (802); a file store the daemon took
+    /// because the setting is auto says who else uses it.
+    static func keyNote(_ info: KeyStoreInfo?, host: String, home: String?) -> String {
+        switch KeyPlace.of(info) {
+        case .systemdCreds:
+            return String(localized: "Stored in \(host)'s encrypted key store (systemd-creds).", comment: "Settings › Harnesses: sheet note, keys in systemd-creds on the daemon's machine")
+        case .file(let path):
+            let base = String(localized: "Stored in \(host)'s file key store, \(KeyPlace.shortPath(path, home: home)), readable by your user.",
+                              comment: "Settings › Harnesses: sheet note, keys in a 0600 file on the daemon's machine; the folder")
+            guard info?.setting == KeyStoreKind.auto else { return base }
+            return base + " " + String(localized: "A host without systemd-creds 256 or newer uses it.",
+                                       comment: "Settings › Harnesses: sheet note, after the file store's, when the setting is auto")
+        case .keychain:
+            return String(localized: "Stored in \(host)'s keychain.", comment: "Settings › Harnesses: sheet note, keys in the keychain of the daemon's machine")
+        case .unusable(let error):
+            return String(localized: "\(host)'s key store cannot be used: \(error)", comment: "Settings › Harnesses: sheet note, the daemon's key store does not work; its reason")
+        case .other, nil:
+            return String(localized: "Stored in \(host)'s key store.", comment: "Settings › Harnesses: sheet note, key store of the daemon's machine unknown")
+        }
+    }
+
+    /// The daemon's host as the titles name it while it is another machine
+    /// (the ssh alias while its own name is not known yet); nil for a daemon
+    /// on this Mac.
+    private var remote: String? {
+        model.remoteHost ?? (model.settings.tunnel ? model.settings.sshHost : nil)
+    }
+
+    /// The ssh alias Log in on devbox… goes to.
+    private var sshAlias: String { model.settings.sshHost }
+
+    private func canLogin(_ h: HarnessInfo) -> Bool {
+        RemoteLogin.canLogin(command: h.loginCommand, host: sshAlias)
+    }
+
+    private func openLogin(_ h: HarnessInfo) {
+        DaemonService.openRemoteLogin(host: sshAlias, command: h.loginCommand)
+    }
+
+    @ViewBuilder private var footView: some View {
+        let text = Self.foot(harnesses, remoteHost: remote, place: KeyPlace.of(keyStore), home: model.remoteHome, sshAlias: sshAlias)
+        if remote != nil {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "lock").font(.style(.meta)).accessibilityHidden(true)
+                Text(verbatim: text)
+            }
+            .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(verbatim: text)
+                .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// The provider of a subscription login (`HarnessInfo.login_provider`),
@@ -395,7 +558,10 @@ struct HarnessSettings: View {
         if !a.host.isEmpty { parts.append(a.host) }
         switch a.tokenSource {
         case "": break
-        case "keychain": parts.append(String(localized: "· token in the keychain", comment: "Settings › Harnesses: where the forge token comes from"))
+        case "keychain":
+            parts.append(remote != nil
+                ? String(localized: "· token in the key store", comment: "Settings › Harnesses: where the forge token comes from, with a daemon on another machine")
+                : String(localized: "· token in the keychain", comment: "Settings › Harnesses: where the forge token comes from"))
         case "gh": parts.append(String(localized: "· from the GitHub CLI", comment: "Settings › Harnesses: the GitHub token comes from the GitHub CLI's login (gh auth token)"))
         default: parts.append(String(localized: "· from \(a.tokenSource)", comment: "Settings › Harnesses: the forge token comes from this environment variable"))
         }
@@ -405,7 +571,12 @@ struct HarnessSettings: View {
     @ViewBuilder private func source(_ tokenSource: String) -> some View {
         switch tokenSource {
         case "": EmptyView()
-        case "keychain": Text("· token in the keychain", comment: "Settings › Harnesses: where the forge token comes from")
+        case "keychain":
+            if remote != nil {
+                Text("· token in the key store", comment: "Settings › Harnesses: where the forge token comes from, with a daemon on another machine")
+            } else {
+                Text("· token in the keychain", comment: "Settings › Harnesses: where the forge token comes from")
+            }
         case "gh": Text("· from the GitHub CLI", comment: "Settings › Harnesses: the GitHub token comes from the GitHub CLI's login (gh auth token)")
         default: Text("· from \(tokenSource)", comment: "Settings › Harnesses: the forge token comes from this environment variable")
         }
@@ -419,7 +590,8 @@ struct HarnessSettings: View {
     }
 
     private var whereNote: String {
-        model.settings.useExternalDaemon
+        if let host = remote { return Self.keyNote(keyStore, host: host, home: model.remoteHome) }
+        return !model.filesAreLocal
             ? String(localized: "An external daemon is connected: the key goes to the keychain of the machine it runs on.", comment: "Settings › Harnesses: sheet note")
             : String(localized: "The daemon runs on this Mac. With an external daemon the key goes to that machine's keychain.", comment: "Settings › Harnesses: sheet note")
     }
@@ -429,8 +601,9 @@ struct HarnessSettings: View {
     private func load() async {
         if staged { return }
         refusals["harness.list"] = await model.refreshHarnesses()
-        if let c = try? await model.client.call(SulkyMethods.systemCheck) {
+        if let c = try? await model.client.call(SulkyMethods.systemCheck, SystemCheckParams()) {
             checks = Dictionary(c.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            keyStore = c.keyStore
         }
         forge = try? await model.client.call(SulkyMethods.forgeStatus, ForgeStatusParams())
     }
@@ -496,6 +669,9 @@ struct AddAccountForm: Equatable {
 /// the note that a new host goes into config.toml. The refusal of the
 /// daemon stays in the sheet.
 struct AddAccountSheet: View {
+    /// The daemon's host while it is another machine: the token goes to its
+    /// key store, not to a keychain here.
+    var sentTo: String?
     let add: (ForgeTokenParams) async -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var form = AddAccountForm()
@@ -505,8 +681,10 @@ struct AddAccountSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s3) {
             Text("Add Account", comment: "Settings › Harnesses: sheet title").font(.style(.title))
-            Text("Push and pull requests on this host use the token. sulky stores it in the keychain and never shows it again.",
-                 comment: "Settings › Harnesses: Add Account sheet text")
+            Text(verbatim: sentTo.map { String(localized: "Push and pull requests on this host use the token. sulky sends it to \($0) once and never shows it again.",
+                                                comment: "Settings › Harnesses: Add Account sheet text with a daemon on another machine") }
+                    ?? String(localized: "Push and pull requests on this host use the token. sulky stores it in the keychain and never shows it again.",
+                              comment: "Settings › Harnesses: Add Account sheet text"))
                 .foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
             Form {
                 Picker(selection: $form.forge) {

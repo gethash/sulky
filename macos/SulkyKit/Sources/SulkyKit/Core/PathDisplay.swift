@@ -17,6 +17,14 @@ public struct PathDisplay: Equatable, Sendable {
         self.home = Self.unprivate(Self.trimmed(home))
     }
 
+    /// Paths against the daemon's machine: `remoteHome` is nil while the
+    /// daemon's files are this Mac's (this Mac's home reads `~`), else the
+    /// daemon's home there; empty while unknown, so no path reads `~` by
+    /// this Mac's home.
+    public init(root: String = "", remoteHome: String?) {
+        self.init(root: root, home: remoteHome ?? NSHomeDirectory())
+    }
+
     /// The marker a middle cut leaves in place of the segments it took.
     public static let ellipsis = "…"
 

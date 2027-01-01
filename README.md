@@ -12,7 +12,7 @@ A personal cockpit for coding agents. sulky runs Claude Code, OpenCode, Codex an
 - **Policies.** Per-project rules allow or deny tool calls (read, edit, execute, fetch …) before they reach you. Chained shell commands are never auto-allowed.
 - **Search.** Every transcript stays searchable, also of stopped sessions and archived workspaces: `sulky search payment retry`.
 - **Hand over and take back.** Continue a session in the terminal (`claude --resume`, `opencode --session`, `codex resume`, `agy --conversation`) and reclaim it later without losing context.
-- **Transparency.** Every session shows its harness, version and billing path: subscription, API key or provider. API keys live only in the macOS keychain.
+- **Transparency.** Every session shows its harness, version and billing path: subscription, API key or provider. API keys live only in the OS key store: the macOS keychain, systemd-creds, or a 0600 file on a headless Linux host.
 - **From workspace to pull request.**
   - `sulky ws commit` commits a workspace and adds an `Assisted-by:` trailer for the agents that worked in it; files from `copy_files` (such as `.env`) are never committed.
   - `sulky ws pr` pushes and opens one pull request per repo on GitHub, GitLab or Forgejo, through their APIs: no `gh`, `glab` or `tea` needed.

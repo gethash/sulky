@@ -256,6 +256,9 @@ func (m *Model) draw() string {
 
 // body is the view between header and footer, h lines high.
 func (m *Model) body(h int) string {
+	if m.appQuit() {
+		return m.appQuitView()
+	}
 	var body string
 	switch m.view {
 	case viewHelp:
@@ -317,7 +320,14 @@ func (m *Model) overlayView(w, h int) string {
 // header is line 1: the name, what needs you, then the views and the
 // scope (frame.go).
 func (m *Model) header() string {
-	lead := sBold.Render("sulky") + sSignal.UnsetBold().Render("_") + sDim.Render(" · ")
+	lead := sBold.Render("sulky") + sSignal.UnsetBold().Render("_")
+	if m.appQuit() { // the offline text says the rest
+		return lead + sDim.Render(" on ") + sBold.Render(m.offlineHost())
+	}
+	if host := m.remoteHost(); host != "" { // a daemon on another machine (board 932)
+		lead += sDim.Render(" on ") + sBold.Render(host)
+	}
+	lead += sDim.Render(" · ")
 	switch {
 	case !m.connected:
 		lead += sErr.Render("daemon not reachable – retrying")
@@ -335,6 +345,9 @@ func (m *Model) flashText() string {
 		return flashLines(m.flash)
 	}
 	if m.flashBusy {
+		if pre, ok := strings.CutSuffix(m.flash, m.flashPlain); ok && m.flashPlain != "" {
+			return sDim.Render(pre) + m.flashPlain
+		}
 		return sDim.Render(m.flash)
 	}
 	if m.flashErr {
@@ -345,6 +358,8 @@ func (m *Model) flashText() string {
 
 func (m *Model) footer() string {
 	switch {
+	case m.appQuit() && m.mode == inputNone:
+		return sDim.Render("  retrying every 2s · q quit")
 	case m.mode == inputConfirm && len(m.confirmLines) > 0:
 		return m.confirmBlockView()
 	case m.mode == inputConfirm:
@@ -633,6 +648,9 @@ func (m *Model) composerView() string {
 	keys := hints(scopeComposer, "enter", "alt+enter", "esc")
 	if m.attachable() {
 		keys = hints(scopeComposer, "enter", "alt+enter", "ctrl+o", "esc")
+		if m.remote() && len(m.attachments) > 0 {
+			keys = m.remoteComposerKeys()
+		}
 	}
 	var notes []string
 	if m.flash != "" { // e.g. why the text came back
@@ -641,18 +659,24 @@ func (m *Model) composerView() string {
 	if m.composeNote != "" {
 		notes = append(notes, sDim.Render(m.composeNote))
 	}
-	if len(m.attachments) > 0 {
+	switch {
+	case len(m.attachments) > 0 && m.remote(): // the files go as content, or stay here
+		notes = append(notes, m.remoteAttachmentNotes()...)
+	case len(m.attachments) > 0:
 		var names []string
 		for i, a := range m.attachments {
 			name := filepath.Base(a)
-			// The daemon checks the path; here, a hint before sending (a
-			// daemon on another machine may still have it).
+			// The daemon checks the path; here, a hint before sending.
 			if _, err := os.Stat(apiAttachments(m.attachments[i : i+1])[0].Path); err != nil {
 				name += " (not found here)"
 			}
 			names = append(names, name)
 		}
 		notes = append(notes, sDim.Render("attached "+strings.Join(names, ", ")+"  ctrl+x removes them"))
+	}
+	if m.sendHold != nil { // ↩ pressed: the text is locked
+		notes = append(notes, sDim.Render("sending when uploads finish…"))
+		keys = "sends when the last upload commits · esc takes the message back"
 	}
 	if sg := m.suggestions(); len(sg) > 0 {
 		var parts []string

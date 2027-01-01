@@ -203,6 +203,8 @@ func TestValidateErrors(t *testing.T) {
 		{"editor name", func(c *Config) { c.Editor.Name = "nope" }, `editor.name: unknown editor "nope" (auto, vscode,`},
 		{"editor name from before Grok Build", func(c *Config) { c.Editor.Name = "cursor" }, `editor.name: unknown editor "cursor" (auto, vscode, grokbuild,`},
 		{"editor command without a name", func(c *Config) { c.Editor.Command = "code-insiders" }, "editor.command needs an editor.name"},
+		{"editor remote unknown", func(c *Config) { c.Editor.Remote = "nope" }, `editor.remote: "nope" is neither an editor that can open files on another machine nor auto or off (auto, off, vscode, grokbuild, windsurf, zed)`},
+		{"editor remote without a form", func(c *Config) { c.Editor.Remote = "sublime" }, `editor.remote: "sublime"`},
 		{"archive landed", func(c *Config) { p := c.Project["p"]; p.ArchiveLanded = "soon"; c.Project["p"] = p }, `archive_landed must be "never", "now" or an age like 7d or 36h, not "soon"`},
 		{"archive landed negative", func(c *Config) { p := c.Project["p"]; p.ArchiveLanded = "-1d"; c.Project["p"] = p }, "archive_landed must be"},
 		{"max agent workspaces", func(c *Config) { p := c.Project["p"]; n := -1; p.MaxAgentWorkspaces = &n; c.Project["p"] = p }, "max_agent_workspaces must be 0 (no limit) or more, not -1"},
@@ -212,6 +214,22 @@ func TestValidateErrors(t *testing.T) {
 		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
+	}
+}
+
+func TestCloneDir(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder")
+	}
+	for in, want := range map[string]string{"": filepath.Join(home, "src"), "~/code": filepath.Join(home, "code"), "/srv/git/": "/srv/git", " ~/x ": filepath.Join(home, "x")} {
+		if got, err := (Daemon{CloneDir: in}).CloneDirOrDefault(); err != nil || got != want {
+			t.Errorf("clone_dir %q: %q, %v; want %q", in, got, err, want)
+		}
+	}
+	// A relative folder would depend on where the daemon was started.
+	if _, err := Parse([]byte("[daemon]\nclone_dir = \"code\"\n")); err == nil || !strings.Contains(err.Error(), "daemon.clone_dir") {
+		t.Fatalf("a relative clone_dir: %v", err)
 	}
 }
 
@@ -524,6 +542,20 @@ func TestEditorSection(t *testing.T) {
 	c, err = Parse([]byte("[editor]\nname = \"vscode\"\ncommand = \"code-insiders\"\n"))
 	if err != nil || c.Editor.Name != "vscode" || c.Editor.Command != "code-insiders" {
 		t.Fatalf("set: %v %+v", err, c.Editor)
+	}
+	if c.Editor.Remote != "auto" {
+		t.Fatalf("remote default: %q", c.Editor.Remote)
+	}
+	for _, v := range []string{"auto", "off", "zed", "vscode"} {
+		c, err = Parse([]byte("[editor]\nremote = \"" + v + "\"\n"))
+		if err != nil || c.Editor.Remote != v || c.Editor.Name != "auto" {
+			t.Fatalf("remote %s: %v %+v", v, err, c.Editor)
+		}
+	}
+	for _, v := range []string{"sublime", "cursor", "nope"} {
+		if _, err := Parse([]byte("[editor]\nremote = \"" + v + "\"\n")); err == nil || !strings.Contains(err.Error(), "editor.remote") {
+			t.Fatalf("remote %s: %v", v, err)
+		}
 	}
 	if _, err := Parse([]byte("[editor]\nname = \"nope\"\n")); err == nil || !strings.Contains(err.Error(), "editor.name") {
 		t.Fatalf("unknown editor: %v", err)

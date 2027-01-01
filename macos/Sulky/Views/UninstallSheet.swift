@@ -34,10 +34,14 @@ struct UninstallSheet: View {
                                                       : LocalizedStringResource("Stop \(running.count) running agents", comment: "Uninstall"),
                        detail: String(localized: "otherwise they run on until they end", comment: "Uninstall"))
                     .disabled(deleteHome)
-                option($deleteHome.onSet { if deleteHome { unregister = true; stopSessions = true } },
-                       label: TextRuns().adding(String(localized: "Delete ", comment: "Uninstall: before the path ~/.sulky"), Palette.ink)
-                           .adding("~/.sulky", Palette.ink, font: .style(.code)).text,
-                       detail: String(localized: "config.toml, transcripts, logs – cannot be undone", comment: "Uninstall"))
+                // Only a home on this Mac: over ssh the daemon's ~/.sulky is
+                // on its own machine, and the forward's folder is /tmp.
+                if deletableHome != nil {
+                    option($deleteHome.onSet { if deleteHome { unregister = true; stopSessions = true } },
+                           label: TextRuns().adding(String(localized: "Delete ", comment: "Uninstall: before the path ~/.sulky"), Palette.ink)
+                               .adding("~/.sulky", Palette.ink, font: .style(.code)).text,
+                           detail: String(localized: "config.toml, transcripts, logs – cannot be undone", comment: "Uninstall"))
+                }
                 Text("Worktrees and branches stay in your repos. Installed with Homebrew: brew uninstall --cask sulky-app (add --zap to delete ~/.sulky).", comment: "Uninstall")
                     .font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
             }
@@ -74,6 +78,13 @@ struct UninstallSheet: View {
         .toggleStyle(.checkbox)
     }
 
+    /// The home Delete ~/.sulky removes: the daemon's on this Mac, never a
+    /// folder `SulkyHome.deletable` refuses; nil hides the option.
+    private var deletableHome: String? {
+        guard let home = model.settings.sulkyHome, SulkyHome.deletable(home, userHome: NSHomeDirectory()) else { return nil }
+        return home
+    }
+
     private func uninstall(_ running: [BoardRow]) async {
         working = true
         defer { working = false }
@@ -83,7 +94,7 @@ struct UninstallSheet: View {
         do {
             if unregister { try await DaemonService.unregister() }
             if unlink { try await DaemonService.unlinkCLI() }
-            if deleteHome {
+            if deleteHome, let home = deletableHome {
                 // Only once the daemon is gone: its socket disappears when it
                 // exits (sessions were stopped above).
                 model.disconnect()
@@ -94,7 +105,7 @@ struct UninstallSheet: View {
                 guard !FileManager.default.fileExists(atPath: socket) else {
                     throw DictationError(String(localized: "The daemon still runs – ~/.sulky was kept.", comment: "Uninstall"))
                 }
-                try FileManager.default.removeItem(atPath: model.settings.sulkyHome)
+                try FileManager.default.removeItem(atPath: home)
             }
             model.settings.firstRunDone = false
             done = true

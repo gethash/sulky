@@ -90,17 +90,18 @@ struct SessionView: View {
         // Inside the safe area: the toolbar's glass shows above.
         .background(Palette.window, ignoresSafeAreaEdges: [])
         // Drop files anywhere on the session: they join the composer's
-        // attachments, with a visible target while you drag.
+        // attachments, with a visible target while you drag. They are this
+        // Mac's files: `attachFiles` sends their content to a daemon on
+        // another machine.
         .dropDestination(for: URL.self) { urls, _ in
             // While creating, the files join the new workspace's composer.
             if let draft = model.creating {
-                for url in urls where url.isFileURL { draft.composer.prefill(text: "", attach: url.path) }
+                Task { await draft.composer.attachFiles(urls) }
                 return true
             }
-            guard model.session.row != nil else { return false }
-            for url in urls where url.isFileURL {
-                NotificationCenter.default.post(name: .prefillComposer, object: nil, userInfo: ["attach": url.path])
-            }
+            guard let ref = model.session.row?.ref else { return false }
+            let composer = model.composer(for: ref)
+            Task { await composer.attachFiles(urls) }
             return true
         } isTargeted: { dropping = $0 && (model.creating != nil || model.session.row != nil) }
         .overlay {
@@ -212,7 +213,7 @@ struct TranscriptView: View {
         let ids = shown.map(\.id)
         let streaming = TranscriptBlock.streaming(blocks, running: model.session.turnRunning)
         let thinking = TranscriptBlock.streamingThought(blocks, running: model.session.turnRunning)
-        let paths = PathDisplay(root: model.session.row?.workspace.path ?? "")
+        let paths = model.pathDisplay(root: model.session.row?.workspace.path ?? "")
         let messages = shown.compactMap { block -> ProseSelection.Message? in
             guard case .message(let e, _) = block else { return nil }
             return .init(entry: e.seq, text: e.text, streaming: streaming == e.seq)
@@ -241,7 +242,7 @@ struct TranscriptView: View {
                 // Earlier runs pin no prompt: their blocks are no targets of
                 // the scroll, and the band stands for the shown run.
                 ForEach(model.session.earlierRuns.reversed()) { run in
-                    EarlierRunView(run: run, session: model.session,
+                    EarlierRunView(run: run, session: model.session, paths: paths,
                                    divider: run.id != model.session.earlierRuns.first?.id ? model.session.divider(run) : nil,
                                    open: model.session.turnFolds.open, runs: model.session.turnFolds.runs,
                                    steps: model.session.turnFolds.steps)
@@ -1032,6 +1033,7 @@ private struct EarlierLoader: View {
 private struct EarlierRunView: View, Equatable {
     let run: EarlierRun
     let session: SessionModel
+    let paths: PathDisplay
     let divider: String?
     /// The fold choices the run's blocks fold with (`TurnFolds`), passed in
     /// so equality sees a fold the person made in this run.
@@ -1040,7 +1042,7 @@ private struct EarlierRunView: View, Equatable {
     let steps: [String: Bool]
 
     static func == (a: Self, b: Self) -> Bool {
-        a.run == b.run && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.steps == b.steps && a.session === b.session
+        a.run == b.run && a.paths == b.paths && a.divider == b.divider && a.open == b.open && a.runs == b.runs && a.steps == b.steps && a.session === b.session
     }
 
     var body: some View {
@@ -1050,7 +1052,7 @@ private struct EarlierRunView: View, Equatable {
         .environment(\.markdownMemo, session.markdown)
         .environment(\.turnFolds, session.turnFolds)
         .environment(\.toolOutputs, session.runToolOutputs(run.id))
-        .environment(\.pathDisplay, PathDisplay(root: session.row?.workspace.path ?? ""))
+        .environment(\.pathDisplay, paths)
         .environment(\.startWarnings, run.session.warnings)
         .opacity(0.85)
         if let divider { RunDividerView(text: divider) }
@@ -1197,14 +1199,25 @@ struct SessionCard: View {
                         },
                     ], showKeys: keys)
         case SessionState.external:
+            // With a daemon on another machine the resume command runs there:
+            // the card shows the `ssh -t` line that runs it from this Mac
+            // (board 523).
+            let alias = model.filesAreLocal ? nil : model.editorSSHHost
+            let host = model.portsHost
+            let command = session.resumeHint.isEmpty ? nil : alias.map { HandOff.sshCommand(host: $0, resume: session.resumeHint) } ?? session.resumeHint
             AskCard(state: session.state, label: LocalizedStringResource("Handed off to your terminal", comment: "Ask card"),
                     meta: [String(localized: "since \(clockTime(unixSeconds: session.stateSince / 1000))", comment: "Ask card: handed off since a time")],
-                    text: String(localized: "Continue there; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off"),
-                    code: session.resumeHint.isEmpty ? nil : session.resumeHint,
+                    text: alias != nil
+                        ? String(localized: "Continue on \(host), where the files are; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off, the daemon on another machine")
+                        : String(localized: "Continue there; sulky sends it nothing until you reclaim it.", comment: "Ask card: handed off"),
+                    code: command,
+                    codeNote: command != nil && alias != nil
+                        ? String(localized: "run on \(host) · from a terminal on this Mac, it connects and resumes there", comment: "Ask card: handed off, where the command runs")
+                        : nil,
                     actions: [
                         CardAction(title: LocalizedStringResource("Copy", comment: "Ask card"), identifier: "ask.copy") {
                             AppRuntime.pasteboard.clearContents()
-                            AppRuntime.pasteboard.setString(session.resumeHint, forType: .string)
+                            AppRuntime.pasteboard.setString(command ?? session.resumeHint, forType: .string)
                         },
                         CardAction(title: LocalizedStringResource("Reclaim", comment: "Ask card"), key: "R", role: .primary, identifier: "ask.reclaim") { Task { await model.session.reclaim() } },
                     ], showKeys: keys)
@@ -1319,6 +1332,10 @@ struct ResultSlot: View {
             if let result = model.result, !warnings.contains(result.text) {
                 ResultLine(message: result)
                     .transition(.opacity)
+            }
+            // Files uploading for a daemon on another machine, or one that blocks sending (board 404).
+            if shown {
+                UploadStripLine(strip: model.composer(for: ref).uploads.strip, host: model.filesAreLocal ? nil : model.remoteHost)
             }
         }
         .padding(.horizontal, Space.s2)

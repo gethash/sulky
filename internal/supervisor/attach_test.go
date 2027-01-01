@@ -279,3 +279,44 @@ func TestTerminalText(t *testing.T) {
 		}
 	}
 }
+
+// A file in the workspace's .sulky/uploads (what a client sent with
+// upload.*) always goes as a link, whatever it is: a PDF or a binary, but
+// also a small picture, which elsewhere in the workspace would be read into
+// the prompt. A file from outside the workspace is still refused unless
+// it is a picture or text.
+func TestUploadedFilesGoAsLinks(t *testing.T) {
+	ws, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(ws, ".sulky", "uploads")
+	os.MkdirAll(dir, 0o700)
+	pdf := filepath.Join(dir, "abcdef-paper.pdf")
+	pic := filepath.Join(dir, "abcdef-shot.png")
+	tarball := filepath.Join(dir, "abcdef-shots.tar")
+	os.WriteFile(pdf, []byte("%PDF-1.7\x00\x01"), 0o600)
+	os.WriteFile(pic, []byte("\x89PNG small"), 0o600)
+	os.WriteFile(tarball, bytes.Repeat([]byte{0}, 2048), 0o600)
+	elsewhere := filepath.Join(ws, "small.png")
+	os.WriteFile(elsewhere, []byte("\x89PNG small"), 0o644)
+	outsidePDF := filepath.Join(out, "paper.pdf")
+	os.WriteFile(outsidePDF, []byte("%PDF-1.7\x00\x01"), 0o644)
+	all := acp.PromptCaps{Image: true, EmbeddedContext: true}
+
+	blocks, err := blocksOf(t, "", []attention.Attachment{{Path: pdf}, {Path: pic}, {Path: tarball}, {Path: elsewhere}}, all, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, b := range blocks {
+		got = append(got, b.Type+":"+b.Label())
+	}
+	if want := "resource_link:abcdef-paper.pdf resource_link:abcdef-shot.png resource_link:abcdef-shots.tar image:small.png"; strings.Join(got, " ") != want {
+		t.Fatalf("blocks %q, want %q", strings.Join(got, " "), want)
+	}
+	if blocks[0].Size != 10 || !strings.HasSuffix(blocks[0].URI, "/.sulky/uploads/abcdef-paper.pdf") {
+		t.Errorf("link: %+v", blocks[0])
+	}
+	// The same file in some other .sulky folder is no upload.
+	if _, err := blocksOf(t, "", []attention.Attachment{{Path: outsidePDF}}, all, ws); err == nil {
+		t.Error("a PDF from outside the workspace was taken")
+	}
+}

@@ -250,7 +250,7 @@ func projectCmd() *cobra.Command {
 			return call(api.MConfigReload, nil, nil)
 		},
 	}
-	c.AddCommand(add, ls, rm, reload, projectMoveCmd(), projectGroupCmd(), projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
+	c.AddCommand(add, ls, rm, reload, projectMoveCmd(), projectGroupCmd(), projectCheckCmd(), projectShowCmd(), projectSetCmd(), projectBranchesCmd(), projectFetchCmd(), projectCloneCmd(), projectInspectCmd(), projectRepoCmd(), projectUsageCmd(), projectActivityCmd())
 	return c
 }
 
@@ -653,27 +653,13 @@ func wsCmd() *cobra.Command {
 	ls.Flags().BoolVar(&archived, "archived", false, "list the archived workspaces instead")
 	ls.Flags().Int64Var(&before, "before", 0, "with --archived: only those archived before this `time` (unix ms, as the hint under a full page prints it)")
 	ls.Flags().IntVar(&limit, "limit", 0, "with --archived: at most this many (default 50)")
-	c.AddCommand(ls, wsRenameCmd(), wsSessionsCmd(), wsSetupCmd(), wsRunCmd(), wsTermCmd(), wsOpenCmd(), wsFilesCmd(), wsCatCmd(), wsDiffCmd(), wsArchiveCmd(),
+	c.AddCommand(ls, wsRenameCmd(), wsSessionsCmd(), wsSetupCmd(), wsRunCmd(), wsTermCmd(), wsOpenCmd(), wsFilesCmd(), wsCatCmd(), wsGetCmd(), wsDiffCmd(), wsArchiveCmd(),
 		wsRestoreCmd(), wsPurgeCmd(), wsCommitCmd(), wsPushCmd(), wsPRCmd(), wsPruneCmd())
 	return c
 }
 
-// attachments turns --attach paths into API attachments: absolute, since
-// the daemon resolves them (a relative path means the CLI's directory).
-func attachments(paths []string) ([]api.Attachment, error) {
-	var out []api.Attachment
-	for _, p := range paths {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, api.Attachment{Path: abs})
-	}
-	return out, nil
-}
-
-func startSession(ref, harnessName, model, mode, effort, prompt string, attach []string) error {
-	atts, err := attachments(attach)
+func startSession(ref, harnessName, model, mode, effort, prompt string, plan *attachPlan) error {
+	atts, prompt, err := plan.send(ref, prompt)
 	if err != nil {
 		return err
 	}
@@ -730,7 +716,12 @@ func sessionStartCmd() *cobra.Command {
 			"time; `sulky s reclaim` brings an ended session back instead."),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return startSession(args[0], harness, model, mode, effort, strings.Join(args[1:], " "), startAttach)
+			plan, err := planAttachmentsFor(startAttach)
+			if err != nil {
+				return err
+			}
+			defer plan.close()
+			return startSession(args[0], harness, model, mode, effort, strings.Join(args[1:], " "), plan)
 		},
 	}
 	agentFlags(start, &harness, &model, &mode, &effort, "the project's")
@@ -746,7 +737,9 @@ func sessionPromptCmd() *cobra.Command {
 		Short: "Send a message to a session",
 		Long: long("Text that starts with /<name> runs the agent's slash command (`sulky s commands` lists them).",
 			"--attach sends files and images along: a file inside the workspace as a link, an image as an image, "+
-				"a text file outside it embedded.",
+				"a text file outside it embedded. To a daemon on another machine (--socket) a picture or text "+
+				"that fits goes as content; any other file, and a folder (as one .tar), is uploaded to the "+
+				"workspace's .sulky/uploads first and the agent gets a link to it.",
 			"While the session is rate limited, --after-reset holds the message back and sends it when the limit "+
 				"ends; while a turn runs, --after-turn sends it when the turn ends. Held messages wait in a queue "+
 				"per session that survives daemon restarts: `sulky s queue` lists it.",
@@ -760,12 +753,17 @@ func sessionPromptCmd() *cobra.Command {
 		),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			atts, err := attachments(promptAttach)
+			plan, err := planAttachmentsFor(promptAttach)
+			if err != nil {
+				return err
+			}
+			defer plan.close()
+			atts, text, err := plan.send(args[0], strings.Join(args[1:], " "))
 			if err != nil {
 				return err
 			}
 			var s store.Session
-			if err := call(api.MSessionPrompt, api.SessionPromptParams{Target: target(args[0]), Text: strings.Join(args[1:], " "), Attachments: atts, AfterReset: afterReset, AfterTurn: afterTurn, ReleaseHeld: releaseHeld}, &s); err != nil {
+			if err := call(api.MSessionPrompt, api.SessionPromptParams{Target: target(args[0]), Text: text, Attachments: atts, AfterReset: afterReset, AfterTurn: afterTurn, ReleaseHeld: releaseHeld}, &s); err != nil {
 				return err
 			}
 			// Held, it went to the end of the list.
@@ -968,7 +966,8 @@ func sessionHandoffCmd() *cobra.Command {
 		Use:   "handoff <target>",
 		Short: "Hand a session over to continue it outside sulky",
 		Long: long("Waits for the current turn to end, then prints the command that resumes the session in a " +
-			"terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back."),
+			"terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back. For a daemon on another " +
+			"machine the command runs there; where SULKY_SSH_HOST names its SSH host, the line that runs it from here is printed too."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := client()
@@ -986,6 +985,9 @@ func sessionHandoffCmd() *cobra.Command {
 			fmt.Printf("session %s handed off – sulky will not touch it until `sulky s reclaim %s`\ncontinue with:\n  %s\n", res.Session.ID, args[0], res.ResumeHint)
 			if res.Note != "" {
 				fmt.Println("note: " + res.Note)
+			}
+			if remote, err := daemonRemote(); err == nil && remote {
+				fmt.Println(handoffFromHere(os.Getenv(sshHostEnv), res.ResumeHint))
 			}
 			return nil
 		},

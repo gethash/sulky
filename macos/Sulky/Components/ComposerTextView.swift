@@ -503,10 +503,7 @@ struct ComposerTextRepresentable: NSViewRepresentable {
         }
 
         func paste() -> Bool {
-            if let atts = Composer.pastedAttachments() {
-                composer.attachments += atts
-                return true
-            }
+            if Composer.pasteAttachments(into: composer) { return true }
             if let s = NSPasteboard.general.string(forType: .string), PasteFold.folds(s) {
                 composer.addPaste(s)
                 return true

@@ -510,6 +510,22 @@ final class Notifier: NSObject {
         lastActive = Date()
     }
 
+    /// A daemon on another machine is back after more than a minute out of
+    /// reach: while the app was offline it held no claim, so what began to
+    /// wait meanwhile never reached this Mac. One notification says how
+    /// much; the inbox has the rest. As the away summary: only with the
+    /// app's own notifications on and macOS allowing them.
+    func reconnected(host: String, waiting: Int) {
+        guard let model, asked, model.settings.notificationsInApp, waiting > 0 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "sulky · back on \(host)", comment: "Notification title after a daemon on another machine is reachable again")
+        content.body = String(localized: "\(waiting) waiting on \(host)", comment: "Notification after reconnecting: what began to wait while offline")
+        content.categoryIdentifier = Self.summaryCategory
+        content.threadIdentifier = "summary"
+        content.interruptionLevel = .active
+        Task { try? await center.add(UNNotificationRequest(identifier: "reconnected", content: content, trigger: nil)) }
+    }
+
     func sendDigest(since: Date, back: Bool) async {
         guard let model, model.settings.sendSummary, model.isOnline, model.settings.notificationsInApp else { return }
         guard let d = try? await model.client.call(SulkyMethods.digest, DigestParams(since: Int(since.timeIntervalSince1970 * 1000))) else { return }

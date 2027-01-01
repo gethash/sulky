@@ -286,6 +286,8 @@ struct AskCard: View {
     var meta: [String] = []
     var text: String? = nil
     var code: String? = nil
+    /// A small line under `code` (where the command runs).
+    var codeNote: String? = nil
     var actions: [CardAction] = []
     var showKeys = true
     /// `code` spans in the text set in SF Mono (a command).
@@ -297,6 +299,7 @@ struct AskCard: View {
                 (codeSpans ? codeRuns(text) : Text(verbatim: text)).foregroundStyle(Palette.ink).textSelection(.enabled)
             }
             if let code { CodeBlock(text: code) }
+            if let codeNote { Text(verbatim: codeNote).font(.style(.meta)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true) }
             if !actions.isEmpty { CardActions(actions: actions, showKeys: showKeys) }
         }
         .accessibilityLabel(Text("\(Text(label)): \((codeSpans ? text?.replacingOccurrences(of: "`", with: "") : text) ?? code ?? "")"))

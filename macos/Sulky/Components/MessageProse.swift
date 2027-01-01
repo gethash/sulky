@@ -1,4 +1,5 @@
 import AppKit
+import SulkyKit
 import SwiftUI
 
 // A message's prose as one selectable text. SwiftUI selects each `Text` on
@@ -310,6 +311,20 @@ extension NSAttributedString.Key {
 
     static func color(_ name: String) -> NSColor { NSColor(named: name) ?? .labelColor }
 
+    /// The tooltip of a path on the daemon's machine that sulky cannot
+    /// open (board 301).
+    static func fileElsewhere(_ host: String?) -> String {
+        let host = host ?? String(localized: "another machine", comment: "Transcript: the daemon's host while unknown")
+        return String(localized: "a file on \(host) – outside the workspace, sulky cannot open it here", comment: "Transcript: tooltip of a path on the daemon's machine")
+    }
+
+    /// The tooltip of a link to an image on the daemon's machine that can
+    /// be downloaded (board 611).
+    static func imageElsewhere(_ host: String?) -> String {
+        let host = host ?? String(localized: "another machine", comment: "Transcript: the daemon's host while unknown")
+        return String(localized: "an image on \(host) – click to download it", comment: "Transcript: tooltip of a link to an image on the daemon's machine")
+    }
+
     /// A body line's own height, without the board's extra space.
     static var lineBox: CGFloat { typesetter.defaultLineHeight(for: body) }
 
@@ -324,7 +339,10 @@ extension NSAttributedString.Key {
     /// the space before it. Lines have the board's fixed height, the extra
     /// space above the glyphs; a SwiftUI Text has it between lines, so a
     /// paragraph's gap is that much smaller (a list item's 2 pt becomes 0).
-    static func attributed(_ leaves: [ProseLeaf], marks: [String]) -> NSAttributedString {
+    /// With the daemon's files elsewhere (`files`), a link to a path sulky
+    /// cannot show is no link: `ink` over a `line-strong` underline, its
+    /// tooltip says why (board 301).
+    static func attributed(_ leaves: [ProseLeaf], marks: [String], files: DaemonFiles = DaemonFiles()) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var headings = 0
         for (k, leaf) in leaves.enumerated() {
@@ -350,7 +368,7 @@ extension NSAttributedString.Key {
                 para.append(marker(m.marker, base: base))
                 para.append(NSAttributedString(string: "\t", attributes: base))
             }
-            para.append(inline(words, font: font, color: color(leaf.dim ? "dim" : "ink"), base: base, marks: marks))
+            para.append(inline(words, font: font, color: color(leaf.dim ? "dim" : "ink"), base: base, marks: marks, files: files))
             // The outline finds a top-level heading by its place (`HeadingAnchors`).
             if leaf.isTopLevelHeading {
                 para.addAttribute(.proseHeading, value: headings, range: NSRange(location: 0, length: para.length))
@@ -417,7 +435,7 @@ extension NSAttributedString.Key {
     /// search hits underlined in `ink`. A line break inside the paragraph
     /// stays in it (U+2028), so it gets no paragraph gap.
     private static func inline(_ a: AttributedString, font: NSFont, color: NSColor,
-                               base: [NSAttributedString.Key: Any], marks: [String]) -> NSAttributedString {
+                               base: [NSAttributedString.Key: Any], marks: [String], files: DaemonFiles) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for run in a.runs {
             let text = String(a[run.range].characters).replacingOccurrences(of: "\n", with: "\u{2028}")
@@ -436,7 +454,21 @@ extension NSAttributedString.Key {
             if intent.contains(.strikethrough) {
                 attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
-            if let url = run.link {
+            let action = run.link.map { files.link($0) }
+            if action == .inert {
+                attrs[.foregroundColor] = Self.color("ink")
+                attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                attrs[.underlineColor] = Self.color("line-strong")
+                attrs[.toolTip] = fileElsewhere(files.host)
+            } else if case .download? = action, let url = run.link {
+                // Clickable (the card offers Download…), drawn like a path
+                // that does not open.
+                attrs[.link] = url
+                attrs[.foregroundColor] = Self.color("ink")
+                attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                attrs[.underlineColor] = Self.color("line-strong")
+                attrs[.toolTip] = imageElsewhere(files.host)
+            } else if let url = run.link {
                 attrs[.link] = url
                 attrs[.foregroundColor] = Self.color("ink")
                 attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
@@ -491,10 +523,15 @@ struct ProseText: NSViewRepresentable {
     func updateNSView(_ v: ProseTextView, context: Context) {
         v.message = message
         let c = context.coordinator
-        if c.leaves != leaves || c.marks != marks {
+        let files = context.environment.daemonFiles
+        c.open = context.environment.openDaemonFile
+        c.remote = context.environment.remoteFiles
+        c.seq = context.environment.messageSeq
+        if c.leaves != leaves || c.marks != marks || c.files != files {
             c.leaves = leaves
             c.marks = marks
-            v.show(ProseStyle.attributed(leaves, marks: marks))
+            c.files = files
+            v.show(ProseStyle.attributed(leaves, marks: marks, files: files))
         }
         v.join(key.flatMap { k in context.environment.proseSelection.map { ($0, k) } })
         if let anchor, let registry = context.environment.headingAnchors {
@@ -516,12 +553,21 @@ struct ProseText: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var leaves: [ProseLeaf]?
         var marks: [String] = []
+        var files = DaemonFiles()
+        var open: EnvironmentAction<(root: String, path: String)>?
+        var remote: RemoteFilesScope?
+        var seq: Int?
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            guard NSEvent.modifierFlags.contains(.command) else { return false }
-            let url = (link as? URL)?.absoluteString ?? (link as? String) ?? ""
-            FencedCode.copy(url)
-            return true
+            if NSEvent.modifierFlags.contains(.command) {
+                let url = (link as? URL)?.absoluteString ?? (link as? String) ?? ""
+                FencedCode.copy(url)
+                return true
+            }
+            // A file of the daemon's machine opens as sulky's file tab, never
+            // as the file with that path on this Mac.
+            guard let url = (link as? URL) ?? (link as? String).flatMap({ URL(string: $0) }) else { return false }
+            return DaemonLinks.route(url, files: files, open: open, remote: remote, seq: seq, anchor: .text(textView, charIndex))
         }
     }
 }

@@ -14,6 +14,10 @@ Arguments name things the same way in every command:
 
 Every command takes `-h`, `--help`. `sulky --version` prints the version, `sulky completion bash|zsh|fish|powershell` a shell completion script.
 
+Global flags:
+
+- `--socket string`: the daemon socket to use (default $SULKY\_SOCKET, else $SULKY\_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
+
 ## Inbox and overview
 
 - [`sulky answer`](#sulky-answer): Answer a question an agent asks
@@ -241,6 +245,7 @@ Commands:
 - [`sulky ws commit`](#sulky-ws-commit): Commit all changes in a workspace's repos
 - [`sulky ws diff`](#sulky-ws-diff): Show a workspace's changes per repo
 - [`sulky ws files`](#sulky-ws-files): List a directory of a workspace with git's status
+- [`sulky ws get`](#sulky-ws-get): Download a file of a workspace, byte for byte
 - [`sulky ws ls`](#sulky-ws-ls): List workspaces
 - [`sulky ws new`](#sulky-ws-new): Create a workspace and start a session in it
 - [`sulky ws open`](#sulky-ws-open): Open a workspace in your editor
@@ -378,6 +383,27 @@ Flags:
 - `--session string`: session of the archived turn (default: newest for --turn)
 - `--turn int`: read the archived turn ending at this sequence
 
+### sulky ws get
+
+Download a file of a workspace, byte for byte
+
+```
+sulky ws get <workspace> <path> [flags]
+```
+
+Copies a file from the workspace, which may be on another machine: in chunks of up to 4 MiB, the hash of the whole file checked at the end, written to a temporary file that replaces the target only once it is whole. The target is the file's name in the current directory, or -o; `-o -` writes to standard output. An existing target is not replaced without --force.
+
+Only what `sulky ws cat` may read: a file of a repo of the workspace or of its .sulky/uploads folder, never the repo's .git folder, a link or a file with other names. With --commit, or in an archived workspace, the file comes from that tree as it is stored.
+
+Flags:
+
+- `--commit commit`: read the file from this commit of the repo
+- `-f`, `--force`: replace an existing target
+- `-o`, `--output file`: write to this file (default: the file's name here; - for standard output)
+- `--repo repo`: the repo meant, when the workspace has several
+- `--session string`: session of the archived turn (default: newest for --turn)
+- `--turn int`: read the archived turn ending at this sequence
+
 ### sulky ws ls
 
 List workspaces
@@ -457,7 +483,7 @@ Open a workspace in your editor
 sulky ws open <workspace> [<path>[:<line>]] [flags]
 ```
 
-Opens it in the editor the daemon found on this machine or \[editor] in config.toml names: VS Code, Grok Build, Windsurf, VSCodium, Zed, Sublime Text, the JetBrains IDEs, Nova, BBEdit or Xcode. A workspace with several repos opens as one window where the editor can. With a path it opens that file too, with :&lt;line&gt; at that line. --editor takes one of them for this call.
+Opens it in the editor the daemon found on this machine or \[editor] in config.toml names: VS Code, Grok Build, Windsurf, VSCodium, Zed, Sublime Text, the JetBrains IDEs, Nova, BBEdit or Xcode. A workspace with several repos opens as one window where the editor can. With a path it opens that file too, with :&lt;line&gt; at that line. --editor takes one of them for this call. For a daemon on another machine the editor is one installed here that can open files over SSH (VS Code, Grok Build, Windsurf, Zed; \[editor] remote picks one), told the SSH host by SULKY\_SSH\_HOST, which the app sets in the terminals it opens for that daemon; without it, or without such an editor, the paths there are printed.
 
 Flags:
 
@@ -787,7 +813,7 @@ Hand a session over to continue it outside sulky
 sulky s handoff <target> [flags]
 ```
 
-Waits for the current turn to end, then prints the command that resumes the session in a terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back.
+Waits for the current turn to end, then prints the command that resumes the session in a terminal or VS Code. sulky sends it nothing until `sulky s reclaim` takes it back. For a daemon on another machine the command runs there; where SULKY\_SSH\_HOST names its SSH host, the line that runs it from here is printed too.
 
 Flags:
 
@@ -813,7 +839,7 @@ sulky s prompt <target> [<text>…] [flags]
 
 Text that starts with /&lt;name&gt; runs the agent's slash command (`sulky s commands` lists them).
 
---attach sends files and images along: a file inside the workspace as a link, an image as an image, a text file outside it embedded.
+--attach sends files and images along: a file inside the workspace as a link, an image as an image, a text file outside it embedded. To a daemon on another machine (--socket) a picture or text that fits goes as content; any other file, and a folder (as one .tar), is uploaded to the workspace's .sulky/uploads first and the agent gets a link to it.
 
 While the session is rate limited, --after-reset holds the message back and sends it when the limit ends; while a turn runs, --after-turn sends it when the turn ends. Held messages wait in a queue per session that survives daemon restarts: `sulky s queue` lists it.
 
@@ -1120,8 +1146,10 @@ Commands:
 - [`sulky project add`](#sulky-project-add): Add a project to config.toml and load it
 - [`sulky project branches`](#sulky-project-branches): List each repo's branches and where they are checked out
 - [`sulky project check`](#sulky-project-check): Check that a project's instructions suit every harness
+- [`sulky project clone`](#sulky-project-clone): Clone a repository and add it as a project
 - [`sulky project fetch`](#sulky-project-fetch): Fetch origin in a project's git repos
 - [`sulky project group`](#sulky-project-group): Rename and remove project groups
+- [`sulky project inspect`](#sulky-project-inspect): Say what a folder is, git facts included
 - [`sulky project ls`](#sulky-project-ls): List projects in their order, with their groups
 - [`sulky project move`](#sulky-project-move): Move a project in the list, or into a group
 - [`sulky project reload`](#sulky-project-reload): Reload config.toml
@@ -1200,6 +1228,30 @@ sulky project check <project>
 
 AGENTS.md should be the single source of instructions, so every harness reads the same. The check also warns where a harness would run MCP tools without asking, and about a repo without commits, where only a direct workspace works until the first commit.
 
+### sulky project clone
+
+Clone a repository and add it as a project
+
+```
+sulky project clone <url> [dir] [flags]
+```
+
+&lt;url&gt; is an https://, ssh://, git:// or file:// URL, an scp-like user@host:path, or a path to a local repository. \[dir] is where to clone to; by default \[daemon] clone\_dir (~/src) plus the repository's name. It must not exist or be an empty folder. The project is added as `sulky project add` does, with the clone as its one repo; --id and --name choose its id and display name (default: made from the repository's name).
+
+git runs as it does for you on the daemon's machine, with its ssh agent and credential helpers, but without a prompt. It runs no code of the repository: no hooks, no filters (Git LFS files arrive as pointer files), no submodules. A clone that fails or is cancelled (Ctrl-C) leaves nothing behind.
+
+Examples:
+
+```
+sulky project clone git@github.com:gethash/sulky.git
+sulky project clone https://example.org/team/shop.git ~/work/shop --id shop --name Shop
+```
+
+Flags:
+
+- `--id string`: the project's id (default: from the repository's name)
+- `--name string`: the display name (default: the id)
+
 ### sulky project fetch
 
 Fetch origin in a project's git repos
@@ -1249,6 +1301,27 @@ sulky project group rm <name>
 ```
 
 The group's projects go to the end of the ungrouped ones, in their order.
+
+### sulky project inspect
+
+Say what a folder is, git facts included
+
+```
+sulky project inspect <path> [flags]
+```
+
+For a folder that is not a project yet: whether it exists, whether it is a git repo, its default and current branch, its local branches and remotes, whether it has commits, and which project has it already. The daemon reads this with its own git runner (no hooks, no filters). ~ is the daemon's home.
+
+Examples:
+
+```
+sulky project inspect ~/src/web
+sulky project inspect ~/src/web --json
+```
+
+Flags:
+
+- `--json`: print the API result as JSON
 
 ### sulky project ls
 
@@ -1407,23 +1480,23 @@ Flags:
 
 Log in to GitHub, GitLab or Forgejo for pull requests
 
-sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's pull\_request tool). Tokens live in the keychain of the daemon's machine. Without one there, the daemon takes GH\_TOKEN or GITHUB\_TOKEN, GITLAB\_TOKEN or FORGEJO\_TOKEN from its environment, and for GitHub last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from.
+sulky opens pull requests and reads their checks on these forges (`sulky ws pr`, the agent's pull\_request tool). Tokens live in the key store of the daemon's machine (the macOS keychain, systemd-creds or a 0600 file; see `sulky doctor`). Without one there, the daemon takes GH\_TOKEN or GITHUB\_TOKEN, GITLAB\_TOKEN or FORGEJO\_TOKEN from its environment, and for GitHub last the GitHub CLI's login (gh auth token). `sulky forge status` names where each token comes from.
 
 Commands:
 
-- [`sulky forge login`](#sulky-forge-login): Store a forge token in the keychain
-- [`sulky forge logout`](#sulky-forge-logout): Remove a forge token from the keychain
+- [`sulky forge login`](#sulky-forge-login): Store a forge token in the key store
+- [`sulky forge logout`](#sulky-forge-logout): Remove a forge token from the key store
 - [`sulky forge status`](#sulky-forge-status): Show the configured forges and whether their tokens work
 
 ### sulky forge login
 
-Store a forge token in the keychain
+Store a forge token in the key store
 
 ```
 sulky forge login github|gitlab|forgejo [flags]
 ```
 
-Reads the token from stdin without echoing it, stores it in the keychain of the daemon's machine and checks it. A GitLab or Forgejo instance is named with --host (gitlab.com and codeberg.org without); a host the config does not list yet is added to \[forge.gitlab] or \[forge.forgejo] hosts.
+Reads the token from stdin without echoing it, stores it in the key store of the daemon's machine and checks it. A GitLab or Forgejo instance is named with --host (gitlab.com and codeberg.org without); a host the config does not list yet is added to \[forge.gitlab] or \[forge.forgejo] hosts.
 
 Examples:
 
@@ -1438,7 +1511,7 @@ Flags:
 
 ### sulky forge logout
 
-Remove a forge token from the keychain
+Remove a forge token from the key store
 
 ```
 sulky forge logout github|gitlab|forgejo [flags]
@@ -1473,16 +1546,16 @@ Commands:
 
 Store or remove a harness's API key
 
-For harnesses with auth = "api\_key". The key goes through the daemon, which must be running, into the keychain of the machine it runs on.
+For harnesses with auth = "api\_key". The key goes through the daemon, which must be running, into the key store of the machine it runs on: the macOS keychain, systemd-creds or a 0600 file (`key_store` under \[daemon] in config.toml; `sulky doctor` says which).
 
 Commands:
 
-- [`sulky harness key rm`](#sulky-harness-key-rm): Remove a harness's API key from the keychain
-- [`sulky harness key set`](#sulky-harness-key-set): Store a harness's API key in the keychain
+- [`sulky harness key rm`](#sulky-harness-key-rm): Remove a harness's API key from the key store
+- [`sulky harness key set`](#sulky-harness-key-set): Store a harness's API key in the key store
 
 ### sulky harness key rm
 
-Remove a harness's API key from the keychain
+Remove a harness's API key from the key store
 
 ```
 sulky harness key rm <harness>
@@ -1490,7 +1563,7 @@ sulky harness key rm <harness>
 
 ### sulky harness key set
 
-Store a harness's API key in the keychain
+Store a harness's API key in the key store
 
 ```
 sulky harness key set <harness>
@@ -1537,6 +1610,7 @@ Flags:
 - [`sulky daemon`](#sulky-daemon): Run the daemon in the foreground
 - [`sulky doctor`](#sulky-doctor): Check what sulky needs and say how to fix what is missing
 - [`sulky install`](#sulky-install): Install and start the daemon as a launchd or systemd service
+- [`sulky log`](#sulky-log): Show the daemon's log, also from another machine
 - [`sulky notify`](#sulky-notify): Try the notifications set up in config.toml
 - [`sulky path`](#sulky-path): Show the PATH the daemon gives harnesses and scripts
 - [`sulky uninstall`](#sulky-uninstall): Stop and remove the launchd or systemd service
@@ -1563,10 +1637,16 @@ Flags:
 Check what sulky needs and say how to fix what is missing
 
 ```
-sulky doctor
+sulky doctor [flags]
 ```
 
-Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), the sulky command, sessions still on an older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
+Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), where API keys and forge tokens are kept, the sulky command, sessions still on an older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
+
+--credentials also asks each project's origin, with `git ls-remote` and every prompt off, whether a push would find its credentials: ok, missing, passphrase (an ssh key no agent holds) or unreachable. It talks to the network, so it runs only when asked; it never changes anything.
+
+Flags:
+
+- `--credentials`: also check that each project's origin can be reached with the credentials at hand (talks to the network)
 
 ### sulky install
 
@@ -1578,7 +1658,32 @@ sulky install
 
 Writes a launchd user agent (macOS) or a systemd user unit (Linux) for this binary, starts it and saves this shell's PATH as \[daemon] path in config.toml. Refused while the sulky app runs the daemon, and on Linux when a sulky.service exists that install did not write.
 
-On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out.
+On Linux, `loginctl enable-linger` keeps the daemon and its sessions running after you log out, and the unit gets the user's ssh-agent socket (SSH\_AUTH\_SOCK) when one is running, so pushes over ssh find the keys in it; install says what to start when there is none.
+
+### sulky log
+
+Show the daemon's log, also from another machine
+
+```
+sulky log [flags]
+```
+
+Prints the last lines of the daemon's log ($SULKY\_HOME/logs/sulky.log on the machine the daemon runs on), read through the daemon, so it works over a forwarded socket too. When the file holds fewer lines, the one before the last rotation fills up. Lines that look like a key or token are redacted, long lines are cut.
+
+The daemon writes the file only when it was started with --log, as `sulky install` and the app start it. -f keeps printing new lines until Ctrl-C.
+
+Examples:
+
+```
+sulky log
+sulky log -n 1000
+sulky log -f
+```
+
+Flags:
+
+- `-f`, `--follow`: keep printing lines as the daemon writes them
+- `-n`, `--lines int`: how many of the last lines to show (default 200, at most 5000)
 
 ### sulky notify
 

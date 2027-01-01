@@ -59,6 +59,29 @@ struct SulkyApp: App {
         .defaultSize(width: 1100, height: 760)
         .commandsRemoved()
 
+        // Open Log with a daemon on another machine (board 116): its log
+        // over the API, on a connection of its own. Not restored: it opens
+        // only when asked for.
+        Window(Text("Daemon Log", comment: "Window title"), id: "log") {
+            if !AppRuntime.isTesting {
+                LogWindow().environment(model)
+            }
+        }
+        .defaultSize(width: 1000, height: 560)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
+        // Set up or update sulky on the daemon's host (board 117): the rail
+        // of steps. Not restored; closing it ends nothing on the host.
+        Window(Text("Set up host", comment: "Window title: setting up or updating sulky on the daemon's host"), id: "host-setup") {
+            if !AppRuntime.isTesting {
+                HostSetupWindow().environment(model)
+            }
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         MenuBarExtra(isInserted: .constant(!AppRuntime.isTesting)) {
             MenuBarContent().environment(model)
         } label: {
@@ -119,6 +142,14 @@ struct SulkyApp: App {
         model.openAboutWindow = { [openWindow] in
             NSApp.activate()
             openWindow(id: "about")
+        }
+        model.openHostSetupWindow = { [openWindow] in
+            NSApp.activate()
+            openWindow(id: "host-setup")
+        }
+        model.openLogWindow = { [openWindow] in
+            NSApp.activate()
+            openWindow(id: "log")
         }
         model.openSettings = { [openSettings] in
             NSApp.activate()
@@ -213,5 +244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Foundation.Notification) {
         hotKey?.unregister()
+        // The app's own ssh to a remote daemon ends with it (the guard would
+        // also end it once the lifeline closes).
+        model?.tunnel.terminateNow()
     }
 }

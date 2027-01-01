@@ -22,6 +22,16 @@ Below 100 columns the views shrink to their keys (`1 2 3 4`), and where even tha
 - `[` and `]` in Board, Git and Activity step to the previous and next project in the order of Projects (the order of `[sidebar]`, which `sulky project move` sets); after the last, and before the first, comes every project again.
 - `esc` there widens a narrowed view to every project; on every project it goes back to the Inbox. `q` goes back to the Inbox, and quits in the Inbox. `ctrl+c` quits from everywhere.
 
+### A daemon on another machine
+
+With `--socket` or `SULKY_SOCKET` (a socket forwarded over SSH, or the app's Open TUI) `sulky ui` compares the daemon's machine id with this machine's; with the default socket the daemon is always local. When the ids differ, line 1 names the host, `sulky_ on devbox · needs you 2`.
+
+`o` opens the files with an editor of this machine over SSH when the TUI knows the SSH host (`SULKY_SSH_HOST`, which the app sets in the TUIs and terminals it opens) and an editor here has a remote form (VS Code, Grok Build, Windsurf, Zed; `[editor] remote` picks one): `opened the worktree in VS Code on devbox · code --remote ssh-remote+devbox …/shop/cart-tax`. Otherwise it prints where the files are, `o: the files are on devbox – open them there: /home/berk/.sulky/worktrees/shop/cart-tax`.
+
+Attached files go as their content when they fit: images (PNG, JPEG, GIF, WebP) up to 5 MB and text up to 1 MB, 20 MB together. Everything else, a folder too (packed as `<name>.tar`), uploads to the workspace's `.sulky/uploads` as soon as it is attached, one line each with its bar, and the prompt names the uploaded paths; `enter` while uploads run holds the message until the last one commits, `ctrl+x` removes a file. Uploads need the workspace, so the new-workspace form attaches only what goes as content. A file that cannot go stays here with a red dot and the reason.
+
+A TUI the app opened uses the app's connection. When the app quits the socket goes with it; the TUI says so, names the ways back, and follows within 2 s when the reopened app brings the socket back.
+
 ## Four views
 
 ### Inbox

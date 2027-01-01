@@ -3,7 +3,13 @@
 # `make linux-systemd` as root inside the container of
 # packaging/linux/systemd.Dockerfile: sulky from the `make dist` archive in /check,
 # the fake agent as harness, everything as user sk under its systemd user
-# manager. Exits non-zero at the first step that does not hold.
+# manager. It also checks the Linux key store (systemd-creds where systemd
+# supports it, the 0600 file store), the ssh-agent socket the unit passes to
+# the daemon and `sulky doctor --credentials` against the host's sshd. The
+# last steps reach that daemon as a second user, client, only through an
+# ssh -L forward of its socket (SULKY_SOCKET, --socket), then as another
+# machine (its own machine id) upload, download and clone through it, and
+# check `sulky ssh-guard`. Exits non-zero at the first step that does not hold.
 #
 #   /check/sulky        the binary from the dist archive
 #   /check/sulky-next   the same source with another version (a reinstall)
@@ -52,10 +58,12 @@ step "the user manager runs from boot (linger)"
 wait_for "no user manager for $U" test -S "/run/user/$UID_/bus"
 
 step "sulky from the dist archive, a project with the fake agent"
-install -d -o "$U" -g "$U" "$HOMEDIR/bin" "$HOMEDIR/.sulky" "$HOMEDIR/repo"
+install -d -o "$U" -g "$U" "$HOMEDIR/bin" "$HOMEDIR/.sulky" "$HOMEDIR/repo" "$HOMEDIR/repo2"
 install -o "$U" -g "$U" -m 0755 /check/sulky /check/fakeagent "$HOMEDIR/bin/"
-as git -C "$HOMEDIR/repo" init -q -b main
-as git -C "$HOMEDIR/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+for r in repo repo2; do
+	as git -C "$HOMEDIR/$r" init -q -b main
+	as git -C "$HOMEDIR/$r" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+done
 cat >"$HOMEDIR/.sulky/config.toml" <<EOF
 [harness.fake]
 command = ["$HOMEDIR/bin/fakeagent"]
@@ -68,6 +76,18 @@ run = "sleep 3600"
 [[project.p.repo]]
 name = "app"
 path = "$HOMEDIR/repo"
+
+[harness.keyed]
+command = ["$HOMEDIR/bin/fakeagent"]
+auth = "api_key"
+key_env = "FAKE_KEY"
+
+[project.k]
+harness = "keyed"
+
+[[project.k.repo]]
+name = "app"
+path = "$HOMEDIR/repo2"
 EOF
 chown "$U:$U" "$HOMEDIR/.sulky/config.toml"
 
@@ -83,6 +103,19 @@ wait_for "the unit is not active" as systemctl --user is-active sulky
 wait_for "the daemon does not answer" daemon_up
 doc=$(as sulky doctor 2>&1 || true)
 grep -q "started by systemd" <<<"$doc" || fail "doctor: $doc"
+
+step "the unit passes the user's ssh-agent socket (OpenSSH's socket-activated one) to the daemon"
+grep -qx 'Environment=SSH_AUTH_SOCK=%t/openssh_agent' "$UNIT" || fail "the unit sets no SSH_AUTH_SOCK: $(cat "$UNIT")"
+tr '\0' '\n' <"/proc/$(main_pid)/environ" | grep -qx "SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent" || fail "the daemon has no SSH_AUTH_SOCK"
+
+step "an API key goes into systemd-creds (systemd $(systemctl --version | head -1 | cut -d' ' -f2)): an encrypted 0600 file, never plain text"
+grep -q "key store .*systemd-creds" <<<"$doc" || fail "doctor names no systemd-creds key store: $doc"
+KEYS=$HOMEDIR/.sulky/keys
+echo "sk-linux-key" | as sulky harness key set keyed >/dev/null || fail "harness key set"
+[ "$(stat -c %a "$KEYS")" = 700 ] || fail "the key folder is not 0700: $(stat -c %a "$KEYS")"
+[ "$(stat -c %a "$KEYS/keyed.cred")" = 600 ] || fail "the credential is not 0600"
+! grep -rq "sk-linux-key" "$KEYS" || fail "the key is in the key folder as plain text"
+as sulky harness ls | grep -q "keyed" || fail "harness ls"
 
 step "a session waiting for an approval and a terminal"
 as sulky s start p PERMIT >/dev/null
@@ -155,6 +188,181 @@ for _ in $(seq 1 40); do linger_warned && break; sleep 0.2; done
 linger_warned || fail "doctor does not warn about linger: $(as sulky doctor 2>&1)"
 out=$(loginctl enable-linger "$U" 2>&1) || fail "loginctl enable-linger: $out"
 kill "$login" 2>/dev/null || true
+
+step "a session of the api_key harness runs with the key from systemd-creds"
+as sulky ws new k one "ENV:FAKE_KEY" >/dev/null || fail "ws new k"
+key_seen() { grep -rqs --include=events.jsonl "FAKE_KEY=$1" "$HOMEDIR/.sulky"; }
+wait_for "the session did not get the key" key_seen sk-linux-key
+
+step "key_store = \"file\": the key is a 0600 file in the same folder"
+# sulky install saved [daemon] path: the key goes into that table.
+grep -q '^\[daemon\]' "$HOMEDIR/.sulky/config.toml" || fail "no [daemon] table in config.toml"
+sed -i 's/^\[daemon\]$/[daemon]\nkey_store = "file"/' "$HOMEDIR/.sulky/config.toml"
+kill -HUP "$(main_pid)"
+files_store() { grep -q "key store  *files in" <<<"$(as sulky doctor 2>&1 || true)"; } # doctor exits 1 while a key is missing
+for _ in $(seq 1 100); do files_store && break; sleep 0.2; done
+files_store || fail "doctor does not name the file store: $(as sulky doctor 2>&1) $(cat "$HOMEDIR/.sulky/config.toml") $(tail -5 "$HOMEDIR/.sulky/logs/sulky.log")"
+echo "sk-file-key" | as sulky harness key set keyed >/dev/null || fail "harness key set (file store)"
+[ "$(stat -c %a "$KEYS/keyed")" = 600 ] || fail "the key file is not 0600"
+[ "$(cat "$KEYS/keyed")" = "sk-file-key" ] || fail "the key file holds $(cat "$KEYS/keyed")"
+as sulky ws new k two "ENV:FAKE_KEY" >/dev/null || fail "ws new k two"
+wait_for "the session did not get the key from the file store" key_seen sk-file-key
+# Like ssh with a private key: a key file others can read is refused, with the fix.
+chmod 644 "$KEYS/keyed"
+doc=$(as sulky doctor 2>&1 || true)
+grep -q "chmod 600" <<<"$doc" || fail "doctor does not refuse a key file that others can read: $doc"
+chmod 600 "$KEYS/keyed"
+
+step "doctor --credentials: an ssh origin works once its key is in the agent"
+# sk's own key is a passphrase-protected copy of client's, which sshd
+# accepts for sk; sk's ssh trusts the host key; origin is a bare repository
+# reached over ssh, as a forge would be.
+install -d -o "$U" -g "$U" -m 0700 "$HOMEDIR/.ssh"
+install -o "$U" -g "$U" -m 0600 /home/client/.ssh/id_ed25519 "$HOMEDIR/.ssh/id_ed25519"
+as ssh-keygen -q -p -N secretpass -f "$HOMEDIR/.ssh/id_ed25519" >/dev/null
+printf 'localhost %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" >"$HOMEDIR/.ssh/known_hosts"
+chown "$U:$U" "$HOMEDIR/.ssh/known_hosts"
+as git init -q --bare -b main "$HOMEDIR/origin.git"
+as git -C "$HOMEDIR/repo2" remote add origin "ssh://$U@localhost$HOMEDIR/origin.git"
+cred() { as sulky doctor --credentials 2>&1 | grep -E "k/app" | head -1 || true; }
+line=$(cred)
+grep -q "^✗ *k/app *\(missing\|passphrase\)" <<<"$line" || fail "without the key in an agent the check should fail: $line"
+printf '#!/bin/sh\necho secretpass\n' >"$HOMEDIR/askpass.sh"
+chown "$U:$U" "$HOMEDIR/askpass.sh"
+chmod 0755 "$HOMEDIR/askpass.sh"
+as env SSH_AUTH_SOCK="/run/user/$UID_/openssh_agent" SSH_ASKPASS="$HOMEDIR/askpass.sh" SSH_ASKPASS_REQUIRE=force \
+	ssh-add "$HOMEDIR/.ssh/id_ed25519" </dev/null >/dev/null 2>&1 || fail "ssh-add"
+line=$(cred)
+grep -q "^✓ *k/app *ok" <<<"$line" || fail "with the key in the agent the check should pass: $line (agent: $(as env SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent ssh-add -l 2>&1))"
+
+# The remote path: a second user, client, reaches sk's daemon only through
+# an ssh -L forward of its Unix socket, as a Mac reaches a daemon on a
+# host. Client and daemon share this machine, so their machine ids are
+# equal and `sulky ws open` takes the local branch here; the remote branch
+# (print instead of open) is covered by the unit tests of cmd/sulky.
+C=client
+CDIR=/tmp/client
+CSOCK=$CDIR/sulky.sock
+DSOCK=$HOMEDIR/.sulky/run/sulky.sock
+SSHLOG=$CDIR/ssh.log
+SSH_OPTS=(-N -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=/home/$C/.ssh/sulky_known_hosts"
+	-o ExitOnForwardFailure=yes)
+# asc runs a command as client with nothing of sk's: no SULKY_HOME, its
+# own HOME, sulky from /usr/local/bin.
+asc() {
+	runuser -u "$C" -- env -i HOME="/home/$C" USER="$C" LOGNAME="$C" PATH="/usr/local/bin:/usr/bin:/bin" "$@"
+}
+ascs() { asc SULKY_SOCKET="$CSOCK" "$@"; }
+
+step "sshd runs with key auth only; client has no daemon and cannot reach sk's socket"
+wait_for "the daemon is not back" daemon_up
+wait_for "sshd does not run" systemctl is-active ssh
+eff=$(sshd -T 2>&1) || fail "sshd -T: $eff"
+for want in "passwordauthentication no" "kbdinteractiveauthentication no" "allowstreamlocalforwarding yes"; do
+	grep -qx "$want" <<<"$eff" || fail "sshd does not have $want"
+done
+install -m 0755 /check/sulky /usr/local/bin/sulky
+install -d -o "$C" -g "$C" -m 0700 "$CDIR"
+! asc sulky status >/dev/null 2>&1 || fail "client reaches a daemon without the forward"
+! asc sulky --socket "$DSOCK" status >/dev/null 2>&1 || fail "client reaches sk's socket directly"
+
+step "as client: ssh -L forwards sk's daemon socket (key auth, known host key)"
+asc ssh "${SSH_OPTS[@]}" -L "$CSOCK:$DSOCK" sk@localhost 2>"$SSHLOG" &
+fwd=$!
+for _ in $(seq 1 100); do
+	[ -S "$CSOCK" ] && break
+	kill -0 "$fwd" 2>/dev/null || break
+	sleep 0.2
+done
+[ -S "$CSOCK" ] || fail "ssh -L did not forward: $(cat "$SSHLOG")"
+
+step "as client over the forward (SULKY_SOCKET): status, log, doctor, a prompt"
+out=$(ascs sulky status --json 2>&1) || fail "status: $out"
+grep -q '"id": "p"' <<<"$out" || fail "status lists no project p: $out"
+out=$(ascs sulky log -n 5 2>&1) || fail "log: $out"
+n=$(grep -c . <<<"$out" || true)
+[ "$n" -ge 1 ] && [ "$n" -le 5 ] || fail "log -n 5 printed $n lines: $out"
+doc=$(ascs sulky doctor 2>&1 || true)
+grep -q "started by systemd" <<<"$doc" || fail "doctor: $doc"
+grep -q "^on .*, Debian" <<<"$doc" || fail "doctor names no host and os: $doc"
+out=$(ascs sulky s prompt p "hello over the ssh forward" 2>&1) || fail "prompt: $out"
+echoed() { grep -rqs --include=events.jsonl "echo: hello over the ssh forward" "$HOMEDIR/.sulky"; }
+wait_for "the prompt did not reach the agent" echoed
+
+step "as client with --socket instead of SULKY_SOCKET"
+out=$(asc sulky --socket "$CSOCK" status --json 2>&1) || fail "status --socket: $out"
+grep -q '"id": "p"' <<<"$out" || fail "status --socket lists no project p: $out"
+
+step "path --save is refused over an overridden socket"
+cfg=$(sha256sum "$HOMEDIR/.sulky/config.toml")
+out=$(ascs sulky path --save 2>&1) && fail "path --save took an overridden socket: $out"
+grep -q "refused with --socket or SULKY_SOCKET" <<<"$out" || fail "path --save: $out"
+[ "$(sha256sum "$HOMEDIR/.sulky/config.toml")" = "$cfg" ] || fail "path --save changed config.toml"
+
+# ascr runs as client on what looks like another machine: its own
+# /etc/machine-id in a private mount namespace, so the CLI's machine id
+# differs from the daemon's and it takes the remote paths (uploads instead
+# of local paths) as a Mac does.
+echo 0123456789abcdef0123456789abcdef >"$CDIR/machine-id"
+chmod 0444 "$CDIR/machine-id"
+ascr() {
+	unshare -m -- sh -c 'mid=$1 u=$2 sock=$3; shift 3; mount --bind "$mid" /etc/machine-id && exec runuser -u "$u" -- env -i HOME="/home/$u" USER="$u" LOGNAME="$u" PATH=/usr/local/bin:/usr/bin:/bin SULKY_SOCKET="$sock" "$@"' \
+		sh "$CDIR/machine-id" "$C" "$CSOCK" "$@"
+}
+
+step "from another machine: --attach uploads a binary into .sulky/uploads (0600, out of git), the agent gets a link"
+asc head -c 9437184 /dev/urandom >"$CDIR/big.bin" # 9 MiB: three chunks
+chown "$C:$C" "$CDIR/big.bin"
+out=$(ascr sulky s prompt p --attach "$CDIR/big.bin" "ATTACH" 2>&1) || fail "prompt --attach: $out"
+up=$(ls "$HOMEDIR/repo/.sulky/uploads/" 2>/dev/null | grep -- '-big\.bin$' | head -1)
+[ -n "$up" ] || fail "no upload in $HOMEDIR/repo/.sulky/uploads: $out"
+[ "$(stat -c %a "$HOMEDIR/repo/.sulky/uploads/$up")" = 600 ] || fail "upload mode is $(stat -c %a "$HOMEDIR/repo/.sulky/uploads/$up")"
+[ "$(stat -c %a "$HOMEDIR/repo/.sulky/uploads")" = 700 ] || fail "uploads folder mode is $(stat -c %a "$HOMEDIR/repo/.sulky/uploads")"
+[ "$(sha256sum <"$HOMEDIR/repo/.sulky/uploads/$up")" = "$(sha256sum <"$CDIR/big.bin")" ] || fail "the upload differs from the file sent"
+[ -z "$(as git -C "$HOMEDIR/repo" status --porcelain)" ] || fail "git sees the upload: $(as git -C "$HOMEDIR/repo" status --porcelain)"
+linked() { grep -rqs --include=events.jsonl "link:$up" "$HOMEDIR/.sulky"; }
+wait_for "the agent got no link to $up" linked
+
+step "from another machine: ws get downloads it back byte for byte"
+out=$(cd "$CDIR" && ascr sulky ws get p ".sulky/uploads/$up" -o "$CDIR/back.bin" 2>&1) || fail "ws get: $out"
+[ "$(sha256sum <"$CDIR/back.bin")" = "$(sha256sum <"$CDIR/big.bin")" ] || fail "ws get brought back other bytes"
+
+step "from another machine: project clone clones on the daemon's machine and adds the project"
+as git init -q --bare -b main "$HOMEDIR/upstream.git"
+as git clone -q "$HOMEDIR/upstream.git" "$HOMEDIR/seed" 2>/dev/null
+as git -C "$HOMEDIR/seed" -c user.email=t@t -c user.name=t commit -q --allow-empty -m seed
+as git -C "$HOMEDIR/seed" push -q origin main
+out=$(ascr sulky project clone "file://$HOMEDIR/upstream.git" --id cloned 2>&1) || fail "project clone: $out"
+[ -d "$HOMEDIR/src/upstream/.git" ] || fail "no clone in $HOMEDIR/src/upstream: $out"
+out=$(ascr sulky project ls 2>&1) || fail "project ls: $out"
+grep -q cloned <<<"$out" || fail "the clone is not a project: $out"
+ascr sulky project rm cloned >/dev/null 2>&1 || true
+
+step "ssh-guard ends its ssh once the lifeline's holder is killed (-9)"
+GSOCK=$CDIR/guard-lifeline.sock
+asc mkfifo "$CDIR/lifeline"
+# The guard's open of the FIFO blocks until the holder opens it for writing.
+asc sulky ssh-guard -- ssh "${SSH_OPTS[@]}" -L "$GSOCK:$DSOCK" sk@localhost <"$CDIR/lifeline" 2>>"$SSHLOG" &
+guard=$!
+sleep 3600 >"$CDIR/lifeline" &
+holder=$!
+disown "$holder" # its kill -9 below is meant: no job notice
+guarded_ssh() { pgrep -f "^ssh .*$GSOCK" >/dev/null; }
+wait_for "the guarded ssh does not forward (see $SSHLOG)" test -S "$GSOCK"
+guarded_ssh || fail "no guarded ssh process"
+kill -9 "$holder"
+for _ in $(seq 1 25); do guarded_ssh || break; sleep 0.2; done
+! guarded_ssh || fail "the guarded ssh outlived its lifeline by 5 s"
+wait "$guard" || true
+! pgrep -f "sulky ssh-guard" >/dev/null || fail "ssh-guard outlived its ssh"
+
+step "the forward ends; client reaches no daemon again"
+kill "$fwd" 2>/dev/null || true
+pkill -f "^ssh .*$CSOCK" || true
+wait "$fwd" || true
+! pgrep -f "^ssh .*$CSOCK" >/dev/null || fail "ssh -L still runs"
+! ascs sulky status >/dev/null 2>&1 || fail "client reaches the daemon without the forward"
+rm -rf "$CDIR"
 
 pkill -f "sulky (t)?shim" || true
 echo "all Linux checks hold"

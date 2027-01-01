@@ -5,6 +5,10 @@ WORKSPACE  STATE  SINCE  HARNESS  AUTH  SESSION  LAST
 ■ web · Web shop  
   main  -  
 
+$ sulky log
+sulky: this daemon writes no log file: it was started without --log (sulky install and the app start it with --log)
+[exit 1]
+
 $ sulky forge status
 github  api https://api.github.com  hosts github.com
   no token for GitHub – run `sulky forge login github`
@@ -360,6 +364,17 @@ $ sulky ws cat web/feat page.html
 
 $ sulky ws cat web/feat ../outside
 sulky: path ../outside leaves the repo
+[exit 1]
+
+$ sulky ws get web/feat page.html -o -
+<h1>hi</h1>
+
+$ sulky ws get web/feat ../outside -o -
+sulky: path ../outside leaves the repo
+[exit 1]
+
+$ sulky ws get web/feat .git/HEAD -o -
+sulky: .git/HEAD: not a directory
 [exit 1]
 
 $ sulky project usage web
@@ -1110,6 +1125,63 @@ $ sulky ws archive web/feat -y
 sulky: unknown shorthand flag: 'y' in -y
 [exit 1]
 
+$ sulky project inspect $REPO
+path  $REPO
+exists  yes
+folder  yes
+git repo  yes
+commits  yes
+default  main
+current  main
+branches  main, sulky/check-the-build, sulky/fix-the-login-form, sulky/linden, sulky/odd-model, sulky/pick-a-model, sulky/rowan, sulky/run-more-checks, sulky/run-the-checks, sulky/vpn, sulky/wire-the-footer
+project  web (already a project)
+
+$ sulky project inspect $EMPTY
+path  $EMPTY
+exists  yes
+folder  yes
+git repo  yes
+commits  no
+default  main
+current  main
+
+$ sulky project inspect $SULKY_HOME/missing
+path  $SULKY_HOME/missing
+exists  no
+
+$ sulky project clone ftp://example.org/x.git
+sulky: cannot clone from "ftp://example.org/x.git": only https, ssh, git and file URLs, user@host:path and local paths are allowed
+[exit 1]
+
+$ sulky project clone $REPO $SULKY_HOME/clones/site --name Site clone
+cloning $REPO into $SULKY_HOME/clones/site
+project site added; main workspace: site/main
+
+$ sulky project clone $REPO $SULKY_HOME/clones/again --id site
+sulky: project site exists already (or is being cloned); choose another id
+[exit 1]
+
+$ sulky project inspect $SULKY_HOME/clones/site
+path  $SULKY_HOME/clones/site
+exists  yes
+folder  yes
+git repo  yes
+commits  yes
+default  main
+current  main
+branches  main
+remote origin  $REPO
+project  site (already a project)
+
+$ sulky project ls
+ID  NAME  GROUP  HARNESS  MODEL  MODE
+site  Site clone  claude  
+web  Web shop  fake  
+
+$ sulky project rm site --yes
+project site removed from config.toml
+its workspaces, worktrees and branches stay on disk; adding the project again with the same id brings them back
+
 $ sulky ws push --help
 Push a workspace's branches to origin
 
@@ -1120,6 +1192,9 @@ Usage:
 
 Flags:
   -h, --help  help for push
+
+Global Flags:
+  --socket string  the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
 
 $ sulky project fetch --help
 Fetch origin in a project's git repos
@@ -1141,10 +1216,13 @@ Flags:
   -h, --help  help for fetch
   --repo repo  fetch only this repo (repeatable; default: every git repo of the project)
 
-$ sulky forge login --help
-Store a forge token in the keychain
+Global Flags:
+  --socket string  the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
 
-Reads the token from stdin without echoing it, stores it in the keychain of the
+$ sulky forge login --help
+Store a forge token in the key store
+
+Reads the token from stdin without echoing it, stores it in the key store of the
 daemon's machine and checks it. A GitLab or Forgejo instance is named with
 --host (gitlab.com and codeberg.org without); a host the config does not list
 yet is added to [forge.gitlab] or [forge.forgejo] hosts.
@@ -1160,8 +1238,11 @@ Flags:
   -h, --help  help for login
   --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host
 
+Global Flags:
+  --socket string  the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
+
 $ sulky forge logout --help
-Remove a forge token from the keychain
+Remove a forge token from the key store
 
 Usage:
   sulky forge logout github|gitlab|forgejo [flags]
@@ -1169,6 +1250,9 @@ Usage:
 Flags:
   -h, --help  help for logout
   --host string  the GitLab or Forgejo instance, e.g. git.example.org (default: gitlab.com, codeberg.org); GitHub has one account for every host
+
+Global Flags:
+  --socket string  the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
 
 $ sulky forge status --help
 Show the configured forges and whether their tokens work
@@ -1178,4 +1262,7 @@ Usage:
 
 Flags:
   -h, --help  help for status
+
+Global Flags:
+  --socket string  the daemon socket to use (default $SULKY_SOCKET, else $SULKY_HOME/run/sulky.sock); for a daemon reached over an SSH socket forward
 

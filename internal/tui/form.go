@@ -120,7 +120,8 @@ func (m *Model) openForm(projectID string) tea.Cmd {
 	f.filter.CharLimit = 200
 	m.form = f
 	m.mode, m.inputTarget = inputNewForm, item{projectID: f.project()}
-	m.attachments, m.attaching, m.composeNote = nil, false, ""
+	m.clearAttachments()
+	m.attaching, m.composeNote = false, ""
 	m.ta.Reset()
 	m.resizeComposer()
 	return tea.Batch(m.ta.Focus(), m.loadFormConfig())
@@ -497,7 +498,7 @@ func (m *Model) formKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.input.Focus()
 	case "ctrl+x":
 		if len(m.attachments) > 0 {
-			m.attachments = nil
+			m.clearAttachments()
 			return m, nil
 		}
 	}
@@ -645,7 +646,8 @@ func (m *Model) submitForm() tea.Cmd {
 	}
 	text := strings.TrimSpace(m.ta.Value())
 	paths := m.attachments
-	atts := apiAttachments(paths)
+	d := draft{text: text, paths: paths, plan: m.attPlan}
+	atts, _ := m.sendAttachments(d)
 	if h := f.goesTo(); h != nil {
 		m.closeForm()
 		m.selectRef = h.Workspace
@@ -654,7 +656,7 @@ func (m *Model) submitForm() tea.Cmd {
 		it, ok := m.selected()
 		cmds := []tea.Cmd{m.afterSelection()}
 		if ok && it.ref == h.Workspace && (text != "" || len(atts) > 0) {
-			cmds = append(cmds, m.send(it, draft{text: text, paths: paths}))
+			cmds = append(cmds, m.send(it, d))
 		}
 		return tea.Batch(cmds...)
 	}
@@ -785,7 +787,10 @@ func (m *Model) formView() string {
 		}
 		lines = append(lines, indent+sDim.Render(p))
 	}
-	if len(m.attachments) > 0 {
+	switch {
+	case len(m.attachments) > 0 && m.remote():
+		lines = append(lines, m.remoteAttachmentNotes()...)
+	case len(m.attachments) > 0:
 		var names []string
 		for _, a := range m.attachments {
 			names = append(names, filepath.Base(a))

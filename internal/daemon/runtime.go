@@ -607,20 +607,27 @@ func (d *Daemon) registerRuntime() {
 		if q.Editor != "" && !editor.Valid(q.Editor) {
 			return nil, invalid("editor %q is not one of %s", q.Editor, strings.Join(editor.IDs(), ", "))
 		}
-		ed, found := d.resolveEditor(q.Editor)
-		if !found && q.Editor != "" {
-			return nil, noEditor(q.Editor)
+		var ed editor.Found
+		found := false
+		if !q.Remote {
+			ed, found = d.resolveEditor(q.Editor)
+			if !found && q.Editor != "" {
+				return nil, noEditor(q.Editor)
+			}
 		}
 		// With no editor found the .code-workspace file is written too, for
-		// a client that opens it with its own `code`.
+		// a client that opens it with its own `code`; so it is for a client
+		// on another machine, whose editor is not the daemon's.
 		t, err := d.ws.OpenTarget(w, !found || ed.CodeWorkspaceStyle())
 		if err != nil {
 			return nil, err
 		}
-		res.Target = cmp.Or(t.CodeWorkspace, t.Dir)
-		if found {
+		res.Target, res.Folders, res.CodeWorkspace = cmp.Or(t.CodeWorkspace, t.Dir), t.Folders, t.CodeWorkspace
+		switch {
+		case q.Remote:
+		case found:
 			res.Argv, res.Editor = ed.Argv(t, res.File, res.Line), ed.Name
-		} else {
+		default:
 			res.Note, res.Msg = "no editor found – set [editor] in config.toml, or install one", msg.New(msg.NoEditor)
 		}
 		return res, nil
@@ -1160,6 +1167,7 @@ func (d *Daemon) archive(ctx context.Context, w store.Workspace, opt workspace.A
 	if err := d.ws.Archive(w, opt); err != nil {
 		return res, err
 	}
+	d.dropUploadsOf(w.ID) // its worktree took the uploaded files along
 	d.publishWS(w)
 	// main is the project folder's own workspace: a fresh one follows
 	// right away, and the archived one keeps its runs.

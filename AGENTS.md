@@ -43,7 +43,7 @@ Every change keeps these; the full rules are in [docs/model.md](docs/model.md).
 - **`config.toml` is the source of truth**: every write is a text edit through `config.Edit`.
 - **Harness-neutral projects**: what differs per harness lives in `builtinHarness` or `[harness.*]`.
 - **Commits carry the truth about assistance**: `Assisted-by:` lines per agent, never `Co-Authored-By`.
-- **Money and secrets stay visible**: whitelisted environments, background git reads run no repo code, API keys only from the keychain.
+- **Money and secrets stay visible**: whitelisted environments, background git reads run no repo code, API keys only from the OS key store (keychain, systemd-creds, or a 0600 file on a headless Linux host).
 - **Nothing destructive without the person**: archive, branch deletion, prune, pushes, modes that stop asking and rewinds each need the person's explicit say.
 
 ## Conventions

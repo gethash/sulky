@@ -122,6 +122,7 @@ path = %q
 		transcript.WriteString("\n")
 	}
 	sulky("status")
+	sulky("log")             // this daemon runs without --log: nothing to read
 	sulky("forge", "status") // no token: where one comes from and how to add one
 	sulky("project", "ls")
 	sulky("project", "fetch", "web") // its repo has no origin: skipped, nothing fetched
@@ -241,6 +242,9 @@ path = %q
 	sulky("ws", "files", "web/feat")
 	sulky("ws", "cat", "web/feat", "page.html")
 	sulky("ws", "cat", "web/feat", "../outside")
+	sulky("ws", "get", "web/feat", "page.html", "-o", "-")
+	sulky("ws", "get", "web/feat", "../outside", "-o", "-")
+	sulky("ws", "get", "web/feat", ".git/HEAD", "-o", "-")
 	sulky("project", "usage", "web")
 	sulky("project", "usage")
 	sulky("harness", "limits")
@@ -298,6 +302,16 @@ path = %q
 	sulky("ws", "archiv", "web/feat") // a typo in a group's command fails, as at the top
 	sulky("status", "extra")
 	sulky("ws", "archive", "web/feat", "-y") // -y answers questions; overriding a check stays --force
+	// Folders on the daemon's machine: what one is, and a clone that adds a project.
+	sulky("project", "inspect", repo)
+	sulky("project", "inspect", empty)
+	sulky("project", "inspect", filepath.Join(home, "missing"))
+	sulky("project", "clone", "ftp://example.org/x.git")
+	sulky("project", "clone", repo, filepath.Join(home, "clones", "site"), "--name", "Site clone")
+	sulky("project", "clone", repo, filepath.Join(home, "clones", "again"), "--id", "site")
+	sulky("project", "inspect", filepath.Join(home, "clones", "site"))
+	sulky("project", "ls")
+	sulky("project", "rm", "site", "--yes")
 	// The help of the commands the transcript had not covered: pure, no
 	// daemon, no network, no keychain.
 	sulky("ws", "push", "--help")

@@ -125,6 +125,52 @@ path = %q
 		t.Fatalf("no editor: %+v", open)
 	}
 
+	// A client on another machine opens the files with an editor of its
+	// own: the daemon names no editor and no error, only what to open.
+	open = api.WorkspaceOpenResult{}
+	e.must(api.MWorkspaceOpen, api.WorkspaceOpenParams{Workspace: "web/main", Remote: true, Path: "main.go", Line: 7}, &open)
+	if open.Argv != nil || open.Msg != nil || open.Note != "" || open.Editor != "" || open.Target != w.Path ||
+		!slices.Equal(open.Folders, []string{w.Path}) || open.CodeWorkspace != "" || open.File != filepath.Join(w.Path, "main.go") || open.Line != 7 {
+		t.Fatalf("remote open: %+v", open)
+	}
+
+	// [editor] remote is the client's: stored and returned, never used here.
+	if ec.Remote != "auto" {
+		t.Fatalf("remote default: %q", ec.Remote)
+	}
+	ec = api.EditorConfig{}
+	e.must(api.MConfigSetEditor, api.EditorPatch{Remote: str("zed")}, &ec)
+	if ec.Remote != "zed" || ec.Name != "vscode" {
+		t.Fatalf("remote zed: %+v", ec)
+	}
+	if cfg, _ := os.ReadFile(cfgFile); !strings.Contains(string(cfg), `remote = 'zed'`) && !strings.Contains(string(cfg), `remote = "zed"`) {
+		t.Fatalf("config after remote:\n%s", cfg)
+	}
+	for _, bad := range []string{"sublime", "nope", "cursor"} {
+		if err := e.call(api.MConfigSetEditor, api.EditorPatch{Remote: str(bad)}, nil); err == nil {
+			t.Errorf("remote %q: no error", bad)
+		}
+	}
+	ec = api.EditorConfig{}
+	e.must(api.MConfigSetEditor, api.EditorPatch{Remote: str("off")}, &ec)
+	if ec.Remote != "off" {
+		t.Fatalf("remote off: %+v", ec)
+	}
+	ec = api.EditorConfig{}
+	e.must(api.MConfigSetEditor, api.EditorPatch{Remote: str("")}, &ec)
+	if ec.Remote != "auto" {
+		t.Fatalf("remote reset: %+v", ec)
+	}
+	var remoteKnown []string
+	for _, k := range ec.Known {
+		if k.Remote {
+			remoteKnown = append(remoteKnown, k.ID)
+		}
+	}
+	if !slices.Equal(remoteKnown, []string{"vscode", "grokbuild", "windsurf", "zed"}) {
+		t.Fatalf("known with a remote form: %v", remoteKnown)
+	}
+
 	// A command of one's own for the named editor.
 	insiders := fakeEditor(t, "code-insiders")
 	ec = api.EditorConfig{}

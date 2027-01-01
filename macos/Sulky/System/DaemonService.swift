@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Security
+import SulkyKit
 import ServiceManagement
 import UserNotifications
 
@@ -361,27 +362,39 @@ enum DaemonService {
 
     /// Runs `sulky ui` in Terminal.app, through a .command file: no Apple
     /// Events, so no automation permission.
-    static func openTUI(sulkyHome: String, external: Bool) {
-        let binary = external || !FileManager.default.isExecutableFile(atPath: helperURL.path) ? "sulky" : helperURL.path
-        let script = """
-        #!/bin/sh
-        export SULKY_HOME=\(shellQuote(sulkyHome))
-        exec \(binary == "sulky" ? "sulky" : shellQuote(binary)) ui
-        """
-        openCommandFile(script, name: "sulky-ui")
+    /// `sshHost` is the ssh alias of a daemon on another machine: the TUI's
+    /// `o` and `sulky s handoff` use it (`SULKY_SSH_HOST`).
+    static func openTUI(reach: DaemonReach, external: Bool, sshHost: String? = nil) {
+        openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ui"], sshHost: sshHost), name: "sulky-ui")
     }
 
     /// Attaches Terminal.app to a terminal the daemon holds for a workspace: `sulky ws term <ws> shell|run|setup`, Ctrl-]
-    /// detaches. Over SSH it runs on the daemon's host.
-    static func openWorkspaceTerminal(ref: String, name: String, sulkyHome: String, external: Bool, sshHost: String) {
-        let command: String
-        if !sshHost.isEmpty {
-            command = "exec ssh -t \(shellQuote(sshHost)) sulky ws term \(shellQuote(ref)) \(shellQuote(name))"
-        } else {
-            let binary = external || !FileManager.default.isExecutableFile(atPath: helperURL.path) ? "sulky" : shellQuote(helperURL.path)
-            command = "export SULKY_HOME=\(shellQuote(sulkyHome))\nexec \(binary) ws term \(shellQuote(ref)) \(shellQuote(name))"
-        }
-        openCommandFile("#!/bin/sh\n\(command)\n", name: "sulky-term")
+    /// detaches. A daemon on another machine is reached through the app's
+    /// ssh forward on this Mac (decision 5): the terminal lives as long as
+    /// the app's connection.
+    static func openWorkspaceTerminal(ref: String, name: String, reach: DaemonReach, external: Bool, sshHost: String? = nil) {
+        openCommandFile(reach.script(binary: terminalBinary(reach: reach, external: external), arguments: ["ws", "term", ref, name], sshHost: sshHost), name: "sulky-term")
+    }
+
+    /// Log in on devbox… (board 802): the harness's own login command
+    /// (`HarnessInfo.login_command`) run on the daemon's machine, in
+    /// Terminal.app here, through `ssh -t` to the alias the app connects to.
+    /// The person's ssh config and agent apply; nothing of it passes through
+    /// the app.
+    static func openRemoteLogin(host: String, command: [String]) {
+        guard let script = RemoteLogin.script(host: host, command: command) else { return }
+        openCommandFile(script, name: "sulky-login")
+    }
+
+    /// The sulky a Terminal.app command runs: this bundle's, for the bundled
+    /// daemon and over the app's ssh forward (it speaks this app's API and
+    /// knows `SULKY_SOCKET`); for an external daemon on this Mac the one on
+    /// the PATH, which matches that daemon.
+    private static func terminalBinary(reach: DaemonReach, external: Bool) -> String {
+        let bundled = FileManager.default.isExecutableFile(atPath: helperURL.path)
+        let viaSocket = if case .socket = reach { true } else { false }
+        if bundled, !external || viaSocket { return helperURL.path }
+        return "sulky"
     }
 
     /// Opens a shell in Terminal.app in the given folder.
@@ -390,7 +403,7 @@ enum DaemonService {
         openCommandFile(script, name: "sulky-shell")
     }
 
-    /// The daemon's log in Console.
+    /// The log of a daemon on this Mac in Console.
     static func openLog(sulkyHome: String) {
         let log = URL(fileURLWithPath: sulkyHome).appending(path: "logs/sulky.log")
         let console = URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")

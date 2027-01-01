@@ -82,7 +82,7 @@ cover:
 
 # Repeat the process-level tests to surface timing-dependent failures.
 flaky:
-	go test -count=5 -timeout 30m ./internal/daemon ./internal/tui ./internal/terminal
+	go test -count=5 -timeout 30m ./internal/daemon ./internal/tui ./internal/terminal ./internal/sshhelper
 
 # The live tests (internal/live, docs/testing.md#live-tests): sulky against
 # the real harnesses the person is logged in to, in place of the hand

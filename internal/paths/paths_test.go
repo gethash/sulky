@@ -50,3 +50,62 @@ func TestExpandHome(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveSocket holds the precedence of the client socket: --socket
+// wins over $SULKY_SOCKET, which wins over the layout's; overrides become
+// absolute and must fit a Unix socket path.
+func TestResolveSocket(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name       string
+		flag       string
+		env        string
+		want       string
+		overridden bool
+		wantErr    bool
+	}{
+		{"flag wins over env", "/run/flag.sock", "/run/env.sock", "/run/flag.sock", true, false},
+		{"env wins over default", "", "/run/env.sock", "/run/env.sock", true, false},
+		{"relative flag becomes absolute", "rel.sock", "", filepath.Join(wd, "rel.sock"), true, false},
+		{"~ in env expands", "", "~/s.sock", filepath.Join(home, "s.sock"), true, false},
+		{"default when both empty", "", "", def.APISocket(), false, false},
+		{"too long errors", "/tmp/" + strings.Repeat("x", MaxSocketPath), "", "", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			getenv := func(k string) string {
+				if k == "SULKY_SOCKET" {
+					return tc.env
+				}
+				return ""
+			}
+			got, overridden, err := ResolveSocket(tc.flag, getenv)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("want an error, got %q", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("%v", err)
+			}
+			if got != tc.want {
+				t.Errorf("ResolveSocket(%q, env %q) = %q, want %q", tc.flag, tc.env, got, tc.want)
+			}
+			if overridden != tc.overridden {
+				t.Errorf("overridden = %v, want %v", overridden, tc.overridden)
+			}
+		})
+	}
+}

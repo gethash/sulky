@@ -107,6 +107,18 @@ const (
 	// workspace.open found no editor to open the workspace in: editor
 	// (the id that was asked for, absent when any would do).
 	NoEditor = "no_editor"
+	// upload.begin refused a file: UploadTooLarge: name, size and limit
+	// (bytes; the daemon's upload_max, or what the quota holds in all);
+	// UploadQuota: workspace, free (bytes the workspace still has) and
+	// limit (its quota). upload.put, commit or abort named an upload the
+	// daemon does not have (never begun, dropped after 10 minutes without
+	// a put, or its workspace is gone): UploadGone. upload.commit found
+	// the bytes do not hash to what begin said: UploadMismatch (the upload
+	// is dropped; send the file again).
+	UploadTooLarge = "upload_too_large"
+	UploadQuota    = "upload_quota"
+	UploadGone     = "upload_gone"
+	UploadMismatch = "upload_mismatch"
 	// project.arrange refused a layout: project (the id no project has, or
 	// the one given twice); name (the group name used twice, or longer than
 	// max characters); an empty group name has no args.

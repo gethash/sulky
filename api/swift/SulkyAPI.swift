@@ -685,6 +685,68 @@ public struct CheckItem: Codable, Sendable, Equatable {
     }
 }
 
+public struct CloneDone: Codable, Sendable, Equatable {
+    public var cloneId: String
+    public var dir: String
+    public var project: String
+    public var cancelled: Bool
+    public var error: String
+
+    public init(cloneId: String = "", dir: String = "", project: String = "", cancelled: Bool = false, error: String = "") {
+        self.cloneId = cloneId
+        self.dir = dir
+        self.project = project
+        self.cancelled = cancelled
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case cloneId = "clone_id"
+        case dir
+        case project
+        case cancelled
+        case error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cloneId = try c.decodeIfPresent(String.self, forKey: .cloneId) ?? ""
+        dir = try c.decodeIfPresent(String.self, forKey: .dir) ?? ""
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        cancelled = try c.decodeIfPresent(Bool.self, forKey: .cancelled) ?? false
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+    }
+}
+
+public struct CloneProgress: Codable, Sendable, Equatable {
+    public var cloneId: String
+    public var phase: String
+    public var percent: Int
+    public var detail: String
+
+    public init(cloneId: String = "", phase: String = "", percent: Int = 0, detail: String = "") {
+        self.cloneId = cloneId
+        self.phase = phase
+        self.percent = percent
+        self.detail = detail
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case cloneId = "clone_id"
+        case phase
+        case percent
+        case detail
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cloneId = try c.decodeIfPresent(String.self, forKey: .cloneId) ?? ""
+        phase = try c.decodeIfPresent(String.self, forKey: .phase) ?? ""
+        percent = try c.decodeIfPresent(Int.self, forKey: .percent) ?? 0
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+    }
+}
+
 public struct CommitInfo: Codable, Sendable, Equatable {
     public var repo: String
     public var sha: String
@@ -806,21 +868,58 @@ public struct ConflictsResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct CredentialCheck: Codable, Sendable, Equatable {
+    public var project: String
+    public var repo: String
+    public var remote: String
+    public var state: String
+    public var detail: String
+
+    public init(project: String = "", repo: String = "", remote: String = "", state: String = "", detail: String = "") {
+        self.project = project
+        self.repo = repo
+        self.remote = remote
+        self.state = state
+        self.detail = detail
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case project
+        case repo
+        case remote
+        case state
+        case detail
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        remote = try c.decodeIfPresent(String.self, forKey: .remote) ?? ""
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+    }
+}
+
 public struct DaemonConfig: Codable, Sendable, Equatable {
     public var path: String
     public var stalledAfter: String
     public var conflictCheck: String
     public var portRange: [Int]
     public var portBlock: Int
+    public var keyStore: String
+    public var cloneDir: String
     public var note: String
     public var configFile: String
 
-    public init(path: String = "", stalledAfter: String = "", conflictCheck: String = "", portRange: [Int] = [], portBlock: Int = 0, note: String = "", configFile: String = "") {
+    public init(path: String = "", stalledAfter: String = "", conflictCheck: String = "", portRange: [Int] = [], portBlock: Int = 0, keyStore: String = "", cloneDir: String = "", note: String = "", configFile: String = "") {
         self.path = path
         self.stalledAfter = stalledAfter
         self.conflictCheck = conflictCheck
         self.portRange = portRange
         self.portBlock = portBlock
+        self.keyStore = keyStore
+        self.cloneDir = cloneDir
         self.note = note
         self.configFile = configFile
     }
@@ -831,6 +930,8 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         case conflictCheck = "conflict_check"
         case portRange = "port_range"
         case portBlock = "port_block"
+        case keyStore = "key_store"
+        case cloneDir = "clone_dir"
         case note
         case configFile = "config_file"
     }
@@ -842,6 +943,8 @@ public struct DaemonConfig: Codable, Sendable, Equatable {
         conflictCheck = try c.decodeIfPresent(String.self, forKey: .conflictCheck) ?? ""
         portRange = try c.decodeIfPresent([Int].self, forKey: .portRange) ?? []
         portBlock = try c.decodeIfPresent(Int.self, forKey: .portBlock) ?? 0
+        keyStore = try c.decodeIfPresent(String.self, forKey: .keyStore) ?? ""
+        cloneDir = try c.decodeIfPresent(String.self, forKey: .cloneDir) ?? ""
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         configFile = try c.decodeIfPresent(String.self, forKey: .configFile) ?? ""
     }
@@ -852,12 +955,16 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
     public var conflictCheck: String?
     public var portRange: [Int]?
     public var portBlock: Int?
+    public var keyStore: String?
+    public var cloneDir: String?
 
-    public init(stalledAfter: String? = nil, conflictCheck: String? = nil, portRange: [Int]? = nil, portBlock: Int? = nil) {
+    public init(stalledAfter: String? = nil, conflictCheck: String? = nil, portRange: [Int]? = nil, portBlock: Int? = nil, keyStore: String? = nil, cloneDir: String? = nil) {
         self.stalledAfter = stalledAfter
         self.conflictCheck = conflictCheck
         self.portRange = portRange
         self.portBlock = portBlock
+        self.keyStore = keyStore
+        self.cloneDir = cloneDir
     }
 
     enum CodingKeys: String, CodingKey {
@@ -865,6 +972,8 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
         case conflictCheck = "conflict_check"
         case portRange = "port_range"
         case portBlock = "port_block"
+        case keyStore = "key_store"
+        case cloneDir = "clone_dir"
     }
 
     public init(from decoder: Decoder) throws {
@@ -873,6 +982,8 @@ public struct DaemonPatch: Codable, Sendable, Equatable {
         conflictCheck = try c.decodeIfPresent(String.self, forKey: .conflictCheck)
         portRange = try c.decodeIfPresent([Int].self, forKey: .portRange)
         portBlock = try c.decodeIfPresent(Int.self, forKey: .portBlock)
+        keyStore = try c.decodeIfPresent(String.self, forKey: .keyStore)
+        cloneDir = try c.decodeIfPresent(String.self, forKey: .cloneDir)
     }
 }
 
@@ -999,15 +1110,17 @@ public struct DigestWorkspace: Codable, Sendable, Equatable {
 public struct EditorConfig: Codable, Sendable, Equatable {
     public var name: String
     public var command: String
+    public var remote: String
     public var nameLabel: String
     public var resolved: EditorInfo?
     public var available: Bool
     public var found: [EditorInfo]
     public var known: [EditorInfo]
 
-    public init(name: String = "", command: String = "", nameLabel: String = "", resolved: EditorInfo? = nil, available: Bool = false, found: [EditorInfo] = [], known: [EditorInfo] = []) {
+    public init(name: String = "", command: String = "", remote: String = "", nameLabel: String = "", resolved: EditorInfo? = nil, available: Bool = false, found: [EditorInfo] = [], known: [EditorInfo] = []) {
         self.name = name
         self.command = command
+        self.remote = remote
         self.nameLabel = nameLabel
         self.resolved = resolved
         self.available = available
@@ -1018,6 +1131,7 @@ public struct EditorConfig: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case name
         case command
+        case remote
         case nameLabel = "name_label"
         case resolved
         case available
@@ -1029,6 +1143,7 @@ public struct EditorConfig: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         command = try c.decodeIfPresent(String.self, forKey: .command) ?? ""
+        remote = try c.decodeIfPresent(String.self, forKey: .remote) ?? ""
         nameLabel = try c.decodeIfPresent(String.self, forKey: .nameLabel) ?? ""
         resolved = try c.decodeIfPresent(EditorInfo.self, forKey: .resolved)
         available = try c.decodeIfPresent(Bool.self, forKey: .available) ?? false
@@ -1041,17 +1156,20 @@ public struct EditorInfo: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var path: String
+    public var remote: Bool
 
-    public init(id: String = "", name: String = "", path: String = "") {
+    public init(id: String = "", name: String = "", path: String = "", remote: Bool = false) {
         self.id = id
         self.name = name
         self.path = path
+        self.remote = remote
     }
 
     enum CodingKeys: String, CodingKey {
         case id
         case name
         case path
+        case remote
     }
 
     public init(from decoder: Decoder) throws {
@@ -1059,27 +1177,32 @@ public struct EditorInfo: Codable, Sendable, Equatable {
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        remote = try c.decodeIfPresent(Bool.self, forKey: .remote) ?? false
     }
 }
 
 public struct EditorPatch: Codable, Sendable, Equatable {
     public var name: String?
     public var command: String?
+    public var remote: String?
 
-    public init(name: String? = nil, command: String? = nil) {
+    public init(name: String? = nil, command: String? = nil, remote: String? = nil) {
         self.name = name
         self.command = command
+        self.remote = remote
     }
 
     enum CodingKeys: String, CodingKey {
         case name
         case command
+        case remote
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name)
         command = try c.decodeIfPresent(String.self, forKey: .command)
+        remote = try c.decodeIfPresent(String.self, forKey: .remote)
     }
 }
 
@@ -1308,6 +1431,89 @@ public struct EventRow: Codable, Sendable, Equatable {
         method = try c.decodeIfPresent(String.self, forKey: .method) ?? ""
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+    }
+}
+
+public struct FSDir: Codable, Sendable, Equatable {
+    public var name: String
+    public var path: String
+    public var git: Bool
+    public var branch: String
+    public var detached: Bool
+
+    public init(name: String = "", path: String = "", git: Bool = false, branch: String = "", detached: Bool = false) {
+        self.name = name
+        self.path = path
+        self.git = git
+        self.branch = branch
+        self.detached = detached
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case path
+        case git
+        case branch
+        case detached
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        git = try c.decodeIfPresent(Bool.self, forKey: .git) ?? false
+        branch = try c.decodeIfPresent(String.self, forKey: .branch) ?? ""
+        detached = try c.decodeIfPresent(Bool.self, forKey: .detached) ?? false
+    }
+}
+
+public struct FSDirsParams: Codable, Sendable, Equatable {
+    public var path: String
+    public var hidden: Bool
+
+    public init(path: String = "", hidden: Bool = false) {
+        self.path = path
+        self.hidden = hidden
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case hidden
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+    }
+}
+
+public struct FSDirsResult: Codable, Sendable, Equatable {
+    public var dir: String
+    public var prefix: String
+    public var dirs: [FSDir]
+    public var truncated: Bool
+
+    public init(dir: String = "", prefix: String = "", dirs: [FSDir] = [], truncated: Bool = false) {
+        self.dir = dir
+        self.prefix = prefix
+        self.dirs = dirs
+        self.truncated = truncated
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case dir
+        case prefix
+        case dirs
+        case truncated
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dir = try c.decodeIfPresent(String.self, forKey: .dir) ?? ""
+        prefix = try c.decodeIfPresent(String.self, forKey: .prefix) ?? ""
+        dirs = try c.decodeIfPresent([FSDir].self, forKey: .dirs) ?? []
+        truncated = try c.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
     }
 }
 
@@ -1950,12 +2156,13 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
     public var error: String
     public var login: String
     public var loginChecked: Bool
+    public var loginCommand: [String]
     public var loginProvider: String
     public var cliVersion: String
     public var keyInEnv: Bool
     public var options: [SessionOption]
 
-    public init(name: String = "", command: [String] = [], auth: String = "", keyEnv: String = "", keyStored: Bool = false, ask: String = "", askSkipsMcp: Bool = false, skipEndsTurn: Bool = false, installed: Bool = false, path: String = "", version: String = "", error: String = "", login: String = "", loginChecked: Bool = false, loginProvider: String = "", cliVersion: String = "", keyInEnv: Bool = false, options: [SessionOption] = []) {
+    public init(name: String = "", command: [String] = [], auth: String = "", keyEnv: String = "", keyStored: Bool = false, ask: String = "", askSkipsMcp: Bool = false, skipEndsTurn: Bool = false, installed: Bool = false, path: String = "", version: String = "", error: String = "", login: String = "", loginChecked: Bool = false, loginCommand: [String] = [], loginProvider: String = "", cliVersion: String = "", keyInEnv: Bool = false, options: [SessionOption] = []) {
         self.name = name
         self.command = command
         self.auth = auth
@@ -1970,6 +2177,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         self.error = error
         self.login = login
         self.loginChecked = loginChecked
+        self.loginCommand = loginCommand
         self.loginProvider = loginProvider
         self.cliVersion = cliVersion
         self.keyInEnv = keyInEnv
@@ -1991,6 +2199,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         case error
         case login
         case loginChecked = "login_checked"
+        case loginCommand = "login_command"
         case loginProvider = "login_provider"
         case cliVersion = "cli_version"
         case keyInEnv = "key_in_env"
@@ -2013,6 +2222,7 @@ public struct HarnessInfo: Codable, Sendable, Equatable {
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
         login = try c.decodeIfPresent(String.self, forKey: .login) ?? ""
         loginChecked = try c.decodeIfPresent(Bool.self, forKey: .loginChecked) ?? false
+        loginCommand = try c.decodeIfPresent([String].self, forKey: .loginCommand) ?? []
         loginProvider = try c.decodeIfPresent(String.self, forKey: .loginProvider) ?? ""
         cliVersion = try c.decodeIfPresent(String.self, forKey: .cliVersion) ?? ""
         keyInEnv = try c.decodeIfPresent(Bool.self, forKey: .keyInEnv) ?? false
@@ -2525,6 +2735,27 @@ public struct InboxSnoozeParams: Codable, Sendable, Equatable {
     }
 }
 
+public struct InspectRemote: Codable, Sendable, Equatable {
+    public var name: String
+    public var url: String
+
+    public init(name: String = "", url: String = "") {
+        self.name = name
+        self.url = url
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case url
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+    }
+}
+
 public struct InstructionFinding: Codable, Sendable, Equatable {
     public var repo: String
     public var level: String
@@ -2551,6 +2782,39 @@ public struct InstructionFinding: Codable, Sendable, Equatable {
         level = try c.decodeIfPresent(String.self, forKey: .level) ?? ""
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
         msg = try c.decodeIfPresent(Message.self, forKey: .msg)
+    }
+}
+
+public struct KeyStoreInfo: Codable, Sendable, Equatable {
+    public var kind: String
+    public var setting: String
+    public var path: String
+    public var detail: String
+    public var error: String
+
+    public init(kind: String = "", setting: String = "", path: String = "", detail: String = "", error: String = "") {
+        self.kind = kind
+        self.setting = setting
+        self.path = path
+        self.detail = detail
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case setting
+        case path
+        case detail
+        case error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        setting = try c.decodeIfPresent(String.self, forKey: .setting) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
     }
 }
 
@@ -2806,14 +3070,16 @@ public struct NotifyConfig: Codable, Sendable, Equatable {
     public var macos: Bool
     public var ntfyUrl: String
     public var ntfyDetails: Bool
+    public var ntfyTokenSet: Bool
     public var minInterval: String
     public var projects: [String: Bool]
     public var claimed: Bool
 
-    public init(macos: Bool = false, ntfyUrl: String = "", ntfyDetails: Bool = false, minInterval: String = "", projects: [String: Bool] = [:], claimed: Bool = false) {
+    public init(macos: Bool = false, ntfyUrl: String = "", ntfyDetails: Bool = false, ntfyTokenSet: Bool = false, minInterval: String = "", projects: [String: Bool] = [:], claimed: Bool = false) {
         self.macos = macos
         self.ntfyUrl = ntfyUrl
         self.ntfyDetails = ntfyDetails
+        self.ntfyTokenSet = ntfyTokenSet
         self.minInterval = minInterval
         self.projects = projects
         self.claimed = claimed
@@ -2823,6 +3089,7 @@ public struct NotifyConfig: Codable, Sendable, Equatable {
         case macos
         case ntfyUrl = "ntfy_url"
         case ntfyDetails = "ntfy_details"
+        case ntfyTokenSet = "ntfy_token_set"
         case minInterval = "min_interval"
         case projects
         case claimed
@@ -2833,6 +3100,7 @@ public struct NotifyConfig: Codable, Sendable, Equatable {
         macos = try c.decodeIfPresent(Bool.self, forKey: .macos) ?? false
         ntfyUrl = try c.decodeIfPresent(String.self, forKey: .ntfyUrl) ?? ""
         ntfyDetails = try c.decodeIfPresent(Bool.self, forKey: .ntfyDetails) ?? false
+        ntfyTokenSet = try c.decodeIfPresent(Bool.self, forKey: .ntfyTokenSet) ?? false
         minInterval = try c.decodeIfPresent(String.self, forKey: .minInterval) ?? ""
         projects = try c.decodeIfPresent([String: Bool].self, forKey: .projects) ?? [:]
         claimed = try c.decodeIfPresent(Bool.self, forKey: .claimed) ?? false
@@ -2843,13 +3111,15 @@ public struct NotifyPatch: Codable, Sendable, Equatable {
     public var macos: Bool?
     public var ntfyUrl: String?
     public var ntfyDetails: Bool?
+    public var ntfyToken: String?
     public var minInterval: String?
     public var projects: [String: Bool]
 
-    public init(macos: Bool? = nil, ntfyUrl: String? = nil, ntfyDetails: Bool? = nil, minInterval: String? = nil, projects: [String: Bool] = [:]) {
+    public init(macos: Bool? = nil, ntfyUrl: String? = nil, ntfyDetails: Bool? = nil, ntfyToken: String? = nil, minInterval: String? = nil, projects: [String: Bool] = [:]) {
         self.macos = macos
         self.ntfyUrl = ntfyUrl
         self.ntfyDetails = ntfyDetails
+        self.ntfyToken = ntfyToken
         self.minInterval = minInterval
         self.projects = projects
     }
@@ -2858,6 +3128,7 @@ public struct NotifyPatch: Codable, Sendable, Equatable {
         case macos
         case ntfyUrl = "ntfy_url"
         case ntfyDetails = "ntfy_details"
+        case ntfyToken = "ntfy_token"
         case minInterval = "min_interval"
         case projects
     }
@@ -2867,6 +3138,7 @@ public struct NotifyPatch: Codable, Sendable, Equatable {
         macos = try c.decodeIfPresent(Bool.self, forKey: .macos)
         ntfyUrl = try c.decodeIfPresent(String.self, forKey: .ntfyUrl)
         ntfyDetails = try c.decodeIfPresent(Bool.self, forKey: .ntfyDetails)
+        ntfyToken = try c.decodeIfPresent(String.self, forKey: .ntfyToken)
         minInterval = try c.decodeIfPresent(String.self, forKey: .minInterval)
         projects = try c.decodeIfPresent([String: Bool].self, forKey: .projects) ?? [:]
     }
@@ -3830,6 +4102,77 @@ public struct ProjectBranchesResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct ProjectCloneParams: Codable, Sendable, Equatable {
+    public var url: String
+    public var dir: String
+    public var id: String
+    public var name: String
+
+    public init(url: String = "", dir: String = "", id: String = "", name: String = "") {
+        self.url = url
+        self.dir = dir
+        self.id = id
+        self.name = name
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case url
+        case dir
+        case id
+        case name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        dir = try c.decodeIfPresent(String.self, forKey: .dir) ?? ""
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+    }
+}
+
+public struct ProjectCloneRef: Codable, Sendable, Equatable {
+    public var cloneId: String
+
+    public init(cloneId: String = "") {
+        self.cloneId = cloneId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case cloneId = "clone_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cloneId = try c.decodeIfPresent(String.self, forKey: .cloneId) ?? ""
+    }
+}
+
+public struct ProjectCloneResult: Codable, Sendable, Equatable {
+    public var cloneId: String
+    public var dir: String
+    public var id: String
+
+    public init(cloneId: String = "", dir: String = "", id: String = "") {
+        self.cloneId = cloneId
+        self.dir = dir
+        self.id = id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case cloneId = "clone_id"
+        case dir
+        case id
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cloneId = try c.decodeIfPresent(String.self, forKey: .cloneId) ?? ""
+        dir = try c.decodeIfPresent(String.self, forKey: .dir) ?? ""
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+    }
+}
+
 public struct ProjectConfig: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
@@ -4011,6 +4354,80 @@ public struct ProjectGroup: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         projects = try c.decodeIfPresent([String].self, forKey: .projects) ?? []
+    }
+}
+
+public struct ProjectInspectParams: Codable, Sendable, Equatable {
+    public var path: String
+
+    public init(path: String = "") {
+        self.path = path
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+    }
+}
+
+public struct ProjectInspectResult: Codable, Sendable, Equatable {
+    public var path: String
+    public var exists: Bool
+    public var isDir: Bool
+    public var isGit: Bool
+    public var hasCommits: Bool
+    public var defaultBranch: String
+    public var currentBranch: String
+    public var branches: [String]
+    public var remotes: [InspectRemote]
+    public var project: String
+    public var error: String
+
+    public init(path: String = "", exists: Bool = false, isDir: Bool = false, isGit: Bool = false, hasCommits: Bool = false, defaultBranch: String = "", currentBranch: String = "", branches: [String] = [], remotes: [InspectRemote] = [], project: String = "", error: String = "") {
+        self.path = path
+        self.exists = exists
+        self.isDir = isDir
+        self.isGit = isGit
+        self.hasCommits = hasCommits
+        self.defaultBranch = defaultBranch
+        self.currentBranch = currentBranch
+        self.branches = branches
+        self.remotes = remotes
+        self.project = project
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case exists
+        case isDir = "is_dir"
+        case isGit = "is_git"
+        case hasCommits = "has_commits"
+        case defaultBranch = "default_branch"
+        case currentBranch = "current_branch"
+        case branches
+        case remotes
+        case project
+        case error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        exists = try c.decodeIfPresent(Bool.self, forKey: .exists) ?? false
+        isDir = try c.decodeIfPresent(Bool.self, forKey: .isDir) ?? false
+        isGit = try c.decodeIfPresent(Bool.self, forKey: .isGit) ?? false
+        hasCommits = try c.decodeIfPresent(Bool.self, forKey: .hasCommits) ?? false
+        defaultBranch = try c.decodeIfPresent(String.self, forKey: .defaultBranch) ?? ""
+        currentBranch = try c.decodeIfPresent(String.self, forKey: .currentBranch) ?? ""
+        branches = try c.decodeIfPresent([String].self, forKey: .branches) ?? []
+        remotes = try c.decodeIfPresent([InspectRemote].self, forKey: .remotes) ?? []
+        project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
+        error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
     }
 }
 
@@ -5789,6 +6206,64 @@ public struct SessionForkResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct SessionImageParams: Codable, Sendable, Equatable {
+    public var session: String
+    public var workspace: String
+    public var seq: Int
+    public var src: String
+
+    public init(session: String = "", workspace: String = "", seq: Int = 0, src: String = "") {
+        self.session = session
+        self.workspace = workspace
+        self.seq = seq
+        self.src = src
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session
+        case workspace
+        case seq
+        case src
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decodeIfPresent(String.self, forKey: .session) ?? ""
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0
+        src = try c.decodeIfPresent(String.self, forKey: .src) ?? ""
+    }
+}
+
+public struct SessionImageResult: Codable, Sendable, Equatable {
+    public var data: Data
+    public var mime: String
+    public var size: Int
+    public var sha256: String
+
+    public init(data: Data = Data(), mime: String = "", size: Int = 0, sha256: String = "") {
+        self.data = data
+        self.mime = mime
+        self.size = size
+        self.sha256 = sha256
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case data
+        case mime
+        case size
+        case sha256
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        data = try c.decodeIfPresent(Data.self, forKey: .data) ?? Data()
+        mime = try c.decodeIfPresent(String.self, forKey: .mime) ?? ""
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+    }
+}
+
 public struct SessionOption: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
@@ -6786,6 +7261,23 @@ public struct SulkyInput: Codable, Sendable, Equatable {
     }
 }
 
+public struct SystemCheckParams: Codable, Sendable, Equatable {
+    public var credentials: Bool
+
+    public init(credentials: Bool = false) {
+        self.credentials = credentials
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case credentials
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        credentials = try c.decodeIfPresent(Bool.self, forKey: .credentials) ?? false
+    }
+}
+
 public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var daemon: String
     public var api: Int
@@ -6793,15 +7285,23 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
     public var host: String
     public var os: String
     public var arch: String
+    public var machineId: String
+    public var home: String
+    public var keyStore: KeyStoreInfo?
+    public var credentials: [CredentialCheck]
     public var items: [CheckItem]
 
-    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", items: [CheckItem] = []) {
+    public init(daemon: String = "", api: Int = 0, owner: String = "", host: String = "", os: String = "", arch: String = "", machineId: String = "", home: String = "", keyStore: KeyStoreInfo? = nil, credentials: [CredentialCheck] = [], items: [CheckItem] = []) {
         self.daemon = daemon
         self.api = api
         self.owner = owner
         self.host = host
         self.os = os
         self.arch = arch
+        self.machineId = machineId
+        self.home = home
+        self.keyStore = keyStore
+        self.credentials = credentials
         self.items = items
     }
 
@@ -6812,6 +7312,10 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         case host
         case os
         case arch
+        case machineId = "machine_id"
+        case home
+        case keyStore = "key_store"
+        case credentials
         case items
     }
 
@@ -6823,7 +7327,99 @@ public struct SystemCheckResult: Codable, Sendable, Equatable {
         host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
         os = try c.decodeIfPresent(String.self, forKey: .os) ?? ""
         arch = try c.decodeIfPresent(String.self, forKey: .arch) ?? ""
+        machineId = try c.decodeIfPresent(String.self, forKey: .machineId) ?? ""
+        home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
+        keyStore = try c.decodeIfPresent(KeyStoreInfo.self, forKey: .keyStore)
+        credentials = try c.decodeIfPresent([CredentialCheck].self, forKey: .credentials) ?? []
         items = try c.decodeIfPresent([CheckItem].self, forKey: .items) ?? []
+    }
+}
+
+public struct SystemLogLines: Codable, Sendable, Equatable {
+    public var followId: String
+    public var lines: [String]
+
+    public init(followId: String = "", lines: [String] = []) {
+        self.followId = followId
+        self.lines = lines
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case followId = "follow_id"
+        case lines
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        followId = try c.decodeIfPresent(String.self, forKey: .followId) ?? ""
+        lines = try c.decodeIfPresent([String].self, forKey: .lines) ?? []
+    }
+}
+
+public struct SystemLogParams: Codable, Sendable, Equatable {
+    public var lines: Int
+    public var follow: Bool
+
+    public init(lines: Int = 0, follow: Bool = false) {
+        self.lines = lines
+        self.follow = follow
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case lines
+        case follow
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lines = try c.decodeIfPresent(Int.self, forKey: .lines) ?? 0
+        follow = try c.decodeIfPresent(Bool.self, forKey: .follow) ?? false
+    }
+}
+
+public struct SystemLogResult: Codable, Sendable, Equatable {
+    public var path: String
+    public var lines: [String]
+    public var truncated: Bool
+    public var followId: String
+
+    public init(path: String = "", lines: [String] = [], truncated: Bool = false, followId: String = "") {
+        self.path = path
+        self.lines = lines
+        self.truncated = truncated
+        self.followId = followId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case lines
+        case truncated
+        case followId = "follow_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        lines = try c.decodeIfPresent([String].self, forKey: .lines) ?? []
+        truncated = try c.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
+        followId = try c.decodeIfPresent(String.self, forKey: .followId) ?? ""
+    }
+}
+
+public struct SystemLogStopParams: Codable, Sendable, Equatable {
+    public var followId: String
+
+    public init(followId: String = "") {
+        self.followId = followId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case followId = "follow_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        followId = try c.decodeIfPresent(String.self, forKey: .followId) ?? ""
     }
 }
 
@@ -7320,6 +7916,169 @@ public struct TurnRef: Codable, Sendable, Equatable {
     }
 }
 
+public struct UploadAbortParams: Codable, Sendable, Equatable {
+    public var id: String
+
+    public init(id: String = "") {
+        self.id = id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+    }
+}
+
+public struct UploadBeginParams: Codable, Sendable, Equatable {
+    public var workspace: String
+    public var name: String
+    public var size: Int
+    public var sha256: String
+
+    public init(workspace: String = "", name: String = "", size: Int = 0, sha256: String = "") {
+        self.workspace = workspace
+        self.name = name
+        self.size = size
+        self.sha256 = sha256
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case workspace
+        case name
+        case size
+        case sha256
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
+    }
+}
+
+public struct UploadBeginResult: Codable, Sendable, Equatable {
+    public var id: String
+    public var chunk: Int
+    public var max: Int
+    public var free: Int
+
+    public init(id: String = "", chunk: Int = 0, max: Int = 0, free: Int = 0) {
+        self.id = id
+        self.chunk = chunk
+        self.max = max
+        self.free = free
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case chunk
+        case max
+        case free
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        chunk = try c.decodeIfPresent(Int.self, forKey: .chunk) ?? 0
+        max = try c.decodeIfPresent(Int.self, forKey: .max) ?? 0
+        free = try c.decodeIfPresent(Int.self, forKey: .free) ?? 0
+    }
+}
+
+public struct UploadCommitParams: Codable, Sendable, Equatable {
+    public var id: String
+
+    public init(id: String = "") {
+        self.id = id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+    }
+}
+
+public struct UploadCommitResult: Codable, Sendable, Equatable {
+    public var path: String
+    public var relative: String
+    public var name: String
+    public var size: Int
+
+    public init(path: String = "", relative: String = "", name: String = "", size: Int = 0) {
+        self.path = path
+        self.relative = relative
+        self.name = name
+        self.size = size
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case relative
+        case name
+        case size
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        relative = try c.decodeIfPresent(String.self, forKey: .relative) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+    }
+}
+
+public struct UploadPutParams: Codable, Sendable, Equatable {
+    public var id: String
+    public var offset: Int
+    public var data: Data
+
+    public init(id: String = "", offset: Int = 0, data: Data = Data()) {
+        self.id = id
+        self.offset = offset
+        self.data = data
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case offset
+        case data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        offset = try c.decodeIfPresent(Int.self, forKey: .offset) ?? 0
+        data = try c.decodeIfPresent(Data.self, forKey: .data) ?? Data()
+    }
+}
+
+public struct UploadPutResult: Codable, Sendable, Equatable {
+    public var received: Int
+
+    public init(received: Int = 0) {
+        self.received = received
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case received
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        received = try c.decodeIfPresent(Int.self, forKey: .received) ?? 0
+    }
+}
+
 public struct UsageDay: Codable, Sendable, Equatable {
     public var day: String
     public var turns: Int
@@ -7557,12 +8316,16 @@ public struct VersionResult: Codable, Sendable, Equatable {
     public var daemon: String
     public var methods: [String]
     public var recovering: Int
+    public var machineId: String
+    public var home: String
 
-    public init(api: Int = 0, daemon: String = "", methods: [String] = [], recovering: Int = 0) {
+    public init(api: Int = 0, daemon: String = "", methods: [String] = [], recovering: Int = 0, machineId: String = "", home: String = "") {
         self.api = api
         self.daemon = daemon
         self.methods = methods
         self.recovering = recovering
+        self.machineId = machineId
+        self.home = home
     }
 
     enum CodingKeys: String, CodingKey {
@@ -7570,6 +8333,8 @@ public struct VersionResult: Codable, Sendable, Equatable {
         case daemon
         case methods
         case recovering
+        case machineId = "machine_id"
+        case home
     }
 
     public init(from decoder: Decoder) throws {
@@ -7578,6 +8343,8 @@ public struct VersionResult: Codable, Sendable, Equatable {
         daemon = try c.decodeIfPresent(String.self, forKey: .daemon) ?? ""
         methods = try c.decodeIfPresent([String].self, forKey: .methods) ?? []
         recovering = try c.decodeIfPresent(Int.self, forKey: .recovering) ?? 0
+        machineId = try c.decodeIfPresent(String.self, forKey: .machineId) ?? ""
+        home = try c.decodeIfPresent(String.self, forKey: .home) ?? ""
     }
 }
 
@@ -7858,6 +8625,96 @@ public struct WorkspaceArchiveResult: Codable, Sendable, Equatable {
         teardown = try c.decodeIfPresent(String.self, forKey: .teardown) ?? ""
         stopped = try c.decodeIfPresent(String.self, forKey: .stopped) ?? ""
         main = try c.decodeIfPresent(String.self, forKey: .main) ?? ""
+    }
+}
+
+public struct WorkspaceBlobParams: Codable, Sendable, Equatable {
+    public var workspace: String
+    public var repo: String
+    public var path: String
+    public var offset: Int
+    public var length: Int
+    public var commit: String
+    public var turn: Int
+    public var session: String
+
+    public init(workspace: String = "", repo: String = "", path: String = "", offset: Int = 0, length: Int = 0, commit: String = "", turn: Int = 0, session: String = "") {
+        self.workspace = workspace
+        self.repo = repo
+        self.path = path
+        self.offset = offset
+        self.length = length
+        self.commit = commit
+        self.turn = turn
+        self.session = session
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case workspace
+        case repo
+        case path
+        case offset
+        case length
+        case commit
+        case turn
+        case session
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        workspace = try c.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        offset = try c.decodeIfPresent(Int.self, forKey: .offset) ?? 0
+        length = try c.decodeIfPresent(Int.self, forKey: .length) ?? 0
+        commit = try c.decodeIfPresent(String.self, forKey: .commit) ?? ""
+        turn = try c.decodeIfPresent(Int.self, forKey: .turn) ?? 0
+        session = try c.decodeIfPresent(String.self, forKey: .session) ?? ""
+    }
+}
+
+public struct WorkspaceBlobResult: Codable, Sendable, Equatable {
+    public var repo: String
+    public var path: String
+    public var offset: Int
+    public var length: Int
+    public var data: Data
+    public var size: Int
+    public var mtime: Int
+    public var sha256: String
+
+    public init(repo: String = "", path: String = "", offset: Int = 0, length: Int = 0, data: Data = Data(), size: Int = 0, mtime: Int = 0, sha256: String = "") {
+        self.repo = repo
+        self.path = path
+        self.offset = offset
+        self.length = length
+        self.data = data
+        self.size = size
+        self.mtime = mtime
+        self.sha256 = sha256
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case repo
+        case path
+        case offset
+        case length
+        case data
+        case size
+        case mtime
+        case sha256
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        repo = try c.decodeIfPresent(String.self, forKey: .repo) ?? ""
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        offset = try c.decodeIfPresent(Int.self, forKey: .offset) ?? 0
+        length = try c.decodeIfPresent(Int.self, forKey: .length) ?? 0
+        data = try c.decodeIfPresent(Data.self, forKey: .data) ?? Data()
+        size = try c.decodeIfPresent(Int.self, forKey: .size) ?? 0
+        mtime = try c.decodeIfPresent(Int.self, forKey: .mtime) ?? 0
+        sha256 = try c.decodeIfPresent(String.self, forKey: .sha256) ?? ""
     }
 }
 
@@ -8549,13 +9406,15 @@ public struct WorkspaceOpenParams: Codable, Sendable, Equatable {
     public var path: String
     public var line: Int
     public var editor: String
+    public var remote: Bool
 
-    public init(workspace: String = "", repo: String = "", path: String = "", line: Int = 0, editor: String = "") {
+    public init(workspace: String = "", repo: String = "", path: String = "", line: Int = 0, editor: String = "", remote: Bool = false) {
         self.workspace = workspace
         self.repo = repo
         self.path = path
         self.line = line
         self.editor = editor
+        self.remote = remote
     }
 
     enum CodingKeys: String, CodingKey {
@@ -8564,6 +9423,7 @@ public struct WorkspaceOpenParams: Codable, Sendable, Equatable {
         case path
         case line
         case editor
+        case remote
     }
 
     public init(from decoder: Decoder) throws {
@@ -8573,11 +9433,14 @@ public struct WorkspaceOpenParams: Codable, Sendable, Equatable {
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
         line = try c.decodeIfPresent(Int.self, forKey: .line) ?? 0
         editor = try c.decodeIfPresent(String.self, forKey: .editor) ?? ""
+        remote = try c.decodeIfPresent(Bool.self, forKey: .remote) ?? false
     }
 }
 
 public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
     public var target: String
+    public var folders: [String]
+    public var codeWorkspace: String
     public var file: String
     public var line: Int
     public var argv: [String]
@@ -8585,8 +9448,10 @@ public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
     public var note: String
     public var msg: Message?
 
-    public init(target: String = "", file: String = "", line: Int = 0, argv: [String] = [], editor: String = "", note: String = "", msg: Message? = nil) {
+    public init(target: String = "", folders: [String] = [], codeWorkspace: String = "", file: String = "", line: Int = 0, argv: [String] = [], editor: String = "", note: String = "", msg: Message? = nil) {
         self.target = target
+        self.folders = folders
+        self.codeWorkspace = codeWorkspace
         self.file = file
         self.line = line
         self.argv = argv
@@ -8597,6 +9462,8 @@ public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case target
+        case folders
+        case codeWorkspace = "code_workspace"
         case file
         case line
         case argv
@@ -8608,6 +9475,8 @@ public struct WorkspaceOpenResult: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
+        folders = try c.decodeIfPresent([String].self, forKey: .folders) ?? []
+        codeWorkspace = try c.decodeIfPresent(String.self, forKey: .codeWorkspace) ?? ""
         file = try c.decodeIfPresent(String.self, forKey: .file) ?? ""
         line = try c.decodeIfPresent(Int.self, forKey: .line) ?? 0
         argv = try c.decodeIfPresent([String].self, forKey: .argv) ?? []
@@ -9406,7 +10275,9 @@ public enum SulkyMethods {
     public static let inboxSendBack = SulkyMethod<InboxSendBackParams, InboxResult>("inbox.send_back")
     public static let digest = SulkyMethod<DigestParams, DigestResult>("digest")
     public static let accountUsage = SulkyMethod<Empty, AccountUsageResult>("account.usage")
-    public static let systemCheck = SulkyMethod<Empty, SystemCheckResult>("system.check")
+    public static let systemCheck = SulkyMethod<SystemCheckParams, SystemCheckResult>("system.check")
+    public static let systemLog = SulkyMethod<SystemLogParams, SystemLogResult>("system.log")
+    public static let systemLogStop = SulkyMethod<SystemLogStopParams, Empty>("system.log.stop")
     public static let configPath = SulkyMethod<Empty, ConfigPathResult>("config.path")
     public static let configSetPath = SulkyMethod<ConfigSetPathParams, ConfigPathResult>("config.set_path")
     public static let configReload = SulkyMethod<Empty, Empty>("config.reload")
@@ -9425,6 +10296,10 @@ public enum SulkyMethods {
     public static let projectCheck = SulkyMethod<WorkspaceRef, [InstructionFinding]>("project.check")
     public static let projectUsage = SulkyMethod<ProjectUsageParams, ProjectUsageResult>("project.usage")
     public static let projectActivity = SulkyMethod<ProjectActivityParams, ProjectActivityResult>("project.activity")
+    public static let fsDirs = SulkyMethod<FSDirsParams, FSDirsResult>("fs.dirs")
+    public static let projectInspectPath = SulkyMethod<ProjectInspectParams, ProjectInspectResult>("project.inspect_path")
+    public static let projectClone = SulkyMethod<ProjectCloneParams, ProjectCloneResult>("project.clone")
+    public static let projectCloneCancel = SulkyMethod<ProjectCloneRef, Empty>("project.clone_cancel")
     public static let workspaceList = SulkyMethod<WorkspaceListParams, [Workspace]>("workspace.list")
     public static let workspaceCreate = SulkyMethod<WorkspaceCreateParams, Workspace>("workspace.create")
     public static let workspaceCreateMany = SulkyMethod<WorkspaceCreateManyParams, WorkspaceCreateManyResult>("workspace.create_many")
@@ -9435,6 +10310,7 @@ public enum SulkyMethods {
     public static let workspaceCommits = SulkyMethod<WorkspaceCommitsParams, [RepoCommits]>("workspace.commits")
     public static let workspaceFiles = SulkyMethod<WorkspaceFilesParams, FileList>("workspace.files")
     public static let workspaceFile = SulkyMethod<WorkspaceFileParams, FileContent>("workspace.file")
+    public static let workspaceBlob = SulkyMethod<WorkspaceBlobParams, WorkspaceBlobResult>("workspace.blob")
     public static let workspaceArchive = SulkyMethod<WorkspaceArchiveParams, WorkspaceArchiveResult>("workspace.archive")
     public static let workspacePurge = SulkyMethod<WorkspacePurgeParams, WorkspacePurgeResult>("workspace.purge")
     public static let workspaceArchiveCheck = SulkyMethod<WorkspaceArchiveParams, WorkspaceArchiveCheckResult>("workspace.archive_check")
@@ -9454,6 +10330,7 @@ public enum SulkyMethods {
     public static let sessionEvents = SulkyMethod<SessionEventsParams, SessionEventsResult>("session.events")
     public static let sessionTranscript = SulkyMethod<SessionTranscriptParams, SessionTranscriptResult>("session.transcript")
     public static let sessionToolOutput = SulkyMethod<SessionToolOutputParams, SessionToolOutputResult>("session.tool_output")
+    public static let sessionImage = SulkyMethod<SessionImageParams, SessionImageResult>("session.image")
     public static let sessionOutline = SulkyMethod<SessionOutlineParams, SessionOutlineResult>("session.outline")
     public static let sessionHandoff = SulkyMethod<Target, HandoffResult>("session.handoff")
     public static let sessionReclaim = SulkyMethod<Target, ReclaimResult>("session.reclaim")
@@ -9514,6 +10391,10 @@ public enum SulkyMethods {
     public static let workspaceWatch = SulkyMethod<WorkspaceWatchParams, Empty>("workspace.watch")
     public static let workspaceFileHistory = SulkyMethod<WorkspaceFileHistoryParams, FileHistory>("workspace.file_history")
     public static let cancel = SulkyMethod<CancelParams, Empty>("cancel")
+    public static let uploadBegin = SulkyMethod<UploadBeginParams, UploadBeginResult>("upload.begin")
+    public static let uploadPut = SulkyMethod<UploadPutParams, UploadPutResult>("upload.put")
+    public static let uploadCommit = SulkyMethod<UploadCommitParams, UploadCommitResult>("upload.commit")
+    public static let uploadAbort = SulkyMethod<UploadAbortParams, Empty>("upload.abort")
 }
 
 /// Messages the daemon sends without being asked, with their params type.
@@ -9521,6 +10402,7 @@ public enum SulkyNotification {
     public static let event = "event" // Event
     public static let terminalOutput = "terminal.output" // TerminalOutput
     public static let terminalExit = "terminal.exit" // TerminalExit
+    public static let systemLogLines = "system.log.lines" // SystemLogLines
 }
 
 /// Event.type values. Decode Event.data with `decodeData(as:)` into the type named here.
@@ -9561,6 +10443,10 @@ public enum EventType {
     public static let workspaceGitChecked = "workspace.git_checked"
     /// config.toml was reloaded – refetch – data: no data
     public static let projectChanged = "project.changed"
+    /// a project.clone is at this phase and percentage; topic all – data: CloneProgress
+    public static let projectCloneProgress = "project.clone_progress"
+    /// a project.clone ended: the project was added, it failed or it was cancelled (the partial folder is removed); topic all – data: CloneDone
+    public static let projectCloneDone = "project.clone_done"
     /// a harness reported new plan windows – refetch account.usage – data: no data
     public static let accountUsage = "account.usage"
     /// a warning for a session (e.g. a model the agent does not offer) – data: String

@@ -210,16 +210,31 @@ func wsOpenCmd() *cobra.Command {
 		Long: long("Opens it in the editor the daemon found on this machine or [editor] in config.toml names: VS Code, " +
 			"Grok Build, Windsurf, VSCodium, Zed, Sublime Text, the JetBrains IDEs, Nova, BBEdit or Xcode. A workspace " +
 			"with several repos opens as one window where the editor can. With a path it opens that file too, " +
-			"with :<line> at that line. --editor takes one of them for this call."),
+			"with :<line> at that line. --editor takes one of them for this call. For a daemon on another machine the " +
+			"editor is one installed here that can open files over SSH (VS Code, Grok Build, Windsurf, Zed; [editor] remote " +
+			"picks one), told the SSH host by SULKY_SSH_HOST, which the app sets in the terminals it opens for that daemon; " +
+			"without it, or without such an editor, the paths there are printed."),
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			q := api.WorkspaceOpenParams{Workspace: args[0], Repo: repo, Editor: ed}
+			remote, err := daemonRemote()
+			if err != nil {
+				return err
+			}
+			// For a daemon on another machine the editor is one of this
+			// machine's, so the daemon resolves none.
+			q := api.WorkspaceOpenParams{Workspace: args[0], Repo: repo, Remote: remote}
+			if !remote {
+				q.Editor = ed
+			}
 			if len(args) == 2 {
 				q.Path, q.Line = splitLine(args[1])
 			}
 			var res api.WorkspaceOpenResult
 			if err := call(api.MWorkspaceOpen, q, &res); err != nil {
 				return err
+			}
+			if remote {
+				return openRemoteEditor(res, printOnly, ed)
 			}
 			if printOnly {
 				fmt.Println(res.Target)

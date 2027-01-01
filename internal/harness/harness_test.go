@@ -5,12 +5,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/zalando/go-keyring"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gethash/sulky/internal/config"
+	"github.com/gethash/sulky/internal/keystore"
 )
 
 func TestBuildEnvWhitelistAndSecrets(t *testing.T) {
@@ -110,9 +110,20 @@ func TestVersionDetection(t *testing.T) {
 	}
 }
 
-func TestAPIKeyFromKeychain(t *testing.T) {
-	keyring.MockInit()
-	kc := osKeychain{goos: "darwin"}
+// memKeys is a key store in memory.
+type memKeys map[string]string
+
+func (m memKeys) Get(_, u string) (string, error) {
+	if v, ok := m[u]; ok {
+		return v, nil
+	}
+	return "", keystore.ErrNotFound
+}
+func (m memKeys) Set(_, u, p string) error { m[u] = p; return nil }
+func (m memKeys) Delete(_, u string) error { delete(m, u); return nil }
+
+func TestAPIKeyFromKeyStore(t *testing.T) {
+	kc := memKeys{}
 	if _, err := APIKey(kc, "claude"); err == nil || !strings.Contains(err.Error(), "sulky harness key set claude") {
 		t.Fatalf("missing key error: %v", err)
 	}
@@ -120,24 +131,15 @@ func TestAPIKeyFromKeychain(t *testing.T) {
 	if k, err := APIKey(kc, "claude"); err != nil || k != "sk-test" {
 		t.Fatal(k, err)
 	}
+	// A store that cannot answer is not "no key": its error comes through.
+	if _, err := APIKey(failingKeys{}, "claude"); err == nil || strings.Contains(err.Error(), "harness key set") {
+		t.Fatalf("store error: %v", err)
+	}
 }
 
-// Linux's first tier stores no keys: an api_key harness fails with a
-// pointer to the subscription login, and nothing reaches go-keyring.
-func TestAPIKeyWithoutKeychain(t *testing.T) {
-	keyring.MockInit()
-	kc := osKeychain{goos: "linux"}
-	if err := kc.Set(KeychainService, "claude", "sk-test"); !errors.Is(err, ErrNoKeychain) {
-		t.Fatalf("set: %v", err)
-	}
-	_, err := APIKey(kc, "claude")
-	if !errors.Is(err, ErrNoKeychain) || !strings.Contains(err.Error(), `auth = "subscription"`) {
-		t.Fatalf("api key on linux: %v", err)
-	}
-	if err := kc.Delete(KeychainService, "claude"); !errors.Is(err, ErrNoKeychain) {
-		t.Fatalf("delete: %v", err)
-	}
-}
+type failingKeys struct{ memKeys }
+
+func (failingKeys) Get(_, _ string) (string, error) { return "", errors.New("store is locked") }
 
 // Where no keychain can be read, a keychain place is no place: a harness
 // that keeps its login only there is not reported as logged out.
