@@ -258,7 +258,7 @@ If you remove a repo from a project, it is archived in sulky's database. Older w
 |---|---|
 | `name` | optional label, shown where the rule decides; not part of the rule (renaming keeps its count) |
 | `kind` | `read`, `edit`, `delete`, `move`, `search`, `execute`, `think`, `fetch`, `switch_mode`, `other`; empty or `"*"` for any |
-| `command` | regular expression on the shell command |
+| `command` | regular expression on the shell command; a shell wrapper (`/bin/zsh -lc "<script>"`, an argv list) comes off first, deny and ask rules also see the command as written |
 | `path` | regular expression on file paths and URLs |
 | `tool` | one MCP tool, `<server>.<tool>` (e.g. `sulky.commit`); matched exactly, by the harness's `mcp_tool_name` |
 | `action` | required: `allow`, `deny` or `ask` |

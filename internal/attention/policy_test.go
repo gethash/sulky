@@ -97,6 +97,64 @@ func TestEvaluateBypasses(t *testing.T) {
 	}
 }
 
+// Codex runs a command wrapped in a shell (`/bin/zsh -lc "<script>"`) or
+// as an argv array (docs/spikes/codex.md): an anchored deny rule catches
+// the script inside, also in stop auto, which would allow anything no
+// rule decides; an allow rule sees only the script and never lets a
+// chained one through.
+func TestPolicyCodexWrappedCommand(t *testing.T) {
+	auto := StopContext{Stop: config.StopAuto}
+	from := func(rawInput string) PolicyInput {
+		return PolicyInputFrom(acp.ToolCallInfo{Kind: "execute", RawInput: json.RawMessage(rawInput)})
+	}
+	deny := []config.Policy{{Kind: "execute", Command: "^git push", Action: ActionDeny}}
+	for _, raw := range []string{
+		`{"command":"/bin/zsh -lc \"git push\""}`,
+		`{"command":["bash","-lc","git push"]}`,
+		`{"command":["git","push"]}`,
+		`{"command":"git push origin main"}`,
+		`{"command":"/bin/zsh -lc 'git push --force'","cwd":"/x"}`,
+	} {
+		if d := EvaluateStop(deny, from(raw), auto); d.Action != ActionDeny || d.Rule != 0 {
+			t.Errorf("deny %s: got %+v", raw, d)
+		}
+	}
+	// A deny rule also matches the command as written.
+	wrapper := []config.Policy{{Kind: "execute", Command: "^/bin/zsh ", Action: ActionDeny}}
+	if d := EvaluateStop(wrapper, from(`{"command":"/bin/zsh -lc \"ls\""}`), auto); d.Action != ActionDeny {
+		t.Errorf("deny on the wrapper: got %+v", d)
+	}
+
+	allow := []config.Policy{{Kind: "execute", Command: "^git status", Action: ActionAllow}}
+	for raw, want := range map[string]string{
+		`{"command":"/bin/zsh -lc \"git status\""}`:            ActionAllow,
+		`{"command":["/bin/bash","-lc","git status --short"]}`: ActionAllow,
+		`{"command":["git","status"]}`:                         ActionAllow,
+		`{"command":"git status"}`:                             ActionAllow,
+		// Chained inside the wrapper: the script is compound.
+		`{"command":"/bin/zsh -lc \"git status; rm -rf x\""}`: ActionAsk,
+		`{"command":"zsh -lc \"git status; rm -rf x\""}`:      ActionAsk,
+		`{"command":["bash","-lc","git status && rm -rf x"]}`: ActionAsk,
+		// Something runs outside the script: no wrapper, the command as
+		// written does not start with git status.
+		`{"command":"/bin/$(rm -rf x)/bash -c \"git status\""}`: ActionAsk,
+		`{"command":"bash -x;echo -c \"git status\""}`:          ActionAsk,
+		`{"command":"bash -c \"git status\"; rm -rf x"}`:        ActionAsk,
+		// An allow rule does not match the wrapper itself.
+		`{"command":"/bin/zsh -lc \"rm -rf x\""}`: ActionAsk,
+	} {
+		if d := Evaluate(allow, from(raw)); d.Action != want {
+			t.Errorf("allow %s: got %+v, want %s", raw, d, want)
+		}
+	}
+	// In stop auto a chained wrapped script is still denied by a deny
+	// rule after the allow rule it got past.
+	rules := append(slices.Clone(allow), config.Policy{Kind: "execute", Command: "rm -rf", Action: ActionDeny})
+	if d := EvaluateStop(rules, from(`{"command":"/bin/zsh -lc \"git status; rm -rf x\""}`), auto); d.Action != ActionDeny || d.Rule != 1 {
+		t.Errorf("chained in auto: got %+v", d)
+	}
+}
+
 // Trace names every rule up to the deciding one and what kept it from
 // deciding; Evaluate decides the same.
 func TestTrace(t *testing.T) {
