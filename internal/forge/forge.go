@@ -58,7 +58,6 @@ type NewPR struct {
 
 // Forge is one code hosting service.
 type Forge interface {
-	Name() string
 	// Handles reports whether a remote host belongs to this forge.
 	Handles(host string) bool
 	// FindPR returns the open pull request for head → base, or nil.

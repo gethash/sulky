@@ -2,6 +2,7 @@ package acp
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -175,7 +176,7 @@ func ParseQuestion(p ElicitationParams) (*Question, error) {
 	for _, x := range all {
 		if x.field.Kind == FieldText && !x.field.Required {
 			if c := companionOf(x.field.ID, x.meta, kept); c >= 0 && kept[c].field.Other == nil {
-				kept[c].field.Other = &QuestionOther{ID: x.field.ID, Label: cmpStr(x.title, x.desc)}
+				kept[c].field.Other = &QuestionOther{ID: x.field.ID, Label: cmp.Or(x.title, x.desc)}
 				continue
 			}
 		}
@@ -231,13 +232,6 @@ func companionOf(id string, meta map[string]json.RawMessage, kept []formField) i
 }
 
 func isChoice(kind string) bool { return kind == FieldChoice || kind == FieldMulti }
-
-func cmpStr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
 
 // questionText picks what a field asks and its heading from the schema's
 // description and title and, for a form of one field, the request's
@@ -323,7 +317,7 @@ func options(c schemaChoices) ([]QuestionOption, error) {
 		if json.Unmarshal(o.Const, &v) != nil {
 			return nil, errors.New("option whose value is not a string")
 		}
-		out = append(out, QuestionOption{Value: v, Label: cmpStr(o.Title, v), Description: o.Description, Preview: preview(o.Meta)})
+		out = append(out, QuestionOption{Value: v, Label: cmp.Or(o.Title, v), Description: o.Description, Preview: preview(o.Meta)})
 	}
 	for i, raw := range c.Enum {
 		var v string

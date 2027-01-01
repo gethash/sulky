@@ -22,11 +22,23 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/editor"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/keystore"
 	"github.com/gethash/sulky/internal/paths"
 )
+
+// DefaultHarness is the harness of a project that names none.
+const DefaultHarness = "claude"
+
+// DefaultPortBlock is how many ports one workspace gets when
+// daemon.port_block is unset.
+const DefaultPortBlock = 10
+
+// DefaultPortRange is the range workspace ports are taken from when
+// daemon.port_range is unset: [from, to], both included.
+func DefaultPortRange() []int { return []int{20000, 29999} }
 
 // DefaultClaudeCommand is the pinned Claude ACP adapter (see docs/spikes/claude-code.md).
 var DefaultClaudeCommand = []string{"npx", "-y", "@agentclientprotocol/claude-agent-acp@0.120.1"}
@@ -510,7 +522,7 @@ func (h Harness) AskEnvFor(servers []string) (map[string]string, error) {
 	}
 	var names []string
 	for _, srv := range servers {
-		if n := mcpNamePart(srv); n != "" && !slices.Contains(names, n) {
+		if n := acp.MCPNamePart(srv); n != "" && !slices.Contains(names, n) {
 			names = append(names, n)
 		}
 	}
@@ -1027,19 +1039,7 @@ func MCPToolNameOf(form, server, tool string) string {
 	if form == "" || server == "" || tool == "" {
 		return ""
 	}
-	return strings.NewReplacer("{server}", mcpNamePart(server), "{tool}", mcpNamePart(tool)).Replace(form)
-}
-
-// mcpNamePart is a server's or tool's name as the harnesses put it into a
-// tool name: Claude's adapter and OpenCode replace every character
-// outside A-Z, a-z, 0-9, _ and - with _.
-func mcpNamePart(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			return r
-		}
-		return '_'
-	}, s)
+	return strings.NewReplacer("{server}", acp.MCPNamePart(server), "{tool}", acp.MCPNamePart(tool)).Replace(form)
 }
 
 // StalledAfterDuration parses Daemon.StalledAfter (default 10m).
@@ -1127,7 +1127,7 @@ func (c *Config) applyDefaults() {
 			p.Name = id
 		}
 		if p.Harness == "" {
-			p.Harness = "claude"
+			p.Harness = DefaultHarness
 		}
 		for i := range p.Repo {
 			p.Repo[i].Path = paths.ExpandHome(p.Repo[i].Path)
@@ -1140,7 +1140,7 @@ func (c *Config) applyDefaults() {
 		c.Project[id] = p
 	}
 	if c.Daemon.PortBlock == 0 {
-		c.Daemon.PortBlock = 10
+		c.Daemon.PortBlock = DefaultPortBlock
 	}
 	if c.Forge.GitHub.APIURL == "" {
 		c.Forge.GitHub.APIURL = "https://api.github.com"
@@ -1155,7 +1155,7 @@ func (c *Config) applyDefaults() {
 		c.Forge.Forgejo.Hosts = []string{"codeberg.org"}
 	}
 	if len(c.Daemon.PortRange) == 0 { // a range of another length is left for Validate
-		c.Daemon.PortRange = []int{20000, 29999}
+		c.Daemon.PortRange = DefaultPortRange()
 	}
 }
 

@@ -143,7 +143,6 @@ Where: `internal/api/`
 - `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
 - `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
 - `server.go` – `Version` and the API range (`MinClientVersion` sent as `api_min`, `MinDaemonVersion`, `Compatible`, `CheckVersion`; `TestCompatible`), refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding; a failed or timed-out write closes the connection, a handler's panic fails only its request, temporary accept errors are retried
-- `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
 - `client.go`
 - `contract/contract.go` – types per method, events
@@ -495,7 +494,7 @@ Tests:
 
 Where: `internal/paths/`, `internal/ids/`
 
-- `paths.go` – the layout under `SULKY_HOME`
+- `paths.go` – the layout under `SULKY_HOME`, `WriteFileAtomic` (temporary file and rename, for the turn file, the assisted file and the git hooks; `atomic_test.go`)
 - `ids.go`
 
 Tests: `*_test.go`

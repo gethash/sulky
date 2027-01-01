@@ -1077,7 +1077,7 @@ func (d *Daemon) addProject(q api.ProjectAddParams) (store.Project, error) {
 		proj.Name = q.ID
 	}
 	if proj.Harness == "" {
-		proj.Harness = "claude"
+		proj.Harness = config.DefaultHarness
 	}
 	switch proj.Branching {
 	case "", config.BranchingNew, config.BranchingPick, config.BranchingDirect:

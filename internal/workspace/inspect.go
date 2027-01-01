@@ -141,6 +141,7 @@ func Inspect(ctx context.Context, dir string, limit int) RepoInfo {
 	return info
 }
 
+// headLine is the first line of s, trimmed of surrounding whitespace.
 func headLine(s string) string {
 	l, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return l

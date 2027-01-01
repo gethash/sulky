@@ -31,6 +31,10 @@ const (
 	DevAppLabel = "io.sulky.dev.daemon"
 )
 
+// probeTimeout bounds each external command that asks the service manager
+// or the login manager a question.
+const probeTimeout = 5 * time.Second
+
 // SystemdUnit is the systemd user unit `sulky install` writes on Linux.
 // Loaded(InstallLabel) asks for it there.
 const SystemdUnit = "sulky.service"
@@ -107,7 +111,7 @@ func Loaded(label string) bool {
 	if fake, ok := os.LookupEnv("SULKY_TEST_LAUNCHD"); ok {
 		return slices.Contains(strings.Split(fake, ","), label)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	switch runtime.GOOS {
 	case "darwin":
@@ -137,7 +141,7 @@ func Linger(ctx context.Context) string {
 	if runtime.GOOS != "linux" {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "loginctl", "show-user", fmt.Sprint(os.Getuid()), "--property=Linger", "--value").Output()
 	if err != nil {

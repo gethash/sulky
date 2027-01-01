@@ -333,7 +333,7 @@ func TestTranscript(t *testing.T) {
 	}
 }
 
-func TestIsLimitError(t *testing.T) {
+func TestErrorIsLimit(t *testing.T) {
 	for _, c := range []struct {
 		err  string
 		want bool
@@ -354,11 +354,11 @@ func TestIsLimitError(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.err), &e); err != nil {
 			t.Fatal(err)
 		}
-		if got := IsLimitError(&e); got != c.want {
+		if got := e.IsLimit(); got != c.want {
 			t.Errorf("%s: %v, want %v", c.err, got, c.want)
 		}
 	}
-	if IsLimitError(nil) {
+	if (*acp.Error)(nil).IsLimit() {
 		t.Error("nil is no limit error")
 	}
 }

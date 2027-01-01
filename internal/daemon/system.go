@@ -494,15 +494,6 @@ func harnessUsed(cfg *config.Config, name string) bool {
 	return false
 }
 
-// worse returns the more severe of two check statuses.
-func worse(a, b string) string {
-	order := []string{api.CheckOK, api.CheckInfo, api.CheckWarn, api.CheckError}
-	if slices.Index(order, a) >= slices.Index(order, b) {
-		return a
-	}
-	return b
-}
-
 func run(ctx context.Context, name string, args ...string) error {
 	_, err := output(ctx, name, args...)
 	return err

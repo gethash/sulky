@@ -33,7 +33,7 @@ func (d *Daemon) registerPlaces() {
 			return nil, err
 		}
 		title := strings.TrimSpace(q.Title)
-		if err := oneLine("title", title, 200); err != nil {
+		if err := checkOneLine("title", title, 200); err != nil {
 			return nil, err
 		}
 		if err := d.store.SetWorkspaceTitle(w.ID, title); err != nil {
@@ -71,7 +71,7 @@ func (d *Daemon) registerPlaces() {
 			return nil, err
 		}
 		title := strings.TrimSpace(q.Title)
-		if err := oneLine("title", title, 80); err != nil {
+		if err := checkOneLine("title", title, 80); err != nil {
 			return nil, err
 		}
 		i := t.Info()

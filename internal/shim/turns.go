@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"strconv"
 	"sync"
 
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/eventlog"
+	"github.com/gethash/sulky/internal/paths"
 )
 
 // turnFile keeps the file SULKY_TURN_FILE names at the number of the
@@ -94,21 +94,7 @@ func (t *turnFile) add(e eventlog.Envelope, write bool) {
 }
 
 func (t *turnFile) write(n int) bool {
-	tmp, err := os.CreateTemp(filepath.Dir(t.path), ".turn.*")
-	if err != nil {
-		t.log.Printf("turn file: %v", err)
-		t.remove()
-		return false
-	}
-	_, err = tmp.WriteString(strconv.Itoa(n) + "\n")
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), t.path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
+	if err := paths.WriteFileAtomic(t.path, []byte(strconv.Itoa(n)+"\n"), 0o600); err != nil {
 		t.log.Printf("turn file: %v", err)
 		t.remove()
 		return false

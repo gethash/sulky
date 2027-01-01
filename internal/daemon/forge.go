@@ -29,10 +29,10 @@ import (
 	"github.com/gethash/sulky/internal/workspace"
 )
 
-// ForgeKeychainAccount is the keychain account of the GitHub token
+// forgeKeychainAccount is the keychain account of the GitHub token
 // (service "sulky", like the harness API keys). A GitLab or Forgejo
 // instance has its own: forge:gitlab:<host>, forge:forgejo:<host>.
-const ForgeKeychainAccount = "forge:github"
+const forgeKeychainAccount = "forge:github"
 
 // forgeAccount is one forge sulky talks to: GitHub (one API for all its
 // hosts) or one GitLab or Forgejo instance. Its token goes only to its API.
@@ -60,7 +60,7 @@ func (a forgeAccount) label() string {
 
 func (a forgeAccount) keychainAccount() string {
 	if a.kind == config.ForgeGitHub {
-		return ForgeKeychainAccount
+		return forgeKeychainAccount
 	}
 	return "forge:" + a.kind + ":" + a.host
 }
@@ -1492,7 +1492,7 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 	}
 	olderThan := 14 * 24 * time.Hour
 	if q.OlderThan != "" {
-		v, err := api.ParseAge(q.OlderThan)
+		v, err := config.ParseAge(q.OlderThan)
 		if err != nil {
 			return nil, err
 		}

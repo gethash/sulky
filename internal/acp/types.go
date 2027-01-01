@@ -949,17 +949,17 @@ func (tc ToolCallInfo) claudeMCPTool() (server, tool string, ok bool) {
 		return "", "", false
 	}
 	server = m.Claude.MCPServer.Name
-	tool, ok = strings.CutPrefix(tc.ToolName(), "mcp__"+claudeNamePart(server)+"__")
+	tool, ok = strings.CutPrefix(tc.ToolName(), "mcp__"+MCPNamePart(server)+"__")
 	if !ok || tool == "" {
 		return "", "", false
 	}
 	return server, tool, true
 }
 
-// claudeNamePart is a server's name as Claude's adapter puts it into a
-// tool's name: every character outside A-Z, a-z, 0-9, _ and - becomes _
-// (config.mcpNamePart, which acp cannot import).
-func claudeNamePart(s string) string {
+// MCPNamePart is a server's or tool's name as the harnesses put it into a
+// tool name: Claude's adapter and OpenCode replace every character outside
+// A-Z, a-z, 0-9, _ and - with _.
+func MCPNamePart(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
 			return r

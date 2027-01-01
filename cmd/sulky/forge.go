@@ -10,6 +10,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/workspace"
 )
 
@@ -182,7 +183,7 @@ func wsPruneCmd() *cobra.Command {
 				"keeps its workspace."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, err := api.ParseAge(olderThan); err != nil {
+			if _, err := config.ParseAge(olderThan); err != nil {
 				return err
 			}
 			var res api.WorkspacePruneResult

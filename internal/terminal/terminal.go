@@ -673,19 +673,6 @@ func (m *Manager) KillWorkspace(workspaceID string) {
 	}
 }
 
-// Close kills all terminals (tests; the daemon detaches instead).
-func (m *Manager) Close() {
-	m.mu.Lock()
-	var ws []string
-	for _, t := range m.terms {
-		ws = append(ws, t.Info().WorkspaceID)
-	}
-	m.mu.Unlock()
-	for _, w := range ws {
-		m.KillWorkspace(w)
-	}
-}
-
 // Detach leaves every terminal running in its shim and closes the
 // connections: the daemon is going, a new one reattaches.
 func (m *Manager) Detach() {
@@ -720,9 +707,6 @@ func (t *Term) Info() Info {
 
 func (t *Term) Running() bool { return t.Info().Running }
 
-// Done is closed when the process has exited.
-func (t *Term) Done() <-chan struct{} { return t.done }
-
 // Write sends input to the terminal.
 func (t *Term) Write(p []byte) error {
 	if !t.Running() {
@@ -754,15 +738,10 @@ func (t *Term) Kill() error {
 	return err
 }
 
-// Subscribe returns the buffered output so far and a subscription for new
-// output. If the terminal already exited, Exit receives the code at once.
-func (t *Term) Subscribe() ([]byte, *Sub) {
-	snap, _, _, s := t.SubscribeFrom(0)
-	return snap, s
-}
-
-// SubscribeFrom is Subscribe with the replay from offset on (see
-// outputFrom); next is where the first chunk on C starts.
+// SubscribeFrom returns the buffered output from offset on (see
+// replayBuf.from), where it starts, and a subscription for new output;
+// next is where the first chunk on C starts. If the terminal already
+// exited, Exit receives the code at once.
 func (t *Term) SubscribeFrom(offset int64) (snap []byte, start, next int64, s *Sub) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -829,19 +808,6 @@ func (t *Term) Output() []byte {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.buf.snapshot()
-}
-
-// outputFrom returns the buffered output from offset on and where it
-// starts (see replayBuf.from).
-func (t *Term) outputFrom(offset int64) ([]byte, int64) {
-	return t.buf.from(offset)
-}
-
-// Offset is where the next output will start (bytes written so far).
-func (t *Term) Offset() int64 {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.buf.total
 }
 
 // Wait blocks until the process exits or the timeout passes.

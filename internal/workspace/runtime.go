@@ -446,7 +446,7 @@ func gone(path string) bool {
 // firstLine is the first line of git's output, or the error if it printed
 // nothing.
 func firstLine(out string, err error) string {
-	if l, _, _ := strings.Cut(strings.TrimSpace(out), "\n"); l != "" {
+	if l := headLine(out); l != "" {
 		return l
 	}
 	return err.Error()

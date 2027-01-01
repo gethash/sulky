@@ -1912,10 +1912,6 @@ func (s *State) parentOf(m acp.SubagentMark) string {
 	return ""
 }
 
-// IsLimitError reports whether a prompt error is a rate/usage limit, in
-// any harness's shape (acp.Error.IsLimit).
-func IsLimitError(e *acp.Error) bool { return e.IsLimit() }
-
 // approvalDetail is what an approval asks to run or touch: the command,
 // path or URL in its rawInput, a plan's heading and length, else the
 // rawInput itself.

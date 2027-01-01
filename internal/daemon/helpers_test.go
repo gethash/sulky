@@ -201,12 +201,6 @@ func TestCheckNotify(t *testing.T) {
 	}
 }
 
-func TestWorse(t *testing.T) {
-	if worse(api.CheckInfo, api.CheckWarn) != api.CheckWarn || worse(api.CheckError, api.CheckOK) != api.CheckError {
-		t.Fatal("worse")
-	}
-}
-
 // A daemon in an app bundle puts its helper's folder at the end of the
 // PATH of workspace scripts and shells.
 func TestBundleHelperOnPath(t *testing.T) {

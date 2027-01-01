@@ -132,3 +132,28 @@ func ExpandHome(p string) string {
 	}
 	return p
 }
+
+// WriteFileAtomic replaces path with data and permission mode through a
+// temporary file in the same folder and a rename, so a reader (a git hook
+// reading the turn file, say) sees the old or the new content, never half
+// of it. The folder must exist; nothing is left behind on failure.
+func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), mode)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}

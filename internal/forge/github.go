@@ -17,8 +17,6 @@ type GitHub struct {
 	Client *http.Client
 }
 
-func (g *GitHub) Name() string { return "github" }
-
 func (g *GitHub) Handles(host string) bool {
 	return slices.ContainsFunc(g.Hosts, func(h string) bool { return strings.EqualFold(h, host) })
 }

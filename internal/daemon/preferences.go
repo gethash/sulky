@@ -205,7 +205,7 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	rng, block := cur.PortRange, cur.PortBlock
 	if q.PortBlock != nil {
 		if block = *q.PortBlock; block == 0 {
-			block = 10
+			block = config.DefaultPortBlock
 		} else if block < 1 || block > 1000 {
 			return nil, invalid("port_block %d must be between 1 and 1000", block)
 		}
@@ -213,7 +213,7 @@ func (d *Daemon) setDaemon(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	if q.PortRange != nil {
 		switch r := *q.PortRange; {
 		case len(r) == 0:
-			rng = []int{20000, 29999}
+			rng = config.DefaultPortRange()
 		case len(r) != 2 || r[0] < 1024 || r[1] > 65535 || r[0] > r[1]:
 			return nil, invalid("port_range %v must be two ports [from, to] with 1024 ≤ from ≤ to ≤ 65535", r)
 		default:

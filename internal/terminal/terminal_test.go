@@ -247,11 +247,37 @@ func TestConcurrentStartSameTerminal(t *testing.T) {
 	}
 }
 
-// outputFrom calls the unexported Term.outputFrom under the lock.
+// outputFrom reads the buffered output from offset on under the lock.
 func outputFrom(t *Term, offset int64) ([]byte, int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.outputFrom(offset)
+	return t.buf.from(offset)
+}
+
+// Subscribe is SubscribeFrom(0) without the offsets.
+func (t *Term) Subscribe() ([]byte, *Sub) {
+	snap, _, _, s := t.SubscribeFrom(0)
+	return snap, s
+}
+
+// Offset is where the next output will start (bytes written so far).
+func (t *Term) Offset() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.buf.total
+}
+
+// Close kills all terminals.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	var ws []string
+	for _, t := range m.terms {
+		ws = append(ws, t.Info().WorkspaceID)
+	}
+	m.mu.Unlock()
+	for _, w := range ws {
+		m.KillWorkspace(w)
+	}
 }
 
 // Output is addressed by offsets: chunks are coalesced and follow each
