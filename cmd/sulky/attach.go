@@ -46,13 +46,40 @@ type uploadJob struct {
 	tar        upload.Tarball
 }
 
-// folderLimit is as much as a folder may hold before it is refused here, not
-// after it was packed: the default of [daemon] upload_quota. The daemon
-// holds the real limit and says so at the first begin.
-const folderLimit = config.DefaultUploadQuota
+// uploadLimits are what a daemon takes: max for one file, quota for one
+// workspace folder. A file or folder is refused here against them, before
+// it is read or packed, not at the first begin.
+type uploadLimits struct{ max, quota int64 }
+
+// defaultUploadLimits are the daemon's defaults, for a daemon that does not
+// say (older, or the check failed): it holds the real limits and refuses at
+// begin anyway.
+var defaultUploadLimits = uploadLimits{
+	max:   min(config.DefaultUploadMax, config.DefaultUploadQuota),
+	quota: config.DefaultUploadQuota,
+}
+
+// remoteUploadLimits asks the daemon for its limits. Any failure, or a
+// daemon that predates them, gives the defaults: the limits only save a
+// pointless upload.
+func remoteUploadLimits() uploadLimits {
+	var r api.SystemCheckResult
+	if err := call(api.MSystemCheck, nil, &r); err != nil {
+		return defaultUploadLimits
+	}
+	l := defaultUploadLimits
+	if r.UploadQuota > 0 {
+		l.quota = r.UploadQuota
+	}
+	if r.UploadMax > 0 {
+		l.max = r.UploadMax
+	}
+	return l
+}
 
 // planAttachmentsFor plans --attach paths, asking whether the daemon runs on
-// another machine only when there is something to attach.
+// another machine only when there is something to attach, and for its upload
+// limits only when it does.
 func planAttachmentsFor(paths []string) (*attachPlan, error) {
 	if len(paths) == 0 {
 		return &attachPlan{}, nil
@@ -61,10 +88,14 @@ func planAttachmentsFor(paths []string) (*attachPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	return planAttachments(paths, remote)
+	lim := defaultUploadLimits
+	if remote {
+		lim = remoteUploadLimits()
+	}
+	return planAttachments(paths, remote, lim)
 }
 
-func planAttachments(paths []string, remote bool) (*attachPlan, error) {
+func planAttachments(paths []string, remote bool, lim uploadLimits) (*attachPlan, error) {
 	p := &attachPlan{}
 	total := 0
 	for _, path := range paths {
@@ -77,7 +108,7 @@ func planAttachments(paths []string, remote bool) (*attachPlan, error) {
 			p.items = append(p.items, attachItem{att: api.Attachment{Path: abs}})
 			continue
 		}
-		it, err := p.planRemote(path)
+		it, err := p.planRemote(path, lim)
 		if err != nil {
 			p.close()
 			return nil, err
@@ -94,7 +125,7 @@ func planAttachments(paths []string, remote bool) (*attachPlan, error) {
 }
 
 // planRemote decides how one path goes to a daemon on another machine.
-func (p *attachPlan) planRemote(path string) (attachItem, error) {
+func (p *attachPlan) planRemote(path string, lim uploadLimits) (attachItem, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return attachItem{}, err
@@ -102,7 +133,7 @@ func (p *attachPlan) planRemote(path string) (attachItem, error) {
 	name := filepath.Base(path)
 	switch {
 	case fi.IsDir():
-		tb, err := upload.PackDir(path, os.TempDir(), folderLimit)
+		tb, err := upload.PackDir(path, os.TempDir(), lim.quota)
 		var big *upload.ErrTooBig
 		if errors.As(err, &big) {
 			return attachItem{}, fmt.Errorf("%s: %w (upload_quota); send less of it", name, err)
@@ -111,6 +142,9 @@ func (p *attachPlan) planRemote(path string) (attachItem, error) {
 			return attachItem{}, fmt.Errorf("%s: %w", name, err)
 		}
 		p.tars = append(p.tars, tb.Path)
+		if tb.Size > lim.max {
+			return attachItem{}, tooBigForDaemon(tb.Name, tb.Size, lim.max)
+		}
 		return attachItem{upload: &uploadJob{path: path, name: tb.Name, size: tb.Size, folder: true, tar: tb}}, nil
 	case !fi.Mode().IsRegular():
 		return attachItem{}, fmt.Errorf("%s is neither a file nor a folder", name)
@@ -120,9 +154,16 @@ func (p *attachPlan) planRemote(path string) (attachItem, error) {
 		return attachItem{}, err
 	}
 	if plan.Upload {
+		if fi.Size() > lim.max {
+			return attachItem{}, tooBigForDaemon(name, fi.Size(), lim.max)
+		}
 		return attachItem{upload: &uploadJob{path: path, name: name, size: fi.Size()}}, nil
 	}
 	return attachItem{att: plan.Attachment}, nil
+}
+
+func tooBigForDaemon(name string, size, limit int64) error {
+	return fmt.Errorf("%s is %s, over the %s the daemon takes for one file (upload_max in its [daemon] config)", name, upload.SizeText(size), upload.SizeText(limit))
 }
 
 // hasUploads reports whether sending needs a workspace to upload to.

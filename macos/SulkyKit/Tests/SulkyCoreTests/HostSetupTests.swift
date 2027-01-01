@@ -43,6 +43,41 @@ struct HostSetupTests {
         #expect(c.filter { $0 == "'" }.count == 2)
     }
 
+    // MARK: The lines `make linux-systemd` runs
+
+    /// The repository's `packaging/linux/hostsetup/<name>`: the strings the
+    /// functions below produce, which `packaging/linux/check.sh` runs over a
+    /// real ssh master against a Debian sshd. A file is the string and one
+    /// final newline; argument lists are one argument per line. A change to
+    /// the Swift that is not made in the files fails here, so the Linux
+    /// check never tests lines the app no longer sends.
+    private func hostsetupFile(_ name: String) throws -> String {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { url.deleteLastPathComponent() }  // Tests/SulkyCoreTests/ → the repository
+        return try String(contentsOf: url.appendingPathComponent("packaging/linux/hostsetup/" + name), encoding: .utf8)
+    }
+
+    private func lines(_ command: String) -> String { command + "\n" }
+
+    /// The check with its default binary (`"$HOME/.local/bin/sulky"`), the
+    /// copy, and the install for the path the check's copy puts the binary
+    /// at on the container's user `sk`.
+    @Test func theLinuxCheckRunsTheLinesTheAppSends() throws {
+        #expect(try hostsetupFile("check.sh") == lines(HostSetupPlan.checkCommand()))
+        #expect(try hostsetupFile("copy.sh") == lines(HostSetupPlan.copyCommand()))
+        #expect(try hostsetupFile("install.sh") == lines(HostSetupPlan.installCommand(binary: HostSetupPlan.binaryPath(home: "/home/sk"))))
+    }
+
+    /// The master and a mux client as the app starts them, for the control
+    /// socket, host and known_hosts of the container's user `client`.
+    @Test func theLinuxCheckStartsTheMasterAndClientsAsTheAppDoes() throws {
+        let master = SSHCommand.masterArguments(
+            control: "/tmp/client/cm", host: "sk@localhost", strictYes: true, knownHosts: "/home/client/.ssh/sulky_known_hosts")
+        #expect(try hostsetupFile("master.args") == master.joined(separator: "\n") + "\n")
+        let client = SSHCommand.clientArguments(control: "/tmp/client/cm", host: "sk@localhost")
+        #expect(try hostsetupFile("client.args") == client.joined(separator: "\n") + "\n")
+    }
+
     // MARK: The plan
 
     private func plan(_ facts: HostSetupPlan.Facts, app: String = "v0.9.0", matches: Bool = false) -> HostSetupPlan.Plan {

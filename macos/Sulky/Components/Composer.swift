@@ -223,8 +223,6 @@ struct AttachmentChip: View {
                 return String(localized: "over this workspace’s \(size(limit)) · \(size(n))", comment: "Refused attachment chip: a folder over what the workspace's upload quota holds; the quota, the folder's size")
             }
             return String(localized: "over this workspace’s \(size(limit)) · \(size(used)) used, \(size(n)) more", comment: "Refused attachment chip: over what the workspace's upload quota still holds; the quota, what it holds, the file's size")
-        case .noWorkspace:
-            return String(localized: "attach it once the workspace exists", comment: "Refused attachment chip: files for a daemon on another machine upload to the workspace, which a new workspace does not have yet")
         }
     }
 }

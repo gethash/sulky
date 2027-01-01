@@ -8,7 +8,8 @@ extension ComposerModel {
     /// daemon's files here they go as paths; with a daemon on another
     /// machine a picture or text that fits goes as content, read off the
     /// main thread, and anything else, a folder too, uploads to the
-    /// workspace while you type.
+    /// workspace while you type – in a new workspace's composer the chips
+    /// wait for the workspace (`NewWorkspaceDraft.create`).
     func attachFiles(_ urls: [URL]) async {
         defer { focus() }
         let urls = urls.filter(\.isFileURL)
@@ -32,9 +33,7 @@ extension ComposerModel {
         case .accepted(let a):
             if !attachments.contains(a) { attachments.append(a) }
         case .upload:
-            if create != nil {
-                uploads.addRefused(name: name, .noWorkspace)
-            } else if app?.filesAreLocal == false {
+            if app?.filesAreLocal == false {
                 uploads.addPaste(data, name: name)
             } else {
                 // The daemon reads the files here and uploads nothing: no limit is named.
@@ -60,23 +59,14 @@ extension ComposerModel {
         case .upload(let bytes):
             upload(url, bytes: bytes)
         case .folder:
-            if create != nil {
-                uploads.addRefused(name: name + "/", kind: .folder, .noWorkspace)
-            } else {
-                uploads.addFolder(url)
-            }
+            uploads.addFolder(url)
         case .refused(let reason):
             uploads.addRefused(name: name, reason)
         }
     }
 
     private func upload(_ url: URL, bytes: Int) {
-        // A new workspace has no folder to upload to yet.
-        if create != nil {
-            uploads.addRefused(name: url.lastPathComponent, .noWorkspace)
-        } else {
-            uploads.addFile(url, size: bytes)
-        }
+        uploads.addFile(url, size: bytes)
     }
 
     /// The uploads changed: a message queued behind them goes out with the

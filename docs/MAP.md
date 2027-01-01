@@ -11,7 +11,7 @@ Where: `cmd/sulky/`
 - `main.go` – the command tree, `daemon`, the hidden `shim`, `tshim`, `mcp`; `client`, which refuses a daemon whose API range does not take this sulky (`TestClientChecksAPI`)
 - `commands.go` – status, project, `ws ls`, `s`, approve
 - `wsnew.go`
-- `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar) and the uploads with progress on a terminal
+- `attach.go` – `--attach` for `s start`, `s prompt` and `ws new`: the plan (path, content, or upload; a folder as a tar), refused against the daemon's `upload_max`/`upload_quota` from `system.check` and the uploads with progress on a terminal
 - `workspace.go` – the other `ws` commands
 - `wsget.go` – `ws get`: a workspace file downloaded in `workspace.blob` chunks, its hash checked, written atomically (`downloadBlob`, tested in `wsget_test.go`)
 - `forge.go` – commit, push, pr, prune
@@ -23,7 +23,7 @@ Where: `cmd/sulky/`
 - `log.go` – `sulky log`, `-f` follows until Ctrl-C
 - `policy.go`
 - `projectorder.go` – `project move`, `project group`
-- `projectclone.go` – `project clone` (follows the clone's events, Ctrl-C cancels it), `project inspect`
+- `projectclone.go` – `project clone` (takes the agent flags of `project add`; follows the clone's events, Ctrl-C cancels it), `project inspect`
 - `search.go`
 - `term.go` – terminal attach
 - `ssh.go` – the hidden `ssh-guard` and `ssh-askpass` the Mac app runs around its ssh connection
@@ -76,7 +76,7 @@ Where: `internal/daemon/`
 - `files.go`
 - `blob.go` – `workspace.blob` (a file in chunks with the whole file's hash, from disk, a commit or an archived snapshot) and `session.image` (an image a message names: source check, magic bytes, size); tests in `blob_test.go`
 - `hostrepos.go` – `fs.dirs`, `project.inspect_path`: what a client reads of the daemon's disk to add a project
-- `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does
+- `clone.go` – `project.clone`, `project.clone_cancel`: the clones in progress, progress and end as events, the project added as `project.add` does, with the agent settings of the call checked (`validateNewProject`) before git starts
 - `shellwrites.go` – the files a shell call wrote, and those a turn counts
 - `termsize.go` – the smallest size of the connections attached to a terminal; `connOnce` (in `runtime.go`) registers a connection's close hooks once per purpose; tests in `connhook_internal_test.go`
 - `readterminal.go`
@@ -87,7 +87,7 @@ Where: `internal/daemon/`
 - `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time
 - `refwatch.go` – the ref watcher behind the leases
 - `autoarchive.go` – the sweep behind `archive_landed`
-- `uploads.go` – `upload.begin`, `put`, `commit`, `abort` (what is in flight, the quota, the part files), the loop that drops stale uploads and sweeps `.sulky/uploads`, the purge's cleanup
+- `uploads.go` – `upload.begin`, `put`, `commit`, `abort`, `delete` (what is in flight, the quota, the part files), the loop that drops stale uploads and sweeps `.sulky/uploads`, the purge's cleanup
 
 Tests: in the next section.
 
@@ -124,6 +124,7 @@ Where: `internal/daemon/`
 - `preview_test.go` – also cost
 - `turns_test.go` – reviews, digest
 - `search_internal_test.go` – index passes cut anywhere record the same turns
+- `sighup_test.go` – a SIGHUP while the daemon starts up (right after a restart) waits and reloads instead of ending it
 - `systemlog_test.go` – system.log against a daemon with `--log`: tail, `.1`, caps, redaction, follow, stop, connection close, no `--log`
 - `systemlog_internal_test.go`, `logredact_internal_test.go` – the backward tail, the follower, the redaction and its false positives
 - `service_test.go` – logs, binary update
@@ -147,7 +148,7 @@ Where: `internal/api/`
 - `types_*.go` – the same by topic
 - `types_history.go` – git history, a file's timeline, ref watch, `cancel`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
-- `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
+- `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks, and deleted again
 - `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
 - `server.go` – `Version` and the API range (`MinClientVersion` sent as `api_min`, `MinDaemonVersion`, `Compatible`, `CheckVersion`; `TestCompatible`), refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding; a failed or timed-out write closes the connection, a handler's panic fails only its request, temporary accept errors are retried
 - `peercred_*.go`
@@ -469,7 +470,8 @@ Where: `internal/tui/`
 - `sendback.go` – a proposal whose push was rejected: the reason in the pane and the row, `b` sends it to the agent (`inbox.send_back`)
 - `sidebar.go` – the order and groups of Projects: `J`/`K`, `G`, `e` on a group's header, the layout edits sent as `project.arrange`
 - `remote.go` – a daemon on another machine (board 932): `OtherSocket`, the machine id check after each connect, `on <host>` in line 1, `o` starting a local editor over SSH when the app set `SULKY_SSH_HOST` (`SSHHost`) — “opened the worktree in VS Code on devbox · code --remote …” — and else printing the host path
-- `uploads.go` – the composer's files for a remote daemon (board 932): `planFiles` (content, upload or stays here, by `attention.PlanRemote`), uploads started when a file is attached and run on a goroutine (`api.Upload` on the `Conn`, progress and the end as messages), one line per file with its bar, the daemon's refusals by message id, ↩ held until the last upload commits (`sendHold`), the prompt's attachments and folder notes (`sendAttachments`)
+- `uploads.go` – the composer's files for a remote daemon (board 932): `planFiles` (content, upload or stays here, by `attention.PlanRemote`), uploads started when a file is attached and run on a goroutine (`api.Upload` on the `Conn`, progress and the end as messages), one line per file with its bar, the daemon's limits from `system.check` (`limits`, defaults for an older daemon; a file over `upload_max` is refused at attach time), the daemon's refusals by message id, ↩ held until the last upload commits (`sendHold`), `ctrl+x` and esc on a draft delete committed uploads on the host (`upload.delete`, from a command), the prompt's attachments and folder notes (`sendAttachments`)
+- `uploads_first.go` – the new-workspace form with files that must upload (board 932): they wait in the form, ↩ creates the workspace without the prompt (`createForUploads`, name by dry run as the CLI does), and `openFirstPrompt` opens the composer on it with the text and files, which uploads and sends when the last upload commits; a failure keeps the draft and ↩ tries the failed files again
 - `remote_offline.go` – `ViaApp`: when the app that carried the connection quits, the offline text with its three ways back, the header “on devbox” and a redial every 2 s of the same socket path
 
 Tests:
@@ -490,7 +492,7 @@ Tests:
   - `prune_test.go`: the screen's keys, reports and confirm
   - `gallery_many_test.go`: boards 917 and 928, `Y` and `N` in several projects, with `startmany_test.go`
   - `gallery_agentws_test.go`: boards 917/918 and 929 (`planner-group*`, a planner's group in Needs you), with `planner_test.go`
-  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o` with and without the ssh host, the upload lines, ↩ while they run, the offline text after the app quit, with `remote_test.go` and `uploads_test.go` (a fake daemon that takes uploads and holds a put, a pump that runs commands as Bubble Tea does)
+  - `gallery_remote_test.go`: board 932, a daemon on devbox: the header, `o` with and without the ssh host, the upload lines, the new-workspace form with a pending upload, ↩ while they run, the offline text after the app quit, with `remote_test.go` and `uploads_test.go` (a fake daemon that takes uploads and holds a put, a pump that runs commands as Bubble Tea does)
 - `sidebar_test.go` – the layout edits, the keys and the list of groups
 - `editor_test.go` – `o` and the editor the daemon found
 - `history_test.go` – History's graph cells, keys and data flow
@@ -689,8 +691,10 @@ Where: `macos/SulkyKit/` (Swift package)
   - `RemoteBlobCache.swift` – the copies of a daemon's files on this Mac (board 611): `RemoteBlobPlan` (where a copy lives, safe names, which copies the cap evicts) and `RemoteBlobCache` (0400 files in 0700 folders under `<Caches>/<bundle id>/remote/<host>/<sha prefix>/`, least recently used out past 500 MB, cleared per machine, `purgeAll` at start)
   - `BlobAssembly.swift` – a file read in `workspace.blob` pieces: the next offset, a file that changed meanwhile read again once, the hash at the end; `TransferSize` (“2.1 of 8 MB”)
   - `AttachmentRule.swift` – how a local file can go as content to a remote daemon: the image types, the daemon's image and text limits, the JSON cost and the total budget
-  - `RemoteAttach.swift` – a file from this Mac or a paste for a remote daemon (board 404): what the stat decides (read, upload, folder, unreadable), content or upload after reading, TIFF/HEIC through a converter, the chip that tips the prompt over the total goes as an upload, `RemoteRefusal` (unreadable, over the daemon's limit, over the quota, no workspace yet)
-  - `UploadPlan.swift` – an upload in chunks (`UploadPlan`: steps from what the daemon holds, the folder note for the agent), `UploadFailure` (the daemon's `upload_*` ids, a held offset, a lost connection) with what to do about each, `UploadStrip` and `UploadGate` (the line above the composer and what ↩ does)
+  - `RemoteAttach.swift` – a file from this Mac or a paste for a remote daemon (board 404): what the stat decides (read, upload, folder, unreadable), content or upload after reading, TIFF/HEIC through a converter, the chip that tips the prompt over the total goes as an upload, `RemoteRefusal` (unreadable, over the daemon's limit, over the quota)
+  - `UploadPlan.swift` – an upload in chunks (`UploadPlan`: steps from what the daemon holds, the folder note for the agent), `UploadFailure` (the daemon's `upload_*` ids, a held offset, a lost connection) with what to do about each, `UploadFacts` with the `pending` phase of a new workspace's chip, `UploadStrip` and `UploadGate` (the line above the composer and what ↩ does)
+  - `NewWorkspaceStart.swift` – how a new workspace starts when its prompt carries files that upload for a remote daemon (create without the prompt, upload, `session.start`), the name from the dry run, when the session starts after the uploads
+  - `UploadLimits.swift` – what the daemon takes of one upload (`system.check`'s `upload_max` and `upload_quota`, the daemon's defaults when absent) and the refusal at the drop for a file or a folder over it
   - `UploadSizeWords.swift` – sizes as the upload chips say them (binary units, “2.1 of 8.4 MB”)
   - `TarArchive.swift` – a folder as one .tar (`TarPacker`, own ustar/pax writer: regular files and folders, symlinks left out), its hash, and `FileDigest`
   - `RemoteKeys.swift` – boards 802 with a daemon on another machine: where its keys live (`KeyPlace` from `system.check`'s `key_store`, the folder as `~/.sulky/keys`) and Log in on devbox… (`RemoteLogin`: the login command as one quoted argument of `ssh -t <alias>`, the `.command` script)
@@ -739,7 +743,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `PaceLabels.swift` – where a pace chart's words go clear of its lines and each other
   - `MenuBarFit.swift` – the menu bar menu's scroll height on a short screen
   - `ProjectID.swift` – the project id New Project derives from a name
-  - `ProjectClone.swift` – New Project's Clone from URL (board 522): `CloneURL.repoName`, `CloneForm` (the URL, "Into" defaulting to `<clone_dir>/<name>`, the next free target), `CloneProgressLine` (the remote's progress line as the sheet writes it), `CloneFailure` (credentials, target exists, id taken, other: classified from the daemon's words), `CloneUpdate` (a bus event as an update) and `CloneFlow` (starting, running, cancelling, failed, cancelled, done; events matched by clone id; the board's new project ends a clone whose end event was lost)
+  - `ProjectClone.swift` – New Project's Clone from URL (board 522): `CloneURL.repoName`, `ProjectAgentSettings` (the sheet's agent choice as `project.add` and `project.clone` take it), `CloneForm` (the URL, "Into" defaulting to `<clone_dir>/<name>`, the next free target), `CloneProgressLine` (the remote's progress line as the sheet writes it), `CloneFailure` (credentials, target exists, id taken, other: classified from the daemon's words), `CloneUpdate` (a bus event as an update) and `CloneFlow` (starting, running, cancelling, failed, cancelled, done; events matched by clone id; the board's new project ends a clone whose end event was lost)
   - `PathCompletion.swift` – the path field's list for a daemon on another machine: rows from `fs.dirs` as typed, ↑↓, Tab, what ↩ adds, a stale answer dropped
   - `RepoFacts.swift` – a folder as `project.inspect_path` and `fs.dirs` describe it (`RepoLabel`, `RepoFacts.Problem`)
   - `Fetch.swift` – `FetchHints`: which repos have an origin, the bases that moved with their counts (`NewCommits`: 99+ from 100), History's hint per repo, the names a fetch's result line lists
@@ -753,7 +757,7 @@ Tests:
 
 - `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
   - `AskpassPromptTests.swift` – OpenSSH 9's own prompt texts
-  - `HostSetupTests.swift` – the host setup plan, the release asset and its checksum, the shell lines, the sheet's state, the host rows' grouping
+  - `HostSetupTests.swift` – the host setup plan, the release asset and its checksum, the shell lines, the sheet's state, the host rows' grouping; the shell lines and ssh argument lists equal `packaging/linux/hostsetup/*` (what `make linux-systemd` runs)
 - `Tests/SulkyKitTests/`:
   - `ClientTests.swift` – against `FakeServer.swift`
   - `DaemonTests.swift`
@@ -862,10 +866,10 @@ Where: `macos/Sulky/Model/`
 - `StartAllModel.swift` – the Start All N… sheet's state: rows from the inbox, ticks, the one `accept_proposals` call, the result and its line
 - `TranscriptSearch.swift` – ⌘F
 - `ComposerModel.swift`
-- `ComposerModel+Attach.swift` – Attach…, a drop and a paste: content, upload or refusal for a daemon on another machine, ↩ queued behind uploads and Esc taking it back
-- `ComposerUploads.swift` – a composer's upload chips (board 404): packing a folder, running, Retry, ×, what the prompt takes (paths, folder notes)
+- `ComposerModel+Attach.swift` – Attach…, a drop and a paste: content, upload or refusal for a daemon on another machine, ↩ queued behind uploads and Esc taking it back; a new workspace's composer keeps files as pending chips
+- `ComposerUploads.swift` – a composer's upload chips (board 404): packing a folder, running, Retry, ×, deleting a committed file on the host (`upload.delete`), what the prompt takes (paths, folder notes)
 - `PromptHistory.swift`
-- `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`)
+- `NewWorkspaceDraft.swift` – the new workspace's draft, also for several projects (`target`, the dry run through `create_many`); with files that upload for a remote daemon ↩ creates, uploads, then starts the session (`createThenUpload`), and hands the prompt and chips to the new workspace's composer when an upload fails
 - `StartManyModel.swift` – the list ↩ opens before a new workspace starts in several projects: the dry run per project, the shared Branch name, the start and the result
 - `InboxGroupModel.swift` – Needs you with the planners' groups: the rows per section or split, the fold per planner while the app runs, `n` and a peek unfolding the group they reach, Open Planner
 - `ProjectEditor.swift`
@@ -888,7 +892,7 @@ Where: `macos/Sulky/Model/`
 - `AppModel+HostSetup.swift` – `beginHostSetup` (only over the app's own ssh connection), the entry (update for an older daemon)
 - `AppModel+Fetch.swift` – Fetch: Workspace › Fetch's scope, `project.fetch` per project, the result line, `FetchWords` – the hints' sentences with their counts
 - `AppModel+Clone.swift` – New Project on any daemon (board 522): `inspect(path:)` (`project.inspect_path`), `completions(for:)` (`fs.dirs`), `watchClones` (the clone events, subscribed before `project.clone` is called), the result lines of a cloned or cancelled project
-- `ProjectCloneModel.swift` – Clone from URL: `project.clone`, the events matched by clone id, Cancel Clone (`project.clone_cancel`); the daemon adds the project, the sheet then sets the agent it chose
+- `ProjectCloneModel.swift` – Clone from URL: `project.clone`, the events matched by clone id, Cancel Clone (`project.clone_cancel`); the call carries the agent the sheet chose (`ProjectAgentSettings`) and the daemon adds the project with it
 - `RemoteFiles.swift` – files on a daemon's other machine fetched to this Mac (board 611): `RemoteFileRequest`, `RemoteTransfer` (progress, cancel), `RemoteFileService` (transfers, the cache, transcript images memoized per connection, cleared when the connection ends), `RemoteBlobDownload` (`workspace.blob` in 1–4 MiB pieces off the main actor, SHA-256 checked, `session.image`)
 - `AppModel+RemoteFiles.swift` – what the tree, the lenses, the preview and the transcript ask for: Quick Look, Save a Copy…, the drag promise, `RemoteFilesScope` (`\.remoteFiles`, `\.messageSeq`)
 - `FileBrowserModel.swift`
@@ -990,7 +994,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
 - `RemotePresenter.swift` – a file of another machine shown here (board 611): the fetch panel (Space or Esc stops the transfer, shown after 250 ms), Quick Look on the cached copy titled “name · host · read-only”, Save a Copy…, the Download… popover
 - `RemoteFilePromise.swift` – the drag out of the tree when the files are elsewhere: an `NSFilePromiseProvider` whose fetch starts at the drop, with a published `Progress`
 - `LocalAttachments.swift` – reads a file from this Mac for a daemon elsewhere, off the main thread: stat first, never past the read cap (a larger file uploads unread), content, upload, folder or refusal, TIFF/HEIC to PNG with ImageIO
-- `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (the app's client; a stand-in in tests) and `UploadSource`
+- `UploadRunner.swift` – one upload off the main actor (hash, begin, put in chunks, commit, resume from what the daemon holds), `UploadTransport` (begin/put/commit/abort/delete; the app's client, a stand-in in tests) and `UploadSource`
 - `Perf.swift` – signposts
 - `HangWatch.swift` – a ping a second from a utility queue to the main thread; a stall of 2.5 s goes to the system log (category `hang`) with the `HangTrail` the transcript's follow state feeds; it changes nothing the app does
 - `Support/`:
@@ -1038,8 +1042,8 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `RemoteRuntimeAppTests.swift` – port forwards through a stand-in for ssh (the block at once, a question for another port, declined, reconnect, refusal) and what the model offers: Open in Browser, the editor on the host
   - `HostSetupRunnerTests.swift` – the host setup runner against a fake ssh and release (steps, failures, Retry, the checksum gate, Cancel, linger), the real `tar` unpack, the remembered path; the host rows' words
   - `RemoteFilesTests.swift` – `AppModel.filesAreLocal` and what follows from it: the editor, `remoteHost`, the daemon's home in paths, the repos a transcript link opens
-  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals, × aborting, ↩ waiting for the last upload, a paste, a new workspace
-  - `FakeUploadDaemon.swift` – the daemon's `upload.*` calls without a daemon: offset and hash checked as `internal/daemon/uploads.go` does, the same message ids, a dropped connection or a held put on request
+  - `UploadsTests.swift` – composer uploads for a daemon on another machine against `FakeUploadDaemon`: content and upload, Retry from what the daemon holds, refusals and the daemon's limits at the drop, × aborting and deleting, ↩ waiting for the last upload, a paste, a new workspace's pending chips and its create–upload–start order (with a failed upload)
+  - `FakeUploadDaemon.swift` – the daemon's `upload.*` calls without a daemon: offset and hash checked as `internal/daemon/uploads.go` does, the same message ids, the names `upload.delete` removed, a dropped connection or a held put on request
 - `SulkyUITests/` (`make app-uitest`):
   - `UITestApp.swift` – against a throwaway daemon
   - `*UITests.swift`
@@ -1114,10 +1118,11 @@ Tests: `brew style`
 
 Where: `packaging/linux/`
 
-- `systemd.Dockerfile` – Debian with systemd as PID 1, a lingering user and an sshd (key auth) for a second user
-- `check.sh` – install, restarts, uninstall against the user manager; the ssh-agent socket in the unit, the key in systemd-creds and as a file, `doctor --credentials` against its sshd; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`
+- `systemd.Dockerfile` – Debian (`BASE`: trixie by default, bookworm for systemd 252) with systemd as PID 1, a lingering user and an sshd (key auth) for a second user
+- `check.sh` – install, restarts, uninstall against the user manager; the ssh-agent socket in the unit, the key in systemd-creds (systemd 256 or later) or as a file, `doctor --credentials` against its sshd; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`; the app's host setup over a real control master (check, copy by rename, `sulky install` through the login shell, linger, update, `-O exit`)
+- `hostsetup/` – the lines the app sends, as files `check.sh` runs: `check.sh`, `copy.sh`, `install.sh` (the strings of `HostSetupPlan`) and `master.args`, `client.args` (one argument per line, from `SSHCommand`); `HostSetupTests` compares them with the Swift output, so they cannot drift
 
-Tests: `make linux-systemd`
+Tests: `make linux-systemd [LINUX_BASE=debian:bookworm-slim]`; `HostSetupTests` for `hostsetup/`
 
 ## Spike: m0
 

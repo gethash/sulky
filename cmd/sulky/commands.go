@@ -142,9 +142,34 @@ func mark(state string) string {
 
 // projectAddFlags are the flags of `project add`.
 type projectAddFlags struct {
-	repos                                         []string
-	name, harness, model, mode, effort, branching string
-	trailer                                       bool
+	repos []string
+	name  string
+	agent projectAgentFlags
+}
+
+// projectAgentFlags are the agent settings a new project starts with, the
+// flags `project add` and `project clone` share.
+type projectAgentFlags struct {
+	harness, model, mode, effort, branching string
+	trailer                                 bool
+}
+
+// register adds the flags to c.
+func (f *projectAgentFlags) register(c *cobra.Command) {
+	c.Flags().StringVar(&f.harness, "harness", "", withDefault("the harness to run", "claude"))
+	agentFlags(c, nil, &f.model, &f.mode, &f.effort, "the agent's")
+	c.Flags().StringVar(&f.branching, "branching", "", "where new workspaces work: new, pick or direct (default: new)")
+	c.Flags().BoolVar(&f.trailer, "commit-trailer", true, "add Assisted-by trailers to commits; =false for none")
+}
+
+// params is what the flags say; the commit trailer goes along only when it
+// was given, so the daemon's default (on) stands otherwise.
+func (f *projectAgentFlags) params(cmd *cobra.Command) api.ProjectAgent {
+	a := api.ProjectAgent{Harness: f.harness, Model: f.model, Mode: f.mode, Effort: f.effort, Branching: f.branching}
+	if cmd.Flags().Changed("commit-trailer") {
+		a.CommitTrailer = &f.trailer
+	}
+	return a
 }
 
 func projectCmd() *cobra.Command {
@@ -175,10 +200,7 @@ func projectCmd() *cobra.Command {
 	}
 	add.Flags().StringArrayVar(&flags.repos, "repo", nil, "a repo as `name=path` (repeatable)")
 	add.Flags().StringVar(&flags.name, "name", "", "the display name (default: the id)")
-	add.Flags().StringVar(&flags.harness, "harness", "", withDefault("the harness to run", "claude"))
-	agentFlags(add, nil, &flags.model, &flags.mode, &flags.effort, "the agent's")
-	add.Flags().StringVar(&flags.branching, "branching", "", "where new workspaces work: new, pick or direct (default: new)")
-	add.Flags().BoolVar(&flags.trailer, "commit-trailer", true, "add Assisted-by trailers to commits; =false for none")
+	flags.agent.register(add)
 	ls := &cobra.Command{
 		Use:   "ls",
 		Short: "List projects in their order, with their groups",
@@ -257,10 +279,7 @@ func projectCmd() *cobra.Command {
 // runProjectAdd adds the project the arguments and flags describe to
 // config.toml and loads it.
 func runProjectAdd(cmd *cobra.Command, args []string, flags *projectAddFlags) error {
-	p := api.ProjectAddParams{ID: args[0], Name: flags.name, Harness: flags.harness, Model: flags.model, Mode: flags.mode, Effort: flags.effort, Branching: flags.branching}
-	if cmd.Flags().Changed("commit-trailer") {
-		p.CommitTrailer = &flags.trailer
-	}
+	p := api.ProjectAddParams{ID: args[0], Name: flags.name, ProjectAgent: flags.agent.params(cmd)}
 	for _, r := range flags.repos {
 		n, path, ok := strings.Cut(r, "=")
 		if !ok {

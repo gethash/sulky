@@ -365,7 +365,13 @@ func TestProjectClone(t *testing.T) {
 	}
 
 	e := newEnv(t)
-	e.writeConfig("")
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command  = [%q]
+auth     = "provider"
+ask_mode = "default"
+stops    = { plan = ["plan"], ask = ["default"] }
+`, fakeBin))
 	e.extraEnv = []string{"GIT_CONFIG_GLOBAL=" + gcfg}
 	e.startDaemon()
 	c := e.watch()
@@ -446,9 +452,17 @@ func TestProjectClone(t *testing.T) {
 	// a project id gets a number.
 	target := filepath.Join(root, "empty-target")
 	mkdirs(t, target)
-	e.must(api.MProjectClone, api.ProjectCloneParams{URL: bare, Dir: target, ID: "mine"}, &res)
+	// The agent settings of the call land in the project, as project.add's do.
+	off := false
+	e.must(api.MProjectClone, api.ProjectCloneParams{URL: bare, Dir: target, ID: "mine",
+		ProjectAgent: api.ProjectAgent{Harness: "fake", Model: "m1", Mode: "default", Effort: "low", Stop: "plan", Approvals: "ask", Branching: "direct", CommitTrailer: &off}}, &res)
 	if _, done = cloneEnd(t, c); done.Error != "" || done.Project != "mine" || res.ID != "mine" {
 		t.Fatalf("second clone: %+v %+v", res, done)
+	}
+	pc = api.ProjectConfig{}
+	e.must(api.MProjectConfig, api.ProjectRef{Project: "mine"}, &pc)
+	if pc.Harness != "fake" || pc.Model != "m1" || pc.Mode != "default" || pc.Effort != "low" || pc.DefaultStop != "plan" || pc.Approvals != "ask" || pc.Branching != "direct" || pc.CommitTrailer {
+		t.Fatalf("settings of the clone: %+v", pc)
 	}
 	e.must(api.MProjectClone, api.ProjectCloneParams{URL: bare, Dir: filepath.Join(root, "widgets")}, &res)
 	if _, done = cloneEnd(t, c); done.Error != "" || res.ID != "widgets-2" || done.Project != "widgets-2" {
@@ -492,6 +506,22 @@ func TestProjectCloneRefusals(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: accepted", name)
 			continue
+		}
+	}
+	// Settings project.add refuses are refused before git starts, for the
+	// reason project.add gives.
+	for name, c := range map[string]struct {
+		agent api.ProjectAgent
+		want  string
+	}{
+		"bad branching":   {api.ProjectAgent{Branching: "sideways"}, "branching must be"},
+		"unknown harness": {api.ProjectAgent{Harness: "nope"}, `unknown harness "nope"`},
+		"auto under ask":  {api.ProjectAgent{Stop: "auto", Approvals: "ask"}, "answers permission requests itself"},
+		"mode not asking": {api.ProjectAgent{Mode: "bypassPermissions", Approvals: "ask"}, "does not ask"},
+	} {
+		err := e.call(api.MProjectClone, api.ProjectCloneParams{URL: bare, ProjectAgent: c.agent}, nil)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want an error with %q", name, err, c.want)
 		}
 	}
 	if err := e.call(api.MProjectCloneCancel, api.ProjectCloneRef{CloneID: "nothing"}, nil); err == nil {

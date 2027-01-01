@@ -2066,6 +2066,18 @@
         }
       }
     },
+    "%@ · uploads when the workspace is created": {
+      "comment": "Upload chip in a new workspace: the file waits until the workspace exists; its size",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · wird hochgeladen, sobald der Workspace angelegt ist"
+          }
+        }
+      }
+    },
     "%@ · your own checkout – uncommitted changes": {
       "comment": "Diff window: the main workspace",
       "localizations": {
@@ -2223,18 +2235,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ – ruf erst ab"
-          }
-        }
-      }
-    },
-    "%@ – its agent was not set: %@": {
-      "comment": "Result line: a cloned project is in, the sheet's agent choice was refused; the line before, the daemon's refusal",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ – sein Agent wurde nicht gesetzt: %@"
           }
         }
       }
@@ -25067,18 +25067,6 @@
         }
       }
     },
-    "attach it once the workspace exists": {
-      "comment": "Refused attachment chip: files for a daemon on another machine upload to the workspace, which a new workspace does not have yet",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hänge es an, sobald der Workspace existiert"
-          }
-        }
-      }
-    },
     "bar: from start to end": {
       "comment": "Subagent timeline legend: what a bar shows",
       "extractionState": "manual",
@@ -26272,6 +26260,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "vor %@ erstellt"
+          }
+        }
+      }
+    },
+    "created %@ – an upload did not go through: Retry it in the composer, then send": {
+      "comment": "Result line: a new workspace was made, a file did not upload; the prompt waits in its composer",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angelegt – ein Upload ist nicht durchgegangen: im Composer erneut versuchen, dann senden"
           }
         }
       }
@@ -27992,6 +27992,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ordner · %@ · wird gepackt…"
+          }
+        }
+      }
+    },
+    "folder · %@ · uploads when the workspace is created": {
+      "comment": "Upload chip in a new workspace: a folder waits until the workspace exists; its size",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner · %@ · wird hochgeladen, sobald der Workspace angelegt ist"
           }
         }
       }

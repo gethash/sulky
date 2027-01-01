@@ -69,7 +69,7 @@ make build                         # → bin/sulky
 make check                         # gofmt, go vet, staticcheck, all Go tests (~40 s)
 make race | make flaky             # -race for the concurrent packages; process tests five times
 make live [HARNESS=claude]         # the real harnesses with your logins; spends a little (cap LIVE_MAX_USD)
-make linux-systemd                 # the Linux items in a systemd container (needs Docker)
+make linux-systemd [LINUX_BASE=…]  # the Linux items and the app's host setup in a systemd container (needs Docker; bookworm: LINUX_BASE=debian:bookworm-slim)
 make gallery                       # every TUI screen → .gallery/index.html
 make api                           # regenerate api/schema.json and api/swift/SulkyAPI.swift
 make app-unit                      # the app's pure logic in SulkyKit's Core/ (seconds)

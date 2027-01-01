@@ -178,6 +178,13 @@ type SystemCheckResult struct {
 	MachineID string `json:"machine_id,omitempty"`
 	// Home is the daemon user's home directory on its machine.
 	Home string `json:"home,omitempty"`
+	// UploadMax is the most bytes one uploaded file may be on this daemon
+	// (`[daemon] upload_max`, at most the quota), and UploadQuota what one
+	// workspace folder may hold in all (`upload_quota`), so a client can
+	// refuse a file before it reads it. Absent from older daemons; clients
+	// then assume the defaults.
+	UploadMax   int64 `json:"upload_max,omitempty"`
+	UploadQuota int64 `json:"upload_quota,omitempty"`
 	// KeyStore says where this daemon keeps API keys and forge tokens;
 	// absent from older daemons.
 	KeyStore *KeyStoreInfo `json:"key_store,omitempty"`
@@ -1142,9 +1149,10 @@ type InboxResult struct {
 	Entries []InboxEntry `json:"entries"`
 }
 
-type ProjectAddParams struct {
-	ID      string `json:"id"`
-	Name    string `json:"name,omitempty"`
+// ProjectAgent is the agent settings a new project starts with, shared by
+// project.add and project.clone so both check and store them the same way.
+// An empty Harness means claude.
+type ProjectAgent struct {
 	Harness string `json:"harness,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Mode    string `json:"mode,omitempty"`
@@ -1156,9 +1164,15 @@ type ProjectAddParams struct {
 	Approvals string `json:"approvals,omitempty"`
 	// Branching (new, pick, direct; empty: new) and CommitTrailer (nil:
 	// on) as in project.update.
-	Branching     string        `json:"branching,omitempty"`
-	CommitTrailer *bool         `json:"commit_trailer,omitempty"`
-	Repos         []ProjectRepo `json:"repos"`
+	Branching     string `json:"branching,omitempty"`
+	CommitTrailer *bool  `json:"commit_trailer,omitempty"`
+}
+
+type ProjectAddParams struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	ProjectAgent
+	Repos []ProjectRepo `json:"repos"`
 }
 
 type ProjectRepo struct {

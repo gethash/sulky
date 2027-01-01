@@ -104,6 +104,10 @@ extension AppModel {
                                  localMachineID: LocalMachine.id, daemonHost: daemonSystem?.host, localHost: localHost)
     }
 
+    /// What the daemon takes of one upload: `system.check`'s limits, the
+    /// daemon's defaults from one that does not say (board 404).
+    var uploadLimits: UploadLimits { UploadLimits(system: daemonSystem) }
+
     /// “on devbox” in every title bar while an external daemon runs on
     /// another machine: paths and terminals are remote then. Nil while the
     /// daemon's host is unknown.

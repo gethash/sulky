@@ -117,7 +117,12 @@ live-long:
 # sulky from the `make dist` archive of this machine's architecture, a
 # second build for the reinstall and the fake agent as harness. Needs
 # Docker (Docker Desktop on macOS); the container is removed afterwards.
+# LINUX_BASE picks the Debian under test: the default, trixie, has systemd
+# 257; `make linux-systemd LINUX_BASE=debian:bookworm-slim` runs the same
+# steps on systemd 252, where the key store is the file store.
 LINUX_ARCH ?= $(shell go env GOARCH)
+LINUX_BASE ?= debian:trixie-slim
+LINUX_IMAGE = sulky-linux-check:$(subst /,-,$(subst :,-,$(LINUX_BASE)))
 .PHONY: linux-systemd
 linux-systemd:
 	$(MAKE) --no-print-directory dist DIST_ARCHS=$(LINUX_ARCH)
@@ -126,9 +131,11 @@ linux-systemd:
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -ldflags "-X main.version=$(VERSION)-next" -o .linux-check/sulky-next ./cmd/sulky
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -o .linux-check/fakeagent ./internal/acp/acptest/fakeagent
 	cp packaging/linux/check.sh .linux-check/
-	docker build -q -t sulky-linux-check -f packaging/linux/systemd.Dockerfile packaging/linux
+	cp -R packaging/linux/hostsetup .linux-check/
+	cp dist/sulky-$(VERSION)-linux-$(LINUX_ARCH).tar.gz dist/SHA256SUMS .linux-check/
+	docker build -q -t $(LINUX_IMAGE) --build-arg BASE=$(LINUX_BASE) -f packaging/linux/systemd.Dockerfile packaging/linux
 	@cid=$$(docker run -d --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
-		-v $(CURDIR)/.linux-check:/check:ro sulky-linux-check) || exit 1; \
+		-v $(CURDIR)/.linux-check:/check:ro $(LINUX_IMAGE)) || exit 1; \
 	docker exec $$cid bash /check/check.sh; status=$$?; \
 	docker rm -f $$cid >/dev/null; rm -rf .linux-check; exit $$status
 

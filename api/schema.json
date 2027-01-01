@@ -3712,13 +3712,44 @@
     },
     "ProjectCloneParams": {
       "properties": {
+        "approvals": {
+          "type": "string"
+        },
+        "branching": {
+          "type": "string"
+        },
+        "commit_trailer": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "dir": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "harness": {
           "type": "string"
         },
         "id": {
           "type": "string"
         },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
         "name": {
+          "type": "string"
+        },
+        "stop": {
           "type": "string"
         },
         "url": {
@@ -6829,6 +6860,12 @@
         },
         "owner": {
           "type": "string"
+        },
+        "upload_max": {
+          "type": "integer"
+        },
+        "upload_quota": {
+          "type": "integer"
         }
       },
       "required": [
@@ -7375,6 +7412,21 @@
         "relative",
         "name",
         "size"
+      ],
+      "type": "object"
+    },
+    "UploadDeleteParams": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "name"
       ],
       "type": "object"
     },
@@ -10341,6 +10393,14 @@
       },
       "result": {
         "$ref": "#/$defs/UploadCommitResult"
+      }
+    },
+    "upload.delete": {
+      "params": {
+        "$ref": "#/$defs/UploadDeleteParams"
+      },
+      "result": {
+        "type": "object"
       }
     },
     "upload.put": {

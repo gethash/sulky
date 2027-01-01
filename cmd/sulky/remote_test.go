@@ -46,7 +46,7 @@ func TestAttachments(t *testing.T) {
 	os.Symlink(text, filepath.Join(folder, "link"))
 
 	// Local: absolute paths, the daemon reads them.
-	p, err := planAttachments([]string{text, png, folder}, false)
+	p, err := planAttachments([]string{text, png, folder}, false, defaultUploadLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestAttachments(t *testing.T) {
 	}
 
 	// Remote: content for what fits, uploads for the rest.
-	p, err = planAttachments([]string{text, png}, true)
+	p, err = planAttachments([]string{text, png}, true, defaultUploadLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestAttachments(t *testing.T) {
 		t.Errorf("remote image attachment = %+v", atts[1])
 	}
 
-	p, err = planAttachments([]string{text, pdf, folder}, true)
+	p, err = planAttachments([]string{text, pdf, folder}, true, defaultUploadLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestAttachments(t *testing.T) {
 	if note := folderNote(j, api.UploadCommitResult{Relative: ".sulky/uploads/abcdef-shots.tar"}); !strings.Contains(note, "tar -xf .sulky/uploads/abcdef-shots.tar -C .sulky/uploads") || !strings.Contains(note, ".sulky/uploads/shots/") {
 		t.Errorf("note: %s", note)
 	}
-	if _, err := planAttachments([]string{filepath.Join(dir, "nothing")}, true); err == nil {
+	if _, err := planAttachments([]string{filepath.Join(dir, "nothing")}, true, defaultUploadLimits); err == nil {
 		t.Error("a missing file was planned")
 	}
 }
@@ -170,7 +170,7 @@ func TestAttachPlanSend(t *testing.T) {
 	os.Mkdir(folder, 0o755)
 	os.WriteFile(filepath.Join(folder, "a.txt"), []byte("a"), 0o644)
 
-	p, err := planAttachments([]string{pdf, note, folder}, true)
+	p, err := planAttachments([]string{pdf, note, folder}, true, defaultUploadLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +196,39 @@ func TestAttachPlanSend(t *testing.T) {
 	mu.Unlock()
 	if _, text, err := p.send("web/feat", "again"); err == nil || !strings.Contains(err.Error(), "upload_max") || text != "again" {
 		t.Errorf("a refused upload: %v, text %q", err, text)
+	}
+}
+
+// TestAttachPlanDaemonLimits: a file over the daemon's upload_max is refused
+// while planning, before anything is sent; a folder's tar too; one within
+// the limits plans as before.
+func TestAttachPlanDaemonLimits(t *testing.T) {
+	dir := t.TempDir()
+	pdf := filepath.Join(dir, "paper.pdf")
+	os.WriteFile(pdf, []byte("%PDF-1.7\n\x00\x01"), 0o644) // 11 bytes
+	folder := filepath.Join(dir, "shots")
+	os.Mkdir(folder, 0o755)
+	os.WriteFile(filepath.Join(folder, "a.txt"), []byte(strings.Repeat("a", 100)), 0o644)
+
+	lim := uploadLimits{max: 10, quota: 1 << 20}
+	if _, err := planAttachments([]string{pdf}, true, lim); err == nil || !strings.Contains(err.Error(), "paper.pdf is 11 bytes") || !strings.Contains(err.Error(), "upload_max") {
+		t.Errorf("a file over upload_max: %v", err)
+	}
+	if _, err := planAttachments([]string{folder}, true, lim); err == nil || !strings.Contains(err.Error(), "shots.tar") || !strings.Contains(err.Error(), "upload_max") {
+		t.Errorf("a tar over upload_max: %v", err)
+	}
+	// The quota bounds what is packed.
+	if _, err := planAttachments([]string{folder}, true, uploadLimits{max: 1 << 20, quota: 50}); err == nil || !strings.Contains(err.Error(), "upload_quota") {
+		t.Errorf("a folder over the quota: %v", err)
+	}
+	p, err := planAttachments([]string{pdf, folder}, true, uploadLimits{max: 1 << 20, quota: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.close()
+	// A local daemon has no limits to check.
+	if _, err := planAttachments([]string{pdf}, false, lim); err != nil {
+		t.Errorf("local: %v", err)
 	}
 }
 

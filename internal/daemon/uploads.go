@@ -12,11 +12,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
@@ -125,6 +127,7 @@ func (d *Daemon) registerUploads() {
 	h(api.MUploadBegin, d.uploadBegin)
 	h(api.MUploadPut, d.uploadPut)
 	h(api.MUploadCommit, d.uploadCommit)
+	h(api.MUploadDelete, d.uploadDelete)
 	h(api.MUploadAbort, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.UploadAbortParams
 		if err := api.Decode(p, &q); err != nil {
@@ -167,9 +170,7 @@ func (d *Daemon) uploadBegin(ctx context.Context, c *api.Conn, p json.RawMessage
 		return nil, invalid("size %d is negative", q.Size)
 	}
 	name := upload.SanitizeName(q.Name)
-	cfg := d.config().Daemon
-	quota := cfg.UploadQuotaBytes()
-	limit := min(cfg.UploadMaxBytes(), quota)
+	limit, quota := uploadLimits(d.config().Daemon)
 	if q.Size > limit {
 		return nil, uploadErr(fmt.Sprintf("%s is %s, over the %s a daemon takes for one file (upload_max in [daemon])", name, upload.SizeText(q.Size), upload.SizeText(limit)),
 			msg.New(msg.UploadTooLarge, "name", name, "size", strconv.FormatInt(q.Size, 10), "limit", strconv.FormatInt(limit, 10)))
@@ -223,11 +224,68 @@ func (d *Daemon) uploadBegin(ctx context.Context, c *api.Conn, p json.RawMessage
 	return api.UploadBeginResult{ID: id, Chunk: api.UploadChunk, Max: limit, Free: max(free-q.Size, 0)}, nil
 }
 
+// uploadLimits are what one file may be (the smaller of upload_max and the
+// quota, as no file can outgrow its folder) and what one workspace folder
+// may hold. begin enforces them and system.check tells clients.
+func uploadLimits(cfg config.Daemon) (limit, quota int64) {
+	quota = cfg.UploadQuotaBytes()
+	return min(cfg.UploadMaxBytes(), quota), quota
+}
+
 func uploadFolderErr(err error) error {
 	if errors.Is(err, upload.ErrUnsafe) {
 		return fmt.Errorf("%w – sulky writes nothing through it; remove it to upload to this workspace", err)
 	}
 	return err
+}
+
+// uploadDelete removes one committed upload. It is idempotent: a client
+// that lost the answer may send it again.
+func (d *Daemon) uploadDelete(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+	var q api.UploadDeleteParams
+	if err := api.Decode(p, &q); err != nil {
+		return nil, err
+	}
+	name, err := storedUploadName(q.Name)
+	if err != nil {
+		return nil, err
+	}
+	w, err := d.resolveWS(q.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	unlock := d.uploads.lockFolder(w.Path)
+	defer unlock()
+	folder, err := upload.Open(w.Path, false)
+	if errors.Is(err, upload.ErrNone) {
+		return struct{}{}, nil
+	}
+	if err != nil {
+		return nil, uploadFolderErr(err)
+	}
+	defer folder.Close()
+	if err := folder.Remove(name); err != nil {
+		return nil, err
+	}
+	return struct{}{}, nil
+}
+
+// storedUploadName reduces what a client names to one element of the
+// uploads folder: the stored name ("a1b2c3-shot.png") or the Relative path
+// of a commit (".sulky/uploads/a1b2c3-shot.png"). Only a committed file
+// qualifies, so the answer is not a part file, not a hidden file, and not
+// a path that leads anywhere else.
+func storedUploadName(s string) (string, error) {
+	bad := func() error {
+		return invalid("name must be the stored name of a committed upload (the last element of UploadCommitResult.Relative, like a1b2c3-shot.png, short id included) or that Relative path, not %q", s)
+	}
+	name := strings.TrimPrefix(s, upload.Dir+"/")
+	switch {
+	case name == "", name == ".", name == "..", strings.ContainsAny(name, `/\`),
+		strings.ContainsRune(name, 0), strings.HasPrefix(name, "."), upload.IsPart(name):
+		return "", bad()
+	}
+	return name, nil
 }
 
 func (d *Daemon) uploadPut(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {

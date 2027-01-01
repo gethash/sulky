@@ -25,6 +25,8 @@ actor FakeUploadDaemon: UploadTransport {
     private(set) var begins: [UploadBeginParams] = []
     private(set) var putOffsets: [Int] = []
     private(set) var aborted: [String] = []
+    /// `upload.delete` calls: the workspace and the stored name.
+    private(set) var deleted: [[String]] = []
     private(set) var committed: [String: Held] = [:]
     private var open: [String: Held] = [:]
     private var paused = false
@@ -100,6 +102,10 @@ actor FakeUploadDaemon: UploadTransport {
     func abort(id: String) async {
         aborted.append(id)
         open[id] = nil
+    }
+
+    func delete(workspace: String, name: String) async throws {
+        deleted.append([workspace, name])
     }
 
     func openCount() -> Int { open.count }

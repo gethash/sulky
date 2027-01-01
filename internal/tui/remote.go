@@ -33,6 +33,10 @@ type machine struct {
 	known      bool   // api.version answered since the last connect
 	remote     bool   // its machine id is not this machine's (or one is missing)
 	host       string // system.check's host of a remote daemon; "" until it answers
+	// upMax and upQuota are system.check's upload limits; 0 until it
+	// answers, and from a daemon that predates them (limits() then uses
+	// the defaults).
+	upMax, upQuota int64
 	// localID is this machine's id (hostid.Identity; tests pin it).
 	localID func() string
 }
@@ -41,7 +45,10 @@ type machine struct {
 type machineMsg struct{ remote bool }
 
 // hostMsg: system.check named the remote daemon's host ("": no answer).
-type hostMsg struct{ host string }
+type hostMsg struct {
+	host           string
+	upMax, upQuota int64
+}
 
 // openThereMsg: o on a workspace of a remote daemon; path is where its
 // files are on that machine.
@@ -102,7 +109,7 @@ func (m *Model) askHost() tea.Cmd {
 		if err := m.call(api.MSystemCheck, nil, &r); err != nil {
 			return hostMsg{}
 		}
-		return hostMsg{r.Host}
+		return hostMsg{r.Host, r.UploadMax, r.UploadQuota}
 	}
 }
 
@@ -118,10 +125,12 @@ func (m *Model) updateMachine(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return tea.Batch(plan, m.askHost()), true
 	case hostMsg:
-		if msg.host != "" {
+		if msg.host != "" { // an answer; a failed check keeps what was known
 			m.machine.host = msg.host
+			m.machine.upMax, m.machine.upQuota = msg.upMax, msg.upQuota
 		}
-		return nil, true
+		// A file refused against the defaults is judged by the daemon's own.
+		return m.replanLimited(), true
 	case openThereMsg:
 		text := "o: the files are on " + m.hostWords() + " – open them there: " + msg.path
 		m.flash, m.flashErr, m.flashBusy, m.flashAt = text, false, true, m.now()

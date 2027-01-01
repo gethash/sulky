@@ -52,15 +52,16 @@ struct R11CloneTests {
             let into = d.home + "/clones/shop-clone"
             let clone = ProjectCloneModel(form: CloneForm(url: url))
             clone.form.into = into
-            await clone.clone(app: model, id: "cloned", name: "")
+            // The sheet's agent choice travels with the clone.
+            let agent = ProjectAgentSettings(harness: "fake", branching: "direct", commitTrailer: false)
+            await clone.clone(app: model, id: "cloned", name: "", agent: agent)
             guard case .done(let project, let dir) = clone.flow.phase else { Issue.record("not done: \(clone.flow.phase)"); return }
             #expect(project == "cloned" && dir.hasSuffix("/clones/shop-clone"))
             #expect(FileManager.default.fileExists(atPath: into + "/.git"))
             try await waitUntil("the project on the board") { model.projects.contains { $0.id == "cloned" } }
-            // The sheet's agent choice is set on the project the daemon added.
-            await model.finishClonedProject(id: "cloned", dir: dir, update: ProjectUpdateParams(harness: "fake", commitTrailer: false, branching: "direct"))
+            await model.finishClonedProject(id: "cloned", dir: dir)
             let config = try await api.call(SulkyMethods.projectConfig, ProjectRef(project: "cloned"))
-            #expect(config.harness == "fake" && config.branching == "direct")
+            #expect(config.harness == "fake" && config.branching == "direct" && config.commitTrailer == false)
             #expect(model.result?.text.contains("added project cloned – cloned into") == true)
         }
     }

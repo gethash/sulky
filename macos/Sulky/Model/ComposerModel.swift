@@ -142,6 +142,8 @@ enum ComposerHints {
         uploads.transport = { [weak self] in
             self?.app.map { app in DaemonUploads { await MainActor.run { app.client } } }
         }
+        uploads.limits = { [weak self] in self?.app?.uploadLimits ?? UploadLimits() }
+        uploads.defers = { [weak self] in self?.create != nil }
         uploads.changed = { [weak self] in self?.uploadsChanged() }
     }
 
@@ -192,7 +194,7 @@ enum ComposerHints {
         // Only the new-workspace composer may send an empty field; a
         // session's stays a no-op. Attachments need words: the daemon
         // starts no agent only for a call with nothing at all.
-        return create != nil && createsEmpty?() == true && promptAttachments.isEmpty
+        return create != nil && createsEmpty?() == true && promptAttachments.isEmpty && uploads.isEmpty
     }
 
     /// A `!` run still in front: ⌃B moves it to the drawer.
@@ -256,7 +258,8 @@ enum ComposerHints {
         attachments = []
         queuedSend = nil
         sendsWhenUploadsFinish = false
-        uploads.removeAll()
+        // Sent (or answered): the agent has the files, nothing is deleted.
+        uploads.removeAll(deleting: false)
         pastes = []
         runs.removeAll { !$0.running }
         editingQueued = nil
@@ -264,6 +267,13 @@ enum ComposerHints {
         history.reset()
         popover = nil
         setDraft("")
+    }
+
+    /// The draft is thrown away, not sent: what it uploaded to the daemon's
+    /// machine goes too (a session's composer after an archive does not
+    /// call this: its worktree goes anyway).
+    func discard() {
+        uploads.removeAll(deleting: true)
     }
 
     /// Deny with Reason… (⌥⌘⌫) with an empty field: asks for the reason.
@@ -747,6 +757,11 @@ enum ComposerHints {
     @discardableResult func send(start: StartChoice = StartChoice(), holdOff: Bool = false) async -> Bool {
         if let create {
             guard canSend, !sending else { return false }
+            // A folder still packs: the message waits for the last chip, as in a session.
+            if uploads.gate == .wait {
+                sendWhenUploadsFinish { [self] in await send(start: start, holdOff: holdOff) }
+                return false
+            }
             sending = true
             defer { sending = false }
             if await create(promptText, promptAttachments) {

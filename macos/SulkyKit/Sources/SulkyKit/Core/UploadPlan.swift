@@ -49,6 +49,13 @@ public struct UploadPlan: Equatable, Sendable {
         return "The folder \(folder) is attached as the tar archive \(relative), in this workspace. Unpack it first with `tar -xf \(relative) -C \(into)`; the files are then in \(into)/\(folder)/."
     }
 
+    /// The name `upload.delete` takes for a committed file: the last element
+    /// of `UploadCommitResult.relative` (`a1b2c3-shot.png`, the daemon's
+    /// short id included), not `UploadCommitResult.name`, which lacks the id.
+    public static func storedName(relative: String) -> String {
+        relative.split(separator: "/").last.map(String.init) ?? relative
+    }
+
     /// The prompt's text with a note for each folder appended, as the CLI does.
     public static func text(_ text: String, notes: [String]) -> String {
         guard !notes.isEmpty else { return text }
@@ -132,6 +139,9 @@ public enum UploadFailure: Equatable, Sendable {
 /// are uploading (board 404).
 public struct UploadFacts: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
+        /// A new workspace's chip: the file waits here until the workspace
+        /// exists (`NewWorkspaceStart`), then uploads.
+        case pending
         /// Hashing or packing a folder: nothing sent yet.
         case preparing
         case uploading
@@ -168,7 +178,7 @@ public enum UploadStrip: Equatable, Sendable {
             self = .blocked(failed: failed, refused: refused)
             return
         }
-        let uploads = items.filter { $0.phase != .refused }
+        let uploads = items.filter { $0.phase != .refused && $0.phase != .pending }
         guard uploads.contains(where: { $0.phase == .preparing || $0.phase == .uploading }) else {
             self = .none
             return

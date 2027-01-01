@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,23 +20,27 @@ import (
 
 func projectCloneCmd() *cobra.Command {
 	var id, name string
+	var agent projectAgentFlags
 	c := &cobra.Command{
 		Use:   "clone <url> [dir]",
 		Short: "Clone a repository and add it as a project",
 		Long: long("<url> is an https://, ssh://, git:// or file:// URL, an scp-like user@host:path, or a path to a local "+
 			"repository. [dir] is where to clone to; by default [daemon] clone_dir (~/src) plus the repository's name. "+
 			"It must not exist or be an empty folder. The project is added as `sulky project add` does, with the clone "+
-			"as its one repo; --id and --name choose its id and display name (default: made from the repository's name).",
+			"as its one repo; --id and --name choose its id and display name (default: made from the repository's name). "+
+			"--harness, --model, --mode, --effort, --branching and --commit-trailer set what the project starts with, "+
+			"as for `sulky project add`; they are checked before git starts, so a setting the daemon refuses clones nothing.",
 			"git runs as it does for you on the daemon's machine, with its ssh agent and credential helpers, but without "+
 				"a prompt. It runs no code of the repository: no hooks, no filters (Git LFS files arrive as pointer "+
 				"files), no submodules. A clone that fails or is cancelled (Ctrl-C) leaves nothing behind."),
 		Example: examples(
 			"sulky project clone git@github.com:gethash/sulky.git",
 			"sulky project clone https://example.org/team/shop.git ~/work/shop --id shop --name Shop",
+			"sulky project clone git@github.com:gethash/sulky.git --harness opencode --branching direct",
 		),
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			q := api.ProjectCloneParams{URL: args[0], ID: id, Name: name}
+			q := api.ProjectCloneParams{URL: args[0], ID: id, Name: name, ProjectAgent: agent.params(cmd)}
 			if len(args) == 2 {
 				q.Dir = clientPath(args[1])
 			}
@@ -44,6 +49,7 @@ func projectCloneCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&id, "id", "", "the project's id (default: from the repository's name)")
 	c.Flags().StringVar(&name, "name", "", "the display name (default: the id)")
+	agent.register(c)
 	return c
 }
 
@@ -109,7 +115,8 @@ func runProjectClone(q api.ProjectCloneParams) error {
 				case d.Error != "" && d.Project == "":
 					return errors.New(d.Error)
 				}
-				fmt.Printf("project %s added; main workspace: %s/main\n", d.Project, d.Project)
+				// An empty harness is the daemon's default, claude, as in project add.
+				fmt.Printf("project %s added (harness %s); main workspace: %s/main\n", d.Project, cmp.Or(q.Harness, "claude"), d.Project)
 				return nil
 			}
 		}

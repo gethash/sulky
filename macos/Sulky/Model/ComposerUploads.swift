@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SulkyKit
 
 /// The files of one composer that go to the workspace before the prompt
@@ -30,10 +31,7 @@ import SulkyKit
         var facts: UploadFacts { UploadFacts(phase: phase, sent: sent, total: total) }
     }
 
-    /// What a folder may hold before it is refused here, not after it was
-    /// packed: the daemon's default `upload_quota`. The daemon holds the
-    /// real limit and says so at the first begin (the CLI does the same).
-    nonisolated static let folderLimit = 1 << 30
+    nonisolated private static let log = Logger(subsystem: "io.sulky", category: "uploads")
 
     private(set) var items: [Item] = []
 
@@ -41,6 +39,12 @@ import SulkyKit
     /// while there is none); the composer sets both.
     @ObservationIgnored var workspace: () -> String = { "" }
     @ObservationIgnored var transport: () -> UploadTransport? = { nil }
+    /// What the daemon takes (`system.check`); a file or folder over it is
+    /// refused at the drop, before it is hashed or packed.
+    @ObservationIgnored var limits: () -> UploadLimits = { UploadLimits() }
+    /// True in a new workspace's composer: there is no folder to upload to
+    /// yet, so a chip keeps its source (`.pending`) until `startPending`.
+    @ObservationIgnored var defers: () -> Bool = { false }
     /// After any chip changed phase: the composer sends a queued message
     /// when the last upload commits.
     @ObservationIgnored var changed: (() -> Void)?
@@ -88,12 +92,14 @@ import SulkyKit
     /// A file on this Mac to upload as it is.
     func addFile(_ url: URL, size: Int) {
         let name = url.lastPathComponent
+        if let reason = limits().refusal(file: size) { return addRefused(name: name, reason) }
         let id = append(Item(id: UUID(), name: name, kind: .file, phase: .preparing, total: size), Work(source: .file(url), uploadName: name))
         run(id)
     }
 
     /// Bytes from a paste.
     func addPaste(_ data: Data, name: String) {
+        if let reason = limits().refusal(file: data.count) { return addRefused(name: name, reason) }
         let id = append(Item(id: UUID(), name: name, kind: .paste, phase: .preparing, total: data.count), Work(source: .data(data), uploadName: name))
         run(id)
     }
@@ -105,8 +111,9 @@ import SulkyKit
         let id = UUID()
         items.append(Item(id: id, name: name, kind: .folder, phase: .preparing))
         var w = Work(source: .data(Data()), uploadName: url.lastPathComponent + ".tar")
+        let limits = limits()
         w.task = Task { [weak self] in
-            let packed = await Self.pack(url)
+            let packed = await Self.pack(url, limit: limits.folderLimit)
             guard let self, !Task.isCancelled, self.work[id] != nil else {
                 if case .success(let (tar, _)) = packed { try? FileManager.default.removeItem(at: tar) }
                 return
@@ -121,7 +128,7 @@ import SulkyKit
                 self.work[id]?.task = nil
                 self.run(id)
             case .failure(let error):
-                self.refuse(id, error)
+                self.refuse(id, error, limits)
             }
         }
         work[id] = w
@@ -133,9 +140,9 @@ import SulkyKit
         changed?()
     }
 
-    @concurrent private static func pack(_ url: URL) async -> Result<(URL, TarSummary), TarPackError> {
+    @concurrent private static func pack(_ url: URL, limit: Int) async -> Result<(URL, TarSummary), TarPackError> {
         do {
-            return .success(try TarPacker.pack(folder: url, into: FileManager.default.temporaryDirectory, limit: folderLimit, isCancelled: { Task.isCancelled }))
+            return .success(try TarPacker.pack(folder: url, into: FileManager.default.temporaryDirectory, limit: limit, isCancelled: { Task.isCancelled }))
         } catch let e as TarPackError {
             return .failure(e)
         } catch {
@@ -143,10 +150,10 @@ import SulkyKit
         }
     }
 
-    private func refuse(_ id: UUID, _ error: TarPackError) {
+    private func refuse(_ id: UUID, _ error: TarPackError, _ limits: UploadLimits) {
         let reason: RemoteRefusal
         switch error {
-        case .tooBig(let bytes): reason = .overQuota(bytes: bytes, limit: Self.folderLimit, used: nil)
+        case .tooBig(let bytes): reason = limits.refusal(folder: bytes) ?? .overQuota(bytes: bytes, limit: limits.quota, used: nil)
         case .unreadable: reason = .unreadable
         case .cancelled: return
         }
@@ -163,9 +170,15 @@ import SulkyKit
 
     // MARK: Running
 
-    /// Starts or continues an item's upload.
-    private func run(_ id: UUID) {
+    /// Starts or continues an item's upload; in a new workspace's composer
+    /// it waits (`force` is `startPending`'s).
+    private func run(_ id: UUID, force: Bool = false) {
         guard let w = work[id], let item = items.first(where: { $0.id == id }) else { return }
+        if !force, defers() {
+            update(id) { $0.phase = .pending }
+            changed?()
+            return
+        }
         guard let transport = transport() else {
             update(id) { $0.phase = .failed; $0.failure = .lost }
             changed?()
@@ -218,6 +231,35 @@ import SulkyKit
         if item != items[i] { items[i] = item }
     }
 
+    // MARK: A new workspace
+
+    /// How many chips wait for the workspace to exist.
+    var pendingCount: Int { items.filter { $0.phase == .pending }.count }
+
+    /// The workspace exists (`workspace()` names it now): the waiting chips
+    /// upload, all at once; returns when each has ended, ready, failed or
+    /// refused.
+    func startPending() async {
+        let ids = items.filter { $0.phase == .pending }.map(\.id)
+        var tasks: [Task<Void, Never>] = []
+        for id in ids {
+            run(id, force: true)
+            if let t = work[id]?.task { tasks.append(t) }
+        }
+        for t in tasks { await t.value }
+    }
+
+    /// The chips of `other` move here with what they need to run or retry:
+    /// a new workspace's composer hands them to the workspace it made.
+    func take(_ other: ComposerUploads) {
+        guard other !== self, !other.items.isEmpty else { return }
+        items += other.items
+        for (id, w) in other.work { work[id] = w }
+        other.items = []
+        other.work = [:]
+        changed?()
+    }
+
     // MARK: The person's choices
 
     /// Retry on a failed chip: continues where the daemon holds the file.
@@ -227,8 +269,10 @@ import SulkyKit
         changed?()
     }
 
-    /// × on a chip: an upload under way is cancelled and the daemon told.
-    func remove(_ id: UUID) {
+    /// × on a chip: an upload under way is cancelled and the daemon told; a
+    /// file the daemon already holds is deleted there (`deleting`: false
+    /// once the message that carries it was sent, when the agent has it).
+    func remove(_ id: UUID, deleting: Bool = true) {
         let was = items.first { $0.id == id }
         let w = work.removeValue(forKey: id)
         w?.task?.cancel()
@@ -236,14 +280,26 @@ import SulkyKit
             // A failed upload keeps its partial file on the daemon until told.
             Task.detached { await t.abort(id: upload) }
         }
+        if deleting, was?.phase == .ready, let relative = was?.result?.relative, let t = transport() {
+            // The UI never waits on the daemon: a file that stays is swept with its workspace.
+            let ws = workspace()
+            let name = UploadPlan.storedName(relative: relative)
+            Task.detached {
+                do { try await t.delete(workspace: ws, name: name) } catch {
+                    Self.log.error("upload.delete \(name, privacy: .public) in \(ws, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
         if let tar = w?.tar { try? FileManager.default.removeItem(at: tar) }
         items.removeAll { $0.id == id }
         changed?()
     }
 
-    /// Everything goes: after the message was sent, or the draft was dropped.
-    func removeAll() {
-        for id in items.map(\.id) { remove(id) }
+    /// Everything goes. `deleting` is true where the draft is dropped (the
+    /// files on the daemon's machine go with it) and false after the message
+    /// was sent (the agent has them now).
+    func removeAll(deleting: Bool) {
+        for id in items.map(\.id) { remove(id, deleting: deleting) }
     }
 
     private func discardTar(_ id: UUID) {

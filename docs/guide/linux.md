@@ -77,9 +77,9 @@ The first Linux tier uses each harness's subscription login, done once in that h
 - **Claude Code:** `claude`, then `/login`. sulky finds the login in `~/.claude/.credentials.json`.
 - **Codex:** its command line tool's `codex login` (`npm install -g @openai/codex`; sulky itself runs Codex through `npx`). The login is `~/.codex/auth.json`.
 - **OpenCode:** `opencode auth login`, kept in `~/.local/share/opencode/auth.json`.
-- **Antigravity CLI:** `agy acp --login`. Where `agy` keeps its login on Linux is not known yet, so `sulky doctor` does not check it there.
+- **Antigravity CLI:** `agy acp --login`: it prints a Google link, the page it leads to shows a code, and you paste the code back, so it works over `ssh -t`. Without a D-Bus session bus (a server) `agy` keeps the login in `~/.gemini/antigravity-cli/antigravity-oauth-token`, which `sulky doctor` checks; a Linux desktop whose keyring holds it is not seen, so `doctor` may name it missing (a warning only).
 
-The Mac app can run the login on the host for you (`ssh -t host <command>`): `harness.list` names each harness's login command (`login_command`, [configuration](../reference/configuration.md#harnessname)). Antigravity has none yet.
+The Mac app can run the login on the host for you (`ssh -t host <command>`): `harness.list` names each harness's login command (`login_command`, [configuration](../reference/configuration.md#harnessname)); Claude Code, Codex, OpenCode and Antigravity each have one.
 
 ## API keys and forge tokens
 
@@ -201,6 +201,5 @@ Sessions survive a restart of the daemon (`systemctl --user restart sulky`, a cr
 - A Linux GUI; desktop notifications over D-Bus.
 - Secret Service (GNOME Keyring, KWallet) as a key store.
 - Telling a logout from a crash: without linger a logout ends every session, and those show as errors.
-- Checking Antigravity's login on Linux, and a login command for it.
-- From the Mac app: uploading files other than pictures and text, opening or previewing the host's files on the Mac, picking or cloning folders on the host, and editors and port forwards against the host ([open points](../open-points.md)).
+- From the Mac app: what has not been tried by hand against a real host yet, such as the login commands through Log in on <host> and VS Code or Zed over ssh ([open points](../open-points.md)).
 - Other init systems: elsewhere run `sulky daemon --log` from your own service manager, and stop only the daemon's process, never its process group.

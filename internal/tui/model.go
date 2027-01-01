@@ -231,7 +231,14 @@ type Model struct {
 	// sendHold: ↩ pressed while uploads run; the message goes when the last
 	// one commits (uploads.go).
 	sendHold *sendHold
-	machine  machine // where the daemon runs (board 932)
+	// firstPrompt: the new-workspace form created a workspace (or found the
+	// one that holds the branch) and its files still have to upload; the
+	// composer opens on it once it is on the board (uploads_first.go).
+	firstPrompt *firstPrompt
+	// retryFailed: the composer opened by firstPrompt; ↩ tries a failed
+	// upload again instead of sending without the file.
+	retryFailed bool
+	machine     machine // where the daemon runs (board 932)
 	// viaApp is the socket of the sulky app's connection when the app opened
 	// this TUI ($SULKY_SOCKET with $SULKY_SSH_HOST): when it goes away, the
 	// app quit and the offline text says so.
@@ -812,7 +819,7 @@ func (m *Model) updateConn(msg tea.Msg) (tea.Cmd, bool) {
 		m.status, m.inbox, m.usage, m.editor = msg.status, msg.inbox, msg.usage, msg.editor
 		m.settleLayout()
 		m.rebuild()
-		return tea.Batch(m.afterSelection(), m.harnessesFor(), m.projectCfgsFor(), m.refreshArchived()), true
+		return tea.Batch(m.afterSelection(), m.harnessesFor(), m.projectCfgsFor(), m.refreshArchived(), m.openFirstPrompt()), true
 
 	case eventMsg:
 		return m.onEvent(msg), true
@@ -1151,6 +1158,15 @@ func (m *Model) updateWorkspace(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		m.view = viewOverview
 		return tea.Batch(flash(msg.text, msg.err), m.fetchSnapshot()), true
+
+	case firstUploadsMsg:
+		if m.form != nil && m.mode == inputNewForm {
+			m.closeForm()
+		}
+		m.firstPrompt = &firstPrompt{ref: msg.ref, d: msg.d, text: msg.text}
+		m.selectRef = msg.ref
+		m.view = viewOverview
+		return m.fetchSnapshot(), true
 
 	case createdMsg:
 		if m.form != nil && m.mode == inputNewForm {
@@ -3042,10 +3058,9 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+x":
 		if m.attachable() && len(m.attachments) > 0 {
 			if m.remote() { // a file at a time: each has its own upload
-				m.removeLastFile()
-			} else {
-				m.attachments = nil
+				return m, m.removeLastFile()
 			}
+			m.attachments = nil
 			return m, nil
 		}
 	case "tab":
@@ -3055,13 +3070,16 @@ func (m *Model) updateInput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "esc":
-		m.clearAttachments() // stops what uploads
+		cmd := m.discardAttachments() // stops what uploads, deletes what committed
 		m.closeInput()
-		return m, nil
+		return m, cmd
 	case "enter":
-		if m.attachable() && m.remote() && m.pendingUploads() > 0 { // sends when the last upload commits
-			m.holdSend()
-			return m, nil
+		if m.attachable() && m.remote() {
+			retry := m.retryFailedUploads()
+			if m.pendingUploads() > 0 { // sends when the last upload commits
+				m.holdSend()
+				return m, retry
+			}
 		}
 		mode, it := m.mode, m.inputTarget
 		paths, plan := m.attachments, m.attPlan

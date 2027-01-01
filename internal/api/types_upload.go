@@ -15,6 +15,7 @@ const (
 	MUploadPut    = "upload.put"    // params UploadPutParams; result UploadPutResult
 	MUploadCommit = "upload.commit" // params UploadCommitParams; result UploadCommitResult
 	MUploadAbort  = "upload.abort"  // params UploadAbortParams; result {}
+	MUploadDelete = "upload.delete" // params UploadDeleteParams; result {}
 )
 
 // UploadChunk is the most raw bytes one upload.put carries.
@@ -74,4 +75,18 @@ type UploadCommitResult struct {
 // is gone already is no error.
 type UploadAbortParams struct {
 	ID string `json:"id"`
+}
+
+// UploadDeleteParams removes one committed upload from a workspace, for a
+// client whose person took its chip away or dropped the draft. Name is the
+// file as stored in .sulky/uploads: the last element of
+// UploadCommitResult.Relative, with the short id before the name
+// ("a1b2c3-shot.png"). UploadCommitResult.Name is that without the short
+// id and does not do. The whole Relative (".sulky/uploads/a1b2c3-shot.png")
+// is accepted too; anything else (another folder, "..", a part file of an
+// upload in flight) is refused. A file that is gone already, or a workspace
+// with no uploads folder, is no error.
+type UploadDeleteParams struct {
+	Workspace string `json:"workspace"`
+	Name      string `json:"name"`
 }

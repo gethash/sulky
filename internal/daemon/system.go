@@ -52,8 +52,9 @@ func (d *Daemon) registerSystem() {
 		items = append(items, checkKeyStore(ks))
 		items = append(items, checkCLI(owner), d.checkShims(), d.checkLeftovers(cfg))
 		host, _ := os.Hostname()
+		upMax, upQuota := uploadLimits(cfg.Daemon)
 		machineID, home := hostid.Identity()
-		res := api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, KeyStore: &ks, Items: items}
+		res := api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, UploadMax: upMax, UploadQuota: upQuota, KeyStore: &ks, Items: items}
 		if q.Credentials {
 			res.Credentials, res.CredentialsChecked = d.checkCredentials(ctx), true
 		}

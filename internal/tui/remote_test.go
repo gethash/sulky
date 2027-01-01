@@ -191,7 +191,7 @@ func TestRemoteAttachmentsTotal(t *testing.T) {
 		}
 		paths = append(paths, p)
 	}
-	plan := planFiles(paths, true, nil)
+	plan := planFiles(paths, true, nil, upLimits{max: 200 << 20, host: "devbox"})
 	for i, r := range plan[:3] {
 		if r.stays != "" || r.up != nil || r.att.MimeType != "image/png" {
 			t.Errorf("image %d: stays %q, upload %v, mime %q", i, r.stays, r.up != nil, r.att.MimeType)
@@ -200,7 +200,7 @@ func TestRemoteAttachmentsTotal(t *testing.T) {
 	if plan[3].up == nil || plan[3].stays != "" {
 		t.Errorf("the fourth image: stays %q, upload %v", plan[3].stays, plan[3].up != nil)
 	}
-	if plan := planFiles(paths, false, nil); plan[3].up != nil || plan[3].stays == "" {
+	if plan := planFiles(paths, false, nil, upLimits{max: 200 << 20, host: "devbox"}); plan[3].up != nil || plan[3].stays == "" {
 		t.Errorf("without a workspace the fourth stays here: %+v", plan[3])
 	}
 	if attention.RemoteMaxTotal>>20 != 20 {

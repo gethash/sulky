@@ -1398,7 +1398,9 @@ struct ResultAction {
             d = p
         } else {
             d = NewWorkspaceDraft(project: id, fixed: project != nil, app: self)
-            if let words = (creating ?? parkedDraft)?.composer.plainText, !words.isEmpty { d.composer.setDraft(words) }
+            let old = creating ?? parkedDraft
+            if let words = old?.composer.plainText, !words.isEmpty { d.composer.setDraft(words) }
+            old?.composer.discard()
         }
         parkedDraft = nil
         creating = d
@@ -1414,7 +1416,12 @@ struct ResultAction {
         guard let d = creating else { return }
         creating = nil
         let c = d.composer
-        if !c.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !c.tokens.isEmpty { parkedDraft = d }
+        if !c.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !c.tokens.isEmpty {
+            parkedDraft = d
+        } else {
+            // Dropped: what it uploaded goes too.
+            c.discard()
+        }
     }
 
     /// The workspace was created, or Go There took the words along: the

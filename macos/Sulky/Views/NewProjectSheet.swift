@@ -457,7 +457,7 @@ struct NewProjectSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let project = id
         let display = trimmed == project ? "" : trimmed
-        Task { await clone.clone(app: model, id: project, name: display) }
+        Task { await clone.clone(app: model, id: project, name: display, agent: agentSettings) }
     }
 
     /// The target exists: its folder becomes the repo instead of a clone.
@@ -474,9 +474,8 @@ struct NewProjectSheet: View {
         switch phase {
         case .done(let project, let dir):
             let shown = model.pathDisplay(root: "").short(dir)
-            let update = agentUpdate()
             Task {
-                await model.finishClonedProject(id: project, dir: shown, update: update)
+                await model.finishClonedProject(id: project, dir: shown)
                 added(Project(id: project))
                 dismiss()
             }
@@ -489,22 +488,18 @@ struct NewProjectSheet: View {
         }
     }
 
-    /// What the sheet's agent choice sets on a project the daemon added
-    /// with its defaults.
-    private func agentUpdate() -> ProjectUpdateParams {
-        func set(_ s: String) -> String? { s.isEmpty ? nil : s }
-        return ProjectUpdateParams(harness: set(choice.harness), model: set(choice.model), mode: choice.stop.isEmpty ? set(choice.mode) : nil,
-                                   effort: set(choice.effort), defaultStop: set(choice.stop),
-                                   commitTrailer: trailer ? nil : false, branching: branching == "new" ? nil : branching)
+    /// What the sheet's agent choice sets on the project, for Add and for
+    /// Clone from URL alike.
+    private var agentSettings: ProjectAgentSettings {
+        ProjectAgentSettings(harness: choice.harness, model: choice.model, mode: choice.mode, effort: choice.effort, stop: choice.stop,
+                             branching: branching, trailer: trailer, noGit: source == .folder && noGit)
     }
 
     private func add() {
         guard !busy, !id.isEmpty, !folders.isEmpty else { return }
         busy = true
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let params = ProjectAddParams(id: id, name: trimmed == id ? "" : trimmed, harness: choice.harness, model: choice.model, mode: choice.stop.isEmpty ? choice.mode : "",
-                                      effort: choice.effort, stop: choice.stop,
-                                      branching: noGit || branching == "new" ? "" : branching, commitTrailer: trailer ? nil : false,
+        let params = ProjectAddParams(id: id, name: trimmed == id ? "" : trimmed, agent: agentSettings,
                                       repos: folders.map { ProjectRepo(name: ($0 as NSString).lastPathComponent, path: $0) })
         Task {
             let (p, refused) = await model.addProject(params)

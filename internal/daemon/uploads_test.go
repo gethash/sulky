@@ -346,3 +346,105 @@ func TestUploadsInTheProjectFolderStay(t *testing.T) {
 		t.Errorf("main's folder lost an upload: %v", err)
 	}
 }
+
+// upload.delete removes a committed upload by its stored name (or the
+// Relative path), is idempotent, refuses anything that is not one element
+// of a committed file, and is no error where there is no uploads folder.
+func TestUploadDelete(t *testing.T) {
+	e, _ := uploadEnv(t, "")
+	var w store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &w)
+
+	// No uploads folder yet: nothing to delete is a success, and it does not
+	// make the folder.
+	if err := e.call(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/feat", Name: "abcdef-x.txt"}, nil); err != nil {
+		t.Fatalf("delete without an uploads folder: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(w.Path, upload.Parent)); !os.IsNotExist(err) {
+		t.Errorf("a delete made %s: %v", upload.Parent, err)
+	}
+
+	a := e.rawUpload("web/feat", "a.txt", []byte("aaa"), 10)
+	b := e.rawUpload("web/feat", "b.txt", []byte("bbb"), 10)
+	keep := e.rawUpload("web/feat", "keep.txt", []byte("keep"), 10)
+	stored := func(r api.UploadCommitResult) string { return filepath.Base(r.Relative) }
+	if stored(a) == a.Name {
+		t.Fatalf("the stored name %q should carry the short id, Name is %q", stored(a), a.Name)
+	}
+
+	e.must(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/feat", Name: stored(a)}, nil)
+	if _, err := os.Stat(a.Path); !os.IsNotExist(err) {
+		t.Errorf("the file is still there: %v", err)
+	}
+	// Twice is fine, and so is the whole Relative path.
+	e.must(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/feat", Name: stored(a)}, nil)
+	e.must(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/feat", Name: b.Relative}, nil)
+	if _, err := os.Stat(b.Path); !os.IsNotExist(err) {
+		t.Errorf("the file deleted by its relative path is still there: %v", err)
+	}
+
+	// Refused: nothing but one stored element of the folder goes.
+	sensitive := filepath.Join(w.Path, "secret.txt")
+	os.WriteFile(sensitive, []byte("x"), 0o600)
+	part := upload.PartName("abcdef0123")
+	os.WriteFile(filepath.Join(w.Path, upload.Dir, part), []byte("in flight"), 0o600)
+	for _, name := range []string{"", ".", "..", "../secret.txt", "../../secret.txt", "a/b", `a\b`, upload.Dir + "/../../secret.txt", "/etc/passwd", part, ".hidden", "bad\x00name"} {
+		err := e.call(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/feat", Name: name}, nil)
+		if err == nil || !strings.Contains(err.Error(), "stored name") {
+			t.Errorf("name %q: %v, want a refusal that says what it wants", name, err)
+		}
+	}
+	for _, p := range []string{sensitive, keep.Path, filepath.Join(w.Path, upload.Dir, part)} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("a refused delete removed %s: %v", p, err)
+		}
+	}
+
+	if err := e.call(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/nope", Name: "abcdef-x.txt"}, nil); err == nil {
+		t.Error("an unknown workspace was accepted")
+	}
+}
+
+// A symlinked .sulky is not followed by a delete either.
+func TestUploadDeleteRefusesSymlinks(t *testing.T) {
+	e, _ := uploadEnv(t, "")
+	var w store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "feat"}, &w)
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "abcdef-x.txt"), []byte("x"), 0o600)
+	os.Symlink(outside, filepath.Join(w.Path, ".sulky"))
+	err := e.call(api.MUploadDelete, api.UploadDeleteParams{Workspace: "web/feat", Name: "abcdef-x.txt"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "unsafe uploads folder") {
+		t.Errorf("delete through a symlinked .sulky: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "abcdef-x.txt")); err != nil {
+		t.Errorf("a file outside the workspace was removed: %v", err)
+	}
+}
+
+// system.check tells clients the limits begin enforces: one file is at most
+// upload_max, but never more than the quota.
+func TestSystemCheckUploadLimits(t *testing.T) {
+	e, _ := uploadEnv(t, `upload_max = "3MB"
+upload_quota = "5MB"`)
+	var r api.SystemCheckResult
+	e.must(api.MSystemCheck, nil, &r)
+	if r.UploadMax != 3<<20 || r.UploadQuota != 5<<20 {
+		t.Errorf("upload_max %d, upload_quota %d; want %d and %d", r.UploadMax, r.UploadQuota, 3<<20, 5<<20)
+	}
+
+	e, _ = uploadEnv(t, `upload_max = "8MB"
+upload_quota = "5MB"`)
+	r = api.SystemCheckResult{}
+	e.must(api.MSystemCheck, nil, &r)
+	if r.UploadMax != 5<<20 || r.UploadQuota != 5<<20 {
+		t.Errorf("max over the quota: upload_max %d, upload_quota %d; want both %d", r.UploadMax, r.UploadQuota, 5<<20)
+	}
+
+	e, _ = uploadEnv(t, "")
+	r = api.SystemCheckResult{}
+	e.must(api.MSystemCheck, nil, &r)
+	if r.UploadMax != 200<<20 || r.UploadQuota != 1<<30 {
+		t.Errorf("defaults: upload_max %d, upload_quota %d", r.UploadMax, r.UploadQuota)
+	}
+}

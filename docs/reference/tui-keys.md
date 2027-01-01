@@ -177,7 +177,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `alt+enter` | a new line (so does ctrl+j, and shift+enter where the terminal tells it from enter) | composer, new workspace |
 | `tab` | complete the suggested slash command | composer |
 | `ctrl+o` | attach a file to the prompt (a path; one dragged in works) | composer, new workspace |
-| `ctrl+x` | remove all attached files (the N form always does; the composer on a daemon on another machine removes only the file attached last, and its upload stops) | composer, new workspace |
+| `ctrl+x` | remove all attached files (the N form always does; the composer on a daemon on another machine removes only the file attached last: its upload stops, or one already on the host is deleted there) | composer, new workspace |
 | `esc` | cancel (in N's branch list: back to it) | composer, new workspace |
 | `y/enter` | go ahead where sulky asks first; any other key cancels. Only y confirms pushes, pull requests, Git clean-up, forced archives (marked ones too, where only forced ones are left), purges, the stop switch and everything that turns approvals off (leaving plan mode, a mode in the options picker); enter confirms the rest. The line under the question always says which | confirm |
 | `F` | archiving marked workspaces: all of them, with --force, where the question offers it (what is refused stays marked) | confirm |

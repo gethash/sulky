@@ -193,7 +193,7 @@ struct HarnessSettings: View {
             auth(h).lineLimit(1).frame(width: Col.auth, alignment: .leading)
             login(h).frame(maxWidth: .infinity, alignment: .leading)
             ask(h).lineLimit(1).frame(width: Col.ask, alignment: .leading)
-            // Rows without a login (Antigravity CLI) keep Update at the edge.
+            // Rows without a login command keep Update at the edge.
             ZStack(alignment: .trailing) {
                 actions(nil).hidden()
                 actions(h)
