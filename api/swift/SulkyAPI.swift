@@ -1231,12 +1231,13 @@ public struct Entry: Codable, Sendable, Equatable {
     public var endedTs: Int
     public var sulky: SulkyCall?
     public var mcp: String
+    public var ask: EntryAsk?
     public var warning: Bool
     public var approval: String
     public var decidedBy: String
     public var rule: String
 
-    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, hasOutput: Bool = false, command: String = "", cwd: String = "", exitCode: Int? = nil, startedTs: Int = 0, endedTs: Int = 0, sulky: SulkyCall? = nil, mcp: String = "", warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
+    public init(seq: Int = 0, ts: Int = 0, kind: String = "", text: String = "", toolCallId: String = "", parent: String = "", subagent: String = "", spawns: String = "", agentStatus: String = "", toolKind: String = "", attachments: [String] = [], from: EntryFrom? = nil, files: [Location] = [], toolStatus: String = "", output: String = "", outputCut: Int = 0, hasOutput: Bool = false, command: String = "", cwd: String = "", exitCode: Int? = nil, startedTs: Int = 0, endedTs: Int = 0, sulky: SulkyCall? = nil, mcp: String = "", ask: EntryAsk? = nil, warning: Bool = false, approval: String = "", decidedBy: String = "", rule: String = "") {
         self.seq = seq
         self.ts = ts
         self.kind = kind
@@ -1261,6 +1262,7 @@ public struct Entry: Codable, Sendable, Equatable {
         self.endedTs = endedTs
         self.sulky = sulky
         self.mcp = mcp
+        self.ask = ask
         self.warning = warning
         self.approval = approval
         self.decidedBy = decidedBy
@@ -1292,6 +1294,7 @@ public struct Entry: Codable, Sendable, Equatable {
         case endedTs = "ended_ts"
         case sulky
         case mcp
+        case ask
         case warning
         case approval
         case decidedBy = "decided_by"
@@ -1324,10 +1327,40 @@ public struct Entry: Codable, Sendable, Equatable {
         endedTs = try c.decodeIfPresent(Int.self, forKey: .endedTs) ?? 0
         sulky = try c.decodeIfPresent(SulkyCall.self, forKey: .sulky)
         mcp = try c.decodeIfPresent(String.self, forKey: .mcp) ?? ""
+        ask = try c.decodeIfPresent(EntryAsk.self, forKey: .ask)
         warning = try c.decodeIfPresent(Bool.self, forKey: .warning) ?? false
         approval = try c.decodeIfPresent(String.self, forKey: .approval) ?? ""
         decidedBy = try c.decodeIfPresent(String.self, forKey: .decidedBy) ?? ""
         rule = try c.decodeIfPresent(String.self, forKey: .rule) ?? ""
+    }
+}
+
+public struct EntryAsk: Codable, Sendable, Equatable {
+    public var from: String
+    public var server: String
+    public var kind: String
+    public var host: String
+
+    public init(from: String = "", server: String = "", kind: String = "", host: String = "") {
+        self.from = from
+        self.server = server
+        self.kind = kind
+        self.host = host
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case from
+        case server
+        case kind
+        case host
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""
+        server = try c.decodeIfPresent(String.self, forKey: .server) ?? ""
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
     }
 }
 
@@ -4908,21 +4941,41 @@ public struct PurgeItem: Codable, Sendable, Equatable {
 public struct Question: Codable, Sendable, Equatable {
     public var fields: [QuestionField]
     public var afterTurn: Bool
+    public var from: String
+    public var server: String
+    public var link: QuestionLink?
+    public var confirm: Bool
+    public var message: String
 
-    public init(fields: [QuestionField] = [], afterTurn: Bool = false) {
+    public init(fields: [QuestionField] = [], afterTurn: Bool = false, from: String = "", server: String = "", link: QuestionLink? = nil, confirm: Bool = false, message: String = "") {
         self.fields = fields
         self.afterTurn = afterTurn
+        self.from = from
+        self.server = server
+        self.link = link
+        self.confirm = confirm
+        self.message = message
     }
 
     enum CodingKeys: String, CodingKey {
         case fields
         case afterTurn = "after_turn"
+        case from
+        case server
+        case link
+        case confirm
+        case message
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         fields = try c.decodeIfPresent([QuestionField].self, forKey: .fields) ?? []
         afterTurn = try c.decodeIfPresent(Bool.self, forKey: .afterTurn) ?? false
+        from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""
+        server = try c.decodeIfPresent(String.self, forKey: .server) ?? ""
+        link = try c.decodeIfPresent(QuestionLink.self, forKey: .link)
+        confirm = try c.decodeIfPresent(Bool.self, forKey: .confirm) ?? false
+        message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
     }
 }
 
@@ -4964,6 +5017,31 @@ public struct QuestionField: Codable, Sendable, Equatable {
         required = try c.decodeIfPresent(Bool.self, forKey: .required) ?? false
         options = try c.decodeIfPresent([QuestionOption].self, forKey: .options) ?? []
         other = try c.decodeIfPresent(QuestionOther.self, forKey: .other)
+    }
+}
+
+public struct QuestionLink: Codable, Sendable, Equatable {
+    public var url: String
+    public var host: String
+    public var elicitationId: String
+
+    public init(url: String = "", host: String = "", elicitationId: String = "") {
+        self.url = url
+        self.host = host
+        self.elicitationId = elicitationId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case url
+        case host
+        case elicitationId = "elicitation_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        elicitationId = try c.decodeIfPresent(String.self, forKey: .elicitationId) ?? ""
     }
 }
 

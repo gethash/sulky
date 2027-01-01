@@ -97,6 +97,11 @@ type Entry struct {
 	// UI words it as it words the approval; a decision's Text names only the
 	// choice and the title.
 	MCP string `json:"mcp,omitempty"`
+	// Ask is set on the permission entry of a question that is not the
+	// agent's own choice: who asks, and whether it is a confirmation or a
+	// page to open. The decision entry that closes it carries only its
+	// words ("answered: continue"), so a UI pairs them by Approval.
+	Ask *EntryAsk `json:"ask,omitempty"`
 	// Warning marks the system entry of a run's start warnings (the shim's
 	// start_warnings record), one warning per line of its Text.
 	Warning bool `json:"warning,omitempty"`
@@ -110,6 +115,44 @@ type Entry struct {
 	Approval  string `json:"approval,omitempty"`
 	DecidedBy string `json:"decided_by,omitempty"`
 	Rule      string `json:"rule,omitempty"`
+}
+
+// EntryAsk is who asks a question and what it asks for (acp.Question
+// From, Server, Confirm and Link): From is mcp or harness, Server the MCP
+// server's name where known, Kind confirm or link ("" for a choice) and
+// Host the host of a link.
+type EntryAsk struct {
+	From   string `json:"from,omitempty"`
+	Server string `json:"server,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Host   string `json:"host,omitempty"`
+}
+
+// Kinds of an EntryAsk.
+const (
+	AskConfirm = "confirm"
+	AskLink    = "link"
+)
+
+// askOf is the EntryAsk of a question, nil for an agent's own choice.
+func askOf(q *acp.Question) *EntryAsk {
+	if q == nil {
+		return nil
+	}
+	a := EntryAsk{}
+	if q.From == acp.QuestionFromMCP || q.From == acp.QuestionFromHarness {
+		a.From, a.Server = q.From, q.Server
+	}
+	switch {
+	case q.Link != nil:
+		a.Kind, a.Host = AskLink, q.Link.Host
+	case q.Confirm:
+		a.Kind = AskConfirm
+	}
+	if a == (EntryAsk{}) {
+		return nil
+	}
+	return &a
 }
 
 // DecidedByReviewer is Entry.DecidedBy of a decision the harness's own
@@ -501,6 +544,7 @@ func (b *TranscriptBuilder) addPermission(e eventlog.Envelope, kind string, r Re
 	b.addTool(e, kind, PermissionText(r.Index.Summary, r.Opened), r)
 	if r.Opened != nil {
 		b.Entries[len(b.Entries)-1].MCP = r.Opened.MCP
+		b.Entries[len(b.Entries)-1].Ask = askOf(r.Opened.Question)
 		if r.Opened.MCP != "" {
 			b.mcps[r.Opened.ID] = r.Opened.MCP
 		}

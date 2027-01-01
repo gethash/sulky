@@ -235,10 +235,10 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `1–9` | pick that option; in a multiple choice, toggle it | question |
 | `j/k ↑/↓` | move the cursor line over the options | question |
 | `space` | pick the option under the cursor; in a multiple choice, toggle it | question |
-| `o` | type your own answer or a note (the question's free text; ↩ or esc ends typing) | question |
+| `o` | type your own answer or a note (the question's free text; ↩ or esc ends typing); on a page to open: open it in the browser and answer | question |
 | `h/l ←/→` | the previous / next question, when the agent asks several | question |
-| `enter` | the next question; after the last, send the answers (a required question waits for its answer) | question |
-| `x` | skip the whole request: the agent hears you did not answer (OpenCode then ends its turn) | question |
+| `enter` | the next question; after the last, send the answers (a required question waits for its answer); on a confirmation: continue | question |
+| `x` | skip the whole request: the agent hears you did not answer (OpenCode then ends its turn); on a confirmation or a page: decline | question |
 | `esc/q` | close the form; the question stays open | question |
 
 ## Rewind (z)

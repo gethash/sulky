@@ -108,6 +108,9 @@ type OpenApproval struct {
 
 	parent     string // the tool call of the asking subagent's entry (Entry.Parent)
 	toolCallID string // the tool call it asks for
+	// askedIdle: a question asked while no turn ran (Claude's MCP OAuth
+	// link after session setup); no turn owns it, so no turn end closes it.
+	askedIdle bool
 }
 
 // State is the folded state of one session.
@@ -309,13 +312,17 @@ type State struct {
 	// Unanswered: other agent→client requests not yet answered (id key → raw id).
 	Unanswered map[string]json.RawMessage
 	// Declines: questions sulky cannot show (acp.ErrUnsupported), until
-	// the supervisor declines them (id key → raw id).
+	// the supervisor answers them cancel (id key → raw id).
 	Declines map[string]json.RawMessage `json:",omitempty"`
 	// afterTurn: a question that outlives its turn (acp.Question.AfterTurn)
 	// was answered with no turn open, so Codex' next threadStatus active
 	// starts a run of its own; codexRun: that run is open, until idle.
 	afterTurn, codexRun bool
-	msgLine             msgSummary
+	// links: accepted url elicitations whose page is not done yet, by
+	// elicitation id: who asked, for elicitation/complete's line; per
+	// process.
+	links   map[string]string
+	msgLine msgSummary
 	// cur is the frame being folded, while Fold runs: what the fold
 	// decodes of it is decoded once (toolLocations, contentText).
 	cur *Frame
@@ -892,6 +899,7 @@ func (s *State) newEpoch(ts int64, r *Result) {
 	s.Unanswered = map[string]json.RawMessage{}
 	s.Declines = map[string]json.RawMessage{}
 	s.afterTurn, s.codexRun = false, false
+	s.links = nil
 	s.msgLine = msgSummary{}
 	if s.TurnStartedAt != 0 {
 		s.TurnStartedAt = 0
@@ -1110,6 +1118,18 @@ func (s *State) foldAnswer(e eventlog.Envelope, key string, a *OpenApproval, m *
 		if words != "" {
 			summary = decision + ": " + words
 		}
+		if l := a.Question.Link; l != nil {
+			// the page is open in the person's browser until
+			// elicitation/complete says it is done (Claude's; Codex
+			// sends none)
+			summary += ", waiting for the page"
+			if l.ElicitationID != "" {
+				if s.links == nil {
+					s.links = map[string]string{}
+				}
+				s.links[l.ElicitationID] = cmp.Or(a.Question.Server, l.Host)
+			}
+		}
 		if a.Question.AfterTurn && s.promptID == "" && !s.selfRun {
 			s.afterTurn = true
 		}
@@ -1155,6 +1175,10 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 			if server, tool, args, ok := p.ToolCall.MCPTool(); ok {
 				a.MCP = server + "." + tool
 				a.Detail = mcpArgsDetail(args)
+			} else if server, message, ok := p.ToolCall.MCPQuestion(); ok {
+				// Codex' "Question from MCP server": say which server
+				// asks what, as an MCP call's title names its server.
+				a.Title, a.Detail = server+": "+oneLine(message, 200), ""
 			}
 			if tools, _ := CodeModeTools(p.ToolCall); len(tools) > 0 && (a.Title == "" || a.Title == CodeModeTool) {
 				// OpenCode names only its Code Mode wrapper: name the tools.
@@ -1217,6 +1241,10 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 			s.foldWithdrawn(e, m, r)
 			return
 		}
+		if m.Method == acp.MethodElicitationComplete {
+			s.foldLinkDone(m, r)
+			return
+		}
 		if m.Method == acp.MethodSessionUpdate {
 			s.foldUpdate(e, m, r)
 			return
@@ -1232,7 +1260,8 @@ func (s *State) foldIn(e eventlog.Envelope, m *acp.Message, r *Result) {
 // foldQuestion folds elicitation/create: a question the person answers
 // like a permission request. It opens no run of its own: a question comes
 // within a turn (Codex' async ones outlive it). One sulky cannot show
-// waits in Declines for the supervisor's decline.
+// waits in Declines for the supervisor's cancel, and the transcript says
+// who asked for what.
 func (s *State) foldQuestion(e eventlog.Envelope, m *acp.Message, r *Result) {
 	var p acp.ElicitationParams
 	_ = json.Unmarshal(m.Params, &p)
@@ -1240,8 +1269,12 @@ func (s *State) foldQuestion(e eventlog.Envelope, m *acp.Message, r *Result) {
 	if err != nil {
 		s.Declines[m.IDKey()] = m.ID
 		r.Declined = true
-		r.Index = IndexEntry{Method: m.Method, Kind: KindSystem, Summary: "a question sulky cannot show was declined: " + oneLine(p.Message, 160)}
+		r.Index = IndexEntry{Method: m.Method, Kind: KindSystem,
+			Summary: s.asker(p) + " asked for something sulky cannot show (" + acp.UnsupportedReason(err) + "): " + oneLine(p.Message, 160)}
 		return
+	}
+	if q.From == acp.QuestionFromMCP && q.Server == "" {
+		q.Server = s.openMCPServer()
 	}
 	sub := s.fromChild(p.SessionID, e, r)
 	a := &OpenApproval{
@@ -1254,6 +1287,7 @@ func (s *State) foldQuestion(e eventlog.Envelope, m *acp.Message, r *Result) {
 		Title:      oneLine(q.Text(), 200),
 		Question:   q,
 		toolCallID: p.ToolCallID,
+		askedIdle:  s.promptID == "" && !s.selfRun,
 	}
 	if sub != nil {
 		r.Subagent, r.Parent = sub.ID, sub.Spawn
@@ -1270,6 +1304,55 @@ func (s *State) foldQuestion(e eventlog.Envelope, m *acp.Message, r *Result) {
 	r.Index = IndexEntry{Method: m.Method, Kind: KindPermission, Summary: a.Title}
 	s.setSummary("⏸ "+a.Title, r)
 	s.setStatus(NeedsApproval, e.TS, r)
+}
+
+// asker names who asks with a request sulky cannot show, for the
+// transcript: the MCP server (or "an MCP server"), the harness or the
+// agent.
+func (s *State) asker(p acp.ElicitationParams) string {
+	switch p.From() {
+	case acp.QuestionFromMCP:
+		return cmp.Or(p.MetaServer(), s.openMCPServer(), "an MCP server")
+	case acp.QuestionFromHarness:
+		return "the harness"
+	}
+	return "the agent"
+}
+
+// openMCPServer is the MCP server whose tools the open tool calls run,
+// when they all run one server's: the adapters forward an MCP server's
+// elicitation without its name while the tool call that made the server
+// ask is still open (docs/spikes/*.md "MCP servers' elicitations"). ""
+// when no MCP call is open or calls of several servers are.
+func (s *State) openMCPServer() string {
+	server := ""
+	for _, t := range s.toolInfo {
+		name := t.MCPServer()
+		if name == "" {
+			continue
+		}
+		if server != "" && name != server {
+			return ""
+		}
+		server = name
+	}
+	return server
+}
+
+// foldLinkDone folds elicitation/complete: the page of an accepted url
+// elicitation is done (a sign-in finished).
+func (s *State) foldLinkDone(m *acp.Message, r *Result) {
+	r.Index = IndexEntry{Method: m.Method, Kind: KindInfo}
+	var p acp.ElicitationCompleteParams
+	if json.Unmarshal(m.Params, &p) != nil {
+		return
+	}
+	who, ok := s.links[p.ElicitationID]
+	if !ok {
+		return
+	}
+	delete(s.links, p.ElicitationID)
+	r.Index = IndexEntry{Method: m.Method, Kind: KindSystem, Summary: who + ": the page is done"}
 }
 
 // foldWithdrawn folds $/cancel_request from the agent: a question it no
@@ -1386,7 +1469,7 @@ func (s *State) foldResponse(e eventlog.Envelope, method, key string, m *acp.Mes
 			// outlive the turn that started them; a failed or cancelled
 			// turn takes everything along.
 			outlives := a.Subagent != "" || (a.Question != nil && a.Question.AfterTurn)
-			if outlives && m.Error == nil && res.StopReason != acp.StopCancelled {
+			if a.askedIdle || outlives && m.Error == nil && res.StopReason != acp.StopCancelled {
 				continue
 			}
 			s.closeApproval(k, "cancelled", r)

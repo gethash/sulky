@@ -194,7 +194,7 @@ enum Ask {
         }
         let open = entry.approvals.filter(\.isOpen)
         if let a = open.first {
-            return (StateStyle.askLabel(state: SessionState.needsApproval, toolKind: a.toolKind), approvalDetail(a))
+            return (StateStyle.askLabel(state: SessionState.needsApproval, toolKind: a.toolKind, question: a.question), approvalDetail(a, harness: entry.harness))
         }
         let label = StateStyle(entry.state).ask
         if entry.state == SessionState.setupFailed, entry.lastErrorMessage?.id == "start_failed" {
@@ -222,13 +222,15 @@ enum Ask {
     }
 
     /// “run `npm test -- --watch=false`”; a subagent's: “subagent: run …”.
-    static func approvalDetail(_ a: Approval) -> AskDetail {
+    static func approvalDetail(_ a: Approval, harness: String = "") -> AskDetail {
         let subject = stripGlyph(a.detail.isEmpty ? a.title : a.detail)
         let sub = a.subagent.isEmpty ? "" : String(localized: "subagent: ", comment: "Before a subagent's approval in a row")
         // An MCP call is words, never a command or its JSON.
         if let call = a.mcpCall { return AskDetail(sub + call.words) }
-        // A question: what it asks; several say how many (board 318).
-        if a.isQuestion, let q = a.question { return AskDetail(sub + Self.questionSummary(q)) }
+        // A question: what it asks; several say how many (board 318). One
+        // an MCP server or the harness puts up names who asks first, and a
+        // confirmation or a page says its message or its host (board 319).
+        if a.isQuestion, let q = a.question { return AskDetail(sub + Self.questionAsk(q, harness: harness)) }
         // Approve plan says what approving does (board 408); the plan's
         // name is the daemon's English detail, and Read Plan shows it.
         if a.toolKind == "switch_mode" {
@@ -242,6 +244,15 @@ enum Ask {
             return AskDetail(prefix: sub + (a.detail.isEmpty ? "" : verb), code: a.detail.isEmpty ? stripGlyph(a.title) : a.detail)
         }
         return AskDetail(sub + subject)
+    }
+
+    /// What a question says in a row: its summary, “linear: …” when an MCP
+    /// server or the harness asks, the message of a confirmation, the host of
+    /// a page to open (board 319).
+    static func questionAsk(_ q: Question, harness: String = "") -> String {
+        let asker = QuestionAsker(q)
+        let text = asker.kind == .choose ? questionSummary(q) : asker.subject(question: q.text)
+        return asker.attributing(text, harness: harness)
     }
 
     /// “3 questions · Which regions first?”, or the question alone.

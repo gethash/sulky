@@ -288,6 +288,7 @@ struct TranscriptView: View {
                 .environment(\.turnFolds, model.session.turnFolds)
                 .environment(\.waitingRequests, Set(model.session.openApprovals.map(\.requestSeq)))
                 .environment(\.questionTexts, model.session.questionTexts)
+                .environment(\.questionLines, model.session.questionLines)
                 .environment(\.openSubagent, EnvironmentAction(id: ObjectIdentifier(model)) { model.focusSubagent($0) })
                 .environment(\.subagentInLane, model.lanes.open)
                 .environment(\.subagentHeadFocus, EnvironmentAction(id: ObjectIdentifier(model)) { model.headFocused($0.id, $0.focused) })

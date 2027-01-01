@@ -34,7 +34,7 @@ struct CardReply: View {
     /// The options a click answers at once: one single-choice question of at
     /// most three options, none required to take a note.
     static func quickOptions(_ a: Approval) -> [QuestionOption] {
-        guard let q = a.question, q.fields.count == 1, let f = q.fields.first, f.kind == QuestionDraft.Kind.choice,
+        guard let q = a.question, q.fields.count == 1, !QuestionDraft(q).isSynthetic, let f = q.fields.first, f.kind == QuestionDraft.Kind.choice,
               (1...3).contains(f.options.count) else { return [] }
         return f.options
     }
@@ -46,6 +46,13 @@ struct CardReply: View {
         var d = QuestionDraft(q.question ?? Question())
         guard d.pick(i) else { return }
         await model.answer(q, draft: d)
+    }
+
+    /// Continue on a confirmation.
+    @discardableResult
+    static func confirm(_ model: AppModel, _ q: Approval) async -> Bool {
+        guard q.question?.confirm == true else { return false }
+        return await model.confirmOrOpen(q)
     }
 
     /// Deny or Allow Once on the card's open approval.
@@ -88,6 +95,31 @@ struct CardReply: View {
                         .buttonStyle(.borderedProminent)
                         .help(Text("Allow Once", comment: "Card"))
                         .accessibilityIdentifier("card.allow")
+                    }
+                }
+            } else if let q = Self.question(row), selected, let asker = q.question.map(QuestionAsker.init), asker.kind != .choose {
+                // A confirmation answers here: Continue and Decline. A page
+                // to open only opens the workspace on its card, where the
+                // host and the URL are to be read before the click (board 319).
+                HStack(spacing: 6) {
+                    snooze
+                    Spacer(minLength: 0)
+                    if asker.kind == .confirm {
+                        Button { Task { await model.skip(q) } } label: {
+                            labelled(Text("Decline", comment: "Question card: turn down a confirmation or a page to open"), key: "x")
+                        }
+                        .accessibilityIdentifier("card.decline")
+                        Button { Task { await Self.confirm(model, q) } } label: {
+                            labelled(Text("Continue", comment: "Question card: go on with what the MCP server or the harness asked"), key: "↩")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("card.continue")
+                    } else {
+                        Button { model.openQuestion(ref: row.ref) } label: {
+                            labelled(Text("Open…", comment: "Board card and peek: open the workspace on the page an MCP server asks you to open"), key: "↩")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("card.openPage")
                     }
                 }
             } else if let q = Self.question(row), selected {

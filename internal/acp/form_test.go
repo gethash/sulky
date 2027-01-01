@@ -16,7 +16,7 @@ var formFixtures = map[string]string{
 	     {"const":"Red","title":"Red","description":"Make the button red.","_meta":{"_claude/askUserQuestionOption":{"preview":"<button red>"}}},
 	     {"const":"Green","title":"Green","description":"Make the button green."}]},
 	   "question_0_custom":{"type":"string","title":"Other","description":"Type your own answer, or add a note to the option you chose above (optional)."}}}}`,
-	"claude-two": `{"mode":"form","message":"Please answer the following questions.",
+	"claude-two": `{"mode":"form","toolCallId":"toolu_2","message":"Please answer the following questions.",
 	 "requestedSchema":{"type":"object","properties":{
 	   "question_0":{"type":"string","title":"Colour","description":"Which colour?","oneOf":[{"const":"Red","title":"Red"}]},
 	   "question_0_custom":{"type":"string","title":"Other"},
@@ -84,7 +84,9 @@ func TestParseQuestion(t *testing.T) {
 			Other:   &QuestionOther{ID: "q1_other", Label: "Other"}}}},
 	}
 	for name, want := range cases {
-		if got := parseFixture(t, name); !reflect.DeepEqual(*got, want) {
+		got := parseFixture(t, name)
+		got.From = "" // TestQuestionFrom
+		if !reflect.DeepEqual(*got, want) {
 			g, _ := json.MarshalIndent(got, "", " ")
 			t.Errorf("%s:\n%s", name, g)
 		}
@@ -122,13 +124,14 @@ func TestParseQuestionOtherShapes(t *testing.T) {
 	}
 
 	for name, raw := range map[string]ElicitationParams{
-		"url":     {Mode: "url", URL: "https://example.com"},
-		"nested":  {RequestedSchema: json.RawMessage(`{"properties":{"a":{"type":"object"}}}`)},
-		"numbers": {RequestedSchema: json.RawMessage(`{"properties":{"a":{"type":"string","enum":[1,2]}}}`)},
-		"empty":   {RequestedSchema: json.RawMessage(`{"type":"object","properties":{}}`)},
-		"notype":  {RequestedSchema: json.RawMessage(`{"properties":{"a":{"title":"A"}}}`)},
-		"array":   {RequestedSchema: json.RawMessage(`{"properties":{"a":{"type":"array","items":{"type":"string"}}}}`)},
-		"broken":  {RequestedSchema: json.RawMessage(`[1]`)},
+		"http url": {Mode: "url", URL: "http://example.com"},
+		"mode":     {Mode: "other"},
+		"nested":   {RequestedSchema: json.RawMessage(`{"properties":{"a":{"type":"object"}}}`)},
+		"numbers":  {RequestedSchema: json.RawMessage(`{"properties":{"a":{"type":"string","enum":[1,2]}}}`)},
+		"empty":    {RequestedSchema: json.RawMessage(`{"type":"object","properties":{}}`)},
+		"notype":   {RequestedSchema: json.RawMessage(`{"properties":{"a":{"title":"A"}}}`)},
+		"array":    {RequestedSchema: json.RawMessage(`{"properties":{"a":{"type":"array","items":{"type":"string"}}}}`)},
+		"broken":   {RequestedSchema: json.RawMessage(`[1]`)},
 	} {
 		if _, err := ParseQuestion(raw); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%s: err %v, want ErrUnsupported", name, err)
@@ -203,4 +206,176 @@ func FuzzParseQuestion(f *testing.F) {
 		}
 		_ = q.AnswerText(map[string]any{q.Fields[0].ID: "x"})
 	})
+}
+
+// Who asks, by the request's shape (docs/spikes/*.md "MCP servers'
+// elicitations"): the probes' MCP forms come without a toolCallId, the
+// agents' own questions with one (Codex' async one with _meta.codex),
+// Claude Code's confirm dialogs under confirm_<uuid>.
+func TestQuestionFrom(t *testing.T) {
+	for name, want := range map[string]string{
+		"claude": QuestionFromAgent, "claude-two": QuestionFromAgent, "codex": QuestionFromAgent,
+		"codex-async": QuestionFromAgent, "opencode": QuestionFromAgent, "antigravity": QuestionFromAgent,
+	} {
+		if q := parseFixture(t, name); q.From != want || q.Server != "" {
+			t.Errorf("%s: from %q server %q, want %q", name, q.From, q.Server, want)
+		}
+	}
+	flat := json.RawMessage(`{"type":"object","properties":{"region":{"type":"string","oneOf":[{"const":"eu","title":"Europe"}]}}}`)
+	for _, c := range []struct {
+		name         string
+		p            ElicitationParams
+		from, server string
+	}{
+		{"claude mcp", ElicitationParams{Mode: "form", Message: "m", RequestedSchema: flat}, QuestionFromMCP, ""},
+		{"codex mcp", ElicitationParams{Mode: "form", Message: "m", RequestedSchema: flat, Meta: json.RawMessage(`null`)}, QuestionFromMCP, ""},
+		{"display name", ElicitationParams{Message: "m", RequestedSchema: flat,
+			Meta: json.RawMessage(`{"anthropic/permissionDisplay":{"displayName":" Linear ","title":"t"}}`)}, QuestionFromMCP, "Linear"},
+		{"confirm", ElicitationParams{ToolCallID: "confirm_0b1c", RequestedSchema: flat}, QuestionFromHarness, ""},
+		{"refusal fallback", ElicitationParams{Message: "Opus declined this request. Retry with Sonnet?",
+			RequestedSchema: json.RawMessage(`{"type":"object","properties":{"choice":{"type":"string","oneOf":[
+			  {"const":"retry_fallback","title":"Retry with Sonnet"},{"const":"cancelled","title":"Keep the refusal"}]}}}`)}, QuestionFromHarness, ""},
+		{"agent display name ignored", ElicitationParams{ToolCallID: "toolu_1", RequestedSchema: flat,
+			Meta: json.RawMessage(`{"anthropic/permissionDisplay":{"displayName":"Linear"}}`)}, QuestionFromAgent, ""},
+	} {
+		q, err := ParseQuestion(c.p)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if q.From != c.from || q.Server != c.server {
+			t.Errorf("%s: from %q server %q, want %q %q", c.name, q.From, q.Server, c.from, c.server)
+		}
+	}
+}
+
+// An MCP server's message heads its form; its fields ask for values.
+func TestQuestionMCPMessage(t *testing.T) {
+	q, err := ParseQuestion(ElicitationParams{Mode: "form", Message: " mcpecho needs a region. ",
+		RequestedSchema: json.RawMessage(`{"type":"object","properties":{"region":{"type":"string","title":"Region","oneOf":[{"const":"eu","title":"Europe"}]}}}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Message != "mcpecho needs a region." || q.Text() != "mcpecho needs a region." || q.Fields[0].Question != "Region" {
+		t.Errorf("message %q text %q field %+v", q.Message, q.Text(), q.Fields[0])
+	}
+	if q = parseFixture(t, "claude"); q.Message != "" || q.Text() != "Which colour should the button be?" {
+		t.Errorf("agent question: message %q text %q", q.Message, q.Text())
+	}
+}
+
+// A form with no fields asks to go on (an MCP server's confirmation): one
+// Continue choice for clients that know no confirmations, stripped from
+// the answer; without a message it asks nothing sulky could show.
+func TestQuestionConfirmation(t *testing.T) {
+	empty := json.RawMessage(`{"type":"object","properties":{}}`)
+	q, err := ParseQuestion(ElicitationParams{Mode: "form", Message: "mcpecho is about to do something. Continue?", RequestedSchema: empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !q.Confirmation() || q.From != QuestionFromMCP || q.Text() != "mcpecho is about to do something. Continue?" ||
+		len(q.Fields) != 1 || q.Fields[0].ID != ConfirmField || len(q.Fields[0].Options) != 1 {
+		t.Errorf("confirmation: %+v", q)
+	}
+	for _, content := range []map[string]any{{}, nil, {ConfirmField: ConfirmField}} {
+		if got, err := q.ValidateAnswer(content); err != nil || len(got) != 0 {
+			t.Errorf("accept %v: %v %v", content, got, err)
+		}
+	}
+	if _, err := q.ValidateAnswer(map[string]any{"x": "y"}); err == nil {
+		t.Error("an answer to a field the confirmation has not")
+	}
+	if got := q.AnswerText(nil); got != "continue" {
+		t.Errorf("answer text %q", got)
+	}
+	if _, err := ParseQuestion(ElicitationParams{Mode: "form", Message: " ", RequestedSchema: empty}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("no message: %v", err)
+	}
+	if parseFixture(t, "claude").Confirmation() {
+		t.Error("a question with choices read as a confirmation")
+	}
+}
+
+// UnsupportedReason says why without the sentinel's words.
+func TestUnsupportedReason(t *testing.T) {
+	_, err := ParseQuestion(ElicitationParams{RequestedSchema: json.RawMessage(`{"properties":{"address":{"type":"object"}}}`)})
+	if got := UnsupportedReason(err); got != "field address: type object" {
+		t.Errorf("reason %q", got)
+	}
+	_, err = ParseQuestion(ElicitationParams{Mode: "url", URL: "ftp://example.com"})
+	if got := UnsupportedReason(err); got != "link of scheme ftp" {
+		t.Errorf("reason %q", got)
+	}
+}
+
+// A page to open: https, or http to this machine; no user name, an ASCII
+// host; one choice for clients that know no links, stripped from the
+// answer.
+func TestQuestionLinkParse(t *testing.T) {
+	q, err := ParseQuestion(ElicitationParams{Mode: "url", Message: "Sign in to mcpecho to continue.",
+		URL: "https://Example.com/mcpecho/login?state=1", ElicitationID: "e1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := q.Link; l == nil || l.Host != "example.com" || l.URL != "https://Example.com/mcpecho/login?state=1" || l.ElicitationID != "e1" ||
+		q.From != QuestionFromMCP || q.Text() != "Sign in to mcpecho to continue." || len(q.Fields) != 1 || q.Fields[0].ID != LinkField {
+		t.Fatalf("link: %+v %+v", q, q.Link)
+	}
+	if got, err := q.ValidateAnswer(map[string]any{LinkField: LinkField}); err != nil || len(got) != 0 {
+		t.Errorf("accept: %v %v", got, err)
+	}
+	if got := q.AnswerText(nil); got != "opened example.com" {
+		t.Errorf("answer text %q", got)
+	}
+	for _, raw := range []string{"http://localhost:8123/callback", "http://127.0.0.1:9/x", "http://[::1]:9/x", "https://xn--80ak6aa92e.com/"} {
+		if _, err := ParseQuestion(ElicitationParams{Mode: "url", URL: raw}); err != nil {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	for raw, reason := range map[string]string{
+		"http://example.com/login":          "link of scheme http",
+		"javascript:alert(1)":               "link without a host",
+		"file:///etc/passwd":                "link without a host",
+		"https://user:pw@example.com/":      "link with a user name",
+		"https://exаmple.com/":              "link host not in ASCII",
+		"":                                  "link without a host",
+		"http://localhost.example.com/path": "link of scheme http",
+	} {
+		_, err := ParseQuestion(ElicitationParams{Mode: "url", URL: raw})
+		if !errors.Is(err, ErrUnsupported) || UnsupportedReason(err) != reason {
+			t.Errorf("%q: %v, want %q", raw, err, reason)
+		}
+	}
+	// Claude's MCP OAuth names its server only in the message.
+	q, _ = ParseQuestion(ElicitationParams{Mode: "url", Message: "Authenticate with MCP server linear", URL: "https://mcp.linear.app/authorize", ElicitationID: "mcp-oauth-1"})
+	if q.Server != "linear" {
+		t.Errorf("oauth server %q", q.Server)
+	}
+	q, _ = ParseQuestion(ElicitationParams{Mode: "url", Message: "Authenticate with MCP server linear", URL: "https://mcp.linear.app/authorize", ElicitationID: "other"})
+	if q.Server != "" {
+		t.Errorf("server read from another id's message: %q", q.Server)
+	}
+}
+
+// Asker words who asks for a client: the MCP server, "an MCP server"
+// without a name, the harness by its name, "" for the agent.
+func TestQuestionAsker(t *testing.T) {
+	for _, c := range []struct {
+		q       *Question
+		harness string
+		want    string
+	}{
+		{&Question{From: QuestionFromMCP, Server: "linear"}, "claude", "linear"},
+		{&Question{From: QuestionFromMCP}, "claude", "an MCP server"},
+		{&Question{From: QuestionFromHarness}, "claude", "Claude Code"},
+		{&Question{From: QuestionFromHarness}, "codex", "Codex"},
+		{&Question{From: QuestionFromHarness}, "custom", "custom"},
+		{&Question{From: QuestionFromHarness}, "", "the harness"},
+		{&Question{From: QuestionFromAgent}, "claude", ""},
+		{&Question{}, "claude", ""}, // an older daemon's log
+		{nil, "claude", ""},
+	} {
+		if got := c.q.Asker(c.harness); got != c.want {
+			t.Errorf("%+v asked in %q: %q, want %q", c.q, c.harness, got, c.want)
+		}
+	}
 }

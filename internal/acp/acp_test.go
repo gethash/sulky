@@ -251,3 +251,43 @@ func TestMCPToolClaude(t *testing.T) {
 		}
 	}
 }
+
+// MCPServer also names the server of Claude's tool_call frames, which
+// carry no mcpServer: their title says it, checked against the name.
+func TestMCPServer(t *testing.T) {
+	claude := func(name, title string) ToolCallInfo {
+		return ToolCallInfo{Title: title, Meta: json.RawMessage(`{"claudeCode":{"toolName":"` + name + `"}}`)}
+	}
+	for _, c := range []struct {
+		name string
+		tc   ToolCallInfo
+		want string
+	}{
+		{"claude stream", claude("mcp__echo__ask", "echo: ask"), "echo"},
+		{"claude stream, normalised", claude("mcp__claude_ai_Slack__send", "claude.ai Slack: send"), "claude.ai Slack"},
+		{"claude stream, __ in the name", claude("mcp__a__b__c", "a__b: c"), "a__b"},
+		{"title of another tool", claude("mcp__echo__ask", "echo: whoami"), ""},
+		{"no title", claude("mcp__echo__ask", ""), ""},
+		{"not an MCP tool", claude("Bash", "echo: ask"), ""},
+		{"claude permission", ToolCallInfo{Name: "mcp__my_tools__echo", Meta: json.RawMessage(`{"claudeCode":{"mcpServer":{"name":"my tools"}}}`)}, "my tools"},
+		{"codex", ToolCallInfo{Title: "echo: ask", RawInput: json.RawMessage(`{"server":"echo","tool":"ask","arguments":{}}`),
+			Meta: json.RawMessage(`{"is_mcp_tool_call":true}`)}, "echo"},
+		{"antigravity", ToolCallInfo{Name: AntigravityMCPToolName, RawInput: json.RawMessage(`{"ServerName":"echo","ToolName":"ask"}`)}, "echo"},
+	} {
+		if got := c.tc.MCPServer(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// MCPQuestion reads Codex' permission request for a message-only MCP
+// form (docs/spikes/codex.md "MCP servers' elicitations").
+func TestMCPQuestion(t *testing.T) {
+	server, msg, ok := ToolCallInfo{RawInput: json.RawMessage(`{"serverName":"echo","description":"Continue?","schema":{"type":"object","properties":{}}}`)}.MCPQuestion()
+	if !ok || server != "echo" || msg != "Continue?" {
+		t.Errorf("%q %q %v", server, msg, ok)
+	}
+	if _, _, ok := (ToolCallInfo{RawInput: json.RawMessage(`{"command":"ls"}`)}).MCPQuestion(); ok {
+		t.Error("a command read as an MCP question")
+	}
+}

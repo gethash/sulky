@@ -1141,7 +1141,7 @@ func TestCompactionOfEveryHarness(t *testing.T) {
 func TestQuestionLifecycle(t *testing.T) {
 	const form = `"requestedSchema":{"type":"object","properties":{"q1":{"type":"string","title":"Which colour?","oneOf":[{"const":"1","title":"red"},{"const":"2","title":"green"}]}}}`
 	prompt := step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"ask"}]}}`}
-	ask := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","message":"The agent has a question.",` + form + `}}`}
+	ask := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","toolCallId":"call_1","message":"The agent has a question.",` + form + `}}`}
 	s, rs := run(t, append(append([]step{}, handshake...), prompt, ask,
 		step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"accept","content":{"q1":"2"}}}`},
 		step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"end_turn"}}`},
@@ -1172,19 +1172,20 @@ func TestQuestionLifecycle(t *testing.T) {
 		t.Fatalf("withdrawn: %+v status %s", r.Closed, s.Status)
 	}
 
-	// A url form is for the supervisor to decline.
+	// A link sulky will not show (plain http to another host) is for the
+	// supervisor to cancel.
 	s, rs = run(t, append(append([]step{}, handshake...), prompt,
-		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","url":"https://example.com","message":"Sign in"}}`},
+		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","url":"http://example.com","message":"Sign in"}}`},
 	))
 	if r := rs[len(rs)-1]; !r.Declined || r.Opened != nil || len(s.Declines) != 1 || s.Status != Running {
-		t.Fatalf("url form: %+v, declines %v, status %s", r, s.Declines, s.Status)
+		t.Fatalf("http link: %+v, declines %v, status %s", r, s.Declines, s.Status)
 	}
 	s, _ = run(t, append(append([]step{}, handshake...), prompt,
-		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","url":"https://example.com","message":"Sign in"}}`},
-		step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"decline"}}`},
+		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","url":"http://example.com","message":"Sign in"}}`},
+		step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"cancel"}}`},
 	))
 	if len(s.Declines) != 0 {
-		t.Fatalf("declined url form still waits: %v", s.Declines)
+		t.Fatalf("cancelled link still waits: %v", s.Declines)
 	}
 
 	// Codex' async question.
@@ -1215,5 +1216,130 @@ func TestQuestionLifecycle(t *testing.T) {
 	s, _ = run(t, append(append([]step{}, handshake...), status("active")))
 	if s.Busy() || s.Status != AwaitingInput {
 		t.Fatalf("threadStatus without an answer: %s busy %v", s.Status, s.Busy())
+	}
+}
+
+// An MCP server's elicitation comes without its server's name while the
+// tool call that made it ask is open (docs/spikes/*.md "MCP servers'
+// elicitations"): the fold names the server when the open MCP calls all
+// run one server's tools.
+func TestQuestionFromMCPServer(t *testing.T) {
+	prompt := step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"ask"}]}}`}
+	claudeCall := func(id, server, tool string) step {
+		return step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"tool_call","toolCallId":"` + id +
+			`","name":"mcp__` + server + `__` + tool + `","title":"` + server + `: ` + tool + `","kind":"other","status":"pending","_meta":{"claudeCode":{"toolName":"mcp__` + server + `__` + tool + `"}}}}}`}
+	}
+	codexCall := step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"tool_call","toolCallId":"exec-1","kind":"execute","title":"echo: ask","status":"in_progress","rawInput":{"server":"echo","tool":"ask","arguments":{}},"_meta":{"is_mcp_tool_call":true}}}}`}
+	done := func(id string) step {
+		return step{"in", `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-1","update":{"sessionUpdate":"tool_call_update","toolCallId":"` + id + `","status":"completed"}}}`}
+	}
+	ask := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","message":"mcpecho needs a region.","requestedSchema":{"type":"object","properties":{"region":{"type":"string","oneOf":[{"const":"eu","title":"Europe"}]}}}}}`}
+	for _, c := range []struct {
+		name   string
+		before []step
+		server string
+	}{
+		{"claude call open", []step{claudeCall("toolu_1", "echo", "ask")}, "echo"},
+		{"codex call open", []step{codexCall}, "echo"},
+		{"two calls of one server", []step{claudeCall("toolu_1", "echo", "ask"), claudeCall("toolu_2", "echo", "whoami")}, "echo"},
+		{"calls of two servers", []step{claudeCall("toolu_1", "echo", "ask"), claudeCall("toolu_2", "other", "ask")}, ""},
+		{"the call ended", []step{claudeCall("toolu_1", "echo", "ask"), done("toolu_1")}, ""},
+		{"no MCP call", nil, ""},
+	} {
+		steps := append(append(append([]step{}, handshake...), prompt), c.before...)
+		_, rs := run(t, append(steps, ask))
+		a := rs[len(rs)-1].Opened
+		if a == nil || a.Question == nil || a.Question.From != acp.QuestionFromMCP || a.Question.Server != c.server {
+			t.Errorf("%s: %+v", c.name, a)
+			continue
+		}
+	}
+
+	// A form sulky cannot show: the transcript names the server and why.
+	nested := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","message":"mcpecho needs an address.","requestedSchema":{"type":"object","properties":{"address":{"type":"object"}}}}}`}
+	for _, c := range []struct {
+		name   string
+		before []step
+		want   string
+	}{
+		{"server known", []step{claudeCall("toolu_1", "echo", "ask")}, "echo asked for something sulky cannot show (field address: type object): mcpecho needs an address."},
+		{"server unknown", nil, "an MCP server asked for something sulky cannot show (field address: type object): mcpecho needs an address."},
+	} {
+		steps := append(append(append([]step{}, handshake...), prompt), c.before...)
+		s, rs := run(t, append(steps, nested))
+		r := rs[len(rs)-1]
+		if !r.Declined || r.Opened != nil || len(s.Declines) != 1 || r.Index.Kind != KindSystem || r.Index.Summary != c.want {
+			t.Errorf("%s: %+v", c.name, r.Index)
+		}
+	}
+
+	// A form with no fields is a confirmation to answer.
+	_, rs := run(t, append(append([]step{}, handshake...), prompt, claudeCall("toolu_1", "echo", "ask"),
+		step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"form","sessionId":"acp-1","message":"Continue?","requestedSchema":{"type":"object","properties":{}}}}`}))
+	if a := rs[len(rs)-1].Opened; a == nil || !a.Question.Confirmation() || a.Question.Server != "echo" || a.Title != "Continue?" {
+		t.Errorf("confirmation: %+v", a)
+	}
+
+	// Codex asks a message-only form through a permission request that
+	// names the server.
+	_, rs = run(t, append(append([]step{}, handshake...), prompt, codexCall,
+		step{"in", `{"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"elicitation:t:echo:1","kind":"other","status":"pending","title":"Question from MCP server",
+		  "rawInput":{"serverName":"echo","description":"mcpecho is about to do something. Continue?","schema":{"type":"object","properties":{}}}},
+		  "options":[{"optionId":"accept","name":"Allow","kind":"allow_once"},{"optionId":"decline","name":"Deny","kind":"reject_once"},{"optionId":"cancel","name":"Cancel","kind":"reject_once"}]}}`},
+	))
+	if a := rs[len(rs)-1].Opened; a == nil || a.Title != "echo: mcpecho is about to do something. Continue?" || a.Detail != "" || a.MCP != "" {
+		t.Errorf("codex MCP question: %+v", a)
+	}
+}
+
+// A page to open (mode url) is a question: accepted once the person
+// opened it, then the transcript waits for the page until
+// elicitation/complete. One asked while no turn runs (Claude's MCP OAuth
+// after session setup) outlives any turn.
+func TestQuestionLink(t *testing.T) {
+	prompt := step{"out", `{"jsonrpc":"2.0","id":"b-3","method":"session/prompt","params":{"sessionId":"acp-1","prompt":[{"type":"text","text":"ask"}]}}`}
+	endTurn := func(reason string) step {
+		return step{"in", `{"jsonrpc":"2.0","id":"b-3","result":{"stopReason":"` + reason + `"}}`}
+	}
+	link := step{"in", `{"jsonrpc":"2.0","id":0,"method":"elicitation/create","params":{"mode":"url","sessionId":"acp-1","message":"Sign in to mcpecho to continue.","url":"https://example.com/mcpecho/login","elicitationId":"e1"}}`}
+	accept := step{"out", `{"jsonrpc":"2.0","id":0,"result":{"action":"accept"}}`}
+	done := step{"in", `{"jsonrpc":"2.0","method":"elicitation/complete","params":{"elicitationId":"e1"}}`}
+
+	s, rs := run(t, append(append([]step{}, handshake...), prompt, link, accept, done, endTurn("end_turn")))
+	n := len(handshake)
+	a := rs[n+1].Opened
+	if a == nil || a.Question.Link == nil || a.Question.Link.Host != "example.com" || a.Question.Link.ElicitationID != "e1" ||
+		a.Title != "Sign in to mcpecho to continue." {
+		t.Fatalf("link: %+v", a)
+	}
+	if got := rs[n+2].Index.Summary; got != "answered: opened example.com, waiting for the page" {
+		t.Errorf("accepted: %q", got)
+	}
+	if got := rs[n+3].Index; got.Kind != KindSystem || got.Summary != "example.com: the page is done" {
+		t.Errorf("done: %+v", got)
+	}
+	if s.Status != AwaitingInput || len(s.links) != 0 {
+		t.Errorf("after: %s links %v", s.Status, s.links)
+	}
+	// elicitation/complete of no accepted link says nothing
+	_, rs = run(t, append(append([]step{}, handshake...), prompt, done))
+	if got := rs[len(rs)-1].Index; got.Kind != KindInfo {
+		t.Errorf("unknown complete: %+v", got)
+	}
+
+	// Claude's MCP OAuth, asked after setup with no turn running, stays
+	// open across a cancelled turn.
+	oauth := step{"in", `{"jsonrpc":"2.0","id":5,"method":"elicitation/create","params":{"mode":"url","sessionId":"acp-1","message":"Authenticate with MCP server linear","url":"https://mcp.linear.app/authorize?x=1","elicitationId":"mcp-oauth-1"}}`}
+	s, rs = run(t, append(append([]step{}, handshake...), oauth, prompt, endTurn("cancelled")))
+	if a := rs[n].Opened; a == nil || a.Question.Server != "linear" || a.Question.From != acp.QuestionFromMCP {
+		t.Fatalf("oauth: %+v", rs[n].Opened)
+	}
+	if len(s.Approvals) != 1 || s.Status != NeedsApproval {
+		t.Errorf("oauth link after a cancelled turn: %v %s", s.Approvals, s.Status)
+	}
+	// a link asked within a turn goes with a cancelled turn
+	s, _ = run(t, append(append([]step{}, handshake...), prompt, link, endTurn("cancelled")))
+	if len(s.Approvals) != 0 {
+		t.Errorf("link of a cancelled turn still open: %v", s.Approvals)
 	}
 }

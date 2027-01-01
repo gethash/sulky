@@ -53,7 +53,12 @@ public struct QuestionDraft: Equatable, Sendable {
         return f.options.map { Row(value: $0.value, label: $0.label, description: $0.description, preview: $0.preview) }
     }
 
-    public var rows: [Row] { Self.rows(field) }
+    /// A confirmation or a link: its one field only stands in for an answer
+    /// the card gives with a button (board 319), so it has no rows, no pick
+    /// and nothing required.
+    public var isSynthetic: Bool { question.confirm || question.link != nil }
+
+    public var rows: [Row] { isSynthetic ? [] : Self.rows(field) }
 
     /// Picks row `index` (0-based) of the shown question; in a multiple
     /// choice it toggles it. False when there is no such row.
@@ -115,7 +120,7 @@ public struct QuestionDraft: Equatable, Sendable {
     /// agent must have (Codex's note is in addition to the pick).
     public func lacks(_ i: Int) -> Bool {
         let f = question.fields[i]
-        guard f.required else { return false }
+        guard f.required, !isSynthetic else { return false }
         switch f.kind {
         case Kind.text, Kind.number:
             return (texts[f.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -166,6 +171,8 @@ public struct QuestionDraft: Equatable, Sendable {
     /// its own id. Other questions without an answer are left out.
     public func answers() throws -> [String: JSONValue] {
         var out: [String: JSONValue] = [:]
+        // Accepting a confirmation or a link takes no content.
+        if isSynthetic { return out }
         for f in question.fields {
             let p = picks[f.id] ?? []
             let typed = (texts[f.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -196,8 +203,10 @@ public struct QuestionDraft: Equatable, Sendable {
 }
 
 extension Question {
-    /// What it asks in one line: the first question's text, else its title.
+    /// What it asks in one line: an MCP server's or the harness's message
+    /// when it sent one, else the first question's text, else its title.
     public var text: String {
+        if !message.isEmpty { return message }
         guard let f = fields.first else { return "" }
         return f.question.isEmpty ? (f.title.isEmpty ? f.id : f.title) : f.question
     }

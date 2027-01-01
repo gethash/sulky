@@ -381,6 +381,27 @@ Source read in 0.117.0 and 0.120.1 (`dist/elicitation.js`, `dist/v1/acp-agent.js
 - **Answers, probed 2026-12-29** (0.117.0, Haiku, `spike/m0 -elicit`): `accept` with `{"question_0": "Red"}` completes the tool call and Claude uses the answer. `decline` completes it with "The user did not answer the questions"; `cancel` fails it with "Tool use aborted". Each time Claude says so and the turn ends with `end_turn`.
 - **A harness that dies with the question open** (SIGKILL 12 s after the prompt): after `session/resume` nothing asks again; asked, Claude says the question was interrupted. An open permission request behaves the same: not asked again, the command never ran.
 
+### MCP servers' elicitations (Adapter 0.120.1)
+
+Probed 2027-01-01 with 0.120.1, Haiku, `spike/m0 -mcp echo=<mcpecho> -caps '{"elicitation":{"form":{},"url":{}}}'`, the repo's test server `internal/acp/acptest/mcpecho` (tool `ask {variant}`), one prompt per variant ($0.005 each). Source read in `dist/elicitation.js`, `dist/mcp-oauth.js`, `dist/v1/acp-agent.js`.
+
+- **Claude Code is the MCP client** and passes sulky's capability on: the server's `initialize` carries `capabilities.elicitation: {form: {}, url: {}}` (protocol `2025-11-25`).
+- **A flat form** (string, integer with min/max, boolean, `oneOf` enum, one required) arrives unchanged, **with no `toolCallId`, no `_meta` and no server name**:
+
+  ```json
+  {"mode":"form","sessionId":"…","message":"mcpecho needs a few details to continue.",
+   "requestedSchema":{"type":"object","properties":{"confirm":{"type":"boolean",…},"count":{"type":"integer","minimum":1,"maximum":9,…},
+     "name":{"type":"string",…},"region":{"type":"string","oneOf":[{"const":"eu","title":"Europe"},…]}},"required":["region"]}}
+  ```
+
+  The SDK's `ElicitationRequest` has `serverName` (and `title`/`displayName`/`description` from `_meta['anthropic/permissionDisplay']`); `mcpElicitationToCreateRequest` drops them. The MCP tool call (`mcp__echo__ask`, title "echo: ask", `_meta.claudeCode.toolName`, status `pending`) was open when the request came and completed after the answer: that call is the only way to tell the server.
+- **Answers reach the MCP server as sent:** `accept` with its `content`, `decline`, `cancel`. A client error makes the adapter answer `cancel` (its source: only the person's own refusal is `decline`).
+- **A nested form never reaches the ACP client:** Claude Code's MCP client rejects the schema itself with `-32602 Invalid elicitation request` to the server; the tool call fails.
+- **A message-only form** (`properties: {}`) arrives as such: a yes/no confirmation, `accept` with no content or `decline`.
+- **Mode `url`** goes out only to a client that announces `elicitation.url`; otherwise the adapter answers `cancel` itself. With it: `{"mode":"url","sessionId":"…","message":"Sign in to mcpecho to continue.","url":"https://…","elicitationId":"mcpecho-url-1"}`. After `accept`, the server's `notifications/elicitation/complete` arrives at the client as the notification `elicitation/complete {"elicitationId":"mcpecho-url-1"}`; the tool call completed after it.
+- **MCP OAuth** (source only, no OAuth server at hand): with `elicitation.url`, the adapter signs in every MCP server Claude reports as `needs-auth` after session setup, outside any turn, as a url elicitation "Authenticate with MCP server <name>" with `elicitationId` `mcp-oauth-<uuid>`. Claude Code runs the localhost callback listener itself; the adapter sends `elicitation/complete` once the server's status changes (10 min timeout). Without `url` these servers stay unauthenticated.
+- **Claude Code's confirm dialogs** (source only, not triggered): `confirmWithUser` asks through AskUserQuestion's form with `toolCallId` `confirm_<uuid>`; no tool_use in the stream carries that id, and the adapter settles the tool call itself when answered. **The refusal-fallback dialog** (`request_user_dialog` of kind `refusal_fallback_prompt`) is a form with one field `choice`, consts `retry_fallback` and `cancelled`, no `toolCallId`.
+
 ## Resume (Adapter 0.117.0)
 
 Probed 2026-12-29 with `spike/m0 -resume`, Haiku: one turn ("remember the word kiwi", mode `plan`), a new process, `session/resume` with the same id and `cwd`, a follow-up prompt.

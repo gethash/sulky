@@ -934,8 +934,8 @@ func inboxRows(it item, w int, now time.Time) []string {
 	if it.setup && startFailed(it.ws) {
 		word = "START FAILED"
 	}
-	if _, ok := questionOf(it); ok && state == attention.NeedsApproval {
-		word = "CHOOSE"
+	if a, ok := questionOf(it); ok && state == attention.NeedsApproval {
+		word = questionWord(a)
 	}
 	label := stateStyle(state).Bold(true).Render(cell(word, inboxLabelW))
 	return []string{label + " " + title + sDim.Render(meta), strings.Repeat(" ", inboxLabelW+1) + sDim.Render(oneLine(text))}
@@ -979,7 +979,7 @@ func inboxText(it item, now time.Time) string {
 	switch s.State {
 	case attention.NeedsApproval:
 		if a, ok := questionOf(it); ok {
-			return questionRowText(a)
+			return questionRowText(a, sessionHarness(it))
 		}
 		if len(it.approvals) > 0 {
 			if a := it.approvals[0]; a.Subagent != "" {
@@ -1692,7 +1692,7 @@ func (m *Model) paneHead(it item, title string, w int) []string {
 	plan, planAsked := planAsk(it)
 	for _, a := range it.approvals {
 		if a.Question != nil && len(a.Question.Fields) > 0 {
-			head = append(head, questionBlock(a, w))
+			head = append(head, questionBlock(a, sessionHarness(it), w))
 			continue
 		}
 		mcp, isMCP := mcpCallOf(a)

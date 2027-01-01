@@ -36,6 +36,25 @@ extension Fixtures {
     }
 }
 
+extension Fixtures {
+    static let teamField = QuestionField(id: "team", kind: "choice", title: "Team", question: "Which team gets the issue?",
+                                         options: [QuestionOption(value: "eng", label: "Engineering"), QuestionOption(value: "design", label: "Design"),
+                                                   QuestionOption(value: "ops", label: "Operations")])
+
+    /// A request an MCP server or the harness puts up (board 319): a form, a
+    /// confirmation or a page to open.
+    static func askedApproval(from: String = "mcp", server: String = "linear", fields: [QuestionField] = [], confirm: Bool = false,
+                              link: QuestionLink? = nil, message: String, ago seconds: Int = 12) -> Approval {
+        let field = link != nil ? [QuestionField(id: "opened", kind: "choice", options: [QuestionOption(value: "opened", label: "Opened")])]
+            : confirm ? [QuestionField(id: "continue", kind: "choice", options: [QuestionOption(value: "continue", label: "Continue")])] : fields
+        let q = Question(fields: field, from: from, server: server, link: link, confirm: confirm, message: message)
+        return Approval(id: "s1:24", sessionId: "s1", requestSeq: 24, requestedAt: ago(seconds), toolKind: "question", title: message, question: q)
+    }
+
+    static let signIn = QuestionLink(url: "https://mcp.linear.app/authorize?response_type=code&client_id=Zk3pQ1&state=4f2a9c&redirect_uri=http%3A%2F%2Flocalhost%3A33418%2Fcallback",
+                                     host: "mcp.linear.app", elicitationId: "e1")
+}
+
 extension Scenes {
     /// The card on its own, its draft as given.
     @MainActor private static func questionCard(_ a: Approval, harness: String = "claude", skipEnds: Bool = false,
@@ -47,7 +66,71 @@ extension Scenes {
         return QuestionCard(approval: a, harness: harness).environment(m).frame(width: width)
     }
 
+    /// A card with the daemon on another machine when `host` is given.
+    @MainActor private static func askedCard(_ a: Approval, harness: String = "claude", host: String? = nil) -> some View {
+        let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
+        if let host {
+            m.settings.useExternalDaemon = true
+            m.settings.externalSSHHost = host
+        }
+        return QuestionCard(approval: a, harness: harness).environment(m).frame(width: 560)
+    }
+
     static let questionScenes: [GalleryScene] = [
+        GalleryScene(id: "319-question-mcp", source: .board, title: "A question an MCP server asks: who asks at the head's trailing end – a named server, one sulky cannot name, Claude Code itself", width: 620) {
+            AnyView(VStack(alignment: .leading, spacing: 20) {
+                askedCard(Fixtures.askedApproval(fields: [Fixtures.teamField], message: "Which team gets the issue?"))
+                askedCard(Fixtures.askedApproval(server: "", fields: [Fixtures.teamField], message: "Which team gets the issue?", ago: 40))
+                askedCard(Fixtures.askedApproval(from: "harness", server: "", fields: [Fixtures.teamField], message: "Which team gets the issue?", ago: 90))
+            }.padding(30))
+        },
+        GalleryScene(id: "319-question-confirm", source: .board, title: "A confirmation: its message, Decline x and Continue ↩; no options, no Other field", width: 620) {
+            AnyView(VStack(alignment: .leading, spacing: 20) {
+                askedCard(Fixtures.askedApproval(from: "harness", server: "", confirm: true, message: "Enable the plugin “deploy-tools”? It adds three slash commands."))
+                askedCard(Fixtures.askedApproval(confirm: true, message: "Delete the 14 archived issues in the Backlog project?", ago: 50))
+            }.padding(30))
+        },
+        GalleryScene(id: "319-question-link", source: .board, title: "A page to open: the host and the whole URL to read before the click; with the daemon on another machine the hint says where it reports back", width: 620) {
+            let message = "Authenticate with MCP server linear."
+            return AnyView(VStack(alignment: .leading, spacing: 20) {
+                askedCard(Fixtures.askedApproval(link: Fixtures.signIn, message: message))
+                askedCard(Fixtures.askedApproval(link: Fixtures.signIn, message: message, ago: 75), host: "devbox")
+            }.padding(30))
+        },
+        GalleryScene(id: "319-question-transcript", source: .board, title: "In the transcript: a confirmation continued and declined; a page opened and waiting, then done with its green dot", width: 620) {
+            let entries = [
+                Entry(seq: 24, ts: Fixtures.ago(90), kind: "permission", text: "Enable the plugin “deploy-tools”?", toolKind: "question", ask: EntryAsk(from: "harness", kind: "confirm")),
+                Entry(seq: 25, ts: Fixtures.ago(85), kind: "decision", text: "answered: continue", toolKind: "question", approval: "s1:24"),
+                Entry(seq: 26, ts: Fixtures.ago(80), kind: "decision", text: "declined: Enable the plugin “deploy-tools”?", toolKind: "question", approval: "s1:24"),
+                Entry(seq: 30, ts: Fixtures.ago(70), kind: "permission", text: "Authenticate with MCP server linear.", toolKind: "question", ask: EntryAsk(from: "mcp", server: "linear", kind: "link", host: "mcp.linear.app")),
+                Entry(seq: 31, ts: Fixtures.ago(60), kind: "decision", text: "answered: opened mcp.linear.app, waiting for the page", toolKind: "question", approval: "s1:30"),
+                Entry(seq: 32, ts: Fixtures.ago(50), kind: "system", text: "linear: the page is done"),
+                Entry(seq: 40, ts: Fixtures.ago(40), kind: "permission", text: "Which team gets the issue?", toolKind: "question", ask: EntryAsk(from: "mcp", server: "linear")),
+                Entry(seq: 41, ts: Fixtures.ago(30), kind: "decision", text: "answered: Engineering", toolKind: "question", approval: "s1:40"),
+            ]
+            let askers = QuestionAsker.askers(entries: entries)
+            let lines = QuestionLines(askers: askers, finished: QuestionAsker.finishedPages(entries: entries, askers: askers), harness: "claude")
+            return AnyView(VStack(alignment: .leading, spacing: 6) {
+                ForEach(entries.filter { $0.kind != "system" }, id: \.seq) { ToolLine(entry: $0) }
+                PageDoneRow(who: "linear")
+            }
+            .environment(\.questionTexts, [24: "Enable the plugin “deploy-tools”?", 30: "Authenticate with MCP server linear.", 40: "Which team gets the issue?"])
+            .environment(\.questionLines, lines)
+            .padding(24).frame(width: 620, alignment: .leading)
+            .environment(AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)))
+        },
+        GalleryScene(id: "319-question-rows", source: .board, title: "The row: “Choose · linear: …”, “Confirm · Claude Code: …”, “Open a Page · linear: mcp.linear.app”", width: 720) {
+            let m = AppModel.staged(status: Fixtures.status, inbox: Fixtures.needs)
+            @MainActor func entry(_ a: Approval) -> InboxEntry { Fixtures.entry(Fixtures.shop, "checkout-v2", Fixtures.checkout, approvals: [a]) }
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                SidebarList {
+                    InboxRow(entry: entry(Fixtures.askedApproval(fields: [Fixtures.teamField], message: "Which team gets the issue?")))
+                    InboxRow(entry: entry(Fixtures.askedApproval(from: "harness", server: "", confirm: true, message: "Enable the plugin “deploy-tools”?")))
+                    InboxRow(entry: entry(Fixtures.askedApproval(link: Fixtures.signIn, message: "Authenticate with MCP server linear.")))
+                }
+                .frame(width: 330)
+            }.padding(16).environment(m))
+        },
         GalleryScene(id: "317-question-card", source: .board, title: "One question (Claude Code): the approval card's shape, its options as rows; 1 is picked, Send Answer sends it", width: 620) {
             AnyView(questionCard(Fixtures.questionApproval([Fixtures.roundingField])) { $0.pick(0) }.padding(30))
         },

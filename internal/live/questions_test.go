@@ -3,8 +3,10 @@
 package live
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -81,6 +83,84 @@ func liveQuestion(t *testing.T, harness, stop string) {
 		if a.ID == q.ID {
 			t.Fatalf("the skipped question is still open: %+v", a)
 		}
+	}
+}
+
+// askEcho makes the agent call the echo server's ask tool once with the
+// variant, so that mcpecho asks its client with MCP elicitation/create.
+func askEcho(variant string) string {
+	return `Call the tool "ask" of the MCP server "echo" exactly once, with variant "` + variant + `". Then reply with only the tool's result.`
+}
+
+// newEchoLive is a Claude daemon whose project has the repo's mcpecho as
+// the MCP server "echo"; it returns the server's log file.
+func newEchoLive(t *testing.T) (*liveEnv, string) {
+	mcp := buildMCPEcho(t)
+	log := filepath.Join(t.TempDir(), "mcp.log")
+	return newLive(t, "claude", opts{more: fmt.Sprintf("\n[[project.p.mcp]]\nname = \"echo\"\ncommand = [%q]\nenv = { MCP_LOG = %q }\n", mcp, log)}), log
+}
+
+// waitLog waits until the MCP server's log has the line.
+func (e *liveEnv) waitLog(log, line string) {
+	e.t.Helper()
+	e.eventually(turnTimeout, "mcpecho log: no "+line, func() bool {
+		b, _ := os.ReadFile(log)
+		return strings.Contains(string(b), line)
+	})
+}
+
+// TestClaudeMCPQuestion (issue #86, board 319): an MCP server's form reaches
+// sulky as a question from "echo" with the server's message, and its
+// answer reaches the server; a form with only a message is a yes/no whose
+// accept carries no fields.
+func TestClaudeMCPQuestion(t *testing.T) {
+	e, log := newEchoLive(t)
+	s := e.start("", askEcho("flat"))
+	q := e.waitQuestion(s.ID)
+	t.Logf("question: from %q server %q message %q fields %d", q.Question.From, q.Question.Server, q.Question.Message, len(q.Question.Fields))
+	if q.Question.From != acp.QuestionFromMCP || q.Question.Server != "echo" || !strings.Contains(q.Question.Message, "mcpecho needs") {
+		t.Fatalf("not echo's form: %+v", q.Question)
+	}
+	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept", Answers: map[string]any{"region": "eu", "name": "Ada"}}, nil)
+	e.waitLog(log, "answer ask flat result=")
+	b, _ := os.ReadFile(log)
+	if !strings.Contains(string(b), "accept") || !strings.Contains(string(b), `"eu"`) {
+		t.Fatalf("echo did not get the answer: %s", b)
+	}
+	e.endTurn(s.ID)
+
+	e.prompt(s.ID, askEcho("empty"))
+	q = e.waitQuestion(s.ID)
+	if !q.Question.Confirm || q.Question.Server != "echo" {
+		t.Fatalf("not a yes/no from echo: %+v", q.Question)
+	}
+	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept", Answers: map[string]any{}}, nil)
+	e.waitLog(log, "answer ask empty result=")
+	e.endTurn(s.ID)
+}
+
+// TestClaudeMCPURL (issue #86, board 319): an MCP server's page to open
+// reaches sulky as a link from "echo"; accepting it (the person opened the
+// page) lets the server finish with elicitation/complete, which the
+// transcript says.
+func TestClaudeMCPURL(t *testing.T) {
+	e, log := newEchoLive(t)
+	s := e.start("", askEcho("url"))
+	q := e.waitQuestion(s.ID)
+	l := q.Question.Link
+	if l == nil || l.Host != "example.com" || q.Question.Server != "echo" {
+		t.Fatalf("not echo's link: %+v", q.Question)
+	}
+	e.must(api.MApprovalAnswer, api.ApprovalAnswerParams{ID: q.ID, Action: "accept", Answers: map[string]any{}}, nil)
+	e.waitLog(log, "complete ask url")
+	e.endTurn(s.ID)
+	var waiting, done bool
+	for _, en := range e.transcript(s.ID, "").Entries {
+		waiting = waiting || strings.Contains(en.Text, "opened example.com, waiting for the page")
+		done = done || strings.Contains(en.Text, "echo: the page is done")
+	}
+	if !waiting || !done {
+		t.Fatalf("transcript: waiting %v, done %v: %q", waiting, done, said(e.transcript(s.ID, "")))
 	}
 }
 

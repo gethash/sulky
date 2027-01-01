@@ -240,7 +240,10 @@ type Model struct {
 	// are looked up on this machine.
 	sshHost   string
 	editorEnv func() (path string, appDirs []string)
-	picker    *picker
+	// openURL opens a page in the browser on this machine (o on an MCP
+	// server's page to open; tests never open one).
+	openURL func(url string) error
+	picker  *picker
 	// harnesses: harness.list, for what a workspace proposal would start
 	// (its agent's billing and model names); asked once one is in the inbox.
 	harnesses      []api.HarnessInfo
@@ -388,6 +391,7 @@ func New(dial Dialer, execFn ExecFunc, opts ...Option) *Model {
 		archived: map[string]*archList{}, archOpen: map[string]bool{}, marks: map[string]bool{}, archMarked: map[string]store.Workspace{}, archPanes: map[string]*archPane{}, editLines: map[string]*editLines{},
 		machine:   machine{localID: localID},
 		editorEnv: func() (string, []string) { return editor.LocalPath(), editor.AppDirs() },
+		openURL:   openBrowser,
 	}
 	for _, o := range opts {
 		o(m)

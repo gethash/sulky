@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/store"
 )
@@ -44,8 +45,9 @@ type tnode struct {
 	// question is what a question asks (its permission entry's text);
 	// qDecision and qAnswer how it closed, once it did.
 	question, qDecision, qAnswer string
-	notes                        []string // styled lines under the node (its decision)
-	sub                          *subHead // kind sub
+	ask                          *attention.EntryAsk // who asks a question that is not the agent's choice
+	notes                        []string            // styled lines under the node (its decision)
+	sub                          *subHead            // kind sub
 	children                     []*tnode
 	hidden                       int    // earlier children left out
 	result                       string // a failed subagent's report, first line; a call of sulky's tools: its answer
@@ -152,6 +154,9 @@ type trailCtx struct {
 	folds map[string]bool
 	// steps: the running turn's finished steps fold (the session's pane).
 	steps bool
+	// harness is the session's harness, for the name of the harness's own
+	// dialogs ("Claude Code: …"); "" where unknown.
+	harness string
 	// paths is what the trail's paths are worded against.
 	paths pathCtx
 }
@@ -161,10 +166,8 @@ func (c trailCtx) agent(id string) (attention.Subagent, bool) {
 	return a, ok && id != ""
 }
 
-// agentNames are the harnesses as people know them.
-var agentNames = map[string]string{"claude": "Claude Code", "opencode": "OpenCode", "codex": "Codex", "antigravity": "Antigravity CLI"}
-
-func agentName(harness string) string { return cmp.Or(agentNames[harness], harness) }
+// agentName is a harness as people know it.
+func agentName(harness string) string { return acp.HarnessName(harness) }
 
 // isStart reports whether a system entry marks a new harness process.
 // Within a run it draws nothing: a reclaim goes on with the same
@@ -306,6 +309,7 @@ func blocksFingerprint(runs []run, root string, ac trailCtx) uint64 {
 	}
 	fpStr(&h, ac.paths.root)
 	fpStr(&h, ac.paths.home)
+	fpStr(&h, ac.harness)
 	return h.Sum64()
 }
 
@@ -383,6 +387,14 @@ func hashEntry(h *maphash.Hash, e *attention.Entry, label func(harness, model st
 	fpStr(h, e.Approval)
 	fpStr(h, e.DecidedBy)
 	fpStr(h, e.Rule)
+	if e.Ask == nil {
+		h.WriteByte(8)
+	} else {
+		fpStr(h, e.Ask.From)
+		fpStr(h, e.Ask.Server)
+		fpStr(h, e.Ask.Kind)
+		fpStr(h, e.Ask.Host)
+	}
 }
 
 // hashSubagent hashes a subagent as the trail's head reads it.
@@ -472,6 +484,7 @@ func buildBlocksOf(runs []run, root string, ac trailCtx) []tblock {
 			}
 			top = append(top, e)
 		}
+		pairLinks(top)
 		var cur []*tnode
 		// running: the turn has begun and not ended, so far in the entries.
 		running := false
@@ -618,12 +631,12 @@ func addNode(nodes []*tnode, e attention.Entry, byParent map[string][]attention.
 		words := mcpPermWords(e)
 		if e.ToolKind == attention.ToolKindQuestion {
 			q, _, _ := strings.Cut(strings.TrimSpace(e.Text), "\n")
-			words = "Choose " + q
+			words = questionAskWords(e.Ask, ac.harness, q)
 			if n := find(e.ToolCallID); n != nil && e.ToolCallID != "" {
-				n.perm, n.permSeq, n.permText, n.question = true, e.Seq, words, q
+				n.perm, n.permSeq, n.permText, n.question, n.ask = true, e.Seq, words, q, e.Ask
 				return nodes
 			}
-			return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: q, perm: true, permSeq: e.Seq, permText: words, question: q})
+			return append(nodes, &tnode{kind: "call", callID: e.ToolCallID, text: q, perm: true, permSeq: e.Seq, permText: words, question: q, ask: e.Ask})
 		}
 		if n := find(e.ToolCallID); n != nil {
 			n.perm, n.permSeq, n.permText = true, e.Seq, words
@@ -800,7 +813,7 @@ func renderNodes(nodes []*tnode, prefix string, w int, ac trailCtx) []string {
 			text := cmp.Or(n.permText, fitPaths(ac.paths.shortPaths(n.text), room-lipgloss.Width("⏸ ")))
 			out = append(out, truncate(lead+sSignal.Render(g+" ⏸ "+text), w))
 		case n.question != "" && n.qDecision != "":
-			out = append(out, truncate(lead+sDim.Render(g+" ")+questionTrailLine(n.qDecision, n.qAnswer, n.question), w))
+			out = append(out, truncate(lead+sDim.Render(g+" ")+questionTrailLine(n.qDecision, n.qAnswer, n.question, n.ask, ac.harness), w))
 		case n.failed:
 			text, in := ac.paths.callLine(n.text, n.cwd)
 			out = append(out, callRow(lead+sErr.Render(g+" failed "), sErr, text, in, "", room-lipgloss.Width("failed "), w))

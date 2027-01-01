@@ -259,6 +259,16 @@ Probed 2026-12-28 with `codex-acp@2.13.0`, `gpt-6.1-terra`, `collaboration_mode=
 - **Answers, probed 2026-12-29** (`gpt-6-luna`, `collaboration_mode=plan`, `spike/m0 -elicit`): `accept` with `{"button_colour": "Red (Recommended)"}` gives "Red". `decline`, `cancel` and an `accept` without the required field (`content: {}`) all end the turn with `end_turn`; Codex reads each as no answer ("No colour selected yet."), without an error. `request_user_input` shows no tool call of its own over ACP.
 - **A harness that dies with the question open** (SIGKILL 30 s after the prompt): after `session/resume` nothing asks again; asked, Codex says it received no answer. An open permission request (mode `read-only`) behaves the same: not asked again, the command never ran.
 
+### MCP servers' elicitations (codex-acp 2.18.0)
+
+Probed 2027-01-01 with 2.18.0 (account default model), `spike/m0 -mcp echo=<mcpecho> -caps '{"elicitation":{"form":{},"url":{}}}'`, the repo's test server's `ask` tool. Source read in `dist/index.js` (`ElicitationReporter`, `handleElicitation`).
+
+- Codex's MCP client announces `elicitation: {form: {}, url: {}}` (protocol `2025-06-18`).
+- **A flat form** arrives as `elicitation/create` with `_meta: null`, **no `toolCallId` and no server name**; the MCP tool call (`exec-<uuid>`, `kind: execute`, title "echo: ask", `in_progress`) was open, with a "Guardian Review" think call before it. The answer reaches the server as sent. A `toolCallId` comes only for an MCP tool approval correlated with its call (source).
+- **Mode `url`** arrives as `elicitation/create` `{mode:"url", url, elicitationId, _meta:null}`. After `accept`, Codex did **not** relay the server's `notifications/elicitation/complete` to the client; the tool call just completed.
+- **A message-only form** goes through `session/request_permission`, not `elicitation/create`: tool call `elicitation:<thread>:echo:1`, `kind: other`, title "Question from MCP server", `rawInput: {"serverName":"echo","description":"…","schema":{…}}`, options `accept` (allow_once), `decline` and `cancel` (both reject_once). A url request takes the same route when the client lacks `elicitation.url` ("MCP server requests to open a URL", source).
+- **A nested form never reaches the ACP client:** Codex's MCP client answers the server `-32602 data did not match any variant of untagged enum ElicitRequestParamsWire`.
+
 ## Resume (codex-acp 2.13.0)
 
 Probed 2026-12-29 with `spike/m0 -resume`, `gpt-6-luna`: one turn ("remember the word kiwi", `collaboration_mode=plan`), a new process, `session/resume`, a follow-up prompt.

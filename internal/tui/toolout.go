@@ -150,6 +150,7 @@ func (m *Model) paneTrail(s *store.Session) ([]run, trailCtx, bool) {
 		entries = entries[:n-1] // the header shows it
 	}
 	ac := m.agentsOf(s.ID)
+	ac.harness = s.Harness
 	ac.beside = m.besideID(s.ID)
 	if tf := m.turns[s.ID]; tf != nil {
 		ac.shared, ac.sharedWith = tf.shared, m.titlesOfRefs(s.SharedWith)

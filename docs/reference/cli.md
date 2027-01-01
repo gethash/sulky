@@ -35,7 +35,7 @@ Answer a question an agent asks
 sulky answer [<approval-id> [<field>=<answer>…]] [flags]
 ```
 
-Without an id it lists the open questions with their fields and options. An answer names an option by its number, its label or its value; a bare answer is the first field's, `field=answer` names the field (repeat it for a multiple choice). --other gives the first field's free text (Other, a note); --decline skips the question.
+Without an id it lists the open questions with their fields and options. An answer names an option by its number, its label or its value; a bare answer is the first field's, `field=answer` names the field (repeat it for a multiple choice). --other gives the first field's free text (Other, a note); --decline skips the question. An MCP server's or the harness's question says who asks. A confirmation (`confirm:`) is answered with no words, which continues it; a page to open (`link:`) is answered the same way once you opened it, and sulky prints its URL but never opens it.
 
 Stopping the turn (`sulky s cancel`) cancels a question instead.
 

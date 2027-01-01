@@ -57,6 +57,8 @@ final class Notifier: NSObject {
     static let answerAction = "answer:"
     /// A question's Answer… (opens the main window on the card) and Skip.
     static let answerOpenAction = "answerOpen"
+    /// A confirmation's Continue (board 319); its Decline is `skipAction`.
+    static let continueAction = "continue"
     static let skipAction = "skip"
     static let showAction = "show"
     /// Plan alerts: Show Usage, and Resume at Reset while
@@ -186,6 +188,8 @@ final class Notifier: NSObject {
         guard !n.workspace.isEmpty else { return "" }
         let what: String
         switch n.review {
+        case _ where questionKind(n) == .confirm: what = String(localized: "confirm", comment: "Notification subtitle: an MCP server or the harness asks for a yes; the project follows")
+        case _ where questionKind(n) == .link: what = String(localized: "open a page", comment: "Notification subtitle: an MCP server asks you to open a page; the project follows")
         case _ where isQuestion(n): what = String(localized: "choose", comment: "Notification subtitle: the agent asks a question with choices; the project follows")
         case "workspace_proposed": what = String(localized: "workspace proposed", comment: "Notification subtitle: an agent proposed a workspace; the project follows")
         case "pr_proposed": what = String(localized: "pull request proposed", comment: "Notification subtitle: an agent proposed a pull request; the project follows")
@@ -194,9 +198,19 @@ final class Notifier: NSObject {
         return [what, n.projectId].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Whether a notification is about an agent's question with choices.
-    static func isQuestion(_ n: SulkyKit.Notification) -> Bool {
-        n.state == SessionState.needsApproval && n.lines.first?.id == "question_asked"
+    /// Whether a notification is about a question: the agent's with
+    /// choices, a confirmation or a page to open (board 319).
+    static func isQuestion(_ n: SulkyKit.Notification) -> Bool { questionKind(n) != nil }
+
+    /// What kind of question a notification is about, by its first line.
+    static func questionKind(_ n: SulkyKit.Notification) -> QuestionAsker.Kind? {
+        guard n.state == SessionState.needsApproval else { return nil }
+        switch n.lines.first?.id {
+        case "question_asked": return .choose
+        case "question_confirm": return .confirm
+        case "question_link": return .link
+        default: return nil
+        }
     }
 
     /// What VoiceOver says instead of a banner for the workspace on
@@ -228,6 +242,27 @@ final class Notifier: NSObject {
         // A question (board 318): one single choice of up to three
         // options has them as the buttons, by their labels (`answer:<i>`),
         // then Skip; any other has Answer… and Skip.
+        // A confirmation has Continue and Decline; a page to open none ever
+        // (a click opens the card, where the host and the URL are read).
+        if Self.questionKind(n) == .link {
+            let id = "QUESTION.link"
+            if registered[id] == nil {
+                registered[id] = UNNotificationCategory(identifier: id, actions: [], intentIdentifiers: [])
+                center.setCategories(Set(registered.values))
+            }
+            return id
+        }
+        if Self.questionKind(n) == .confirm {
+            let id = "QUESTION.confirm"
+            if registered[id] == nil {
+                registered[id] = UNNotificationCategory(identifier: id, actions: [
+                    UNNotificationAction(identifier: Self.continueAction, title: String(localized: "Continue", comment: "Question card: go on with what the MCP server or the harness asked")),
+                    UNNotificationAction(identifier: Self.skipAction, title: String(localized: "Decline", comment: "Question card: turn down a confirmation or a page to open")),
+                ], intentIdentifiers: [])
+                center.setCategories(Set(registered.values))
+            }
+            return id
+        }
         if Self.isQuestion(n) {
             let answers = n.actions.filter { $0.hasPrefix(Self.answerAction) }
             let id = (["QUESTION"] + answers.map { "\($0)=\(n.actionTitles[$0] ?? "")" }).joined(separator: "|")
@@ -427,6 +462,14 @@ final class Notifier: NSObject {
             var d = QuestionDraft(q.question ?? Question())
             guard d.pick(i) else { return }
             await model.answer(q, draft: d)
+        case Self.continueAction:
+            // A confirmation's Continue; a page's link is never opened from a banner.
+            guard let q = model.inbox.flatMap(\.approvals).first(where: { $0.id == approval && $0.question?.confirm == true }) else {
+                model.openWindow?()
+                if !workspace.isEmpty { model.openQuestion(ref: workspace) }
+                return
+            }
+            await model.confirmOrOpen(q)
         case Self.answerOpenAction:
             model.openWindow?()
             if !workspace.isEmpty { model.openQuestion(ref: workspace) }

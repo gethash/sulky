@@ -1046,8 +1046,10 @@ func (s *Supervisor) attach(id string, ws store.Workspace) (*liveSession, error)
 		_, decline := l.state.Declines[m.IDKey()]
 		l.mu.Unlock()
 		if decline {
-			// a question sulky cannot show (attention.State.Declines)
-			_ = l.acp.Respond(m.ID, acp.ElicitationResult{Action: acp.ElicitDecline})
+			// a question sulky cannot show (attention.State.Declines):
+			// cancel, as the person never saw it (decline would say they
+			// refused; docs/spikes/claude-code.md "MCP servers' elicitations")
+			_ = l.acp.Respond(m.ID, acp.ElicitationResult{Action: acp.ElicitCancel})
 		} else if a != nil {
 			s.applyPolicy(l, a)
 		}
@@ -1311,7 +1313,7 @@ func (l *liveSession) goLive() {
 		_ = l.acp.RespondError(id, acp.CodeMethodNotFound, "method not supported by client")
 	}
 	for _, id := range declines {
-		_ = l.acp.Respond(id, acp.ElicitationResult{Action: acp.ElicitDecline})
+		_ = l.acp.Respond(id, acp.ElicitationResult{Action: acp.ElicitCancel})
 	}
 	l.sup.Bus.Publish(bus.Event{Type: bus.SessionStateChanged, ProjectID: l.projectID, WorkspaceID: l.wsID, SessionID: l.id, Data: st})
 	if waits {
