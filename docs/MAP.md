@@ -723,7 +723,7 @@ Tests:
 
 - `Tests/SulkyCoreTests/*Tests.swift` (`make app-unit`)
   - `AskpassPromptTests.swift` – OpenSSH 9's own prompt texts
-  - `HostSetupTests.swift` – the host setup plan, the release asset and its checksum, the shell lines, the sheet's state, the host rows' grouping
+  - `HostSetupTests.swift` – the host setup plan, the release asset and its checksum, the shell lines, the sheet's state, the host rows' grouping; the shell lines and ssh argument lists equal `packaging/linux/hostsetup/*` (what `make linux-systemd` runs)
 - `Tests/SulkyKitTests/`:
   - `ClientTests.swift` – against `FakeServer.swift`
   - `DaemonTests.swift`
@@ -1080,10 +1080,11 @@ Tests: `brew style`
 
 Where: `packaging/linux/`
 
-- `systemd.Dockerfile` – Debian with systemd as PID 1, a lingering user and an sshd (key auth) for a second user
-- `check.sh` – install, restarts, uninstall against the user manager; the ssh-agent socket in the unit, the key in systemd-creds and as a file, `doctor --credentials` against its sshd; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`
+- `systemd.Dockerfile` – Debian (`BASE`: trixie by default, bookworm for systemd 252) with systemd as PID 1, a lingering user and an sshd (key auth) for a second user
+- `check.sh` – install, restarts, uninstall against the user manager; the ssh-agent socket in the unit, the key in systemd-creds (systemd 256 or later) or as a file, `doctor --credentials` against its sshd; the daemon over `ssh -L` and `SULKY_SOCKET`, `ssh-guard`; the app's host setup over a real control master (check, copy by rename, `sulky install` through the login shell, linger, update, `-O exit`)
+- `hostsetup/` – the lines the app sends, as files `check.sh` runs: `check.sh`, `copy.sh`, `install.sh` (the strings of `HostSetupPlan`) and `master.args`, `client.args` (one argument per line, from `SSHCommand`); `HostSetupTests` compares them with the Swift output, so they cannot drift
 
-Tests: `make linux-systemd`
+Tests: `make linux-systemd [LINUX_BASE=debian:bookworm-slim]`; `HostSetupTests` for `hostsetup/`
 
 ## Spike: m0
 

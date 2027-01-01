@@ -6,14 +6,20 @@
 # manager. It also checks the Linux key store (systemd-creds where systemd
 # supports it, the 0600 file store), the ssh-agent socket the unit passes to
 # the daemon and `sulky doctor --credentials` against the host's sshd. The
-# last steps reach that daemon as a second user, client, only through an
+# next steps reach that daemon as a second user, client, only through an
 # ssh -L forward of its socket (SULKY_SOCKET, --socket), then as another
 # machine (its own machine id) upload, download and clone through it, and
-# check `sulky ssh-guard`. Exits non-zero at the first step that does not hold.
+# check `sulky ssh-guard`. The last ones run the Mac app's host setup
+# (board 117) over a real ssh control master. Exits non-zero at the first
+# step that does not hold. The image's Debian is a build argument: on
+# systemd before 256 (bookworm) the key store is the file store, and what
+# needs OpenSSH's socket-activated agent is skipped with a printed line.
 #
 #   /check/sulky        the binary from the dist archive
 #   /check/sulky-next   the same source with another version (a reinstall)
 #   /check/fakeagent    the fake agent, built for this machine
+#   /check/hostsetup/   the app's lines (packaging/linux/hostsetup)
+#   /check/SHA256SUMS, the release archive   what `make dist` wrote
 set -euo pipefail
 
 U=sk
@@ -104,17 +110,43 @@ wait_for "the daemon does not answer" daemon_up
 doc=$(as sulky doctor 2>&1 || true)
 grep -q "started by systemd" <<<"$doc" || fail "doctor: $doc"
 
-step "the unit passes the user's ssh-agent socket (OpenSSH's socket-activated one) to the daemon"
-grep -qx 'Environment=SSH_AUTH_SOCK=%t/openssh_agent' "$UNIT" || fail "the unit sets no SSH_AUTH_SOCK: $(cat "$UNIT")"
-tr '\0' '\n' <"/proc/$(main_pid)/environ" | grep -qx "SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent" || fail "the daemon has no SSH_AUTH_SOCK"
+# OpenSSH ships the socket-activated user agent (ssh-agent.socket, the
+# %t/openssh_agent socket) from Debian 13's 9.x packaging on; without it
+# sulky install finds no agent socket and the unit has no SSH_AUTH_SOCK.
+SDV=$(systemctl --version | head -1 | cut -d' ' -f2)
+SSHV=$(ssh -V 2>&1 | sed -n 's/^OpenSSH_\([0-9]*\.[0-9]*\).*/\1/p')
+echo "   systemd $SDV, OpenSSH $SSHV"
+if [ -e /usr/lib/systemd/user/ssh-agent.socket ]; then
+	AGENT=1
+	step "the unit passes the user's ssh-agent socket (OpenSSH's socket-activated one) to the daemon"
+	grep -qx 'Environment=SSH_AUTH_SOCK=%t/openssh_agent' "$UNIT" || fail "the unit sets no SSH_AUTH_SOCK: $(cat "$UNIT")"
+	tr '\0' '\n' <"/proc/$(main_pid)/environ" | grep -qx "SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent" || fail "the daemon has no SSH_AUTH_SOCK"
+else
+	AGENT=0
+	echo "skipped on systemd $SDV / openssh $SSHV: the unit passes the socket-activated ssh-agent (%t/openssh_agent), which this OpenSSH package does not ship; the unit must then carry no SSH_AUTH_SOCK"
+	! grep -q '^Environment=SSH_AUTH_SOCK=' "$UNIT" || fail "the unit sets SSH_AUTH_SOCK without an agent socket: $(cat "$UNIT")"
+fi
 
-step "an API key goes into systemd-creds (systemd $(systemctl --version | head -1 | cut -d' ' -f2)): an encrypted 0600 file, never plain text"
-grep -q "key store .*systemd-creds" <<<"$doc" || fail "doctor names no systemd-creds key store: $doc"
+# systemd-creds --user needs systemd 256; before that sulky keeps API keys in
+# 0600 files and says why (internal/keystore).
 KEYS=$HOMEDIR/.sulky/keys
-echo "sk-linux-key" | as sulky harness key set keyed >/dev/null || fail "harness key set"
-[ "$(stat -c %a "$KEYS")" = 700 ] || fail "the key folder is not 0700: $(stat -c %a "$KEYS")"
-[ "$(stat -c %a "$KEYS/keyed.cred")" = 600 ] || fail "the credential is not 0600"
-! grep -rq "sk-linux-key" "$KEYS" || fail "the key is in the key folder as plain text"
+if [ "$SDV" -ge 256 ]; then
+	step "an API key goes into systemd-creds (systemd $SDV): an encrypted 0600 file, never plain text"
+	grep -q "key store .*systemd-creds" <<<"$doc" || fail "doctor names no systemd-creds key store: $doc"
+	echo "sk-linux-key" | as sulky harness key set keyed >/dev/null || fail "harness key set"
+	[ "$(stat -c %a "$KEYS")" = 700 ] || fail "the key folder is not 0700: $(stat -c %a "$KEYS")"
+	[ "$(stat -c %a "$KEYS/keyed.cred")" = 600 ] || fail "the credential is not 0600"
+	! grep -rq "sk-linux-key" "$KEYS" || fail "the key is in the key folder as plain text"
+else
+	step "an API key goes into a 0600 file (systemd $SDV has no systemd-creds --user), and doctor says why"
+	grep -q "key store  *files in" <<<"$doc" || fail "doctor names no file key store: $doc"
+	grep -q "systemd-creds is not usable here" <<<"$doc" || fail "doctor does not say why systemd-creds is not used: $doc"
+	echo "sk-linux-key" | as sulky harness key set keyed >/dev/null || fail "harness key set"
+	[ "$(stat -c %a "$KEYS")" = 700 ] || fail "the key folder is not 0700: $(stat -c %a "$KEYS")"
+	[ "$(stat -c %a "$KEYS/keyed")" = 600 ] || fail "the key file is not 0600"
+	[ "$(cat "$KEYS/keyed")" = "sk-linux-key" ] || fail "the key file holds $(cat "$KEYS/keyed")"
+	! ls "$KEYS" | grep -q '\.cred$' || fail "a .cred file on a systemd without systemd-creds --user: $(ls "$KEYS")"
+fi
 as sulky harness ls | grep -q "keyed" || fail "harness ls"
 
 step "a session waiting for an approval and a terminal"
@@ -189,7 +221,7 @@ linger_warned || fail "doctor does not warn about linger: $(as sulky doctor 2>&1
 out=$(loginctl enable-linger "$U" 2>&1) || fail "loginctl enable-linger: $out"
 kill "$login" 2>/dev/null || true
 
-step "a session of the api_key harness runs with the key from systemd-creds"
+step "a session of the api_key harness runs with the key from the key store"
 as sulky ws new k one "ENV:FAKE_KEY" >/dev/null || fail "ws new k"
 key_seen() { grep -rqs --include=events.jsonl "FAKE_KEY=$1" "$HOMEDIR/.sulky"; }
 wait_for "the session did not get the key" key_seen sk-linux-key
@@ -227,13 +259,17 @@ as git -C "$HOMEDIR/repo2" remote add origin "ssh://$U@localhost$HOMEDIR/origin.
 cred() { as sulky doctor --credentials 2>&1 | grep -E "k/app" | head -1 || true; }
 line=$(cred)
 grep -q "^✗ *k/app *\(missing\|passphrase\)" <<<"$line" || fail "without the key in an agent the check should fail: $line"
-printf '#!/bin/sh\necho secretpass\n' >"$HOMEDIR/askpass.sh"
-chown "$U:$U" "$HOMEDIR/askpass.sh"
-chmod 0755 "$HOMEDIR/askpass.sh"
-as env SSH_AUTH_SOCK="/run/user/$UID_/openssh_agent" SSH_ASKPASS="$HOMEDIR/askpass.sh" SSH_ASKPASS_REQUIRE=force \
-	ssh-add "$HOMEDIR/.ssh/id_ed25519" </dev/null >/dev/null 2>&1 || fail "ssh-add"
-line=$(cred)
-grep -q "^✓ *k/app *ok" <<<"$line" || fail "with the key in the agent the check should pass: $line (agent: $(as env SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent ssh-add -l 2>&1))"
+if [ "$AGENT" = 1 ]; then
+	printf '#!/bin/sh\necho secretpass\n' >"$HOMEDIR/askpass.sh"
+	chown "$U:$U" "$HOMEDIR/askpass.sh"
+	chmod 0755 "$HOMEDIR/askpass.sh"
+	as env SSH_AUTH_SOCK="/run/user/$UID_/openssh_agent" SSH_ASKPASS="$HOMEDIR/askpass.sh" SSH_ASKPASS_REQUIRE=force \
+		ssh-add "$HOMEDIR/.ssh/id_ed25519" </dev/null >/dev/null 2>&1 || fail "ssh-add"
+	line=$(cred)
+	grep -q "^✓ *k/app *ok" <<<"$line" || fail "with the key in the agent the check should pass: $line (agent: $(as env SSH_AUTH_SOCK=/run/user/$UID_/openssh_agent ssh-add -l 2>&1))"
+else
+	echo "skipped on systemd $SDV / openssh $SSHV: the passing half needs the socket-activated ssh-agent the daemon's unit points at"
+fi
 
 # The remote path: a second user, client, reaches sk's daemon only through
 # an ssh -L forward of its Unix socket, as a Mac reaches a daemon on a
@@ -362,7 +398,147 @@ pkill -f "^ssh .*$CSOCK" || true
 wait "$fwd" || true
 ! pgrep -f "^ssh .*$CSOCK" >/dev/null || fail "ssh -L still runs"
 ! ascs sulky status >/dev/null 2>&1 || fail "client reaches the daemon without the forward"
-rm -rf "$CDIR"
+
+# The app's host setup (board 117), over a real control master. The lines
+# and argument lists in /check/hostsetup are what macos/SulkyKit's
+# HostSetupPlan and SSHCommand produce (HostSetupTests fails when they
+# drift), so this runs what the app sends: the check, the copy by a rename,
+# `sulky install` through the login shell, linger. The host is sk's
+# account; client plays the Mac.
+HS=/check/hostsetup
+CTL=$CDIR/cm
+LOCALBIN=$HOMEDIR/.local/bin
+VER=$(/check/sulky --version | head -1 | awk '{print $NF}')
+case "$(uname -m)" in x86_64) HARCH=amd64 ;; aarch64) HARCH=arm64 ;; *) HARCH=$(uname -m) ;; esac
+ASSET=sulky-$VER-linux-$HARCH.tar.gz
+mapfile -t MASTER <"$HS/master.args"
+mapfile -t CLIENT <"$HS/client.args"
+[ "${MASTER[2]}" = "$CTL" ] && [ "${CLIENT[${#CLIENT[@]}-3]}" = "$CTL" ] || fail "hostsetup/*.args name another control path than $CTL"
+if [ "${SSHV%%.*}" -lt 9 ] || { [ "${SSHV%%.*}" -eq 9 ] && [ "${SSHV#*.}" -lt 6 ]; }; then
+	# ForkAfterAuthentication is OpenSSH 9.6's name for -f's behaviour;
+	# older ssh rejects it, and `-N` without `-f` never forks anyway.
+	echo "   OpenSSH $SSHV: the master runs without ForkAfterAuthentication=no (it never forks here; the option is new in 9.6)"
+	kept=()
+	for ((i = 0; i < ${#MASTER[@]}; i++)); do
+		if [ "${MASTER[i]}" = -o ] && [ "${MASTER[i + 1]}" = ForkAfterAuthentication=no ]; then
+			((i++))
+			continue
+		fi
+		kept+=("${MASTER[i]}")
+	done
+	MASTER=("${kept[@]}")
+fi
+# mux <command>: one command on the host through the master, as the app's
+# SSHExec runs it; mux_op <ssh -O …>: a control operation.
+mux() { asc ssh "${CLIENT[@]}" "$1"; }
+mux_op() { asc ssh "${CLIENT[@]:0:${#CLIENT[@]}-2}" "$@" -- "${CLIENT[${#CLIENT[@]}-1]}"; }
+fact() { grep "^$1=" <<<"$2" | head -1 | cut -d= -f2-; }
+
+step "host setup: a control master as the app starts it, clients in its shape (-F none, BatchMode, ControlMaster=no)"
+! mux "true" >/dev/null 2>&1 || fail "a client ran a command without a master"
+asc ssh "${MASTER[@]}" 2>"$CDIR/master.log" &
+master=$!
+for _ in $(seq 1 100); do
+	[ -S "$CTL" ] && break
+	kill -0 "$master" 2>/dev/null || break
+	sleep 0.2
+done
+[ -S "$CTL" ] || fail "the master has no control socket: $(cat "$CDIR/master.log")"
+out=$(mux_op -O check 2>&1) || fail "-O check: $out"
+grep -q "Master running" <<<"$out" || fail "-O check: $out"
+WORK=$(mktemp -d)
+
+step "host setup: the check reports the host (Linux, user, home, no binary, linger on)"
+out=$(mux "$(cat "$HS/check.sh")" 2>&1) || fail "the check: $out"
+echo "$out" | sed 's/^/   /'
+[ "$(fact uname "$out")" = "Linux $(uname -m)" ] || fail "uname: $out"
+[ "$(fact user "$out")" = "$U" ] && [ "$(fact home "$out")" = "$HOMEDIR" ] || fail "user/home: $out"
+[ -z "$(fact bin "$out")" ] || fail "the check found a binary before any copy: $out"
+[ "$(fact linger "$out")" = yes ] || fail "linger: $out"
+# A bare ssh command has the sshd's PATH: ~/.local/bin is not on it (only
+# the person's own `ssh host sulky` needs it), /usr/local/bin is.
+[ "$(fact onpath "$out")" = no ] || fail "onpath: $out"
+[ "$(fact path "$out")" = /usr/local/bin/sulky ] || fail "path: $out"
+
+step "host setup: a binary of another version is there, the check reports it (the update's starting point)"
+mux "$(cat "$HS/copy.sh")" </check/sulky-next || fail "copy of the older binary"
+out=$(mux "$(cat "$HS/check.sh")" 2>&1) || fail "the check: $out"
+[ "$(fact bin "$out" | awk '{print $NF}')" = "$VER-next" ] || fail "the check sees another binary than $VER-next: $out"
+
+step "host setup: the release archive is checked against SHA256SUMS, as the app checks its download"
+[ -f "/check/$ASSET" ] || fail "no $ASSET in /check: $(ls /check)"
+[ "$(grep -c " $ASSET\$" /check/SHA256SUMS)" = 1 ] || fail "SHA256SUMS has no single line for $ASSET: $(cat /check/SHA256SUMS)"
+(cd /check && grep " $ASSET\$" SHA256SUMS | sha256sum -c - >/dev/null) || fail "the archive does not match SHA256SUMS"
+cp "/check/$ASSET" "$WORK/bad.tar.gz"
+echo tampered >>"$WORK/bad.tar.gz"
+want=$(grep " $ASSET\$" /check/SHA256SUMS | cut -d' ' -f1)
+[ "$(sha256sum <"$WORK/bad.tar.gz" | cut -d' ' -f1)" != "$want" ] || fail "a tampered archive has the release's digest"
+tar -xzOf "/check/$ASSET" "sulky-$VER-linux-$HARCH/sulky" >"$WORK/sulky" || fail "the archive does not hold sulky-$VER-linux-$HARCH/sulky"
+
+step "host setup: the copy puts the binary in ~/.local/bin by a rename (no sulky.new left), replacing the older one"
+mux "$(cat "$HS/copy.sh")" <"$WORK/sulky" || fail "copy"
+[ "$(as "$LOCALBIN/sulky" --version | awk '{print $NF}')" = "$VER" ] || fail "~/.local/bin/sulky is $(as "$LOCALBIN/sulky" --version), not $VER"
+[ ! -e "$LOCALBIN/sulky.new" ] || fail "sulky.new is left"
+[ "$(stat -c %a "$LOCALBIN/sulky")" = 755 ] || fail "the binary is mode $(stat -c %a "$LOCALBIN/sulky")"
+[ "$(sha256sum <"$LOCALBIN/sulky")" = "$(sha256sum <"$WORK/sulky")" ] || fail "the copy differs from the archive's binary"
+out=$(mux "$(cat "$HS/check.sh")" 2>&1) || fail "the check: $out"
+[ "$(fact bin "$out" | awk '{print $NF}')" = "$VER" ] || fail "the check after the copy: $out"
+
+step "host setup: a cut transfer fails, removes sulky.new and keeps the binary that ran before"
+before_sum=$(sha256sum <"$LOCALBIN/sulky")
+! head -c 1000 "$WORK/sulky" | mux "$(cat "$HS/copy.sh")" 2>/dev/null || fail "a truncated binary was installed"
+[ "$(sha256sum <"$LOCALBIN/sulky")" = "$before_sum" ] || fail "a cut transfer replaced the binary"
+[ ! -e "$LOCALBIN/sulky.new" ] || fail "sulky.new is left after a failed copy"
+
+step "host setup: sulky install through the login shell saves the login PATH as [daemon] path"
+# A bare ssh command and a login shell differ by what ~/.profile adds.
+MARK=$HOMEDIR/login-marker/bin
+install -d -o "$U" -g "$U" "$HOMEDIR/login-marker" "$MARK"
+echo "export PATH=\"$MARK:\$PATH\"" >>"$HOMEDIR/.profile"
+bare=$(mux 'printf %s "$PATH"')
+login=$(mux "\"\$SHELL\" -lc 'printf %s \"\$PATH\"'")
+case ":$bare:" in *":$MARK:"*) fail "a bare ssh command has the marker in its PATH: $bare" ;; esac
+case ":$login:" in *":$MARK:"*) ;; *) fail "the login shell has no marker in its PATH: $login" ;; esac
+old=$(main_pid)
+out=$(mux "$(cat "$HS/install.sh")" 2>&1) || fail "install: $out"
+echo "$out" | sed 's/^/   /'
+wait_for "the daemon is not back" daemon_up
+[ "$(main_pid)" != "$old" ] || fail "the daemon was not restarted"
+[ "$(readlink "/proc/$(main_pid)/exe")" = "$LOCALBIN/sulky" ] || fail "the daemon does not run $LOCALBIN/sulky: $(readlink "/proc/$(main_pid)/exe")"
+saved=$(sed -n '/^\[daemon\]/,/^\[/p' "$HOMEDIR/.sulky/config.toml" | sed -n "s/^path *= *[\"']\(.*\)[\"'].*$/\1/p")
+[ "$saved" = "$login" ] || fail "[daemon] path is not the login shell's PATH: $saved (login: $login); config.toml: $(cat "$HOMEDIR/.sulky/config.toml")"
+grep -q "$MARK" "$HOMEDIR/.sulky/config.toml" || fail "config.toml has no marker"
+as sulky path | grep -qx "configured: $login" || fail "the daemon's PATH for harnesses is not the login shell's: $(as sulky path)"
+doc=$(as sulky doctor 2>&1 || true)
+grep -q -- "$VER (API" <<<"$doc" || fail "doctor does not name the daemon's new version $VER: $doc"
+
+step "host setup: the check reports linger off once it is off, and on again after"
+# As in the app: a session holds the user manager while linger is off.
+mkfifo "$CDIR/hold"
+chown "$C:$C" "$CDIR/hold"
+mux 'cat >/dev/null' <"$CDIR/hold" &
+hold=$!
+sleep 3600 >"$CDIR/hold" &
+holder=$!
+disown "$holder"
+wait_for "no login session for $U" has_session
+out=$(loginctl disable-linger "$U" 2>&1) || fail "loginctl disable-linger: $out"
+out=$(mux "$(cat "$HS/check.sh")" 2>&1) || fail "the check: $out"
+[ "$(fact linger "$out")" = no ] || fail "linger is off but the check says: $out"
+out=$(loginctl enable-linger "$U" 2>&1) || fail "loginctl enable-linger: $out"
+out=$(mux "$(cat "$HS/check.sh")" 2>&1) || fail "the check: $out"
+[ "$(fact linger "$out")" = yes ] || fail "linger is on again but the check says: $out"
+kill "$holder" 2>/dev/null || true
+wait "$hold" || true
+daemon_up >/dev/null || fail "the daemon went away with the session"
+
+step "host setup: stopping the master removes its control socket"
+out=$(mux_op -O exit 2>&1) || fail "-O exit: $out"
+wait "$master" || true
+[ ! -S "$CTL" ] || fail "the control socket is still there"
+! pgrep -f "^ssh .*-S $CTL" >/dev/null || fail "the master still runs"
+! mux "true" >/dev/null 2>&1 || fail "a client ran a command without the master"
+rm -rf "$CDIR" "$WORK"
 
 pkill -f "sulky (t)?shim" || true
 echo "all Linux checks hold"

@@ -8,7 +8,13 @@
 # daemon on a host. Key authentication only; client's key pair and the
 # host key are made at build, and client knows the host key beforehand
 # (StrictHostKeyChecking=yes works without a first-use prompt).
-FROM debian:trixie-slim
+#
+# BASE picks the Debian: trixie (systemd 257, OpenSSH 10) has systemd-creds
+# --user and the socket-activated ssh-agent; bookworm (systemd 252,
+# OpenSSH 9.2) is what many hosts still run and has neither, so check.sh
+# expects the file key store there (`make linux-systemd LINUX_BASE=...`).
+ARG BASE=debian:trixie-slim
+FROM ${BASE}
 
 RUN apt-get update -q \
 	&& DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
