@@ -57,8 +57,7 @@ public enum KeyStoreKind {
 /// table (`HarnessInfo.login_command`).
 public enum RemoteLogin {
     /// What the button needs: a login command and an ssh alias that ssh can
-    /// take as a host. A harness without a command (Antigravity CLI signs in
-    /// with a browser) gets no button.
+    /// take as a host. A harness without a command gets no button.
     public static func canLogin(command: [String], host: String) -> Bool {
         !command.isEmpty && command.allSatisfy { !$0.isEmpty } && validHost(host)
     }

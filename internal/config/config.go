@@ -724,11 +724,17 @@ var builtinHarness = map[string]Harness{
 		// agy has no package manager entry; its installer puts it in
 		// ~/.local/bin.
 		ResumeInstall: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-		// Its Google login in the macOS keychain (service gemini, account
-		// antigravity).
-		Login:         []string{"keychain:gemini"},
+		// Its Google login: in the macOS keychain (service gemini, account
+		// antigravity); on Linux in a 0600 file when no D-Bus session bus
+		// is there (a server, a container). A Linux desktop with a keyring
+		// keeps it there instead, where sulky cannot look, so doctor may
+		// name it missing; the check is only a warning.
+		Login:         []string{"keychain:gemini", "file:~/.gemini/antigravity-cli/antigravity-oauth-token"},
 		LoginProvider: "Google",
 		LoginFix:      "run `agy acp --login` in a terminal and log in with Google",
+		// Headless: it prints a Google link, the page it leads to shows a
+		// code, and the person pastes it back, so it works over ssh -t.
+		LoginCommand: []string{"agy", "acp", "--login"},
 		// Every MCP tool call is named call_mcp_tool; sulky takes server
 		// and tool from its rawInput (acp.ToolCallInfo.MCPTool).
 		MCPToolName: MCPToolNeutral,

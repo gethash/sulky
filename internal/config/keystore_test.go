@@ -7,8 +7,7 @@ import (
 
 // TestKeyStoreAndLoginCommand: [daemon] key_store is one of the known
 // stores (a typo is refused when the file loads); the built-in harnesses
-// carry their login command, a [harness.*] value replaces it, and
-// Antigravity has none (where agy keeps its login on Linux is unknown).
+// carry their login command and a [harness.*] value replaces it.
 func TestKeyStoreAndLoginCommand(t *testing.T) {
 	c, err := Parse([]byte("[daemon]\nkey_store = \"file\"\n"))
 	if err != nil || c.Validate() != nil || c.Daemon.KeyStore != "file" {
@@ -22,7 +21,7 @@ func TestKeyStoreAndLoginCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"claude": "claude /login", "opencode": "opencode auth login", "codex": "npx codex login", "antigravity": ""}
+	want := map[string]string{"claude": "claude /login", "opencode": "opencode auth login", "codex": "npx codex login", "antigravity": "agy acp --login"}
 	for name, w := range want {
 		if got := strings.Join(c.Harness[name].LoginCommand, " "); got != w {
 			t.Errorf("%s login command %q, want %q", name, got, w)

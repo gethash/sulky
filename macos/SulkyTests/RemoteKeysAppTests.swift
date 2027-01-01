@@ -12,7 +12,7 @@ struct RemoteKeysAppTests {
     private let harnesses = [
         HarnessInfo(name: "claude", auth: "subscription", loginCommand: ["claude", "/login"]),
         HarnessInfo(name: "codex", auth: "subscription", loginCommand: ["codex", "login"]),
-        HarnessInfo(name: "antigravity", auth: "subscription"),
+        HarnessInfo(name: "antigravity", auth: "subscription", loginCommand: ["agy", "acp", "--login"]),
     ]
 
     @Test func theFootSaysWhereTheHostKeepsItsKeys() {

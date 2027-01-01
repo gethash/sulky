@@ -161,6 +161,20 @@ func TestLoginWithoutKeychain(t *testing.T) {
 	if where, checked := Login(h); where != "~/.claude/.credentials.json" || !checked {
 		t.Fatalf("file: %q %v", where, checked)
 	}
+	// Antigravity on Linux: its token file, where no keyring holds it.
+	c, err := config.Parse(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agy := c.Harness["antigravity"]
+	if where, checked := Login(agy); where != "" || !checked {
+		t.Fatalf("antigravity without its file: %q %v", where, checked)
+	}
+	os.MkdirAll(home+"/.gemini/antigravity-cli", 0o700)
+	os.WriteFile(home+"/.gemini/antigravity-cli/antigravity-oauth-token", []byte("{}"), 0o600)
+	if where, checked := Login(agy); where != "~/.gemini/antigravity-cli/antigravity-oauth-token" || !checked {
+		t.Fatalf("antigravity file: %q %v", where, checked)
+	}
 }
 
 func TestCheckInstructions(t *testing.T) {
