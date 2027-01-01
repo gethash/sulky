@@ -233,6 +233,12 @@ func printInbox(entries []api.InboxEntry) {
 		switch e.State {
 		case attention.NeedsApproval:
 			for _, a := range e.Approvals {
+				if a.Question != nil {
+					// a question is answered, not approved (sulky answer)
+					fmt.Printf("   [%s] %s\n", a.ToolKind, trunc(answerHead(a), 90))
+					fmt.Printf("   → sulky answer %s   sulky answer %s --decline\n", a.ID, a.ID)
+					continue
+				}
 				fmt.Printf("   [%s] %s\n", a.ToolKind, trunc(a.Title, 90))
 				if a.Subagent != "" {
 					fmt.Printf("   via subagent: %s\n", trunc(a.Subagent, 90))

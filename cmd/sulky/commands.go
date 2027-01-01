@@ -1224,6 +1224,10 @@ func attachSession(t api.Target, history int) error {
 				var a store.Approval
 				remarshal(e.Data, &a)
 				p.flush()
+				if a.Question != nil {
+					fmt.Printf("⏸ question %s: %s\n  → sulky answer %s | sulky answer %s --decline\n", a.ID, answerHead(a), a.ID, a.ID)
+					break
+				}
 				fmt.Printf("⏸ approval %s: %s  %s\n  → sulky approve %s | sulky deny %s\n", a.ID, a.Title, a.Detail, a.ID, a.ID)
 			}
 		}
