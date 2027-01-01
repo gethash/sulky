@@ -35,8 +35,16 @@ var (
 	TeardownTimeout = 5 * time.Minute
 )
 
-func (d *Daemon) initRuntime() {
+// initRuntime reattaches the terminals and returns watchSetups, which
+// follows the setups of workspaces still setting up again. Run calls it
+// once the sessions are reattached: a setup that ended while no daemon
+// watched starts its held session at once, and that start needs the
+// daemon's context and the sessions as Recover left them.
+func (d *Daemon) initRuntime() (watchSetups func()) {
 	d.terms = terminal.NewManager(filepath.Join(d.opts.Layout.RunDir(), "t"), d.spawnTerminalShim)
+	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_TSHIM_LINGER")); err == nil && v > 0 {
+		d.terms.Linger = v // tests: an ended terminal's shim goes soon without a daemon
+	}
 	d.loadTerminalTitles()
 	d.terms.OnExit = func(i terminal.Info) {
 		if w, err := d.store.Workspace(i.WorkspaceID); err == nil {
@@ -47,15 +55,23 @@ func (d *Daemon) initRuntime() {
 	if n := len(d.terms.Recover()); n > 0 {
 		d.log.Info("reattached terminals", "count", n)
 	}
-	// A setup still running in its shim is followed again; one whose shim
-	// is gone never finished.
+	// A setup still running in its shim, or one that ended while no daemon
+	// watched (its shim left the exit behind), is followed again; one
+	// whose shim is gone without its exit never finished.
+	var watch []func()
 	if wss, err := d.store.WorkspacesInState(store.WSSettingUp); err == nil {
 		for _, w := range wss {
 			if t, err := d.terms.Get(terminal.ID(w.ID, "setup")); err == nil {
-				d.watchSetup(w, t, d.setupGeneration(w.ID), d.config().Project[w.ProjectID].Setup)
+				gen, script := d.setupGeneration(w.ID), d.config().Project[w.ProjectID].Setup
+				watch = append(watch, func() { d.watchSetup(w, t, gen, script) })
 				continue
 			}
 			d.setWSState(w.ID, store.WSError, "setup interrupted by a daemon restart – run `sulky ws setup "+w.Ref()+"`")
+		}
+	}
+	return func() {
+		for _, fn := range watch {
+			fn()
 		}
 	}
 }
@@ -445,9 +461,6 @@ func (d *Daemon) startPending(w store.Workspace) {
 	req := startRequest(cur, q.SessionStartParams)
 	req.From = q.From
 	ctx := d.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	go func() {
 		// Start publishes the session; a refusal (an unknown harness, a
 		// missing key, an attachment it cannot take) has no session to

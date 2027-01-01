@@ -23,11 +23,15 @@ import (
 // buffer first, then live output) and exit; from it write, resize, kill and
 // ack. Once the process exited, the shim waits until a client acknowledged
 // the exit (or ShimLinger passed), so a restarting daemon still sees it.
+// It also leaves the exit in a file beside its spec (<key>.exit, the
+// terminal's Info), which only an acknowledgement removes: a daemon that
+// comes back after the shim went still learns how the process ended
+// (Recover). A setup's exit code decides whether its workspace is ready.
 //
 // The protocol only grows, since a daemon drives the shims of older
 // versions: the replay's total (bytes written since the start, so a
 // client knows the offset of what follows) is a field older shims leave
-// out.
+// out, and so is the exit file.
 
 // ShimSpec is what a terminal shim runs; the daemon writes it beside the
 // socket.
@@ -38,11 +42,38 @@ type ShimSpec struct {
 	Rows   uint16   `json:"rows,omitempty"`
 	Cols   uint16   `json:"cols,omitempty"`
 	Socket string   `json:"socket"`
+	// Linger replaces ShimLinger for this shim (0: ShimLinger); tests
+	// shorten it.
+	Linger time.Duration `json:"linger,omitempty"`
 }
 
 // ShimLinger is how long a terminal shim waits for a client to acknowledge
 // the exit of its process.
 var ShimLinger = 10 * time.Second
+
+// exitPath is the exit file of the shim whose spec, socket or exit file
+// is path.
+func exitPath(path string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(path, ".json"), ".sock"), ".exit") + ".exit"
+}
+
+// writeExit writes the exit file atomically: a daemon never reads half
+// of one.
+func writeExit(path string, info Info) error {
+	b, err := json.Marshal(info)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
 
 // killGrace is how long a killed process group has after SIGHUP and
 // SIGTERM before SIGKILL.
@@ -74,6 +105,7 @@ type tshim struct {
 	ptmx *os.File
 	cmd  *exec.Cmd
 	in   *inputQueue
+	exit string // the exit file
 
 	mu      sync.Mutex
 	info    Info
@@ -127,14 +159,19 @@ func RunShim(specPath string) error {
 	if err != nil {
 		return err
 	}
-	s := &tshim{spec: spec, ptmx: ptmx, cmd: cmd, in: newInputQueue(ptmx, inputMax), clients: map[*tclient]struct{}{}, acked: make(chan struct{})}
+	s := &tshim{spec: spec, ptmx: ptmx, cmd: cmd, in: newInputQueue(ptmx, inputMax), exit: exitPath(specPath), clients: map[*tclient]struct{}{}, acked: make(chan struct{})}
 	s.info = spec.Info
 	s.info.PID, s.info.Running, s.info.StartedAt = cmd.Process.Pid, true, time.Now().UnixMilli()
 	go s.accept(ln)
 	s.pump()
+	linger := ShimLinger
+	if spec.Linger > 0 {
+		linger = spec.Linger
+	}
 	select {
 	case <-s.acked:
-	case <-time.After(ShimLinger):
+		_ = os.Remove(s.exit) // a client has the exit
+	case <-time.After(linger):
 	}
 	// The leader may have gone on SIGTERM while members of its group that
 	// ignore it live on: stay until the kill's SIGKILL went.
@@ -273,6 +310,11 @@ func (s *tshim) pump() {
 	s.info.ExitCode = &code
 	s.info.EndedAt = time.Now().UnixMilli()
 	info := s.info
+	// Written before any client hears of the exit, so the file a client
+	// removes once it has the exit is never written after that.
+	if err := writeExit(s.exit, info); err != nil {
+		log.Printf("terminal exit file: %v", err)
+	}
 	s.broadcast(shimMsg{Type: "info", Info: &info})
 	s.broadcast(shimMsg{Type: "exit", Code: code})
 	s.mu.Unlock()

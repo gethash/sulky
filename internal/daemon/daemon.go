@@ -310,13 +310,13 @@ func Run(ctx context.Context, opts Options) error {
 	} else {
 		d.sup.GitHooks = l.GitHooks()
 	}
-	d.sup.Init()
-	d.initRuntime()
-	defer d.terms.Detach() // terminals keep running in their shims
-
 	nctx, stopNotify := context.WithCancel(ctx)
 	defer stopNotify()
 	d.ctx = nctx
+	d.sup.Init()
+	watchSetups := d.initRuntime()
+	defer d.terms.Detach() // terminals keep running in their shims
+
 	d.notifier = &notify.Notifier{Store: st, Bus: d.bus, Config: d.config, Log: d.log, Shown: d.claimed, Held: d.heldByWait, App: bundleAppExecutable(d.helperDir), NtfyToken: d.ntfyToken}
 	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_NOTIFY_SETTLE")); err == nil && v > 0 {
 		// tests: the fake agent and its policies answer in milliseconds, but
@@ -350,6 +350,7 @@ func Run(ctx context.Context, opts Options) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- d.api.Serve(ctx, ln) }()
 	reattach()
+	watchSetups() // may start held sessions: only now (see initRuntime)
 	if _, shown, err := d.leftovers(d.config()); err == nil && len(shown) > 0 {
 		d.log.Warn("sessions of projects no longer in config.toml keep running; sulky doctor lists them", "sessions", strings.Join(shown, ", "))
 	}

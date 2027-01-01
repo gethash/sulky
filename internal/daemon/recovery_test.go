@@ -18,6 +18,7 @@ import (
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/supervisor"
+	"github.com/gethash/sulky/internal/terminal"
 )
 
 // shimPIDs finds the shim processes of a session.
@@ -286,6 +287,79 @@ func TestSetupRerun(t *testing.T) {
 			t.Fatalf("setup did not finish: %+v", w)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// TestSetupEndedWhileDaemonDown: a setup that ends while the daemon is
+// stopped, which comes back while the setup's shim still lingers with the
+// exit: the held start runs once, after the daemon has its context and
+// its sessions back (SULKY_RACE=1 reports a start that runs before), and
+// the workspace is ready.
+func TestSetupEndedWhileDaemonDown(t *testing.T) {
+	testSetupEndedWhileDown(t, false)
+}
+
+// TestSetupEndedAfterLinger: the daemon stays down longer than the
+// setup's shim waits for it; the exit the shim left behind still makes the
+// workspace ready and starts the held session.
+func TestSetupEndedAfterLinger(t *testing.T) {
+	testSetupEndedWhileDown(t, true)
+}
+
+func testSetupEndedWhileDown(t *testing.T, pastLinger bool) {
+	e := newEnv(t)
+	if pastLinger {
+		e.extraEnv = []string{"SULKY_TEST_TSHIM_LINGER=200ms"}
+	}
+	site := filepath.Join(t.TempDir(), "site")
+	gitRepo(t, site)
+	gate := filepath.Join(e.layout.Home, "setup-gate")
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth    = "provider"
+
+[project.web]
+harness = "fake"
+setup   = "while [ ! -e %s ]; do sleep 0.05; done"
+[[project.web.repo]]
+name = "site"
+path = %q
+`, fakeBin, gate, site))
+	e.startDaemon()
+	var w store.Workspace
+	e.must(api.MWorkspaceCreate, api.WorkspaceCreateParams{Project: "web", Name: "s", Prompt: "hello"}, &w)
+	if !w.StartPending {
+		t.Fatalf("no held start: %+v", w)
+	}
+	var terms []terminal.Info
+	e.must(api.MTerminalList, api.WorkspaceRef{Workspace: w.Ref()}, &terms)
+	if len(terms) != 1 || terms[0].Name != "setup" || !terms[0].Running {
+		t.Fatalf("setup terminal: %+v", terms)
+	}
+	e.stopDaemon()
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.eventually(5*time.Second, "setup still running", func() bool { return !alive(terms[0].PID) })
+	if pastLinger {
+		dir := filepath.Join(e.layout.RunDir(), "t")
+		e.eventually(5*time.Second, "setup's shim still lingering", func() bool {
+			socks, _ := filepath.Glob(filepath.Join(dir, "*.sock"))
+			exits, _ := filepath.Glob(filepath.Join(dir, "*.exit"))
+			return len(socks) == 0 && len(exits) == 1
+		})
+	}
+	e.startDaemon()
+	e.waitSession(w.Ref())
+	e.waitSummary(w.Ref(), "echo: hello")
+	if got := e.workspace(w.Ref()); got.State != store.WSReady || got.StartPending {
+		t.Fatalf("after the setup: %s %q pending %v", got.State, got.StateDetail, got.StartPending)
+	}
+	var ss api.WorkspaceSessionsResult
+	e.must(api.MWorkspaceSessions, api.WorkspaceSessionsParams{Workspace: w.Ref()}, &ss)
+	if len(ss.Sessions) != 1 {
+		t.Fatalf("sessions: %+v", ss.Sessions)
 	}
 }
 

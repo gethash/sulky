@@ -65,7 +65,7 @@ The daemon starts shims with `setsid`, so they leave the daemon's process group 
 | a harness exits | the shim logs the exit, lingers 10 s so a daemon can see it, then exits | – | see the state change |
 | a client exits | nothing | nothing (detach only) | – |
 
-Terminals follow the same rule through their own shims (`sulky tshim`, `run/t/`): a terminal shim waits after its process ended until a client acknowledged the exit (or 10 s), so a restarting daemon still sees a setup's outcome.
+Terminals follow the same rule through their own shims (`sulky tshim`, `run/t/`): a terminal shim waits after its process ended until a client acknowledged the exit (or 10 s), so a restarting daemon still sees a setup's outcome; it also leaves the exit in `run/t/<key>.exit` until a client acknowledges it, so a daemon that stayed down longer reads it there (`Manager.Recover`). Setups that ended meanwhile are followed again only after the sessions are reattached, since they start held sessions.
 
 The daemon holds an exclusive `flock` on a lock file under `SULKY_HOME`, so two daemons never share one home. Before it listens, it checks that the longest possible shim socket path fits the macOS limit of 104 bytes.
 

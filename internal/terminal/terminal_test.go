@@ -67,6 +67,58 @@ func TestDetachAndRecover(t *testing.T) {
 	waitFor(t, "shim gone", func() bool { return len(NewManager(m.Dir, nil).Recover()) == 0 })
 }
 
+// TestRecoverAfterLinger: a process that ends while no client is attached,
+// and whose shim then goes after its linger, still comes back with its
+// exit code from the file the shim left; once recovered, the file is gone.
+func TestRecoverAfterLinger(t *testing.T) {
+	m := newManager(t)
+	m.Linger = 100 * time.Millisecond
+	gate := filepath.Join(m.Dir, "gate")
+	term, err := m.Start(Spec{WorkspaceID: "w", Name: "setup", Command: []string{"/bin/sh", "-c", fmt.Sprintf(`while [ ! -e %s ]; do sleep 0.02; done; exit 3`, gate)}, Dir: "/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !term.Running() {
+		t.Fatal("ended before the gate")
+	}
+	m.Detach() // the daemon stops; nobody acknowledges the exit
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "shim gone after its linger", func() bool {
+		socks, _ := filepath.Glob(filepath.Join(m.Dir, "*.sock"))
+		return len(socks) == 0
+	})
+
+	m2 := NewManager(m.Dir, m.Spawn)
+	got := m2.Recover()
+	if len(got) != 1 || got[0].ID != "w:setup" || got[0].Running || got[0].ExitCode == nil || *got[0].ExitCode != 3 || got[0].EndedAt == 0 {
+		t.Fatalf("recovered %+v", got)
+	}
+	t2, err := m2.Get("w:setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, err := t2.Wait(time.Second); err != nil || code != 3 {
+		t.Fatalf("wait: %d %v", code, err)
+	}
+	_, sub := t2.Subscribe()
+	if code := <-sub.Exit; code != 3 {
+		t.Fatalf("subscriber's exit %d", code)
+	}
+	t2.Kill()
+	if err := t2.Write([]byte("x")); err == nil {
+		t.Fatal("write to an ended terminal must fail")
+	}
+	m2.Detach()
+	if left, _ := filepath.Glob(filepath.Join(m.Dir, "*")); len(left) != 1 || left[0] != gate {
+		t.Fatalf("left in the dir: %v", left)
+	}
+	if again := NewManager(m.Dir, nil).Recover(); len(again) != 0 {
+		t.Fatalf("recovered twice: %+v", again)
+	}
+}
+
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {

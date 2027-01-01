@@ -76,12 +76,8 @@ func (d *Daemon) watchRefs(c *api.Conn, w store.Workspace, on bool) {
 	rw.conns[c] = true
 	var wctx context.Context
 	if rw.stops[w.ID] == nil {
-		parent := d.ctx
-		if parent == nil {
-			parent = context.Background()
-		}
 		var cancel context.CancelFunc
-		wctx, cancel = context.WithCancel(parent)
+		wctx, cancel = context.WithCancel(d.ctx)
 		rw.stops[w.ID] = cancel
 	}
 	rw.mu.Unlock()

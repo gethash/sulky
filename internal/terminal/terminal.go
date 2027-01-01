@@ -171,6 +171,9 @@ type Manager struct {
 	Spawn func(specPath string) error
 	// OnExit is called after a terminal's process ended.
 	OnExit func(Info)
+	// Linger is how long the shims it starts wait for the acknowledgement
+	// of an exit (0: ShimLinger); tests shorten it.
+	Linger time.Duration
 
 	// sendTimeout bounds a write to a shim (0: defaultSendTimeout).
 	sendTimeout time.Duration
@@ -265,7 +268,7 @@ func (m *Manager) Start(s Spec, restart bool) (*Term, error) {
 	_, _ = rand.Read(rnd)
 	k := key(id) + "-" + hex.EncodeToString(rnd)
 	spec := ShimSpec{Info: Info{ID: id, WorkspaceID: s.WorkspaceID, Name: s.Name, Command: s.Command},
-		Dir: s.Dir, Env: s.Env, Rows: s.Rows, Cols: s.Cols, Socket: filepath.Join(m.Dir, k+".sock")}
+		Dir: s.Dir, Env: s.Env, Rows: s.Rows, Cols: s.Cols, Socket: filepath.Join(m.Dir, k+".sock"), Linger: m.Linger}
 	b, _ := json.Marshal(spec)
 	specPath := filepath.Join(m.Dir, k+".json")
 	if err := os.WriteFile(specPath, b, 0o600); err != nil {
@@ -330,14 +333,41 @@ func (m *Manager) attach(conn net.Conn, sock string) (*Term, error) {
 		// A shim older than the total: offsets start at its buffer.
 		t.buf = replayBuf{buf: replay.Data, total: max(replay.Total, int64(len(replay.Data)))}
 	}
+	m.register(t)
+	go t.read(conn, sc)
+	return t, nil
+}
+
+// register makes t the terminal of its id. After a restart two shims may
+// serve one id: a lingering ended one and the one started after it. The
+// running one is the terminal.
+func (m *Manager) register(t *Term) {
 	m.mu.Lock()
-	// After a restart two shims may serve one id: a lingering ended one and
-	// the one started after it. The running one is the terminal.
+	defer m.mu.Unlock()
 	if cur := m.terms[t.info.ID]; cur == nil || !cur.Running() || t.info.Running {
 		m.terms[t.info.ID] = t
 	}
-	m.mu.Unlock()
-	go t.read(conn, sc)
+}
+
+// ended makes a terminal from the exit file a shim left behind when it
+// went before any client acknowledged the exit: it has no shim and no
+// output, only how its process ended.
+func (m *Manager) ended(path string) (*Term, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var info Info
+	if err := json.Unmarshal(b, &info); err != nil {
+		return nil, err
+	}
+	if info.ID == "" || info.ExitCode == nil {
+		return nil, fmt.Errorf("terminal exit file %s: no exit", path)
+	}
+	info.Running = false
+	t := &Term{m: m, info: info, ended: true, subs: map[*Sub]struct{}{}, done: make(chan struct{})}
+	close(t.done)
+	m.register(t)
 	return t, nil
 }
 
@@ -460,6 +490,9 @@ func (t *Term) follow(sc *bufio.Scanner) (exited bool) {
 		case "exit":
 			exited = true
 			t.finish(msg.Code)
+			// The exit file goes too: a shim past its linger no longer
+			// takes the ack, and the next daemon would show the exit again.
+			_ = os.Remove(exitPath(t.sock))
 			// Not on this goroutine: a send waits for a reattach, which
 			// only this goroutine does.
 			go t.send(clientMsg{Op: "ack"})
@@ -517,6 +550,9 @@ func (t *Term) send(m clientMsg) error {
 	t.mu.Lock()
 	conn, lost := t.conn, t.lost
 	t.mu.Unlock()
+	if conn == nil { // one recovered from its exit file: no shim to talk to
+		return errors.New("terminal: no shim")
+	}
 	if lost != nil {
 		select {
 		case <-lost:
@@ -542,9 +578,14 @@ func (t *Term) send(m clientMsg) error {
 
 // Recover reattaches to the terminal shims left in Dir (the daemon
 // restarted); a socket nobody serves any more is removed with its spec.
+// A shim that went before any client acknowledged its process's exit
+// left that exit in a file: it comes back as an ended terminal without
+// output, and the file goes with it. Without one (a shim older than the
+// file, or one that was killed) the terminal is gone.
 func (m *Manager) Recover() []Info {
 	socks, _ := filepath.Glob(filepath.Join(m.Dir, "*.sock"))
 	var out []Info
+	served := map[string]bool{} // exit files their lingering shims still own
 	for _, s := range socks {
 		conn, err := net.Dial("unix", s)
 		if err != nil {
@@ -552,7 +593,21 @@ func (m *Manager) Recover() []Info {
 			_ = os.Remove(strings.TrimSuffix(s, ".sock") + ".json")
 			continue
 		}
+		served[exitPath(s)] = true
 		t, err := m.attach(conn, s)
+		if err != nil {
+			continue
+		}
+		out = append(out, t.Info())
+	}
+	exits, _ := filepath.Glob(filepath.Join(m.Dir, "*.exit"))
+	for _, e := range exits {
+		if served[e] {
+			continue
+		}
+		t, err := m.ended(e)
+		_ = os.Remove(e)
+		_ = os.Remove(strings.TrimSuffix(e, ".exit") + ".json")
 		if err != nil {
 			continue
 		}
@@ -637,7 +692,9 @@ func (m *Manager) Detach() {
 		t.mu.Lock()
 		conn := t.conn
 		t.mu.Unlock()
-		conn.Close()
+		if conn != nil {
+			conn.Close()
+		}
 	}
 }
 
