@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -155,18 +156,35 @@ func (d *Daemon) harnessUpdate(ctx context.Context, c *api.Conn, p json.RawMessa
 		res.Note = "already pinned to the latest version"
 		return res, nil
 	}
-	newCmd := make([]string, len(hc.Command))
-	for i, a := range hc.Command {
-		newCmd[i] = strings.Replace(a, pkg+"@"+from, pkg+"@"+to, 1)
-	}
+	// Only this harness's command is rewritten, from the file's own text:
+	// another harness on the same pin, or a pin in a comment, stays as it is.
+	// Parse gives the command the harness runs (the built-in one when the
+	// file sets none), which is then pinned explicitly.
+	changed := false
 	if err := config.Edit(d.opts.Layout.Config(), func(cfg []byte) ([]byte, error) {
-		if strings.Contains(string(cfg), pkg+"@"+from) {
-			return []byte(strings.ReplaceAll(string(cfg), pkg+"@"+from, pkg+"@"+to)), nil
+		cur, err := config.Parse(cfg)
+		if err != nil {
+			return nil, err
 		}
-		// built-in default: pin explicitly in config.toml
+		fc, ok := cur.Harness[q.Name]
+		if !ok {
+			return nil, fmt.Errorf("unknown harness %q", q.Name)
+		}
+		newCmd := make([]string, len(fc.Command))
+		for i, a := range fc.Command {
+			newCmd[i] = strings.Replace(a, pkg+"@"+from, pkg+"@"+to, 1)
+		}
+		if slices.Equal(newCmd, fc.Command) {
+			return cfg, nil
+		}
+		changed = true
 		return config.SetKeyText(cfg, "harness."+q.Name, "command", newCmd)
 	}); err != nil {
 		return nil, err
+	}
+	if !changed {
+		res.Note = fmt.Sprintf("the command of %s in config.toml no longer carries %s@%s – nothing was changed", q.Name, pkg, from)
+		return res, nil
 	}
 	if err := d.reload(); err != nil {
 		return res, err

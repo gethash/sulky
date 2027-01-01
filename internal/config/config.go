@@ -1498,10 +1498,24 @@ func writeFile(path string, data []byte) error {
 		tmp.Close()
 		return err
 	}
+	// Synced before the rename, and the folder after it: without it a power
+	// loss can leave the renamed config.toml empty, and the daemon would
+	// start without projects.
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	if d, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 func quote(s string) string {

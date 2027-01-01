@@ -548,8 +548,20 @@ func (d *Daemon) addForgeHost(kind, host string) error {
 	if hf.APIURL != "" {
 		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("forge.%s has an api_url for one host – add %s to the config by hand", kind, host)}
 	}
-	hosts := append(slices.Clone(hf.Hosts), host)
-	if err := d.editKeys(func(e *keyEdit) { e.set("forge."+kind, "hosts", hosts) }); err != nil {
+	// The list is read from the file inside the edit: a host added by hand
+	// since the last reload, or by a concurrent call, stays.
+	if err := d.editKeys(func(e *keyEdit) {
+		cur, err := config.Parse(e.cfg)
+		if err != nil {
+			e.err = err
+			return
+		}
+		ch, _ := cur.Forge.Hosted(kind)
+		if slices.ContainsFunc(ch.Hosts, func(h string) bool { return strings.EqualFold(h, host) }) {
+			return
+		}
+		e.set("forge."+kind, "hosts", append(slices.Clone(ch.Hosts), host))
+	}); err != nil {
 		return err
 	}
 	return d.reload()

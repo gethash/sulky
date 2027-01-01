@@ -57,6 +57,14 @@ func (d *Daemon) registerPreferences() {
 				return nil, invalid("ntfy_token must be one line")
 			}
 		}
+		// The token is independent of the file and the likelier step to fail
+		// (key store unusable), so it goes first: a failure leaves the
+		// config.toml and the running config as they were.
+		if q.NtfyToken != nil {
+			if err := d.setNtfyToken(tok); err != nil {
+				return nil, fmt.Errorf("the ntfy token could not be stored, nothing was changed: %w", err)
+			}
+		}
 		err := d.editKeys(func(e *keyEdit) {
 			if q.MacOS != nil {
 				e.set("notify", "macos", *q.MacOS)
@@ -75,12 +83,15 @@ func (d *Daemon) registerPreferences() {
 			}
 		})
 		if err != nil {
-			return nil, err
-		}
-		if q.NtfyToken != nil {
-			if err := d.setNtfyToken(tok); err != nil {
-				return nil, err
+			if q.NtfyToken != nil {
+				const note = "the ntfy token was stored but config.toml was not changed: "
+				var ae *api.Error
+				if errors.As(err, &ae) {
+					return nil, &api.Error{Code: ae.Code, Message: note + ae.Message}
+				}
+				return nil, fmt.Errorf(note+"%w", err)
 			}
+			return nil, err
 		}
 		reloadErr := d.reload()
 		return d.notifyConfig(), reloadErr
