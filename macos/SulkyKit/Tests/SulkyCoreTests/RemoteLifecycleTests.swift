@@ -101,9 +101,18 @@ struct RemoteLifecycleTests {
     }
 
     @Test func noLogFileIsRecognised() {
-        #expect(LogErrors.noLogFile(code: ErrorCode.app, message: "this daemon writes no log file: it was started without --log (sulky install and the app start it with --log)"))
-        #expect(!LogErrors.noLogFile(code: ErrorCode.app, message: "read the daemon log: permission denied"))
-        #expect(!LogErrors.noLogFile(code: -32601, message: "--log"))
+        // By its id, whatever the wording.
+        #expect(LogErrors.noLogFile(logError("kein Logfile", id: "no_log_file")))
+        #expect(!LogErrors.noLogFile(logError("started without --log", id: "log_unreadable")))
+        // A daemon older than the id: by the wording.
+        #expect(LogErrors.noLogFile(logError("this daemon writes no log file: it was started without --log (sulky install and the app start it with --log)")))
+        #expect(!LogErrors.noLogFile(logError("read the daemon log: permission denied")))
+        #expect(!LogErrors.noLogFile(RPCError(code: -32601, message: "--log")))
+    }
+
+    private func logError(_ message: String, id: String? = nil) -> RPCError {
+        let data = id.map { JSONValue.object(["error_message": .object(["id": .string($0)])]) }
+        return RPCError(code: ErrorCode.app, message: message, data: data)
     }
 
     // MARK: Reconnect summary

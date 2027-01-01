@@ -1531,7 +1531,7 @@ struct ResultAction {
         guard localHost == nil, !lookingUpHost else { return }
         // A UI test names another Mac, so that a daemon behind an SSH
         // forward to this one counts as remote.
-        if AppRuntime.isUITesting, let fake = ProcessInfo.processInfo.environment["SULKY_TEST_LOCAL_HOST"], !fake.isEmpty {
+        if let fake = AppRuntime.hooks.value("SULKY_TEST_LOCAL_HOST") {
             localHost = fake
             return
         }
