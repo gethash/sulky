@@ -272,7 +272,7 @@ func (d *Daemon) registerSearch() {
 			// alone; else an archived one by its full ref.
 			if w, err := d.ws.Resolve(q.Workspace); err == nil {
 				sq.WorkspaceRef = w.Ref()
-			} else if w, err := d.resolveWSHistory(q.Workspace); err == nil && w.ID == q.Workspace {
+			} else if w, err := d.resolveWSAny(q.Workspace); err == nil && w.ID == q.Workspace {
 				sq.WorkspaceID = w.ID
 			} else if ok, aerr := d.store.HasWorkspaceRef(q.Workspace); aerr == nil && ok {
 				sq.WorkspaceRef = q.Workspace

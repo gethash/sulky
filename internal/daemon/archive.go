@@ -20,12 +20,12 @@ import (
 // The history of archived workspaces: read by id (names can repeat),
 // brought back as a new workspace by workspace.restore, or purged.
 
-// resolveWSHistory finds a workspace for a read of its history
+// resolveWSAny finds a workspace for a read of its history
 // (workspace.sessions, workspace.diff, workspace.commits, the search
 // filter): an archived one too, by its id or by a ref no active workspace
 // has (the newest archived one of that name). Nothing that changes a
 // workspace or reads its working tree may use it: those use resolveWS.
-func (d *Daemon) resolveWSHistory(ref string) (store.Workspace, error) {
+func (d *Daemon) resolveWSAny(ref string) (store.Workspace, error) {
 	w, err := d.ws.ResolveAny(ref)
 	if errors.Is(err, store.ErrNotFound) {
 		return w, &api.Error{Code: api.CodeNotFound, Message: err.Error()}
@@ -49,7 +49,7 @@ func (d *Daemon) resolveRestore(ref string) (store.Workspace, error) {
 			return w, nil
 		}
 	}
-	return d.resolveWSHistory(ref)
+	return d.resolveWSAny(ref)
 }
 
 // archivedError refuses a change (or a read of the working tree) asked of

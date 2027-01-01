@@ -82,7 +82,7 @@ Where: `internal/daemon/`
 - `readterminal.go`
 - `orchestrate.go` – agents that start workspaces
 - `probe.go` – a harness's options before its first session
-- `history.go` – archived workspaces, restore, purge
+- `archive.go` – archived workspaces: reads of them (`resolveWSAny`), the archived list, restore, purge
 - `githistory.go` – `workspace.history` with session attribution, `workspace.watch`
 - `filehistory.go` – `workspace.file_history`, a file's commits and edits merged by time
 - `refwatch.go` – the ref watcher behind the leases
@@ -102,6 +102,7 @@ Where: `internal/daemon/`
 - `forge_test.go` – forge flows end to end: commit with trailers, push, pull requests on GitHub, GitLab and Forgejo, prune, tokens, the agent's tools
 - `gitcheck_test.go` – the origin hints (`origin_moved`, `branch_moved`) and their counts, `project.fetch`, a failed comparison not asked again
 - `prs_test.go` – one `workspace.pr` at a time, `TestProposalPushRejected` (a rejected push on a proposal, send-back)
+- `archive_test.go` – archived workspaces: history reads, restore (beside a namesake, onto a branch), purge by filter, snapshots
 - `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
@@ -338,7 +339,7 @@ Where: `internal/workspace/`
 - `treestate.go` – a folder's picture around a shell call
 - `provenance.go` – the turns behind each hunk
 - `rewind.go`
-- `history.go` – archived workspaces, branch status and history notes
+- `archived.go` – archived workspaces, branch status and history notes
 - `gitlog.go` – the commit log with its lane graph, a file's log
 - `gitwatch.go` – the ref files a watcher stats, the commits a base gained
 - `inspect.go` – what a folder's `.git` says (`ReadHead`, files only) and a repo's branches, remotes and default branch read with the safe git runner (`Inspect`)
@@ -348,6 +349,7 @@ Tests:
 
 - `*_test.go`
 - `nocommits_test.go` – a repo without commits: `NoCommitsError`, `HasCommits`, the diff of a direct workspace there
+- `archived_test.go` – an archived repo's branch state, `ResolveAny`, restore's branches
 
 ## Forge
 
