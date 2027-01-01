@@ -73,7 +73,7 @@ func (g *galleryConn) fetch(project string) api.ProjectFetchResult {
 // hinted opens the Git view with the forge's hints staged: a refresh of
 // the status first, so both the overview and the view know them.
 func hinted(origin bool, branches ...string) func(t *testing.T, m *Model) {
-	return hintedCounts(origin, 3, 2, branches...)
+	return hintedCounts(origin, 1, 2, branches...)
 }
 
 // hintedCounts is hinted with the counts the forge gave (0: not read).
@@ -158,7 +158,7 @@ func init() {
 			})},
 		scene{id: "diff-history-moved", group: "History", title: "origin/main moved: a dim line after the head's facts, f fetch in the footer while it is up (board 923)", cols: 120, rows: 34,
 			data: rewindDay, concept: true, setup: func(t *testing.T, m *Model) {
-				hintedCounts(true, 3, 0)(t, m)
+				hintedCounts(true, 1, 0)(t, m)
 				histScene("")(t, m)
 			}},
 		scene{id: "diff-history-moved-nocount", group: "History", title: "Without a count: origin/main moved, origin/<branch> has new commits (board 923)", cols: 120, rows: 34,
@@ -192,7 +192,7 @@ func TestGitMovedHints(t *testing.T) {
 		across string // the across-every-project scene
 		head   string // that head line's end
 	}{
-		{name: "counted", scene: "git-shop-moved", foot: "origin/main moved · 3 new commits · forge github.com as you, checked 40s ago", state: "branch moved · 2 new", plus: "+36 −7", bad: "facet-panel", order: true, across: "git-all-moved", head: "origin/main moved · 3 new commits"},
+		{name: "counted", scene: "git-shop-moved", foot: "origin/main moved · 1 new commit · forge github.com as you, checked 40s ago", state: "branch moved · 2 new", plus: "+36 −7", bad: "facet-panel", order: true, across: "git-all-moved", head: "origin/main moved · 1 new commit"},
 		{name: "without a count", scene: "git-shop-moved-nocount", foot: "origin/main moved · forge github.com", state: "branch moved", plain: true},
 		{name: "several bases", scene: "git-shop-moved-bases", foot: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit · forge", across: "git-all-moved-bases", head: "origin/main moved · 99+ new commits; origin/release moved · 1 new commit"},
 	} {
@@ -422,7 +422,7 @@ func TestHistoryFetchHints(t *testing.T) {
 		return strings.Join(out, "\n")
 	}
 	moved := side("diff-history-moved")
-	if !strings.Contains(moved, "landed on main by Coupon endpoint\norigin/main moved · 3 new commits\n Branch   base   All") {
+	if !strings.Contains(moved, "landed on main by Coupon endpoint\norigin/main moved · 1 new commit\n Branch   base   All") {
 		t.Errorf("history with origin moved:\n%s", moved)
 	}
 	// The 40-cell column: the ref gives way, the count never.

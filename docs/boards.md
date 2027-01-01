@@ -217,6 +217,6 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 932 | On another machine: the header, o, attachments, offline | — |
 | 933 | m: project options | — |
 | 934 | ⇧⇥: the stop switch | — |
-| 935 | H, R, s: hand off, take back, stop | — |
+| 935 | H, R, s: hand off, reclaim, stop | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

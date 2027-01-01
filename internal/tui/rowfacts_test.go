@@ -131,7 +131,7 @@ func TestFreshMainHiddenInProjects(t *testing.T) {
 		}
 	}
 	v := plain(m)
-	if strings.Contains(v, "your folder   ") || !strings.Contains(v, "on main · clean · PR 2 · run :10040") {
+	if strings.Contains(v, "your folder   ") || !strings.Contains(v, "on main · 3 changed · PR 1 · run :10040") {
 		t.Fatalf("project line misses the folder's facts:\n%s", v)
 	}
 	openBoard(m, "shop", "shop/main")

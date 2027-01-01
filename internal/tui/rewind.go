@@ -149,7 +149,7 @@ func (m *Model) openRewind(it item) tea.Cmd {
 	case s == nil:
 		return flash("no agent has run here yet – nothing to rewind", true)
 	case s.State == attention.External:
-		return flash("handed off to the terminal – R takes it back into sulky first", true)
+		return flash("handed off to your terminal – R reclaims it first", true)
 	}
 	m.rew = &rewindPick{it: it, sessionID: s.ID}
 	m.overlayFrom, m.view = m.view, viewRewind

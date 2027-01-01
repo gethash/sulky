@@ -1399,7 +1399,7 @@ func nextStep(it item, now time.Time) (text string, keys bool) {
 	}
 	switch {
 	case s.State == attention.External:
-		return "R takes it back into sulky", true
+		return "R reclaims it", true
 	case s.EndedAt != 0 && s.State == attention.Error:
 		return "the agent crashed – p brings it back with your prompt · R just brings it back · s dismiss", false
 	}

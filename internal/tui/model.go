@@ -2249,7 +2249,7 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 	case "p":
 		switch {
 		case sess != nil && sess.State == attention.External:
-			return flash("handed off to the terminal – R takes it back into sulky first", true)
+			return flash("handed off to your terminal – R reclaims it first", true)
 		case active:
 			return m.startInput(inputPrompt, it, "")
 		case it.ws.State == store.WSError && !startFailed(it.ws):
@@ -2261,7 +2261,7 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 	case "Z":
 		switch {
 		case sess != nil && sess.State == attention.External:
-			return flash("handed off to the terminal – R takes it back into sulky first", true)
+			return flash("handed off to your terminal – R reclaims it first", true)
 		case !active:
 			return flash("Z needs a running agent – p starts it", true)
 		case busy(sess):
@@ -3196,7 +3196,7 @@ func (m *Model) send(it item, d draft) tea.Cmd {
 			return flashMsg{ok, false}
 		}
 	case s != nil && s.State == attention.External:
-		return func() tea.Msg { return failed("handed off to the terminal – R takes it back into sulky first") }
+		return func() tea.Msg { return failed("handed off to your terminal – R reclaims it first") }
 	case it.ws.StartPending:
 		return func() tea.Msg { return failed(pendingWords(title)) }
 	case s != nil && s.State == attention.Error:

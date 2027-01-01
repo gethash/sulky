@@ -20,8 +20,8 @@ func TestStartAll(t *testing.T) {
 	for _, want := range []string{
 		"start 3 proposed workspaces?  Plan the cart rework proposed them, nothing has started yet:",
 		"Coupon tests       OpenCode · Sonnet 5.5 · Plan · API key $   ✓",
-		"Fix cart rounding  Codex · GPT-5.5 Codex · Edits",
-		"Facet docs         Claude Code · Haiku 4.5",
+		"Fix cart rounding  Codex · gpt-5.5 · Edits",
+		"Facet docs         Claude Code · Haiku 5.5",
 		"start all 3?",
 		"y/enter start 3   esc cancel",
 	} {
@@ -178,7 +178,7 @@ func TestNewWorkspaceInAGroup(t *testing.T) {
 		"project  ‹ group sites (3) ›   blog, website, docs · ← → projects, then groups",
 		"place    new branch from each default branch   fixed with several projects",
 		"branch sulky/round-shipping · from the prompt · the same name in each · ctrl+r name",
-		"! blog     Codex · GPT-5.5 Codex",
+		"! blog     Codex · gpt-5.5",
 		"name taken · skipped",
 		"taken by an active workspace – next free name here: round-shipping-2",
 		"✓ website  OpenCode · Sonnet 5.5 · Plan · API key $   ready · from main",

@@ -172,7 +172,7 @@ func TestHistoryLooksLikeTheBoard(t *testing.T) {
 			"origin ↑1 ↓0 · main ↑3 ↓1",
 			"landed on main by Coupon endpoint",
 			" Branch   base   All   s scope",
-			"◌ Working tree · 2 files          +30 −3",
+			"◌ Working tree · 1 file           +10 −2",
 			"● Round tax once per order           12m",
 			"│ ·Round tax per order·Claude   HEAD #57",
 			"● Drop the line-item rounding helper 40m",
@@ -307,7 +307,7 @@ func TestHistoryKeysAndData(t *testing.T) {
 	if !c.last(api.MWorkspaceWatch, &w) || !w.On || w.Workspace != "shop/round-tax" {
 		t.Fatalf("no lease taken: %+v", w)
 	}
-	if h.sel != "c:"+fullSHA("9c4e1f2") || h.repo != "shop/site" || h.wt == nil || h.wt.files != 2 {
+	if h.sel != "c:"+fullSHA("9c4e1f2") || h.repo != "shop/site" || h.wt == nil || h.wt.files != 1 {
 		t.Fatalf("opened on %q in %q, working tree %+v", h.sel, h.repo, h.wt)
 	}
 	if h.files[fullSHA("9c4e1f2")] == nil {

@@ -29,7 +29,7 @@ func TestTimelineLooksLikeTheBoard(t *testing.T) {
 		"diff-timeline": {
 			"diff Round tax per order · timeline · src/cart/tax.ts · turn 4 against the previous entry",
 			"Timeline · src/cart/tax.ts      l closes",
-			"◌ Uncommitted · tax.ts            +12 −3",
+			"◌ Uncommitted · tax.ts            +10 −2",
 			"□ Edited in turn 7                   14m",
 			"│ ·Round tax per order·Claude",
 			"□ Edited in turn 4                    1h",
@@ -104,7 +104,7 @@ func TestTimelineKeysAndData(t *testing.T) {
 	if !c.last(api.MWorkspaceFileHistory, &q) || q.Workspace != "shop/round-tax" || q.Repo != "shop/site" || q.Path != "src/cart/tax.ts" || q.Limit != tlPage {
 		t.Fatalf("asked %+v", q)
 	}
-	if tl.sel != "e:r1:7:src/cart/tax.ts" || tl.wt == nil || tl.wt.add != 12 || len(tl.data.Entries) != 5 {
+	if tl.sel != "e:r1:7:src/cart/tax.ts" || tl.wt == nil || tl.wt.add != 10 || len(tl.data.Entries) != 5 {
 		t.Fatalf("opened on %q, uncommitted %+v, %d entries", tl.sel, tl.wt, len(tl.data.Entries))
 	}
 

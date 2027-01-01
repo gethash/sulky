@@ -1649,7 +1649,7 @@ func TestLandedCleanUp(t *testing.T) {
 	}
 	foot := ansi.Strip(m.footer())
 	for _, want := range []string{"archive Coupon endpoint?  dry run, nothing changed yet:", "✓ agent idle   ✓ site clean",
-		"site: sulky/coupon-api landed in PR #9, sulky deletes it", "archive?", "y/enter archive   esc cancel"} {
+		"site: sulky/coupon-api landed in PR #41, sulky deletes it", "archive?", "y/enter archive   esc cancel"} {
 		if m.mode != inputConfirm || !strings.Contains(foot, want) {
 			t.Fatalf("confirm misses %q:\n%s", want, foot)
 		}
@@ -1725,7 +1725,7 @@ func TestLandedCleanUp(t *testing.T) {
 func TestWorkspaceLanded(t *testing.T) {
 	done := store.WorkspaceRepo{IsWorktree: true, Branch: "sulky/x", Base: "main", Landed: true, LandedBy: "base", OwnCommits: true}
 	fresh := store.WorkspaceRepo{IsWorktree: true, Branch: "sulky/x", Base: "main", Landed: true}
-	merged := store.WorkspaceRepo{IsWorktree: true, Branch: "sulky/x", Base: "main", Landed: true, LandedBy: "pr", PRNumber: 9, PRState: "merged"}
+	merged := store.WorkspaceRepo{IsWorktree: true, Branch: "sulky/x", Base: "main", Landed: true, LandedBy: "pr", PRNumber: 41, PRState: "merged"}
 	dirty := done
 	dirty.Added = 3
 	noGit := store.WorkspaceRepo{RepoID: "docs"}
@@ -1735,7 +1735,7 @@ func TestWorkspaceLanded(t *testing.T) {
 		want  string
 	}{
 		{store.KindWorktree, []store.WorkspaceRepo{done}, "landed in main"},
-		{store.KindWorktree, []store.WorkspaceRepo{fresh, merged, noGit}, "landed in PR #9"},
+		{store.KindWorktree, []store.WorkspaceRepo{fresh, merged, noGit}, "landed in PR #41"},
 		{store.KindWorktree, []store.WorkspaceRepo{fresh}, ""},
 		{store.KindWorktree, []store.WorkspaceRepo{done, dirty}, ""},
 		{store.KindWorktree, []store.WorkspaceRepo{noGit}, ""},

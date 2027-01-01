@@ -119,7 +119,7 @@ func TestWorkspaceProposalChange(t *testing.T) {
 			t.Errorf("missing %q:\n%s", want, v)
 		}
 	}
-	key(t, m, "l") // OpenCode → Claude Code
+	key(t, m, "l", "l") // OpenCode → Antigravity CLI → Claude Code
 	if v := plain(m); !strings.Contains(v, "‹ Claude Code ›") || !strings.Contains(v, "default · opus · sonnet · haiku") {
 		t.Errorf("another agent lists its models:\n%s", v)
 	}
@@ -489,7 +489,7 @@ func TestWorkspaceProposalMode(t *testing.T) {
 	}
 
 	// Another agent alone: the stop stays the proposal's, none is sent.
-	key(t, m, "l", "enter")
+	key(t, m, "l", "l", "enter")
 	var q api.WorkspaceAcceptProposalParams
 	if !lastRec(r, api.MWorkspaceAcceptProposal, &q) || q.Harness != "claude" || q.Stop != "" {
 		t.Errorf("a harness change keeps the stop and sends none, got %+v", q)
