@@ -91,7 +91,7 @@ var keyTable = []keyRow{
 	{show: "c", keys: []string{"c"}, scopes: inList, section: "Agent", what: "cancel the turn", foot: "c cancel"},
 	{show: "s", keys: []string{"s"}, scopes: inList, section: "Agent", what: "stop the agent (dismiss a run that ended), after a confirm", foot: "s stop"},
 	{show: "H", keys: []string{"H"}, scopes: inList, section: "Agent", what: "hand off to the terminal, after a confirm"},
-	{show: "R", keys: []string{"R"}, scopes: inList, section: "Agent", what: "take a handed-off or ended run back", foot: "R reclaim"},
+	{show: "R", keys: []string{"R"}, scopes: inList, section: "Agent", what: "reclaim a handed-off or ended run", foot: "R reclaim"},
 	{show: "m", keys: []string{"m"}, scopes: inList, section: "Agent", what: "options: model, mode, effort; on a workspace proposal or its planner's row, the agent and model it starts with; on a project's line, the project's options (agent workspaces)", foot: "m options"},
 	{show: "shift+tab", keys: []string{"shift+tab"}, scopes: inList, section: "Agent", what: "next stop: Plan · Ask · Edits · Auto (Edits and Auto ask first where the project asks for approvals)", foot: "⇧⇥ stop"},
 	{show: "v", keys: []string{"v"}, scopes: inList, section: "Agent", what: "the run's subagents", foot: "v subagents"},

@@ -70,7 +70,7 @@ func (d *Daemon) fork(ctx context.Context, src store.Session, q api.SessionForkP
 	}
 	if q.FilesOnly {
 		if src.EndedAt == 0 && (src.State == attention.Running || src.State == attention.NeedsApproval || src.State == attention.Stalled) {
-			return out, &api.Error{Code: api.CodeConfirm, Message: fmt.Sprintf("session %s is in a turn – cancel it first, the agent could write while the files go back", src.ID)}
+			return out, &api.Error{Code: api.CodeConfirm, Message: "a turn is running – cancel it first, the agent could write while the files go back"}
 		}
 		err := d.rewindFiles(ws, src, to, target, &out)
 		return out, err

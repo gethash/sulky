@@ -1025,7 +1025,7 @@ func sessionCheck(s store.Session, stop bool) workspace.ArchiveCheck {
 		return workspace.ArchiveCheck{Kind: "session", Reason: fmt.Sprintf("session %s is handed off to your terminal – reclaim it first", s.ID),
 			Message: msg.New(msg.HandedOff, "session", s.ID)}
 	case s.State == attention.NeedsApproval:
-		return workspace.ArchiveCheck{Kind: "session", Reason: fmt.Sprintf("session %s waits for an approval – answer it first", s.ID),
+		return workspace.ArchiveCheck{Kind: "session", Reason: "an approval waits – answer it first",
 			Message: msg.New(msg.ApprovalOpen, "session", s.ID)}
 	}
 	c := workspace.ArchiveCheck{Kind: "stop", OK: stop, MidTurn: midTurn(s.State)}

@@ -2334,7 +2334,7 @@ func (m *Model) agentKey(key string, it item) tea.Cmd {
 			if err := m.call(api.MSessionReclaim, api.Target{Session: sess.ID}, &res); err != nil {
 				return flashMsg{err.Error(), true}
 			}
-			return reclaimedMsg{sess.ID, "took " + wsTitle(it.ws) + " back"}
+			return reclaimedMsg{sess.ID, "reclaimed " + wsTitle(it.ws)}
 		}
 	}
 	return nil

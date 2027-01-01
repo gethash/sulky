@@ -285,7 +285,7 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 			break
 		}
 		if st == attention.NeedsApproval {
-			return HandoffResult{}, revert(errors.New("session waits for an approval – answer it first"))
+			return HandoffResult{}, revert(errors.New("an approval waits – answer it first"))
 		}
 		if st != attention.Running && st != attention.Stalled && st != attention.Starting {
 			break

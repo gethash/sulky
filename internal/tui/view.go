@@ -125,6 +125,11 @@ func rowWord(it item, st string) string {
 	if st == attention.SetupFailed && startFailed(it.ws) {
 		return "start failed"
 	}
+	// A resting workspace whose work landed says so wherever its word
+	// stands (pane head, Board, Activity), as its row in the list does.
+	if (st == stateIdle || st == attention.Stopped) && wsLanded(it.ws) {
+		return "landed"
+	}
 	return stateText(st, false)
 }
 

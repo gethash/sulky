@@ -183,8 +183,8 @@ func TestNewWorkspaceInAGroup(t *testing.T) {
 		"taken by an active workspace – next free name here: round-shipping-2",
 		"✓ website  OpenCode · Sonnet 5.5 · Plan · API key $   ready · from main",
 		"✕ docs     Claude Code · Opus 5.5",
-		"no commits · skipped",
-		"the repo has no commit yet – nothing to branch from",
+		"no commits yet · skipped",
+		"has no commits yet – make a first commit, or start a direct workspace",
 		"new workspace in 3 projects",
 		"enter start in 1 · alt+enter new line · ctrl+r name · esc cancel",
 	} {
@@ -213,7 +213,7 @@ func TestNewWorkspaceInAGroup(t *testing.T) {
 	want := []string{
 		"✓ started “round-shipping” in website – OpenCode · Sonnet 5.5 · Plan",
 		"! blog: name taken – next free: round-shipping-2 – not started",
-		"! docs: repo without commits – not started",
+		"! docs: no commits yet – not started",
 	}
 	if m.flash != strings.Join(want, "\n") || !m.flashErr {
 		t.Errorf("flash %q", m.flash)

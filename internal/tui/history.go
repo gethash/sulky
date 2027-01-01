@@ -844,7 +844,7 @@ func (m *Model) goToTurn(a *api.Attribution) tea.Cmd {
 		return flash("run "+shortID(a.Session)+" is not known here (another machine's, or purged)", true)
 	}
 	title := cmp.Or(a.WorkspaceTitle, a.WorkspaceRef)
-	turn := "its session"
+	turn := "its run"
 	if a.Turn > 0 {
 		turn = fmt.Sprintf("turn %d", a.Turn)
 		if a.Seq == 0 {

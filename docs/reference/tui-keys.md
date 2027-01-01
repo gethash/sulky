@@ -36,7 +36,7 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `c` | cancel the turn | Inbox, Board |
 | `s` | stop the agent (dismiss a run that ended), after a confirm | Inbox, Board |
 | `H` | hand off to the terminal, after a confirm | Inbox, Board |
-| `R` | take a handed-off or ended run back | Inbox, Board |
+| `R` | reclaim a handed-off or ended run | Inbox, Board |
 | `m` | options: model, mode, effort; on a workspace proposal or its planner's row, the agent and model it starts with; on a project's line, the project's options (agent workspaces) | Inbox, Board |
 | `shift+tab` | next stop: Plan · Ask · Edits · Auto (Edits and Auto ask first where the project asks for approvals) | Inbox, Board |
 | `v` | the run's subagents | Inbox, Board |
