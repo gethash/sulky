@@ -14,9 +14,11 @@ import (
 	"net"
 	"os"
 	"reflect"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gethash/sulky/internal/acp"
@@ -59,6 +61,10 @@ type Server struct {
 	Log     *slog.Logger
 	Bus     *bus.Bus
 	methods map[string]Handler
+	// writeTimeout bounds one write to a client. A client that reads
+	// nothing for that long is disconnected: it reconnects and takes a
+	// fresh snapshot, instead of staying connected without events.
+	writeTimeout time.Duration
 
 	mu    sync.Mutex
 	conns map[*Conn]struct{}
@@ -66,7 +72,7 @@ type Server struct {
 }
 
 func NewServer(b *bus.Bus, log *slog.Logger) *Server {
-	s := &Server{Bus: b, Log: log, methods: map[string]Handler{}, conns: map[*Conn]struct{}{}}
+	s := &Server{Bus: b, Log: log, methods: map[string]Handler{}, conns: map[*Conn]struct{}{}, writeTimeout: 10 * time.Second}
 	s.Handle("subscribe", s.subscribe)
 	s.Handle("unsubscribe", s.unsubscribe)
 	s.Handle(MCancel, s.cancel)
@@ -85,16 +91,32 @@ func (s *Server) Methods() []string {
 	return out
 }
 
-// Serve accepts connections until ln is closed.
+// Serve accepts connections until ln is closed. An accept error that
+// passes (out of file descriptors, a connection aborted before it was
+// accepted) is retried after a short wait instead of ending the daemon.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	var delay time.Duration
 	for {
 		nc, err := ln.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
-			return err
+			if !temporaryAccept(err) {
+				return err
+			}
+			delay = min(max(2*delay, 5*time.Millisecond), time.Second)
+			if s.Log != nil {
+				s.Log.Warn("api accept", "err", err, "retry_in", delay)
+			}
+			select {
+			case <-time.After(delay):
+			case <-ctx.Done():
+				return nil
+			}
+			continue
 		}
+		delay = 0
 		if err := samePeer(nc); err != nil {
 			if s.Log != nil {
 				s.Log.Warn("connection refused", "err", err)
@@ -117,6 +139,21 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
+// temporaryAccept tells an accept error that goes away by itself from one
+// that means the listener is broken.
+func temporaryAccept(err error) bool {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	for _, e := range []syscall.Errno{syscall.EMFILE, syscall.ENFILE, syscall.ECONNABORTED, syscall.ENOBUFS, syscall.ENOMEM, syscall.EINTR} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
+
 // Close disconnects all clients and waits for handlers.
 func (s *Server) Close() {
 	s.mu.Lock()
@@ -132,11 +169,13 @@ type Conn struct {
 	srv *Server
 	nc  net.Conn
 	wmu sync.Mutex
-	enc *json.Encoder
 
 	smu     sync.Mutex
 	sub     *bus.Sub
 	onClose []func()
+	// closed is set once the connection's cleanup has run. A handler still
+	// running then must not leave anything behind that nobody removes.
+	closed bool
 
 	// inflight holds the cancel function of each request still being
 	// handled, by its id (acp.IDKey), for the cancel notification.
@@ -145,19 +184,26 @@ type Conn struct {
 }
 
 func newConn(s *Server, nc net.Conn) *Conn {
-	return &Conn{srv: s, nc: nc, enc: json.NewEncoder(nc)}
+	return &Conn{srv: s, nc: nc}
 }
 
 // OnClose registers fn to run when the client disconnects (e.g. to end a
-// terminal stream).
+// terminal stream). On a connection that is already gone (a handler that
+// was still running when the client left) fn runs at once.
 func (c *Conn) OnClose(fn func()) {
 	c.smu.Lock()
+	if c.closed {
+		c.smu.Unlock()
+		fn()
+		return
+	}
 	c.onClose = append(c.onClose, fn)
 	c.smu.Unlock()
 }
 
 func (c *Conn) runOnClose() {
 	c.smu.Lock()
+	c.closed = true
 	fns := c.onClose
 	c.onClose = nil
 	c.smu.Unlock()
@@ -166,11 +212,31 @@ func (c *Conn) runOnClose() {
 	}
 }
 
+// write sends v as one line. It encodes before writing, so that only a
+// failed write, never an unencodable value, closes the connection.
 func (c *Conn) write(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return c.send(b, newline)
+}
+
+// send writes one line made of parts. A write that fails or times out
+// closes the connection: it may have left half a line, and a client that
+// stayed connected would get no more events and no resync. The read loop
+// then ends, the cleanup runs and the client reconnects with a fresh
+// snapshot.
+func (c *Conn) send(parts ...[]byte) error {
+	bufs := net.Buffers(parts)
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	_ = c.nc.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	return c.enc.Encode(v)
+	_ = c.nc.SetWriteDeadline(time.Now().Add(c.srv.writeTimeout))
+	if _, err := bufs.WriteTo(c.nc); err != nil {
+		c.nc.Close()
+		return err
+	}
+	return nil
 }
 
 // Notify sends a notification to this client.
@@ -199,12 +265,7 @@ func (c *Conn) notifyJSON(method string, params []byte) error {
 		}
 		head = slices.Concat([]byte(`{"jsonrpc":"2.0","method":`), m, []byte(`,"params":`))
 	}
-	c.wmu.Lock()
-	defer c.wmu.Unlock()
-	_ = c.nc.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	bufs := net.Buffers{head, params, notifyTail}
-	_, err := bufs.WriteTo(c.nc)
-	return err
+	return c.send(head, params, notifyTail)
 }
 
 // eventHead opens an "event" notification up to its params; notifyTail
@@ -212,6 +273,7 @@ func (c *Conn) notifyJSON(method string, params []byte) error {
 var (
 	eventHead  = []byte(`{"jsonrpc":"2.0","method":"event","params":`)
 	notifyTail = []byte("}\n")
+	newline    = []byte("\n")
 )
 
 // MaxRequest caps one request line: room for a prompt with 20 MB of
@@ -306,7 +368,7 @@ func (c *Conn) handle(ctx context.Context, m *acp.Message) {
 	if !ok {
 		err = &Error{Code: acp.CodeMethodNotFound, Message: "unknown method " + m.Method}
 	} else {
-		result, err = h(ctx, c, m.Params)
+		result, err = c.call(ctx, h, m)
 	}
 	if m.Kind() != acp.KindRequest {
 		return // notification: no response
@@ -347,6 +409,21 @@ func (c *Conn) handle(ctx context.Context, m *acp.Message) {
 	}
 }
 
+// call runs a handler. A panic in it fails this request alone: it is
+// logged with its stack and answered as an internal error, and the daemon
+// and the connection go on.
+func (c *Conn) call(ctx context.Context, h Handler, m *acp.Message) (result any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if c.srv.Log != nil {
+				c.srv.Log.Error("api handler panic", "method", m.Method, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			}
+			result, err = nil, &Error{Code: acp.CodeInternalError, Message: "internal error in " + m.Method}
+		}
+	}()
+	return h(ctx, c, m.Params)
+}
+
 // ---- subscriptions ----
 
 func (s *Server) subscribe(ctx context.Context, c *Conn, params json.RawMessage) (any, error) {
@@ -359,6 +436,11 @@ func (s *Server) subscribe(ctx context.Context, c *Conn, params json.RawMessage)
 	}
 	c.smu.Lock()
 	defer c.smu.Unlock()
+	if c.closed {
+		// The client left while this request was on its way: a new
+		// subscription would stay in the bus with nobody to remove it.
+		return nil, &Error{Code: CodeApp, Message: "connection closed"}
+	}
 	if c.sub == nil {
 		c.sub = s.Bus.Subscribe(p.Topics...)
 		go c.pump(c.sub)
@@ -402,6 +484,7 @@ func (c *Conn) pump(sub *bus.Sub) {
 func (c *Conn) stopSub() {
 	c.smu.Lock()
 	defer c.smu.Unlock()
+	c.closed = true
 	if c.sub != nil {
 		c.srv.Bus.Unsubscribe(c.sub)
 		close(c.sub.C)

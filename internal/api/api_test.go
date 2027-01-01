@@ -22,14 +22,20 @@ import (
 // temporary directory and returns its path.
 func serve(t *testing.T, b *bus.Bus, handlers map[string]Handler) string {
 	t.Helper()
+	s := NewServer(b, nil)
+	for m, h := range handlers {
+		s.Handle(m, h)
+	}
+	return serveServer(t, s)
+}
+
+// serveServer serves an already set up server, as serve does.
+func serveServer(t *testing.T, s *Server) string {
+	t.Helper()
 	sock := filepath.Join(testenv.Home(t), "api.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
-	}
-	s := NewServer(b, nil)
-	for m, h := range handlers {
-		s.Handle(m, h)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go s.Serve(ctx, ln)

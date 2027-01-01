@@ -140,7 +140,7 @@ Where: `internal/api/`
 - `types_repos.go` – `fs.dirs`, `project.inspect_path`, `project.clone` and its progress and end events
 - `types_upload.go` – `upload.*`, a client's files sent to a workspace in chunks
 - `upload_client.go` – `Upload` (also `Client.Upload`) over any `Caller`: hash, chunks, progress, abort on failure; for any client, the TUI on its `Conn` too
-- `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding
+- `server.go` – refuses other users, per-request contexts for `cancel`, event notifications written from the bus's shared encoding; a failed or timed-out write closes the connection, a handler's panic fails only its request, temporary accept errors are retried
 - `age.go` – `ParseAge`, whole days or durations for prune and purge, the rule of `config.ParseAge` (`age_test.go` covers partial input and overflow)
 - `peercred_*.go`
 - `client.go`
@@ -150,6 +150,7 @@ Where: `internal/api/`
 Tests:
 
 - `*_test.go`
+- `conn_test.go` – the connection's failure paths: a client that stops reading is disconnected, `OnClose` and `subscribe` after the client left, a panicking handler, a temporary accept error
 - `notify_test.go` – notification bytes as the plain encoder wrote them (events, resync, terminal output); `BenchmarkEventDelivery` (1/4/16 connections)
 - `contract/contract_test.go` – generated files current, Go → Swift → Go
 
