@@ -232,7 +232,10 @@ type State struct {
 	seenPaths map[string][]string
 
 	terminateRequested bool
-	promptID           string
+	// processRan: a started was folded, so the next one starts a new
+	// process epoch whether or not the log holds the exit in between.
+	processRan bool
+	promptID   string
 	// sysErr: the agent reported that the open prompt's turn failed
 	// (acp.SessionUpdate.SystemError); its answer ends the turn as failed.
 	sysErr bool
@@ -765,9 +768,21 @@ func (s *State) foldSys(e eventlog.Envelope, r *Result) {
 		// and the new one names its own session: frames from it are not a
 		// child's until sulky's requests or session/new say which it is.
 		s.agentsGone(e.TS, r)
-		if s.Ended {
+		if s.processRan && !s.Ended {
+			// The last process ended unlogged (a killed shim, a crash, a
+			// power loss): it took its turn and its requests with it, as
+			// a logged exit would. Left open, its prompt would keep the
+			// session busy and its request ids would be answered to the
+			// new process.
+			s.endTurn(r)
+			for k := range s.Approvals {
+				s.closeApproval(k, "cancelled", r)
+			}
+		}
+		if s.processRan || s.Ended {
 			s.newEpoch(e.TS, r)
 		}
+		s.processRan = true
 		s.root = ""
 		s.childOf, s.spawnOf, s.agentKinds = map[string]string{}, map[string]string{}, map[string]string{}
 		s.toolInfo, s.rejected, s.reviews = map[string]acp.ToolCallInfo{}, map[string]bool{}, nil

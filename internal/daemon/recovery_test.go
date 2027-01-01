@@ -557,6 +557,55 @@ path = %q
 	e.waitSummary("app", "echo: back")
 }
 
+// TestReclaimAfterShimKilledMidTurn: a shim killed while its turn waits on
+// an approval logs no harness_exit. The reclaimed process's start ends
+// that turn and closes the approval in the fold, so the session awaits
+// input, nothing of the dead process stays open, and a prompt goes through.
+func TestReclaimAfterShimKilledMidTurn(t *testing.T) {
+	e := newEnv(t)
+	repo := filepath.Join(t.TempDir(), "app")
+	gitRepo(t, repo)
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%q]
+auth = "provider"
+
+[project.app]
+harness = "fake"
+[[project.app.repo]]
+name = "app"
+path = %q
+`, fakeBin, repo))
+	e.startDaemon()
+	e.must(api.MSessionStart, api.SessionStartParams{Workspace: "app", Prompt: "PERMIT"}, nil)
+	s := e.waitState("app", attention.NeedsApproval)
+	e.waitApproval("app")
+
+	shims := shimPIDs(t, s.ID)
+	for _, p := range shims {
+		_ = syscall.Kill(p, syscall.SIGKILL)
+	}
+	_ = syscall.Kill(s.PID, syscall.SIGKILL)
+	e.eventually(5*time.Second, "shim and harness still alive", func() bool {
+		return !alive(s.PID) && !slices.ContainsFunc(shims, alive)
+	})
+	e.waitEnded("app")
+
+	var rc supervisor.ReclaimResult
+	e.must(api.MSessionReclaim, api.Target{Workspace: "app"}, &rc)
+	if !rc.Restored {
+		t.Fatalf("reclaim: %+v", rc)
+	}
+	e.waitState("app", attention.AwaitingInput)
+	var open []store.Approval
+	e.must(api.MApprovalList, api.ApprovalListParams{Session: s.ID}, &open)
+	if len(open) != 0 {
+		t.Fatalf("the killed process's approvals are still open: %+v", open)
+	}
+	e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Session: s.ID}, Text: "back"}, nil)
+	e.waitSummary("app", "echo: back")
+}
+
 // TestEndedWithSystem: a shutdown or logout takes every harness down
 // without sulky asking, which the log shows as an unexpected exit. Within
 // the window before such a record (SULKY_TEST_SYSTEM_ENDS stands in for the

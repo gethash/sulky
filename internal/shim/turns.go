@@ -72,8 +72,7 @@ func (t *turnFile) load(events string, upto int64) {
 }
 
 // add folds one envelope; write: a turn that runs after it has its number
-// in the file (a turn that started with it, or one a killed shim left
-// running, which the next prompt continues).
+// in the file.
 func (t *turnFile) add(e eventlog.Envelope, write bool) {
 	if t == nil || t.off {
 		return

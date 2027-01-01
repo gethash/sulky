@@ -98,7 +98,7 @@ Where: `internal/daemon/`
 - `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
-- `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`)
+- `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`), reclaim after a shim killed mid-turn
 - `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky declines, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
