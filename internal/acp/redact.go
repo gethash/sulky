@@ -3,23 +3,35 @@ package acp
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 )
 
 // Redacted replaces a secret's value in what is logged.
 const Redacted = "[redacted]"
 
-// RedactSecrets returns frame as it may be logged: in session/new and
-// session/load, the values of the MCP servers' env and headers (tokens)
-// become Redacted. ok is false when there is nothing to hide; the frame
-// then goes into the log as it is. Names stay, and so does everything else.
+// redactedMethods are the requests that carry the MCP servers' definitions.
+var redactedMethods = []string{MethodSessionNew, MethodSessionLoad, MethodSessionResume, MethodSessionFork}
+
+// RedactSecrets returns frame as it may be logged: in the requests that
+// pass MCP servers (session/new, load, resume and fork), the values of the
+// servers' env and headers (tokens) become Redacted. ok is false when there
+// is nothing to hide; the frame then goes into the log as it is. Names
+// stay, and so does everything else.
 //
 // It runs on every frame sulky sends, prompts of megabytes included, so a
-// frame that does not name either method is let through undecoded. The
+// frame that names none of those methods is let through undecoded. The
 // frames come from Conn, encoded by encoding/json, which writes a method
 // name as it is (it escapes only quotes, backslashes, control characters,
 // < > & and U+2028/U+2029, none of which a method name holds).
 func RedactSecrets(frame []byte) (logged []byte, ok bool) {
-	if !bytes.Contains(frame, []byte(`"`+MethodSessionNew+`"`)) && !bytes.Contains(frame, []byte(`"`+MethodSessionLoad+`"`)) {
+	named := false
+	for _, method := range redactedMethods {
+		if bytes.Contains(frame, []byte(`"`+method+`"`)) {
+			named = true
+			break
+		}
+	}
+	if !named {
 		return nil, false
 	}
 	var m map[string]json.RawMessage
@@ -27,7 +39,7 @@ func RedactSecrets(frame []byte) (logged []byte, ok bool) {
 		return nil, false
 	}
 	var method string
-	if json.Unmarshal(m["method"], &method) != nil || (method != MethodSessionNew && method != MethodSessionLoad) {
+	if json.Unmarshal(m["method"], &method) != nil || !slices.Contains(redactedMethods, method) {
 		return nil, false
 	}
 	var params map[string]json.RawMessage

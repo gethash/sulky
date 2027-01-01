@@ -219,3 +219,32 @@ Probe: `spike/m0` with `SULKY_PROBE`, `SULKY_SESSION_ID`, `SULKY_TURN_FILE` and 
 Observed in sulky's own `events.jsonl` logs (146 `shell` calls, no probe). `name: "shell"`, `kind: execute`. The opening `tool_call` (`pending`, title "shell") carries only `rawInput {cwd}` and `locations`; the update within 20 ms is `in_progress` with `rawInput {command, cwd[, timeout]}` and the command as `title`. The `completed` update has the output as a `content` text block and `rawOutput {metadata {status, truncated, exit}}`; `metadata.exit` is the exit code, and the status stays `completed` also for a non-zero exit (6 x 1, 1 x 28), with a second block `Exit code: N` after the output. A command past its timeout (120 s default) moves to the background: `metadata {status: "running", pid, shellID}`, no `exit`, text "Command moved to the background (shell ID: …)". No description input, no separate stderr. Not seen: the order of an approval request and the `in_progress` update (no log of a session with approvals on).
 
 - **Implemented:** `Entry.command`, `cwd` (`rawInput.cwd`, relative to the workspace), `exit_code` (`metadata.exit`; none while `metadata.status` is `running`) and `ended_ts`; a non-zero exit on a `completed` call is not a failure.
+
+## Questions with choices (OpenCode 2.5.1)
+
+Probed 2026-12-28 with `opencode acp` 2.5.1, `opencode/deepseek-v4.1-flash-free`, `spike/m0`, one prompt asking for a colour, once with `-caps '{"elicitation":{"form":{}}}'` and once without.
+
+- OpenCode's own `question` tool (`opencode.tool.question`) is offered either way (tool call `kind: other`, title `question`).
+- **With `clientCapabilities.elicitation.form`** it becomes `elicitation/create`:
+
+  ```json
+  {"mode":"form","toolCallId":"call_…","message":"Questions","requestedSchema":{"type":"object","required":[],"properties":{
+    "q0":{"type":"string","title":"Button colour","description":"Which colour should the button be?","oneOf":[
+      {"const":"Red","title":"Red","description":"Make the button red."}, …]},
+    "q0_custom":{"type":"string","title":"Button colour (other)","description":"Type your own answer"}}}}
+  ```
+
+  Fields `q<n>` and `q<n>_custom`; the question is the field's `description`, its header the `title`; nothing is required. **Refused by the client (`-32601`), OpenCode ends the whole turn with `stopReason: cancelled`** instead of asking in plain text.
+- **Without the capability** the tool call fails at once and OpenCode asks in plain text; the turn ends with `end_turn`.
+
+- **Answers, probed 2026-12-29** (`spike/m0 -elicit`): `accept` with `{"q0": "Red"}` completes the tool call and the turn goes on. **`decline` and `cancel` both fail the tool call and end the turn with `stopReason: cancelled`**, like a refused request.
+- **A harness that dies with the question open** (SIGKILL 15 s after the prompt): after `session/resume` nothing asks again; asked, OpenCode says the question was cancelled. An open permission request (`OPENCODE_CONFIG_CONTENT` with `bash: ask`) behaves the same: not asked again, the command never ran.
+
+## Resume (OpenCode 2.5.1)
+
+Probed 2026-12-29 with `spike/m0 -resume`, `opencode/deepseek-v4.1-flash-free`: one turn ("remember the word kiwi"), a new process, `session/resume`, a follow-up prompt.
+
+- **No replay:** the answer came after 0.2 s with no `session/update` before it.
+- **Answer:** `{configOptions}` only (no `sessionId`, `modes` or `models`).
+- **Context kept** ("kiwi"); model, effort and mode (`build`) kept.
+- **Unknown id:** `-32602 Invalid params: session not found: <id>`.

@@ -521,6 +521,25 @@ func (n *Notifier) forget(sessionID string) {
 	delete(n.local, sessionID)
 }
 
+// composeQuestion words the notification of a question (board 318): the
+// question, and a button per option where it is one single choice of at
+// most three options; any other form is answered in sulky.
+func composeQuestion(msg *Notification, a store.Approval) {
+	msg.Short = "choose"
+	msg.Tags = []string{"question"}
+	msg.Body = "Choose: " + a.Title + "\nsulky answer " + a.ID
+	msg.Lines = []say.Message{*say.New(say.QuestionAsked, "question", a.Title)}
+	msg.ApprovalID = a.ID
+	if f := a.Question.Fields; len(f) == 1 && f[0].Kind == acp.FieldChoice && len(f[0].Options) <= 3 {
+		msg.ActionTitles = map[string]string{}
+		for i, o := range f[0].Options {
+			action := api.ActionAnswer + strconv.Itoa(i)
+			msg.Actions = append(msg.Actions, action)
+			msg.ActionTitles[action] = o.Label
+		}
+	}
+}
+
 func (n *Notifier) compose(ws store.Workspace, s store.Session) Notification {
 	msg := Notification{Title: "sulky · " + ws.Ref(), Priority: "default"}
 	switch s.State {
@@ -529,7 +548,9 @@ func (n *Notifier) compose(ws store.Workspace, s store.Session) Notification {
 		msg.Priority, msg.Tags = "high", []string{"raised_hand"}
 		msg.Body = "Approval needed"
 		msg.Lines = []say.Message{*say.New(say.ApprovalNeeded)}
-		if aps, err := n.Store.Approvals(true, s.ID); err == nil && len(aps) > 0 {
+		if aps, err := n.Store.Approvals(true, s.ID); err == nil && len(aps) > 0 && aps[0].Question != nil {
+			composeQuestion(&msg, aps[0])
+		} else if err == nil && len(aps) > 0 {
 			msg.Body = fmt.Sprintf("Approval needed: %s", aps[0].Title)
 			detail := ""
 			if aps[0].Detail != "" && aps[0].Detail != aps[0].Title && !strings.Contains(aps[0].Title, aps[0].Detail) {

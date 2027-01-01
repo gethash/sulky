@@ -79,6 +79,8 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 314 | What an agent started: the Started list, Started by | 19c |
 | 315 | Start all of a planner’s proposals at once | — |
 | 316 | The outline: a rail of turns, a list to jump | — |
+| 317 | Questions with choices: the card above the composer | — |
+| 318 | A question in the inbox, the peek, the Board and a notification | — |
 
 ## 4 · Composer, harnesses & money
 
@@ -211,6 +213,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 928 | N: one prompt in several projects, a group or the marked ones | — |
 | 929 | Needs you: a planner’s started workspaces in one line | — |
 | 930 | T: the outline, a turn to read | — |
+| 931 | a: answer a question in a small form | — |
 | 932 | On another machine: the header, o, attachments, offline | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

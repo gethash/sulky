@@ -314,6 +314,7 @@ struct ToolLine: View {
     var opensFailed = false
     @Environment(\.inSubagent) private var inSubagent
     @Environment(\.waitingRequests) private var waitingRequests
+    @Environment(\.questionTexts) private var questionTexts
     @Environment(\.editHunks) private var editHunks
     @Environment(\.editPatches) private var editPatches
     @Environment(\.editLines) private var editLines
@@ -570,6 +571,7 @@ struct ToolLine: View {
     /// title, a failure without its leading “failed”, sulky's own tools
     /// and MCP calls in their words.
     var fullCommand: String {
+        if let q = questionWords { return q.plain }
         if let w = words { return w.plain }
         if let call = mcpCall { return call.lineWords }
         // As the harness ran it, its leading `cd` included.
@@ -599,6 +601,12 @@ struct ToolLine: View {
                     .font(.system(size: 11))
                     .frame(width: 13)
                     .foregroundStyle(Palette.dim)
+            } else if questionWords != nil {
+                // A question's close: its own symbol (board 317).
+                Image(systemName: toolSymbol("question"))
+                    .font(.system(size: 11))
+                    .frame(width: 13)
+                    .foregroundStyle(Palette.dim)
             } else if let glyph = words != nil ? .other : ToolMotion.Kind(toolKind: entry.toolKind) {
                 // Drawn, and at work while the call runs.
                 ToolGlyph(kind: glyph, running: entry.kind == "tool_call" && ["pending", "in_progress"].contains(entry.toolStatus))
@@ -625,6 +633,7 @@ struct ToolLine: View {
     /// The row for VoiceOver; an edit that folds open with its hunks
     /// (“Edit src/cart/tax.ts +12 −3, 1 hunk”, then its state).
     private var spoken: String {
+        if let q = questionWords { return q.plain }
         if let w = words { return [w.plain, w.detail].filter { !$0.isEmpty }.joined(separator: ", ") }
         if let call = mcpCall { return [call.lineWords, mcpState].filter { !$0.isEmpty }.joined(separator: " · ") }
         var text = stripGlyph(entry.text)
@@ -653,6 +662,47 @@ struct ToolLine: View {
     /// A call of sulky's own tools in words, instead of the harness's
     /// title (“sulky: wait”, “execute”).
     private var words: SulkyWords? { entry.sulkyWords(modelName: { modelNames[$0]?[$1] }) }
+
+    /// A question with choices and how it closed (board 317): “Choose
+    /// Where should tax be rounded? · waiting for you”, “Chose Per order
+    /// · Where should tax be rounded?”, “Skipped · …”, “Withdrawn · …”.
+    private var questionWords: (runs: TextRuns, plain: String)? {
+        guard entry.toolKind == "question", entry.kind == "permission" || entry.kind == "decision" else { return nil }
+        var runs = TextRuns()
+        let first = stripGlyph(entry.text.components(separatedBy: "\n").first ?? entry.text)
+        if entry.kind == "permission" {
+            runs.add(String(localized: "Choose", comment: "Question card label: the agent asks a question with choices") + " ", Palette.ink)
+            runs.add(first, Palette.ink)
+            runs.add(" · " + waitingWords, Palette.dim)
+            return (runs, runs.plain)
+        }
+        let kind = first.components(separatedBy: ": ").first ?? ""
+        let rest = first.range(of: ": ").map { String(first[$0.upperBound...]) } ?? first
+        let seq = Int(entry.approval.split(separator: ":").last ?? "") ?? 0
+        let question = questionTexts[seq] ?? (kind == "answered" ? "" : rest)
+        switch kind {
+        case "answered":
+            runs.add(String(localized: "Chose", comment: "Tool line: a question answered") + " ", Palette.dim)
+            // A note beside a pick (` · “…”`) in dim, the picks in ink
+            // (board 317).
+            var left = Substring(rest)
+            while let open = left.range(of: " · “") {
+                runs.add(String(left[..<open.lowerBound]), Palette.ink)
+                let close = left[open.upperBound...].range(of: "”")?.upperBound ?? left.endIndex
+                runs.add(String(left[open.lowerBound..<close]), Palette.dim)
+                left = left[close...]
+            }
+            runs.add(String(left), Palette.ink)
+        case "declined":
+            runs.add(String(localized: "Skipped", comment: "Tool line: a question skipped"), Palette.ink)
+        case "withdrawn":
+            runs.add(String(localized: "Withdrawn", comment: "Tool line: the agent took its question back"), Palette.ink)
+        default:
+            runs.add(String(localized: "Not answered", comment: "Tool line: a question closed without an answer (a cancelled turn)"), Palette.ink)
+        }
+        if !question.isEmpty, question != rest || kind != "answered" { runs.add(" · " + question, Palette.dim) }
+        return (runs, runs.plain)
+    }
 
     /// A permission for an MCP tool, and its decision, in words (subject,
     /// arguments), instead of the harness's title and the JSON after it.
@@ -694,6 +744,7 @@ struct ToolLine: View {
     /// the first is the whole row with its paths short, each next one cuts
     /// them a step further. The row shows the first that fits its width.
     private func rowLevels(_ parts: Parts) -> (levels: [Text], shortened: Bool) {
+        if let q = questionWords { return ([q.runs.text], false) }
         if let w = words { return ([w.runs.text], false) }
         if let call = mcpCall { return ([mcpLine(call)], false) }
         if isCommand {
@@ -1245,6 +1296,9 @@ extension EnvironmentValues {
     /// The requests that wait on you now (`Approval.request_seq`): their
     /// calls carry the approval dot.
     @Entry var waitingRequests: Set<Int> = []
+    /// What each question asks, by its request's seq (the permission
+    /// entry's): a question's decision line names it.
+    @Entry var questionTexts: [Int: String] = [:]
     /// Opens a subagent's lane (by `Subagent.id`).
     @Entry var openSubagent: EnvironmentAction<String>? = nil
     /// The subagent whose lane is open beside this transcript: its head

@@ -81,7 +81,8 @@ func (d *Daemon) registerHarness() {
 // are enforced and whether its API key is stored.
 func (d *Daemon) harnessInfo(n string) api.HarnessInfo {
 	hc := d.config().Harness[n]
-	info := api.HarnessInfo{Name: n, Command: hc.Command, Auth: hc.Auth, KeyEnv: hc.KeyEnv, AskSkipsMCP: hc.SkipsMCP()}
+	info := api.HarnessInfo{Name: n, Command: hc.Command, Auth: hc.Auth, KeyEnv: hc.KeyEnv, AskSkipsMCP: hc.SkipsMCP(),
+		SkipEndsTurn: hc.SkipEndsTurn != nil && *hc.SkipEndsTurn}
 	if path, err := harness.Executable(hc); err != nil {
 		info.Error = err.Error()
 	} else {

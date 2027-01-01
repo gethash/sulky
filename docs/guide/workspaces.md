@@ -240,7 +240,7 @@ sulky s reclaim shop/header     # later: same session, full context
 - **Handoff** waits for the current turn to end (at most `--wait`, default 30 minutes). It refuses while an approval is pending: answer it first. It then stops the harness and marks the session as handed off.
   - From then on, sulky sends the session nothing until you reclaim it.
   - If the harness does not exit within 15 seconds, the session stays with sulky.
-- **Reclaim** starts the harness again in the same workspace and loads the agent's session (ACP `session/load`), so the conversation continues with full context. It also works for stopped and crashed sessions.
+- **Reclaim** starts the harness again in the same workspace and resumes the agent's session (ACP `session/resume`; `session/load` where the agent cannot resume, or with `reclaim = "load"` in its `[harness.*]`), so the conversation continues with full context. It also works for stopped and crashed sessions.
   - If the agent cannot load sessions, sulky starts a fresh conversation and says so. `sulky s attach` still shows the old history.
   - Reclaim refuses if the workspace already has another active session.
   - If the harness still has the session open elsewhere (Codex: its command line tool, app, IDE extension or background server), reclaim says so and names what frees it (`codex app-server daemon stop`). Quit that client, then reclaim again; the session stays ready for it.

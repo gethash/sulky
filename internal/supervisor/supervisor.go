@@ -1038,13 +1038,17 @@ func (s *Supervisor) attach(id string, ws store.Workspace) (*liveSession, error)
 	// reattaches and daemon restarts: prefix = boot id + per-attach nonce.
 	l.acp = acp.NewConn(l, s.bootID+"."+ids.New()[:4])
 	l.acp.OnRequest = func(m *acp.Message) bool {
-		if m.Method != acp.MethodRequestPermission {
+		if m.Method != acp.MethodRequestPermission && m.Method != acp.MethodElicitationCreate {
 			return false
 		}
 		l.mu.Lock()
 		a := l.state.Approvals[m.IDKey()]
+		_, decline := l.state.Declines[m.IDKey()]
 		l.mu.Unlock()
-		if a != nil {
+		if decline {
+			// a question sulky cannot show (attention.State.Declines)
+			_ = l.acp.Respond(m.ID, acp.ElicitationResult{Action: acp.ElicitDecline})
+		} else if a != nil {
 			s.applyPolicy(l, a)
 		}
 		return true
@@ -1272,6 +1276,10 @@ func (l *liveSession) goLive() {
 	for _, id := range l.state.Unanswered {
 		unanswered = append(unanswered, id)
 	}
+	declines := make([]json.RawMessage, 0, len(l.state.Declines))
+	for _, id := range l.state.Declines {
+		declines = append(declines, id)
+	}
 	var open []*attention.OpenApproval
 	for _, a := range l.state.Approvals {
 		open = append(open, a)
@@ -1301,6 +1309,9 @@ func (l *liveSession) goLive() {
 	// Agent requests we don't support that arrived while nobody listened.
 	for _, id := range unanswered {
 		_ = l.acp.RespondError(id, acp.CodeMethodNotFound, "method not supported by client")
+	}
+	for _, id := range declines {
+		_ = l.acp.Respond(id, acp.ElicitationResult{Action: acp.ElicitDecline})
 	}
 	l.sup.Bus.Publish(bus.Event{Type: bus.SessionStateChanged, ProjectID: l.projectID, WorkspaceID: l.wsID, SessionID: l.id, Data: st})
 	if waits {
@@ -1360,6 +1371,12 @@ func (l *liveSession) collect(b *store.Apply, env eventlog.Envelope, res attenti
 	for id, d := range res.Closed {
 		b.Closed[id] = d
 	}
+	for id, words := range res.Answers {
+		if b.Answers == nil {
+			b.Answers = map[string]string{}
+		}
+		b.Answers[id] = words
+	}
 	if res.InfoChanged {
 		l.mu.Lock()
 		info := store.SessionInfo{ACPSessionID: l.state.ACPSessionID, PID: l.state.PID, ShimVersion: l.state.ShimVersion}
@@ -1399,6 +1416,7 @@ func toStoreApproval(sessionID string, a *attention.OpenApproval) store.Approval
 	return store.Approval{
 		ID: a.ID, SessionID: sessionID, RequestSeq: a.RequestSeq, RPCID: string(a.RPCID), RequestedAt: a.TS,
 		ToolKind: a.ToolKind, Title: a.Title, Detail: a.Detail, Options: string(opts), Subagent: a.Subagent, MCP: a.MCP,
+		Question: a.Question,
 	}
 }
 
@@ -2145,7 +2163,7 @@ func (s *Supervisor) cancel(l *liveSession) error {
 	}
 	for _, a := range open {
 		_ = s.Store.DecideApproval(a.ID, "cancelled", "", "user", nil)
-		_ = l.acp.Respond(a.RPCID, acp.Cancelled())
+		respondCancelled(l, a)
 	}
 	return nil
 }
@@ -2190,7 +2208,7 @@ func (s *Supervisor) CancelSubagent(id, subagent string) error {
 	}
 	for _, ap := range open {
 		_ = s.Store.DecideApproval(ap.ID, "cancelled", "", "user", nil)
-		_ = l.acp.Respond(ap.RPCID, acp.Cancelled())
+		respondCancelled(l, ap)
 	}
 	return nil
 }
@@ -2249,6 +2267,9 @@ func (s *Supervisor) Decide(approvalID, decision, optionID string, confirm bool)
 	if a.Decision != "" {
 		return a, fmt.Errorf("approval %s already decided (%s)", a.ID, a.Decision)
 	}
+	if a.Question != nil {
+		return a, fmt.Errorf("approval %s is a question: answer it (approval.answer)", a.ID)
+	}
 	if err := s.checkDriver(a.SessionID); err != nil {
 		return a, err
 	}
@@ -2271,6 +2292,54 @@ func (s *Supervisor) Decide(approvalID, decision, optionID string, confirm bool)
 		}
 	}
 	if _, err := s.respondApproval(l, a.ID, json.RawMessage(a.RPCID), opts, decision, optionID, "user", nil); err != nil {
+		return a, err
+	}
+	return s.Store.Approval(a.ID)
+}
+
+// Answer answers an open question: action accept with the answers by
+// field id (acp.Question.ValidateAnswer checks them), or decline. A stop of
+// the turn cancels a question instead (Cancel).
+func (s *Supervisor) Answer(approvalID, action string, content map[string]any) (store.Approval, error) {
+	a, err := s.Store.Approval(approvalID)
+	if err != nil {
+		return a, err
+	}
+	if a.Decision != "" {
+		return a, fmt.Errorf("approval %s already decided (%s)", a.ID, a.Decision)
+	}
+	if a.Question == nil {
+		return a, fmt.Errorf("approval %s is a permission request, not a question: decide it (approval.decide)", a.ID)
+	}
+	res := acp.ElicitationResult{Action: action}
+	decision, words := "", ""
+	switch action {
+	case acp.ElicitAccept:
+		if res.Content, err = a.Question.ValidateAnswer(content); err != nil {
+			return a, err
+		}
+		decision, words = attention.DecisionAnswered, a.Question.AnswerText(res.Content)
+	case acp.ElicitDecline:
+		decision = attention.DecisionDeclined
+	default:
+		return a, fmt.Errorf("action %q: want accept or decline", action)
+	}
+	if err := s.checkDriver(a.SessionID); err != nil {
+		return a, err
+	}
+	l, err := s.get(a.SessionID)
+	if err != nil {
+		return a, err
+	}
+	raw, _ := json.Marshal(res.Content)
+	if res.Content == nil {
+		raw = nil
+	}
+	if err := s.Store.AnswerQuestion(a.ID, decision, words, string(raw), "user"); err != nil {
+		return a, err
+	}
+	if err := l.acp.Respond(json.RawMessage(a.RPCID), res); err != nil {
+		_ = s.Store.ReopenApproval(a.ID)
 		return a, err
 	}
 	return s.Store.Approval(a.ID)

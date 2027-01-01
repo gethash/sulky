@@ -167,6 +167,27 @@ import SwiftUI
         advance(model)
     }
 
+    /// x on a question: skips it and moves on.
+    func skip(_ model: AppModel) async {
+        guard let e = entry(in: model), let a = e.approvals.first(where: \.isOpen), a.isQuestion else { return }
+        await model.skip(a)
+        advance(model)
+    }
+
+    /// ↩ on a question the peek carries: sends the answer and moves on;
+    /// ⌘↩ (`open`) sends and opens the workspace.
+    func answer(_ model: AppModel, open: Bool) async {
+        guard let e = entry(in: model), let a = e.approvals.first(where: \.isOpen), AppModel.peekCarriesCard(a) else { return }
+        let d = model.draft(for: a)
+        guard d.canSend, await model.answer(a, draft: d) else { return }
+        if open {
+            close()
+            model.open(e)
+        } else {
+            advance(model)
+        }
+    }
+
     /// a and x on an Approve Plan: the agent's default option or Keep
     /// Planning, by the option's id.
     func decidePlan(_ option: ApprovalOption, _ model: AppModel) async {

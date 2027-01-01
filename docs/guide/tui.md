@@ -187,6 +187,7 @@ The footer names the keys for what is selected in bold, then navigation in dim, 
 The keys follow the selection:
 
 - `a allow · A always · x deny · p prompt` on an approval;
+- `a answer · x skip · p prompt` on a question with choices (see [Answering a question](#answering-a-question));
 - `i read plan · a exit plan · x keep planning · p prompt · d diff` on a request to leave plan mode;
 - `p answer · ⇧⇥ stop · d diff · C commit` on a waiting session;
 - `p prompt · c cancel · ⇧⇥ stop · d diff` while it works;
@@ -363,6 +364,21 @@ A newer plan arriving while you read does not replace the text; the foot says `a
 #### Antigravity
 
 Antigravity asks nothing: its pager says `Antigravity waits for your reply – there is no approval to answer.`, and `p` closes it and opens the prompt.
+
+### Answering a question
+
+When the agent asks you to choose (see [questions with choices](sessions.md#questions-with-choices)), the row in Needs you says CHOOSE with the question and how many options it has (`Where should tax be rounded? · 3 options`, or `3 questions · …`), and the pane says `⏸ Choose <question>`, the options in one dim line and `a answer · x skip · p prompt`. There is no `A`: a question has no “always”.
+
+`a` opens a small form in the pane's place, one question at a time:
+
+- `1`–`9` pick an option (in a multiple choice they toggle it), `↑`/`↓` move the cursor line and `space` picks or toggles it;
+- `o` types into the question's free text (Claude's Other, Codex' note); `↩` or `esc` ends typing;
+- `↩` goes to the next question and sends after the last one; on an option with nothing picked yet it picks that option first. A required question (Codex) waits for its answer: `↩ needs a pick first`;
+- `←`/`→` go between questions;
+- `x` skips the whole request; OpenCode ends its turn then, and the flash says so;
+- `esc` closes the form, and the question stays open.
+
+A description stands dim under its option; a preview is left to the app (`preview in the app`). Once answered, the trail says `Chose Per order · Where should tax be rounded?`, or `Skipped · …`, `Withdrawn · …` (the agent took it back).
 
 ### Start warnings
 

@@ -7,7 +7,7 @@ import SwiftUI
 extension AppCommand {
     // One list per menu, joined: as one literal the registry took the
     // type checker too long. The order is the menus' order.
-    static let all: [AppCommand] = [appMenu, fileMenu, viewMenu, goMenu, sessionMenu, planCardCommands, inboxMenu, workspaceMenu, windowMenu, helpMenu, diffWindowCommands, peekCommands, suggestedRuleCommands].flatMap { $0 }
+    static let all: [AppCommand] = [appMenu, fileMenu, viewMenu, goMenu, sessionMenu, planCardCommands, questionCardCommands, inboxMenu, workspaceMenu, windowMenu, helpMenu, diffWindowCommands, peekCommands, suggestedRuleCommands].flatMap { $0 }
 
     // MARK: sulky menu
     private static let appMenu: [AppCommand] = [
@@ -338,6 +338,30 @@ extension AppCommand {
                    isEnabled: { m in m.planApproval != nil && m.canReadPlan(m.selectedRef) }, perform: { $0.readPlanOfSelection() }),
     ]
 
+    // MARK: Question card
+    private static let questionCardCommands: [AppCommand] = [
+        questionOption(1, .questionOption1), questionOption(2, .questionOption2), questionOption(3, .questionOption3),
+        questionOption(4, .questionOption4), questionOption(5, .questionOption5), questionOption(6, .questionOption6),
+        questionOption(7, .questionOption7), questionOption(8, .questionOption8), questionOption(9, .questionOption9),
+        // ↩ on the card (the key route): Next until the last question.
+        AppCommand(id: .sendAnswer, title: LocalizedStringResource("Send Answer", comment: "Menu: answer the agent's question"), menu: .session,
+                   isEnabled: { m in m.questionApproval.map { m.draft(for: $0).canGoOn } ?? false },
+                   perform: { m in if let a = m.questionApproval { m.sendOrNext(a) } }),
+        AppCommand(id: .skipQuestion, title: LocalizedStringResource("Skip Question", comment: "Row menu: skip the agent's question"), key: "x", menu: .session, scope: .questionCard,
+                   isEnabled: { $0.questionApproval != nil },
+                   perform: { m in if let a = m.questionApproval { Task { await m.skip(a) } } }),
+        // The keyboard row (board 317): ↑/↓ only when nothing else used
+        // them (the key route), Space toggles it.
+        AppCommand(id: .questionRowUp, title: LocalizedStringResource("Previous Option", comment: "Question card: the keyboard row one up"), key: "↑", scope: .questionCard,
+                   isEnabled: { m in m.questionApproval.map { !m.draft(for: $0).isTyped } ?? false }, perform: { $0.moveQuestionRow(-1) }),
+        AppCommand(id: .questionRowDown, title: LocalizedStringResource("Next Option", comment: "Question card: the keyboard row one down"), key: "↓", scope: .questionCard,
+                   isEnabled: { m in m.questionApproval.map { !m.draft(for: $0).isTyped } ?? false }, perform: { $0.moveQuestionRow(1) }),
+        AppCommand(id: .toggleQuestionRow, title: LocalizedStringResource("Pick Option", comment: "Question card: Space picks (toggles) the keyboard row"), key: " ", scope: .questionCard,
+                   isEnabled: { m in m.questionApproval.map { !m.draft(for: $0).isTyped } ?? false }, perform: { $0.toggleQuestionRow() }),
+        AppCommand(id: .questionOtherField, title: LocalizedStringResource("Other Field", comment: "Question card: ⇥ goes into the free-text field"), key: "⇥", scope: .questionCard,
+                   isEnabled: { $0.questionHasField }, perform: { $0.questionOtherFocus += 1 }),
+    ]
+
     // MARK: Inbox
     private static let inboxMenu: [AppCommand] = [
         // ⌘Y again (or Esc) closes it; it never changes the selection.
@@ -610,6 +634,14 @@ extension AppCommand {
         AppCommand(id: l.command, title: title, shortcut: Shortcut(Character(key), [.command, .option]), key: key, menu: .view, scope: .files,
                    isEnabled: { $0.canShowFiles && (l != .changed || $0.selectedRow?.workspace.hasGit == true) },
                    perform: { $0.showFilesLens(l) })
+    }
+
+    /// The question card's option at `n` (1-based): picks it, toggles it in
+    /// a multiple choice; it never sends.
+    private static func questionOption(_ n: Int, _ id: CommandID) -> AppCommand {
+        AppCommand(id: id, title: LocalizedStringResource("Question Option \(n)", comment: "Question card: pick an option by its number"), key: "\(n)",
+                   scope: .questionCard, isEnabled: { m in m.questionApproval.map { m.draft(for: $0).rows.count >= n } ?? false },
+                   perform: { $0.pickQuestionOption(n) })
     }
 
     /// The Approve Plan option at `n` (1-based, the card's order).

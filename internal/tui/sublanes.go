@@ -84,7 +84,9 @@ func (m *Model) besideFoot() string {
 	}
 	it := m.currentItem(f.it)
 	var keys []string
-	if len(it.approvals) > 0 {
+	if _, ok := questionOf(it); ok {
+		keys = append(keys, hint(scopeBeside, "a", "answer"), hint(scopeBeside, "x", "skip"))
+	} else if len(it.approvals) > 0 {
 		keys = append(keys, hint(scopeBeside, "a"), hint(scopeBeside, "A"), hint(scopeBeside, "x"))
 	}
 	switch s := it.session; {

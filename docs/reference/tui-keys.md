@@ -28,9 +28,9 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 
 | Keys | What | Where |
 |---|---|---|
-| `a` | allow the pending approval once | Inbox, Board, workspace beside a subagent |
+| `a` | allow the pending approval once; on a question, open its form | Inbox, Board, workspace beside a subagent |
 | `A` | allow the pending approval always | Inbox, Board, workspace beside a subagent |
-| `x` | deny the pending approval | Inbox, Board, workspace beside a subagent |
+| `x` | deny the pending approval; skip a question | Inbox, Board, workspace beside a subagent |
 | `p` | write to the agent: answer, prompt, start an idle one, bring a crashed one back | Inbox, Board, workspace beside a subagent |
 | `Z` | compact the agent's context: sends the harness's /compact (only while it offers the command and no turn runs) | Inbox, Board, workspace beside a subagent |
 | `c` | cancel the turn | Inbox, Board |
@@ -227,6 +227,19 @@ Generated from internal/tui/keys.go by `go test ./internal/tui -run TestTUIKeys 
 | `esc h/←` | in one subagent: widened, back to the split; else back to the subagent that started it, if that was open, else to the list | one subagent |
 | `esc` | close the subagent beside the pane (back to the one that started it, if that was open) | workspace beside a subagent |
 | `q` | in one subagent: back to the agent | one subagent, workspace beside a subagent |
+
+## Question (a)
+
+| Keys | What | Where |
+|---|---|---|
+| `1–9` | pick that option; in a multiple choice, toggle it | question |
+| `j/k ↑/↓` | move the cursor line over the options | question |
+| `space` | pick the option under the cursor; in a multiple choice, toggle it | question |
+| `o` | type your own answer or a note (the question's free text; ↩ or esc ends typing) | question |
+| `h/l ←/→` | the previous / next question, when the agent asks several | question |
+| `enter` | the next question; after the last, send the answers (a required question waits for its answer) | question |
+| `x` | skip the whole request: the agent hears you did not answer (OpenCode then ends its turn) | question |
+| `esc/q` | close the form; the question stays open | question |
 
 ## Rewind (z)
 

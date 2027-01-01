@@ -1148,6 +1148,12 @@ struct SidebarInboxRow: View {
                 },
             ])
         }
+        // A question: Skip only; answering needs its options (board 318).
+        if let q = entry.approvals.open.first, q.isQuestion {
+            return RowActions(items: [
+                .init(title: LocalizedStringResource("Skip", comment: "Row quick action: skip the agent's question")) { Task { await model.skip(q) } },
+            ])
+        }
         if !entry.approvals.open.isEmpty {
             return RowActions(items: [
                 .init(title: LocalizedStringResource("Deny", comment: "Row quick action")) { Task { await model.decideFirst(in: entry, decision: Decision.rejectOnce) } },
@@ -1229,6 +1235,9 @@ struct SidebarInboxRow: View {
                     Button(reject.name) { Task { await model.decide(plan, decision: reject.kind, optionID: reject.optionId) } }
                 }
             }
+        } else if let q = entry.approvals.open.first, q.isQuestion {
+            Button { model.openQuestion(ref: entry.workspace) } label: { Text("Answer…", comment: "Row menu, Peek, Board card: open the workspace on the agent's question") }
+            Button { Task { await model.skip(q) } } label: { Text("Skip Question", comment: "Row menu: skip the agent's question") }
         } else if !entry.approvals.open.isEmpty {
             Button("Allow Once") { Task { await model.decideFirst(in: entry, decision: Decision.allowOnce) } }
             Button("Always Allow") { Task { await model.decideFirst(in: entry, decision: Decision.allowAlways) } }

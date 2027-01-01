@@ -98,7 +98,8 @@ Where: `internal/daemon/`
 - `sendback_internal_test.go` – the prompt `inbox.send_back` sends
 - `heldstart_test.go`, `startfailed_internal_test.go` – held starts that fail
 - `shared_test.go` – a folder shared by workspaces
-- `recovery_test.go` – crash, reclaim
+- `recovery_test.go` – crash, reclaim (resume, the fallback to load, `reclaim = "load"`)
+- `questions_test.go` – questions: answer, decline, cancel, agy's numbers, required fields, forms sulky declines, a withdrawn question, a daemon restart, stops that never answer, Codex' question after the turn
 - `fakeagent_replace_test.go` – the fake agent's `REPLACE:<f>` edit counts one line added and one removed
 - `commitsession_test.go` – commits that name their session and turn (git hooks, the commit tool)
 - `githistory_test.go` – `workspace.history` with attribution, the ref watch, its leases and per-workspace Git check revisions, `against`
@@ -167,7 +168,7 @@ Where: `internal/supervisor/`
 
 - `supervisor.go` – start, handshake, `Recover`, sulky's MCP server
 - `storebatch.go` – a read loop's store writes: batches, what is written at once, the replay's skip of indexed rows
-- `lifecycle.go` – policies, stops, stalled, handoff
+- `lifecycle.go` – policies, stops, stalled, handoff, reclaim (`session/resume`, falling back to `session/load`)
 - `options.go` – also the approvals guard
 - `stops.go`
 - `fork.go`
@@ -181,6 +182,7 @@ Tests:
 - `*_test.go`
 - `storebatch_test.go` – over a fake shim: a reattach writes only the rows past the store's; benchmarks of a live and a replayed event
 - `remote_limits_test.go` – the CLI's remote attachment limits mirror the daemon's
+- `fork_test.go` – what a fork's copy of the log leaves behind
 - the daemon tests
 
 ## State
@@ -217,6 +219,7 @@ Where: `internal/acp/`
 - `types.go`
 - `subagents.go`
 - `limits.go` – every harness's limit errors (`Error.IsLimit`, `Detail`, `ResetsAt`)
+- `form.go` – questions (`elicitation/create`): every harness's form read into one `Question` (`ParseQuestion`), answers checked (`ValidateAnswer`) and said in words (`AnswerText`)
 - `redact.go` – tokens out of logged frames
 
 Tests: `*_test.go`
@@ -421,6 +424,9 @@ Where: `internal/tui/`
   - `outline_test.go`
   - `gallery_outline_test.go`: board 930
 - `plan.go` – `i`, the plan pager
+- `question.go` – a question with choices (board 931): `⏸ Choose` in the pane and CHOOSE in the Inbox, `a`'s form in the pane's place (digits, space, `o` free text, `←/→` between questions, `↩` sends with `approval.answer`), `x` skips, the trail's `Chose …`/`Skipped …` lines:
+  - `question_test.go`
+  - `gallery_questions_test.go`: board 931
 - `toolout.go` – `O`, the walk over the pane's tool calls: a call's output opened under it (`session.tool_output`, cached per call, fetched again while its events arrive), the output pager, `y`/`Y`:
   - `toolout_test.go`
   - `gallery_toolout_test.go`: board 912
@@ -556,6 +562,7 @@ Where: `internal/live/`
   - `TestClaudeLongWait`, `TestCodexLongWait`
 - `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`
 - `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open
+- `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`
 
 Tests: `make live`, `make live-long`
 
@@ -639,6 +646,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `ToolMotion.swift` – the running tool icons' motion per kind, each kind's loop period and frame index
   - `ToolLineParts.swift` – a tool call's title as verb, argument and counts
   - `TranscriptFollow.swift` – following the output, the pinned prompt and its one line, the view's change keys (`outputKey`, `headKey`), a scroll asked for again for a height already asked for ends there, `nearTop`, scrolls of one frame merged
+  - `TranscriptBlank.swift` – a blank transcript (rows, none in view) reported once per stretch with its geometry and the events before it, and its end (`TranscriptBlankWatch`); it only logs (`transcript.blank`, also posted for tests), it never scrolls
   - `TranscriptOutline.swift` – the transcript's outline (board 316): which turn is current (the pinned prompt's rule), the jump target, the rail's ticks and their pitch, the panel's facts and dots, stepping; `PlanOutline` for the plan window's headings, `OutlineCursor` for the keyboard
   - `RunPager.swift` – earlier runs paged in, `ArchivedBranchState`, `RestoreChoice`
   - `MarkdownBlocks.swift` – a message's blocks, tables and fences by line, the rest through swift-markdown
@@ -675,6 +683,7 @@ Where: `macos/SulkyKit/` (Swift package)
   - `UsageMeasured.swift` – the measured row of an account without plan windows, models merged by name, output speed
   - `PlanFoot.swift`
   - `PlanCardKeys.swift` – where the Approve Plan card's Space and `1`–`4` are heard: at once, if nothing else used them, or never, by what has the keys
+  - `QuestionDraft.swift` – the answers to an agent's question with choices (board 317): picks and toggles, the keyboard row, the Other text, required questions, steps, the answers `approval.answer` takes; `QuestionKeys`, the card's `1`–`9`, ↑/↓, Space, ⇥, ↩ and `x`
   - `PlanReader.swift` – a plan to read: its outline, the Plan window's foot per harness, stale, options, the header chip's state, the transcript's plan entries (which one is the last plan) and where an older daemon's last-plan row stands
   - `MCPCallWords.swift` – an MCP approval in words: server and tool, sulky's own phrases, the arguments as key: value lines (reads the cut JSON), of a permission entry, of a decision entry (without arguments) and of a subagent tile's ask
   - `StartWarnings.swift` – which transcript entries are start warnings, the ones no entry carries
@@ -729,7 +738,7 @@ Where: `macos/Sulky/`
   - `Tokens.swift` (generated), `Palette.swift`, `StateStyle.swift`, `Words.swift`, `MCPCallText.swift` – an MCP approval in the app's words, `ApprovalSubject`
 - `Commands/`:
   - `AppCommand.swift`, `Registry.swift`, `MenuCommands.swift`, `TypingGuard.swift`
-  - `PlanCardKeyRoute.swift` – the Approve Plan card's Space and `1`–`4` from anywhere in the main window: the key monitor's early route and `PlanCardKeyCatcher`, the window's last responder
+  - `PlanCardKeyRoute.swift` – the Approve Plan card's Space and `1`–`4`, and the question card's `1`–`9`, ↩ and `x`, from anywhere in the main window: the key monitor's early route and `PlanCardKeyCatcher`, the window's last responder
   - `Resources/SpinnerWords.json`
   - `Resources/Acknowledgements.json` – from `acknowledgements.py`
 
@@ -778,6 +787,7 @@ Where: `macos/Sulky/Components/`
 - `SourceChips.swift`
 - `PlanList.swift`
 - `ApprovalBar.swift` – approval and ask cards (an ask card's command with a note under it)
+- `QuestionCard.swift` – an agent's question with choices above the composer (board 317): steps, Skip and Send Answer; `QuestionForm`, the option rows, preview and Other field it shares with the peek (board 318)
 - `SuggestedRule.swift`
 - `CardReply.swift`
 - `Composer.swift`
@@ -839,6 +849,7 @@ Where: `macos/Sulky/Model/`
 - `PlanReaderModel.swift` – the Plan window's state
 - `LogWindowModel.swift` – the log window of a daemon on another machine: its own connection, system.log with follow, Follow off (system.log.stop), closing
 - `AppModel+Plan.swift` – Read Plan
+- `AppModel+Questions.swift` – a question's draft, Send Answer (Next), Skip, the result line
 - `AppModel+Editor.swift` – `config.editor`, when it is fetched, Open in Editor; with a daemon elsewhere the probes of `sulky editor argv --remote` per `[editor] remote` choice and opening through it
   - `AppModel+Ports.swift` – Open in Browser and `localhost` links with a daemon elsewhere: the ssh route, the workspace's block, the forward, `LinkForward`
 - `HostSetupRunner.swift` – sets up or updates sulky on the daemon's Linux host (board 117): check, download and verify, copy by rename, `sulky install`, linger as a command; Retry at the failed step, Cancel until the copy; `HostSetupEnvironment` holds what it reaches (ssh, GitHub, `tar`) so tests fake all of it
@@ -876,7 +887,7 @@ Where: `macos/Sulky/Views/`
 - `DaemonHostRows.swift` – Settings › Daemon's rows for a daemon on another machine that answers (board 805): Log, sulky, Service with linger, Key store, Git push (the `credentials` check runs only on Check)
 - `Sidebar.swift`
 - `SidebarDragDrop.swift` – dragging projects and groups: drop destinations, the line and the preview
-- `SessionView.swift` – the transcript and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
+- `SessionView.swift` – the transcript (one list per shown session, since block ids are entry seqs) and its selection across the messages in the current run; the drop target for files (into the new workspace's composer while creating)
 - scrolls asked for from its geometry happen after the layout pass, earlier entries load by the geometry (`EarlierLoader`), not by a lazy row's appearance
 - `SubagentFocus.swift`
 - `SubagentLane.swift`
@@ -959,6 +970,7 @@ Where: `macos/Sulky/System/`, `macos/Support/`
   - `release.sh`
   - `xcb.sh` – quiet xcodebuild
   - `xcresult.py`
+  - `real-transcripts.py` – workspaces' transcripts and outlines from the running daemon, for the opt-in `realTranscriptsSwitchBack`
   - `vm.sh`, `vm-provision.sh` – the macOS VM
   - `gen-design.py` – tokens to colorsets, the mark's dots to `DotMark`
   - `app-icon.py` – the app icon's PNGs from the mark
@@ -980,8 +992,9 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `ToolGlyphHostTests.swift` – the running tool icon: shared clock and visibility, frames reused after one loop, per-appearance frames, ticks that leave layout and constraints alone
   - `TranscriptProfileTests.swift` – opt-in staged streaming-follow, let-go, idle and hidden-window CPU, footprint and wakeup measurements without a daemon
   - `TranscriptOutlineJumpTests.swift` – ⌥⌘↑ / ⌥⌘↓ between prompts and a jump to a heading in the real transcript: no search mark, the heading near the top
-  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment)
+  - `TranscriptLayoutTests.swift` – the real transcript in a window: it follows streaming output to its end and stays at the top once let go, also while the display sleeps (no animation moves; the test says so through the environment); a long turn that folds as it ends, a switch between two long sessions and switching back to a workspace in the app's order (the other session's entries first, then the snapshot, the outline and the earlier runs) leave rows drawn in view; opt-in, the same with real transcripts (`realTranscriptsSwitchBack`)
   - `HelpOverlayTests.swift` – also `docs/reference/app-keys.md`
+  - `QuestionCardTests.swift` – a question's row, the Board card's option buttons
   - `DiffLayoutPerfTests.swift` – a 5,000-line patch with Wrap Lines off stays lazy
   - `DiffColorsTests.swift` – the word marks stand out from their line in both looks
   - `TerminalSelectionTests.swift` – what the drawer's selection covers after a scroll during a held press, auto-scrolling past both edges, an unchanged frame
@@ -999,7 +1012,7 @@ Where: `macos/SulkyTests/`, `macos/SulkyUITests/`
   - `*UITests.swift`
   - `UITestInput.swift` – the VM's input: `withUSLayout`, `clickFold`, `wheel`, `hoverChange`, `escEsc`, `settled`
   - `KeyboardLayout.swift` – the input source through HIToolbox
-  - `HandItemsUITests.swift`, `NavigationUITests.swift`, `TranscriptUITests.swift`, `SelectionUITests.swift` (dragging across paragraphs and answers, Copy Message and ⌘-click), `SessionCardsUITests.swift`, `FilesUITests.swift`, `SubagentUITests.swift`, `SettingsUITests.swift`, `InputItemsUITests.swift`, `InputItems2UITests.swift`, `HandItems2UITests.swift`, `HandSystemUITests.swift`, `HandLaunchdUITests.swift` – hand test items (the system ones use the app's `SULKY_TEST_*` hooks, [testing.md](testing.md#the-test-environment))
+  - `HandItemsUITests.swift`, `NavigationUITests.swift`, `TranscriptUITests.swift`, `SelectionUITests.swift` (dragging across paragraphs and answers, Copy Message and ⌘-click), `SessionCardsUITests.swift`, `QuestionUITests.swift` (the question card's keys, ⇥ into Other, the peek; boards 317, 318), `FilesUITests.swift`, `SubagentUITests.swift`, `SettingsUITests.swift`, `InputItemsUITests.swift`, `InputItems2UITests.swift`, `HandItems2UITests.swift`, `HandSystemUITests.swift`, `HandLaunchdUITests.swift` – hand test items (the system ones use the app's `SULKY_TEST_*` hooks, [testing.md](testing.md#the-test-environment))
   - `HandLookUITests.swift` – a second camera beside the tour, for the items that only look right (`make vm-uitest SUITE=HandLookUITests`)
   - `ComposerStartUITests.swift` – mode, model and effort keep their line when a prompt starts the agent
   - `ProposalUITests.swift` – Open Pull Request reads “Opening…” and both buttons are off while a slow fake forge answers
@@ -1016,6 +1029,7 @@ Tests:
   - `Fixtures.swift` – the boards' data
   - `*Scenes.swift` – by topic:
     - `PlanReaderScenes.swift` – the Plan window
+    - `QuestionScenes.swift` – boards 317 and 318: the question card in its states, its transcript lines, the inbox rows
     - `BottomScenes.swift` – the Plan chip, the plan rows (an older one and the last), the warning row, the compact proposal card, an MCP approval and its decision
     - `EditorScenes.swift` – board 511 and the Editor row
     - `RemoteKeysScenes.swift` – boards 802 and 804 with a daemon on another machine: Harnesses with systemd-creds and with the file key store, the key sheets, Notifications with ntfy (topic and code, before a topic, 401, a token set, unreachable)
@@ -1038,6 +1052,7 @@ Where: `macos/SulkyTests/Live/`
 - `FetchLiveTests.swift` – Fetch: the menu item's scope and state, the result line
 - `R11CloneTests.swift` – New Project on any daemon (board 522): `fs.dirs` and `project.inspect_path` through the model, Clone from URL from a local bare repository (done, target exists, refused URL, Cancel Clone with a hanging ssh), the daemon's `clone_dir`
 - `RemoteFetchLiveTests.swift` – files of a daemon's machine fetched in pieces: the copy and its mode, the cache hit, a cancelled fetch, `session.image`, the image limit, the copies cleared with the connection (board 611)
+- `QuestionLiveTests.swift` – a question's keys and Send Answer, several questions, Skip, the Board card's option button
 - `PerfSelectTests.swift`
 
 Tests: none.

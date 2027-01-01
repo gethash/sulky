@@ -484,6 +484,11 @@ struct ResultAction {
         }
     }
     var result: ResultMessage?
+    /// The answers being given to open questions with choices, by approval
+    /// id (board 317): a pick survives switching workspaces and back.
+    var questionDrafts: [String: QuestionDraft] = [:]
+    /// Bumped by ⇥ on the question card: its Other field takes focus.
+    var questionOtherFocus = 0
     /// The projects with a `project.fetch` in flight: their Fetch buttons
     /// read “Fetching…” and Workspace › Fetch is off meanwhile.
     var fetching: Set<String> = []

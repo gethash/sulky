@@ -33,6 +33,10 @@ public struct TranscriptFollow: Equatable, Sendable {
         /// The view's top lies within half a view of the content's top; the
         /// transcript loads earlier entries then.
         public var nearTop: Bool { offset < viewportHeight / 2 }
+
+        /// How far the offset lies beyond the furthest one the content
+        /// allows; 0 within it.
+        public var pastEnd: Double { max(0, offset - max(0, contentHeight - viewportHeight)) }
     }
 
     /// A scroll the view should make.

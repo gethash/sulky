@@ -178,6 +178,12 @@ path = %q
 	}
 	sulky("approve", approvals()[0].ID)
 	testenv.Eventually(t, 10*time.Second, "turn end", func() bool { return session("web/feat").State == "awaiting_input" })
+	sulky("s", "prompt", "web/feat", "QUESTION")
+	testenv.Eventually(t, 10*time.Second, "question", func() bool { return session("web/feat").State == "needs_approval" })
+	sulky("answer")
+	sulky("answer", approvals()[0].ID, "2", "--other", "darker")
+	testenv.Eventually(t, 10*time.Second, "answer", func() bool { return strings.HasPrefix(session("web/feat").LastSummary, "answer: ") })
+	testenv.Eventually(t, 10*time.Second, "turn end", func() bool { return session("web/feat").State == "awaiting_input" })
 	sulky("s", "prompt", "web/feat", "hello")
 	testenv.Eventually(t, 10*time.Second, "reply", func() bool { return session("web/feat").LastSummary == "echo: hello" })
 	testenv.Eventually(t, 10*time.Second, "search index", func() bool {
@@ -207,7 +213,7 @@ path = %q
 		c, _ := api.Dial(layout.APISocket())
 		defer c.Close()
 		c.Call(context.Background(), api.MSessionContextHistory, api.Target{Workspace: "web/feat"}, &turns)
-		return len(turns.Turns) == 2
+		return len(turns.Turns) == 3 // PERMIT, QUESTION, hello
 	})
 	firstTurn := fmt.Sprint(turns.Turns[0].Seq)
 	sulky("s", "fork", "web/feat", "--files", "--turn", firstTurn) // says what it replaces, wants --yes

@@ -25,7 +25,7 @@ struct PlanCardKeysTests {
     @Test func routeByResponder() {
         #expect(PlanCardKeys.route(.readOnlyText) == .now)
         #expect(PlanCardKeys.route(.list) == .now)
-        #expect(PlanCardKeys.route(.nothing) == .ifUnhandled)
+        #expect(PlanCardKeys.route(.nothing) == .now)
         #expect(PlanCardKeys.route(.view) == .ifUnhandled)
         #expect(PlanCardKeys.route(.typing) == .never)
         #expect(PlanCardKeys.route(.terminal) == .never)

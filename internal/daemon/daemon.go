@@ -906,6 +906,13 @@ func (d *Daemon) registerApprovals() {
 		a, err := d.sup.Decide(q.ID, q.Decision, q.OptionID, q.Confirm)
 		return a, confirmError(err)
 	})
+	h(api.MApprovalAnswer, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		var q api.ApprovalAnswerParams
+		if err := api.Decode(p, &q); err != nil {
+			return nil, err
+		}
+		return d.sup.Answer(q.ID, q.Action, q.Answers)
+	})
 }
 
 // registerSessionOptions serves the agent's own options (model, mode,

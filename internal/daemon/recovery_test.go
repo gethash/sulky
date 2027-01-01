@@ -107,7 +107,7 @@ key_env = "FAKE_KEY"
 [harness.noload]
 command = [%q]
 auth    = "provider"
-env     = { FAKE_NOLOAD = "1" }
+env     = { FAKE_NOLOAD = "1", FAKE_NORESUME = "1" }
 
 [project.p]
 harness = "fake"
@@ -171,7 +171,7 @@ path = %q
 	}
 	var rc supervisor.ReclaimResult
 	e.must(api.MSessionReclaim, api.Target{Workspace: "p"}, &rc)
-	if !rc.Restored {
+	if !rc.Restored || rc.How != supervisor.ReclaimResume {
 		t.Fatalf("reclaim after crash: %+v", rc)
 	}
 	e.waitState("p", attention.AwaitingInput)
@@ -225,7 +225,7 @@ path = %q
 	e.must(api.MSessionStop, api.Target{Workspace: "n"}, nil)
 	e.waitEnded("n")
 	e.must(api.MSessionReclaim, api.Target{Workspace: "n"}, &rc)
-	if rc.Restored || !strings.Contains(rc.Note, "fresh conversation") {
+	if rc.Restored || rc.How != supervisor.ReclaimNew || !strings.Contains(rc.Note, "fresh conversation") {
 		t.Fatalf("reclaim without load: %+v", rc)
 	}
 	e.waitState("n", attention.AwaitingInput)
@@ -331,6 +331,118 @@ path = %q
 	}
 	for i := range n {
 		e.waitSummary(ref(i), fmt.Sprintf("echo: again %d", i))
+	}
+}
+
+// TestReclaimHow: a reclaim reopens the agent's session with
+// session/resume when the harness offers it, which replays nothing; it
+// falls back to session/load when resume fails, and uses load when the
+// harness does not offer resume or its [harness.*] says reclaim = "load".
+// load's replay stays out of the session's state.
+func TestReclaimHow(t *testing.T) {
+	e := newEnv(t)
+	repos := t.TempDir()
+	for _, r := range []string{"res", "fail", "cfg", "nores"} {
+		gitRepo(t, filepath.Join(repos, r))
+	}
+	failFile := filepath.Join(t.TempDir(), "resume-fails")
+	e.writeConfig(fmt.Sprintf(`
+[harness.fake]
+command = [%[1]q]
+auth    = "provider"
+
+[harness.resumefails]
+command = [%[1]q]
+auth    = "provider"
+env     = { FAKE_RESUME_FAIL_FILE = %[2]q }
+
+[harness.loads]
+command = [%[1]q]
+auth    = "provider"
+reclaim = "load"
+
+[harness.noresume]
+command = [%[1]q]
+auth    = "provider"
+env     = { FAKE_NORESUME = "1" }
+
+[project.res]
+harness = "fake"
+[[project.res.repo]]
+name = "res"
+path = %[3]q
+
+[project.fail]
+harness = "resumefails"
+[[project.fail.repo]]
+name = "fail"
+path = %[4]q
+
+[project.cfg]
+harness = "loads"
+[[project.cfg.repo]]
+name = "cfg"
+path = %[5]q
+
+[project.nores]
+harness = "noresume"
+[[project.nores.repo]]
+name = "nores"
+path = %[6]q
+`, fakeBin, failFile, filepath.Join(repos, "res"), filepath.Join(repos, "fail"), filepath.Join(repos, "cfg"), filepath.Join(repos, "nores")))
+	os.WriteFile(failFile, nil, 0o600)
+	e.startDaemon()
+
+	// count counts the session's events of one kind, or sulky's requests
+	// of one method.
+	count := func(ref, method, kind string) int {
+		var evs api.SessionEventsResult
+		e.must(api.MSessionEvents, api.SessionEventsParams{Target: api.Target{Workspace: ref}}, &evs)
+		n := 0
+		for _, ev := range evs.Events {
+			if (kind != "" && ev.Kind == kind) || (method != "" && ev.Method == method && ev.Direction == "out") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, c := range []struct {
+		ref, how, warning string
+		resumes, loads    int
+		replays           int
+	}{
+		{ref: "res", how: supervisor.ReclaimResume, resumes: 1},
+		{ref: "fail", how: supervisor.ReclaimLoad, warning: "session/resume failed", resumes: 1, loads: 1, replays: 1},
+		{ref: "cfg", how: supervisor.ReclaimLoad, loads: 1, replays: 1},
+		{ref: "nores", how: supervisor.ReclaimLoad, loads: 1, replays: 1},
+	} {
+		e.must(api.MSessionStart, api.SessionStartParams{Workspace: c.ref, Prompt: "first"}, nil)
+		e.waitSummary(c.ref, "echo: first")
+		e.must(api.MSessionStop, api.Target{Workspace: c.ref}, nil)
+		e.waitEnded(c.ref)
+		var rc supervisor.ReclaimResult
+		e.must(api.MSessionReclaim, api.Target{Workspace: c.ref}, &rc)
+		if !rc.Restored || rc.How != c.how {
+			t.Fatalf("%s: reclaim: %+v", c.ref, rc)
+		}
+		if c.warning != "" && !slices.ContainsFunc(rc.Session.Warnings, func(w string) bool { return strings.Contains(w, c.warning) }) {
+			t.Fatalf("%s: want a warning %q, got %q", c.ref, c.warning, rc.Session.Warnings)
+		}
+		s := e.waitState(c.ref, attention.AwaitingInput)
+		if s.LastError != "" || s.LastSummary == "replayed history" {
+			t.Fatalf("%s: after reclaim: %+v", c.ref, s)
+		}
+		if n := count(c.ref, "session/resume", ""); n != c.resumes {
+			t.Fatalf("%s: %d session/resume requests, want %d", c.ref, n, c.resumes)
+		}
+		if n := count(c.ref, "session/load", ""); n != c.loads {
+			t.Fatalf("%s: %d session/load requests, want %d", c.ref, n, c.loads)
+		}
+		if n := count(c.ref, "", attention.KindReplay); n != c.replays {
+			t.Fatalf("%s: %d replay events, want %d", c.ref, n, c.replays)
+		}
+		e.must(api.MSessionPrompt, api.SessionPromptParams{Target: api.Target{Workspace: c.ref}, Text: "again"}, nil)
+		e.waitSummary(c.ref, "echo: again")
 	}
 }
 

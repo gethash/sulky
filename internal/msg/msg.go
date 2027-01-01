@@ -129,6 +129,7 @@ const (
 	ArrangeGroupTwice     = "arrange_group_twice"
 	// Notifications, one Message per line of the body.
 	ApprovalNeeded  = "approval_needed"   // title, detail
+	QuestionAsked   = "question_asked"    // question: what the agent asks
 	WaitingForInput = "waiting_for_input" // summary
 	RateLimited     = "rate_limited"      // error, resets_at (unix seconds)
 	Stalled         = "stalled"

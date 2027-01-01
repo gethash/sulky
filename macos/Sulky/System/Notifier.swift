@@ -53,6 +53,11 @@ final class Notifier: NSObject {
 
     static let summaryCategory = "SUMMARY"
     static let replyAction = "reply"
+    /// A question's option button: `answer:` and the option's index (`api.ActionAnswer`).
+    static let answerAction = "answer:"
+    /// A question's Answer… (opens the main window on the card) and Skip.
+    static let answerOpenAction = "answerOpen"
+    static let skipAction = "skip"
     static let showAction = "show"
     /// Plan alerts: Show Usage, and Resume at Reset while
     /// sessions wait for the limit.
@@ -181,11 +186,17 @@ final class Notifier: NSObject {
         guard !n.workspace.isEmpty else { return "" }
         let what: String
         switch n.review {
+        case _ where isQuestion(n): what = String(localized: "choose", comment: "Notification subtitle: the agent asks a question with choices; the project follows")
         case "workspace_proposed": what = String(localized: "workspace proposed", comment: "Notification subtitle: an agent proposed a workspace; the project follows")
         case "pr_proposed": what = String(localized: "pull request proposed", comment: "Notification subtitle: an agent proposed a pull request; the project follows")
         default: what = n.state.isEmpty ? "" : String(localized: StateStyle(n.state).word)
         }
         return [what, n.projectId].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Whether a notification is about an agent's question with choices.
+    static func isQuestion(_ n: SulkyKit.Notification) -> Bool {
+        n.state == SessionState.needsApproval && n.lines.first?.id == "question_asked"
     }
 
     /// What VoiceOver says instead of a banner for the workspace on
@@ -212,6 +223,24 @@ final class Notifier: NSObject {
         if n.state == SessionState.awaitingInput, n.actions.contains(Self.replyAction), !n.workspace.isEmpty {
             let id = Self.replyCategory(n.workspace)
             registerReply(n.workspace, name: model?.title(of: n.workspace))
+            return id
+        }
+        // A question (board 318): one single choice of up to three
+        // options has them as the buttons, by their labels (`answer:<i>`),
+        // then Skip; any other has Answer… and Skip.
+        if Self.isQuestion(n) {
+            let answers = n.actions.filter { $0.hasPrefix(Self.answerAction) }
+            let id = (["QUESTION"] + answers.map { "\($0)=\(n.actionTitles[$0] ?? "")" }).joined(separator: "|")
+            if registered[id] == nil {
+                var list = answers.map { UNNotificationAction(identifier: $0, title: n.actionTitles[$0] ?? $0) }
+                if answers.isEmpty {
+                    list.append(UNNotificationAction(identifier: Self.answerOpenAction, title: String(localized: "Answer…", comment: "Row menu, Peek, Board card: open the workspace on the agent's question"),
+                                                     options: [.foreground]))
+                }
+                list.append(UNNotificationAction(identifier: Self.skipAction, title: String(localized: "Skip", comment: "Card reply, question card: skip the agent's question")))
+                registered[id] = UNNotificationCategory(identifier: id, actions: list, intentIdentifiers: [])
+                center.setCategories(Set(registered.values))
+            }
             return id
         }
         // Approve Plan: the agent's names for its options, in a
@@ -387,6 +416,23 @@ final class Notifier: NSObject {
         case Decision.allowOnce, Decision.allowAlways, Decision.rejectOnce, Decision.rejectAlways:
             _ = await model.perform(SulkyMethods.approvalDecide, ApprovalDecideParams(id: approval, decision: action),
                                     done: String(localized: "answered \(model.title(of: workspace)) from the notification", comment: "Result line"))
+        case let a where a.hasPrefix(Self.answerAction):
+            // An option button of a question: that option, as on the card.
+            guard let i = Int(a.dropFirst(Self.answerAction.count)),
+                  let q = model.inbox.flatMap(\.approvals).first(where: { $0.id == approval && $0.isQuestion }) else {
+                model.openWindow?()
+                if !workspace.isEmpty { model.openQuestion(ref: workspace) }
+                return
+            }
+            var d = QuestionDraft(q.question ?? Question())
+            guard d.pick(i) else { return }
+            await model.answer(q, draft: d)
+        case Self.answerOpenAction:
+            model.openWindow?()
+            if !workspace.isEmpty { model.openQuestion(ref: workspace) }
+        case Self.skipAction:
+            _ = await model.perform(SulkyMethods.approvalAnswer, ApprovalAnswerParams(id: approval, action: "decline"),
+                                    done: String(localized: "skipped the question in \(model.title(of: workspace))", comment: "Result line: a question skipped"))
         case Self.replyAction:
             guard let reply, !reply.isEmpty, !session.isEmpty else { return }
             _ = await model.perform(SulkyMethods.sessionPrompt, SessionPromptParams(session: session, text: reply, afterTurn: true),

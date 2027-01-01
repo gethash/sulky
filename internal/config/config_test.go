@@ -183,6 +183,9 @@ func TestValidateErrors(t *testing.T) {
 		{"process dir", func(c *Config) {
 			c.Harness["h"] = Harness{Command: []string{"x"}, Auth: "provider", ProcessDir: "home"}
 		}, `process_dir must be "workspace" or "session"`},
+		{"reclaim", func(c *Config) {
+			c.Harness["h"] = Harness{Command: []string{"x"}, Auth: "provider", Reclaim: "replay"}
+		}, `reclaim must be "resume" or "load", not "replay"`},
 		{"project id", func(c *Config) { c.Project["Bad"] = c.Project["p"] }, "project.Bad: id must match"},
 		{"unknown harness", func(c *Config) { p := c.Project["p"]; p.Harness = "nope"; c.Project["p"] = p }, `unknown harness "nope"`},
 		{"no repo", func(c *Config) { p := c.Project["p"]; p.Repo = nil; c.Project["p"] = p }, "at least one"},

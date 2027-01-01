@@ -88,7 +88,7 @@ func newRoot() *cobra.Command {
 			root.AddCommand(c)
 		}
 	}
-	add(groupAttention, statusCmd(), inboxCmd(), approveCmd("approve", "allow_once"), approveCmd("deny", "reject_once"), uiCmd())
+	add(groupAttention, statusCmd(), inboxCmd(), approveCmd("approve", "allow_once"), approveCmd("deny", "reject_once"), answerCmd(), uiCmd())
 	add(groupWorkspace, wsCmd())
 	add(groupSession, sessionCmd(), searchCmd())
 	add(groupProject, projectCmd(), policyCmd())

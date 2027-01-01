@@ -24,8 +24,15 @@ import (
 
 // applyPolicy answers an open approval automatically if a project rule
 // says allow/deny. It also re-sends decisions that were stored but never
-// delivered (daemon died in between).
+// delivered (daemon died in between). A question only ever gets the
+// person's answer: no rule or stop answers it.
 func (s *Supervisor) applyPolicy(l *liveSession, a *attention.OpenApproval) {
+	if a.Question != nil {
+		if stored, err := s.Store.Approval(a.ID); err == nil && stored.Decision != "" {
+			_ = l.acp.Respond(a.RPCID, storedAnswer(stored))
+		}
+		return
+	}
 	if stored, err := s.Store.Approval(a.ID); err == nil && stored.Decision != "" {
 		if stored.Decision == "cancelled" {
 			_ = l.acp.Respond(a.RPCID, acp.Cancelled())
@@ -73,6 +80,30 @@ func (s *Supervisor) applyPolicy(l *liveSession, a *attention.OpenApproval) {
 		return
 	}
 	s.Log.Info("policy decision", "approval", a.ID, "action", d.Action, "rule", d.Rule, "stop", d.Stop, "title", a.Title)
+}
+
+// storedAnswer is the answer to a question as the store holds it.
+func storedAnswer(a store.Approval) acp.ElicitationResult {
+	switch a.Decision {
+	case attention.DecisionAnswered:
+		var content map[string]any
+		_ = json.Unmarshal([]byte(a.AnswerContent), &content)
+		return acp.ElicitationResult{Action: acp.ElicitAccept, Content: content}
+	case attention.DecisionDeclined:
+		return acp.ElicitationResult{Action: acp.ElicitDecline}
+	}
+	return acp.ElicitationResult{Action: acp.ElicitCancel}
+}
+
+// respondCancelled answers an open approval as cancelled (a stopped turn,
+// a cancelled subagent): a question with action cancel, a permission
+// request with outcome cancelled.
+func respondCancelled(l *liveSession, a *attention.OpenApproval) {
+	if a.Question != nil {
+		_ = l.acp.Respond(a.RPCID, acp.ElicitationResult{Action: acp.ElicitCancel})
+		return
+	}
+	_ = l.acp.Respond(a.RPCID, acp.Cancelled())
 }
 
 // respondApproval records a decision and sends it to the agent: the
@@ -290,9 +321,20 @@ func (s *Supervisor) Handoff(ctx context.Context, id string) (HandoffResult, err
 // ReclaimResult reports how the session was resumed.
 type ReclaimResult struct {
 	Session  store.Session `json:"session"`
-	Restored bool          `json:"restored"` // context restored via session/load
-	Note     string        `json:"note,omitempty"`
+	Restored bool          `json:"restored"` // context restored via session/resume or session/load
+	// How says which request reopened the agent's session: ReclaimResume,
+	// ReclaimLoad or ReclaimNew (a fresh conversation). Empty from a
+	// daemon before it.
+	How  string `json:"how,omitempty"`
+	Note string `json:"note,omitempty"`
 }
+
+// The requests a reclaim reopens the agent's session with (ReclaimResult.How).
+const (
+	ReclaimResume = "resume" // session/resume: no history replayed
+	ReclaimLoad   = "load"   // session/load: the agent replays the history first
+	ReclaimNew    = "new"    // session/new: a fresh conversation
+)
 
 // InUseError: the harness refused to load the session because another
 // of its clients still holds it open, typically the command line tool the
@@ -315,7 +357,9 @@ func (e *InUseError) Error() string {
 func (e *InUseError) Unwrap() error { return e.Err }
 
 // Reclaim starts a new harness for an ended (external, stopped, crashed)
-// session and loads the agent session so the conversation continues.
+// session and reopens the agent session so the conversation continues:
+// with session/resume where the agent announces it and the harness does
+// not say reclaim = "load", else (or when the resume fails) session/load.
 func (s *Supervisor) Reclaim(ctx context.Context, id string) (ReclaimResult, error) {
 	sess, err := s.Store.Session(id)
 	if err != nil {
@@ -392,17 +436,43 @@ func (s *Supervisor) Reclaim(ctx context.Context, id string) (ReclaimResult, err
 		return fail(err)
 	}
 	mcp := s.mcpServers(p, sess.ID)
-	var opened acp.NewSessionResult // session/load answers with the same options
+	var opened acp.NewSessionResult // session/resume and session/load answer with the same options
 	acpID := sess.ACPSessionID
-	if ini.AgentCapabilities.LoadSession && acpID != "" {
+	// inUse words the refusal of a session another client of the harness
+	// holds open, whichever request met it.
+	inUse := func(err error) error {
+		if ae := (*acp.Error)(nil); errors.As(err, &ae) && p.h.InUseReason != "" && ae.Reason() == p.h.InUseReason {
+			return &InUseError{Harness: sess.Harness, Fix: p.h.InUseFix, Err: err}
+		}
+		return nil
+	}
+	if acpID != "" && p.h.Resumes() && ini.AgentCapabilities.Session().Resume {
+		err := l.acp.Call(hctx, acp.MethodSessionResume, acp.ResumeSessionParams{SessionID: acpID, CWD: ws.Path, MCPServers: mcp}, &opened)
+		switch {
+		case err == nil:
+			res.Restored, res.How = true, ReclaimResume
+		case inUse(err) != nil:
+			return fail(inUse(err))
+		case !ini.AgentCapabilities.LoadSession:
+			return fail(fmt.Errorf("session/resume: %w", err))
+		default:
+			// The agents answer an id they cannot resume with an error of
+			// their own (docs/spikes/*.md "Resume"); session/load may still
+			// know it (Antigravity says so).
+			opened = acp.NewSessionResult{}
+			warnings = append(warnings, fmt.Sprintf("session/resume failed (%v) – loaded the session instead", err))
+		}
+	}
+	if res.How == "" && ini.AgentCapabilities.LoadSession && acpID != "" {
 		if err := l.acp.Call(hctx, acp.MethodSessionLoad, acp.LoadSessionParams{SessionID: acpID, CWD: ws.Path, MCPServers: mcp}, &opened); err != nil {
-			if ae := (*acp.Error)(nil); errors.As(err, &ae) && p.h.InUseReason != "" && ae.Reason() == p.h.InUseReason {
-				return fail(&InUseError{Harness: sess.Harness, Fix: p.h.InUseFix, Err: err})
+			if e := inUse(err); e != nil {
+				return fail(e)
 			}
 			return fail(fmt.Errorf("session/load: %w", err))
 		}
-		res.Restored = true
-	} else {
+		res.Restored, res.How = true, ReclaimLoad
+	} else if res.How == "" {
+		res.How = ReclaimNew
 		if err := l.acp.Call(hctx, acp.MethodSessionNew, acp.NewSessionParams{CWD: ws.Path, MCPServers: mcp}, &opened); err != nil {
 			return fail(fmt.Errorf("session/new: %w", err))
 		}

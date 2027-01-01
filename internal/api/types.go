@@ -65,6 +65,7 @@ const (
 	MTerminalRead          = "terminal.read" // params TerminalID; result TerminalReadResult
 	MApprovalList          = "approval.list"
 	MApprovalDecide        = "approval.decide"
+	MApprovalAnswer        = "approval.answer" // params ApprovalAnswerParams; result store.Approval
 	MSubscribe             = "subscribe"
 	MUnsubscribe           = "unsubscribe"
 )
@@ -118,7 +119,8 @@ type Notification struct {
 	ApprovalID string `json:"approval_id,omitempty"`
 	// Actions a client can offer right in the notification: approval
 	// option kinds (allow_once, allow_always, reject_once, reject_always →
-	// approval.decide with ApprovalID) and reply (→ session.prompt).
+	// approval.decide with ApprovalID), a question's options (ActionAnswer)
+	// and reply (→ session.prompt).
 	Actions []string `json:"actions,omitempty"`
 	// ActionTitles names an action by the agent's option where the kind
 	// alone would mislead (Approve Plan: which mode “allow” enters); a
@@ -132,8 +134,14 @@ type Notification struct {
 	Test bool `json:"test,omitempty"`
 }
 
-// Notification actions besides the approval option kinds.
-const ActionReply = "reply"
+// Notification actions besides the approval option kinds. ActionAnswer
+// followed by an option's index answers a question of one single choice
+// with that option (→ approval.answer with ApprovalID: the first field's id
+// and the option's value); ActionTitles names it by the option's label.
+const (
+	ActionReply  = "reply"
+	ActionAnswer = "answer:"
+)
 
 // Requirements check: what a fresh machine still needs, for `sulky
 // doctor` and the app's first start.
@@ -293,11 +301,14 @@ type HarnessInfo struct {
 	// (config ask_skips_mcp, and no valid ask_mcp_env that makes it ask).
 	// Its sessions then get no commit tool, and a planner on it proposes
 	// workspaces under agent_workspaces = "start".
-	AskSkipsMCP bool   `json:"ask_skips_mcp,omitempty"`
-	Installed   bool   `json:"installed"`
-	Path        string `json:"path,omitempty"`
-	Version     string `json:"version,omitempty"`
-	Error       string `json:"error,omitempty"`
+	AskSkipsMCP bool `json:"ask_skips_mcp,omitempty"`
+	// SkipEndsTurn: declining one of the agent's questions ends its turn
+	// (config skip_ends_turn; OpenCode).
+	SkipEndsTurn bool   `json:"skip_ends_turn,omitempty"`
+	Installed    bool   `json:"installed"`
+	Path         string `json:"path,omitempty"`
+	Version      string `json:"version,omitempty"`
+	Error        string `json:"error,omitempty"`
 	// Login: where the harness's own login was found ("keychain item …",
 	// a file); LoginChecked says whether the harness names a place to look.
 	Login        string `json:"login,omitempty"`
@@ -2135,6 +2146,17 @@ type ApprovalDecideParams struct {
 	// (leaving plan mode) in a project with approvals = "ask"; without it
 	// that fails with CodeConfirm.
 	Confirm bool `json:"confirm,omitempty"`
+}
+
+// ApprovalAnswerParams answers a question (an approval whose question is
+// set): Action accept with Answers by field id (QuestionField.id, or its
+// other.id for the free text), or decline. A choice's answer is the
+// option's value, a multiple choice's a list of values, a bool's true or
+// false, a number's a number. Stopping the turn cancels the question.
+type ApprovalAnswerParams struct {
+	ID      string         `json:"id"`
+	Action  string         `json:"action"` // accept | decline
+	Answers map[string]any `json:"answers,omitempty"`
 }
 
 type SubscribeParams struct {

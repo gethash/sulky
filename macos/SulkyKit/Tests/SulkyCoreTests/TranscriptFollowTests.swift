@@ -190,6 +190,13 @@ struct TranscriptFollowTests {
         #expect(f.update(Self.g(1200, 600)) == .toEnd(animated: false), "1200 was forgotten")
     }
 
+    @Test func pastEndIsTheOffsetBeyondTheFurthest() {
+        #expect(Self.g(1000, 600).pastEnd == 0)
+        #expect(Self.g(1000, 900).pastEnd == 300)
+        #expect(Self.g(300, 200).pastEnd == 200, "shorter than the view: its top is the furthest")
+        #expect(Self.g(300, 0).pastEnd == 0)
+    }
+
     @Test func nearTopIsWithinHalfAView() {
         #expect(Self.g(2000, 0).nearTop)
         #expect(Self.g(2000, 199).nearTop)

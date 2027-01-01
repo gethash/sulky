@@ -118,7 +118,7 @@ Tested with `spike/m0 -attach … -link …` (haiku, mode `default`):
 
 - **Attachments in the prompt:** A prompt consisting of text, an `image` block (PNG, base64, with `uri`), an `resource` block (embedded text file with `uri`, `mimeType`, `text`), and a `resource_link` (containing only `uri` and `name`) was fully understood: the color of the image, the password of the embedded file, the password of the linked file. The linked file was read by Claude himself using his Read tool (without follow-up, it was located in the workspace). `promptCapabilities` reports `image` and `embeddedContext`.
 - **Slash-Commands:** They function as regular prompt text: `/context` returns the context table as a normal response. `available_commands_update` lists 74 entries (Slash-Commands and Skills, each with `name`, `description`, and optionally `input.hint`).
-- **AskUserQuestion** is not available via the adapter: Claude searched for the tool (ToolSearch), could not find it, and submitted the question as text. In sulky, this appears as regular “waiting“.
+- **AskUserQuestion** is not available via the adapter: Claude searched for the tool (ToolSearch), could not find it, and submitted the question as text. In sulky, this appears as regular “waiting“. The adapter disallows the tool for a client without `clientCapabilities.elicitation.form`; see [Questions with choices](#questions-with-choices-adapter-01170-and-01201).
 - **TodoWrite** is also not available; Claude wrote the list as text. A `plan` update did not come.
 
 ## Permission requests
@@ -358,3 +358,44 @@ Observed in sulky's own `events.jsonl` logs of real sessions (no probe of its ow
 - **Implemented:** the call's entry, and the session's summary while the call is its latest step, take the latest title (`Result.ToolTitle`); a `tool_failed` entry reads `failed <title>`; the output loses the fence (any length of backticks or tildes, closed by the same), a last `Shell cwd was reset to` line and a content that is only `rawInput.description`. Fake agent: `CLAUDEBASH`; tests `TestToolTitleFromUpdates`, `TestToolFailedNamesCall`, `TestToolOutputCwdTrailer`, `TestUnfenceLonger` (`internal/attention`), `TestClaudeBashTitle` (`internal/daemon`).
 - **Command, exit and working directory per call** (2,860 Bash calls in sulky's own logs, no probe). The command is the last `rawInput.command` of the call (the title equals it; the opening title "Terminal" carries nothing). Where the first command began `cd <dir> &&`, Claude Code later repeats it without the prefix in 97 calls (the dir was the session's cwd in 84, a sub directory in 13); in 748 calls the `cd` to another directory stays. Only a `failed` update carries an exit code, as the first line of `rawOutput` (`Exit code 1`, `127`, …; the same text in `content`). A `completed` one carries none; exit 1 of `grep` and `diff` counts as no failure and is only worded in `_meta.claudeCode.toolResponse.returnCodeInterpretation` (`No matches found`, `Files differ`). A `failed` update without that first line never ran the command: `_meta.claudeCode.nonExecutionKind` is `permission-rule`, `automode-blocked` or `user-rejected`. `toolResponse.stderr` held only the cwd trailer in all 152 non-empty cases; `interrupted` was never true; a call that moved to the background answers `completed` with `backgroundTaskId`. The first frame of a call comes 0.2 to 5 s before its command is complete (Claude is still writing the arguments) and before the permission request when one is asked.
 - **Implemented:** `Entry.command` (the last command, a leading `cd <dir> &&` moved to `cwd`), `exit_code` (only from a failed call's `Exit code N`; none on success), `started_ts` (the first frame that carries the command, moved to the answer of the call's permission request when it asked) and `ended_ts` (the completed or failed frame), in `attention/commands.go`. Not seen, needs a live probe: a command that times out or is interrupted (`sleep 20` with a 2 s timeout).
+
+## Questions with choices (Adapter 0.117.0 and 0.120.1)
+
+Source read in 0.117.0 and 0.120.1 (`dist/elicitation.js`, `dist/v1/acp-agent.js`); probed 2026-12-28 with 0.117.0, Haiku, `spike/m0 -caps '{"elicitation":{"form":{}}}'`, one prompt asking for a colour (cost $0.009).
+
+- **The gate is the client capability.** Without `clientCapabilities.elicitation.form` the adapter passes `disallowedTools: ["AskUserQuestion"]`, which is why the 0.113.0 probe never saw the tool. With it, Claude calls `AskUserQuestion` (tool call `kind: other`, title "Asking for your input") and the adapter sends the client the request `elicitation/create` (ACP v1, stable; `@agentclientprotocol/sdk` 2.14.0):
+
+  ```json
+  {"mode":"form","sessionId":"…","toolCallId":"toolu_…","message":"Which colour should the button be?",
+   "requestedSchema":{"type":"object","properties":{
+     "question_0":{"type":"string","title":"Button colour","oneOf":[
+       {"const":"Red","title":"Red","description":"Make the button red."}, …]},
+     "question_0_custom":{"type":"string","title":"Other","description":"Type your own answer, or add a note to the option you chose above (optional)."}}}}
+  ```
+
+- **Shape.** One field `question_<n>` per question: single choice as `type: string` with `oneOf`, multiple choice as `type: array` with `items.anyOf`; `const` is the option label, `description` its secondary text, a `preview` travels in `_meta["_claude/askUserQuestionOption"]`. Each question has a free-text companion `question_<n>_custom` ("Other"). Nothing is required; with one question `message` is the question, with several "Please answer the following questions." and each field carries its question as `description`.
+- **Answer.** `{action: "accept", content: {question_0: "Green", question_0_custom: "…"}}` (a multi-select answer as a string array); `decline` and `cancel` also exist. The adapter folds the answer into the tool's `updatedInput`, so Claude reads it as the tool result in the same turn. The request blocks the turn like a permission request; a cancelled turn or closed session withdraws it with `$/cancel_request`.
+- **Refused by the client** (the probe: `-32601 method not supported by client`), the tool call fails ("Could not present the question to the user"); Claude retried once and then asked in plain text.
+- The same capability also forwards MCP servers' elicitations (`onElicitation`) and Claude Code's own confirm dialogs as form elicitations.
+
+- **Answers, probed 2026-12-29** (0.117.0, Haiku, `spike/m0 -elicit`): `accept` with `{"question_0": "Red"}` completes the tool call and Claude uses the answer. `decline` completes it with "The user did not answer the questions"; `cancel` fails it with "Tool use aborted". Each time Claude says so and the turn ends with `end_turn`.
+- **A harness that dies with the question open** (SIGKILL 12 s after the prompt): after `session/resume` nothing asks again; asked, Claude says the question was interrupted. An open permission request behaves the same: not asked again, the command never ran.
+
+## Resume (Adapter 0.117.0)
+
+Probed 2026-12-29 with `spike/m0 -resume`, Haiku: one turn ("remember the word kiwi", mode `plan`), a new process, `session/resume` with the same id and `cwd`, a follow-up prompt.
+
+- **No replay:** the answer came after 0.2–0.8 s with no `session/update` before it (`session/load` replays the history first). After it, unasked: `available_commands_update` (twice) and `session_info_update` with the title.
+- **Answer:** `{sessionId, modes, configOptions}`, no `models`.
+- **Context kept:** the follow-up answered "kiwi".
+- **Options:** mode (`plan`, `default`) kept; **model not**: back to `opus` (the account's default), effort `high`. sulky sets the model again after a reclaim anyway (`Supervisor.setup`). The probe's turn after the resume ran on Opus because the probe did not set it.
+- **Unknown id:** `-32002 Resource not found` with `data.sessionId`.
+
+## Update to adapter 0.120.1
+
+Probed 2026-12-30 with `claude-agent-acp@0.120.1`, Haiku, `spike/m0`; sulky pins it since that day (0.117.0 before). The rest of this file was found with earlier versions and has not been probed again (`make live` not run on 0.120.1).
+
+- **`initialize`:** the same `sessionCapabilities` (additionalDirectories, close, delete, fork, list, options, resume, status, systemPrompt, title) and the same other capabilities as 0.117.0.
+- **Options:** model, effort, `ultracode`, mode; the `fast` option of 0.117.0 is gone, and a new session starts at effort `medium` (0.117.0: `high`).
+- **Questions:** as with 0.117.0: the same form (`question_0` with `oneOf`, `question_0_custom`); `accept` gives the answer, `decline` "The user did not answer the questions", `end_turn`.
+- **Resume:** as with 0.117.0 (no replay, context and mode kept, answer `{sessionId, modes, configOptions}`); the model came back as `sonnet` this time, not the Haiku the session ran on.

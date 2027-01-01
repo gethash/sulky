@@ -120,7 +120,7 @@ tool   = "sulky.commit"         # one MCP tool by name, <server>.<tool>
 action = "allow"
 
 [harness.claude]                # only needed to override the built-in values
-command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.117.0"]
+command = ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.120.1"]
 auth    = "subscription"        # subscription | api_key | provider
 
 [harness.opencode]
@@ -277,7 +277,9 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 | `ask_env` | – / permission config / – | extra environment that makes the agent ask |
 | `resume` | see [Harnesses](../guide/harnesses.md#harnesses) / – | command shown on handoff; `{cwd}` and `{id}` are replaced |
 | `resume_install` | `npm install -g @anthropic-ai/claude-code` / `npm install -g opencode-ai` / – (Codex: `brew install codex`, Antigravity: its `curl … \| bash` installer) | how to install the program `resume` runs (the first word of its last `&&` step); shown by `sulky doctor` and on handoff while that program is not on the PATH |
-| `in_use_reason` | – / – / – (Codex: `thread_active_writer`) | the `data.reason` with which `session/load` refuses a session another client of the harness still holds; a reclaim that meets it fails with a clear message (`session_in_use`) instead of the agent's error |
+| `reclaim` | `resume` / `resume` / `resume` | how a reclaim reopens the agent's session: `resume` (ACP `session/resume`, which sends no history back; falls back to `load` when the agent does not offer resume or the call fails) or `load` (`session/load`, which replays the history first) |
+| `skip_ends_turn` | – / `true` / – | declining one of the agent's [questions](../guide/sessions.md#questions-with-choices) ends its turn (OpenCode ends it cancelled), so the app and TUI say so beside Skip |
+| `in_use_reason` | – / – / – (Codex: `thread_active_writer`) | the `data.reason` with which `session/resume` or `session/load` refuses a session another client of the harness still holds; a reclaim that meets it fails with a clear message (`session_in_use`) instead of the agent's error |
 | `in_use_fix` | – / – / – (Codex: `codex app-server daemon stop`) | the command that frees such a session, named in that message; sulky never runs it |
 | `ask_modes` | `default`, `plan` / – / `ask_mode` (Antigravity: `default`, `plan`) | modes in which the agent still asks before edits and commands; with `approvals = "ask"`, leaving them needs a confirmation |
 | `env` | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, `CLAUDE_CODE_ENABLE_TASKS=1` (the checklist as plan entries), `CLAUDE_CODE_ARTIFACT=1` (the claude.ai artifact tools) / – / – | extra environment for the harness (your keys win over the built-in ones); values are expanded with the daemon's environment, except that with `auth = "subscription"` a variable that looks like a secret (`ANTHROPIC_*`, `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`) expands to nothing, with a warning |

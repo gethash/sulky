@@ -60,10 +60,14 @@ public enum PlanCardKeys {
         }
     }
 
+    /// The window itself takes no digit or Space, and does not hand them
+    /// on to the end of its chain either, so with nothing focused the card
+    /// hears them at once (seen in the VM after the question card's field
+    /// gave focus back).
     public static func route(_ responder: Responder) -> Route {
         switch responder {
-        case .readOnlyText, .list: return .now
-        case .nothing, .view: return .ifUnhandled
+        case .readOnlyText, .list, .nothing: return .now
+        case .view: return .ifUnhandled
         case .typing, .terminal, .control, .files: return .never
         }
     }

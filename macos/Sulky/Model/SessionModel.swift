@@ -193,6 +193,16 @@ import SwiftUI
 
     var openApprovals: [Approval] { approvals.filter(\.isOpen) }
 
+    /// What each question asked, by its request's seq, for the lines of
+    /// their decisions (board 317).
+    var questionTexts: [Int: String] {
+        var out: [Int: String] = [:]
+        for e in entries where e.kind == "permission" && e.toolKind == "question" {
+            out[e.seq] = stripGlyph(e.text.components(separatedBy: "\n").first ?? e.text)
+        }
+        return out
+    }
+
     /// The ring's stops while the session can change them (not handed off,
     /// not ended); empty for a daemon without stops.
     var stops: [Stop] {
@@ -278,6 +288,20 @@ import SwiftUI
         self.history = history
         self.outline = outline
         ringShown = ring
+    }
+
+    /// A session's first snapshot as the feed delivers it after `show(row:)`
+    /// switched to it: the previous session's entries give way in one
+    /// frame; its outline follows, as `loadOutline` brings it.
+    func stage(snapshot entries: [Entry], more: Bool = false) {
+        loading = false
+        olderInRun = more
+        setEntries(entries, of: sessionID, parseNow: true)
+    }
+
+    /// The outline as `loadOutline` brings it after a snapshot.
+    func stage(outline: [OutlineTurn]) {
+        self.outline = outline
     }
 
     /// The gallery's earlier runs: as `workspace.sessions` and
@@ -451,7 +475,8 @@ import SwiftUI
 
     private func startFeed() {
         feedTask?.cancel()
-        guard let id = sessionID else { return }
+        // A staged model has no daemon to follow (`stage(snapshot:)`).
+        guard let id = sessionID, !socketPath.isEmpty else { return }
         loading = true
         let path = socketPath
         feedTask = Task { [weak self] in

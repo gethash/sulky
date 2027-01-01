@@ -137,6 +137,8 @@ After these, Go › Project lists All Projects and every project, a checkmark on
 | showContext | ⌃⌘K | – | main | Show Context | – |
 | compactContext | – | – | main | Compact Context | – |
 | sendAtReset | – | – | main | Send at Reset… | – |
+| sendAnswer | – | – | main | Send Answer | – |
+| skipQuestion | – | x | questionCard | Skip Question | – |
 
 ### Inbox menu
 
@@ -206,6 +208,26 @@ The card never takes focus, so its keys reach it from anywhere in the main windo
 | planOption3 | – | 3 | planCard | Plan Option 3 | – |
 | planOption4 | – | 4 | planCard | Plan Option 4 | – |
 | readPlanCard | – | Space | planCard | Read Plan | – |
+
+### Question card
+
+An agent's question with choices (board 317). Its keys reach the card the way the Approve Plan card's do (`PlanCardKeyRoute`): `1`–`9` pick an option (toggle it in a multiple choice) and never send; ↑/↓ move the keyboard row, but only when nothing else used them (a list, the transcript), and Space picks it; ⇥ goes into the Other field; ↩ is Send Answer, or Next while more questions follow; `x` is Skip Question. In the Other field ↩ sends as well.
+
+| Command | Shortcut | Key | Scope | Title | Help |
+|---|---|---|---|---|---|
+| questionOption1 | – | 1 | questionCard | Question Option 1 | – |
+| questionOption2 | – | 2 | questionCard | Question Option 2 | – |
+| questionOption3 | – | 3 | questionCard | Question Option 3 | – |
+| questionOption4 | – | 4 | questionCard | Question Option 4 | – |
+| questionOption5 | – | 5 | questionCard | Question Option 5 | – |
+| questionOption6 | – | 6 | questionCard | Question Option 6 | – |
+| questionOption7 | – | 7 | questionCard | Question Option 7 | – |
+| questionOption8 | – | 8 | questionCard | Question Option 8 | – |
+| questionOption9 | – | 9 | questionCard | Question Option 9 | – |
+| questionRowUp | – | ↑ | questionCard | Previous Option | – |
+| questionRowDown | – | ↓ | questionCard | Next Option | – |
+| toggleQuestionRow | – | Space | questionCard | Pick Option | – |
+| questionOtherField | – | ⇥ | questionCard | Other Field | – |
 
 ### Composer
 
