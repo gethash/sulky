@@ -12393,13 +12393,13 @@
         }
       }
     },
-    "Listening · %@ · ⇧⌘D stops · Esc discards": {
+    "Listening · %@ · ⇧⌘D stops · ↩ stops and sends · Esc discards": {
       "comment": "Composer hints while dictating",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hört zu · %@ · ⇧⌘D stoppt · Esc verwirft"
+            "value": "Hört zu · %@ · ⇧⌘D stoppt · ↩ stoppt und sendet · Esc verwirft"
           }
         }
       }
