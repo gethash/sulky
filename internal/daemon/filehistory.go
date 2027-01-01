@@ -74,7 +74,7 @@ func (d *Daemon) workspaceFileHistory(ctx context.Context, c *api.Conn, p json.R
 			return nil, invalid("invalid cursor")
 		}
 	}
-	orig, err := d.resolveWSHistory(q.Workspace)
+	orig, err := d.resolveWSAny(q.Workspace)
 	if err != nil {
 		return nil, err
 	}

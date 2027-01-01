@@ -522,7 +522,7 @@ func (d *Daemon) setupEnded(wsID string) int64 {
 // workspace, or reads its working tree, resolves it here. An archived one
 // (by its id, or a ref only archived workspaces have) is refused with a
 // hint to restore it; only reads of its history take it
-// (resolveWSHistory).
+// (resolveWSAny).
 func (d *Daemon) resolveWS(ref string) (store.Workspace, error) {
 	w, err := d.ws.Resolve(ref)
 	if errors.Is(err, store.ErrNotFound) {
@@ -664,7 +664,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -678,7 +678,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -692,7 +692,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -725,7 +725,7 @@ func (d *Daemon) registerWorkspaceViews() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}

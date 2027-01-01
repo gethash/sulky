@@ -51,7 +51,7 @@ func (d *Daemon) registerPlaces() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
