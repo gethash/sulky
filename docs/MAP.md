@@ -538,7 +538,7 @@ Where: `internal/acp/acptest/`, `internal/forge/forgetest/`
 - `fakeagent/replay.go` and `fakeagent/replay/*.json` – the `REPLAY:<name>` scripts (embedded)
 - `fakeagent/serve.go` – `fakeagent serve`, a dev server for run scripts
 - `mcpecho/main.go` – a one-tool MCP server
-- `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating a pull request)
+- `forgetest.go` – the fake forge (pull requests, checks, branch tips, compare counts, a delay on creating or reading a pull request, oversized compares)
 - `fakegh/main.go` – the same as a process
 
 Tests: `*_test.go`

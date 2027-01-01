@@ -111,8 +111,12 @@ type Daemon struct {
 	// needs (compareWant), compareCounts by comparison (compareKey) the
 	// answer. A count never changes for the same two commits, so it is
 	// read once; counts nobody wants any more are dropped.
+	// compareFailed remembers, by the same compareKey, when a comparison
+	// failed (too large an answer, commits the forge does not know): it is
+	// not asked again for compareFailTTL, not at the end of every pass.
 	compareWant   sync.Map
 	compareCounts sync.Map
+	compareFailed sync.Map
 	// forgeReadAt: when each forge account (by keychainAccount) was last
 	// read successfully, unix ms, for api.ForgeAccount.CheckedAt.
 	forgeReadAt sync.Map

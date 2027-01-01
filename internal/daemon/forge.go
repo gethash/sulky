@@ -1187,11 +1187,17 @@ func (d *Daemon) forgeOf(r store.WorkspaceRepo) (forgeAccount, forge.Repo, bool)
 	return forgeAccount{}, forge.Repo{}, false
 }
 
+// compareFailTTL is how long a failed comparison is left alone: a
+// compare answer can exceed the body cap after a big move of the base
+// branch, and asking it again every pass downloads the same megabytes
+// each time. The key holds both commits, so a moved branch asks anew.
+const compareFailTTL = 10 * time.Minute // not for a 404, see checkCompares
+
 // checkCompares asks the forge each comparison the git checks want and
 // have no answer for (one call per distinct comparison, however many
 // workspaces share it), only for an account with a token and silently
-// otherwise. A failed one is asked again by the next pass; counts nobody
-// wants any more are dropped, and so are wants of workspaces that are
+// otherwise. A failed one is asked again only after compareFailTTL; counts
+// nobody wants any more are dropped, and so are wants of workspaces that are
 // gone. The workspaces whose count arrived get a git check, which puts it
 // into their facts.
 func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
@@ -1217,9 +1223,18 @@ func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
 		}
 		return true
 	})
+	d.compareFailed.Range(func(k, at any) bool {
+		if _, ok := want[k.(compareKey)]; !ok || time.Since(at.(time.Time)) >= compareFailTTL {
+			d.compareFailed.Delete(k)
+		}
+		return true
+	})
 	var accts []forgeAccount
 	for k, workspaces := range want {
 		if _, ok := d.compareCounts.Load(k); ok {
+			continue
+		}
+		if _, failed := d.compareFailed.Load(k); failed {
 			continue
 		}
 		if accts == nil {
@@ -1237,6 +1252,12 @@ func (d *Daemon) checkCompares(ctx context.Context, wss []store.Workspace) {
 		cancel()
 		if err != nil {
 			d.log.Debug("compare", "repo", k.repo.String(), "from", k.from, "to", k.to, "err", err)
+			// A 404 is a forge that does not know the commits yet, a cheap
+			// answer the next pass may get a count for; anything else (an
+			// oversized body, a timeout) would cost the same again.
+			if !forge.IsNotFound(err) {
+				d.compareFailed.Store(k, time.Now())
+			}
 			continue
 		}
 		d.forgeRead(accts[i])
@@ -1424,16 +1445,22 @@ func (d *Daemon) prune(ctx context.Context, c *api.Conn, p json.RawMessage) (any
 		return nil, err
 	}
 	res := api.WorkspacePruneResult{Applied: q.Apply}
+	// A confirmed report binds the apply: a workspace the person did not
+	// see is not touched, not even asked about at the forge.
+	var candidates []store.Workspace
 	for _, w := range wss {
 		if w.Kind != "worktree" || w.State == store.WSSettingUp {
 			continue
 		}
-		// A confirmed report binds the apply: a workspace the person did
-		// not see is not touched, not even asked about at the forge.
 		if len(q.Only) > 0 && !slices.Contains(q.Only, w.Ref()) {
 			continue
 		}
-		reason, mergedHeads := d.pruneReason(ctx, w, olderThan, false)
+		candidates = append(candidates, w)
+	}
+	heads := d.mergedHeadsOf(ctx, candidates, false)
+	for _, w := range candidates {
+		mergedHeads := heads[w.ID]
+		reason := d.pruneReason(w, olderThan, mergedHeads)
 		if reason == "" {
 			continue
 		}
@@ -1540,6 +1567,8 @@ func (d *Daemon) prSeenFresh(key string) (string, bool) {
 // What the person asks for (the list, archive, prune) asks live, since a
 // pull request merged since the last poll must show at once.
 func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll bool) map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, forgeAskDeadline())
+	defer cancel()
 	heads := map[string]string{}
 	for _, r := range w.Repos {
 		if !r.HasGit() || r.PRNumber == 0 {
@@ -1570,6 +1599,60 @@ func (d *Daemon) mergedHeads(ctx context.Context, w store.Workspace, trustPoll b
 		}
 	}
 	return heads
+}
+
+// forgeAskParallel and forgeAskDeadline bound the questions a request
+// puts to the forge about merged pull requests: so many at once and this
+// long in all, so a hanging forge does not hold workspace.list, prune or
+// archive for minutes. A pull request not answered in time counts as not
+// merged, never as merged.
+const forgeAskParallel = 4
+
+// forgeAskDeadline is the overall time of those questions (20 seconds;
+// SULKY_TEST_FORGE_ASK shortens it for tests).
+func forgeAskDeadline() time.Duration {
+	if v, err := time.ParseDuration(os.Getenv("SULKY_TEST_FORGE_ASK")); err == nil && v > 0 {
+		return v
+	}
+	return 20 * time.Second
+}
+
+// mergedHeadsOf is mergedHeads for several workspaces, by workspace id:
+// forgeAskParallel at a time and forgeAskDeadline in all. A workspace
+// left unasked has no merged heads, so its branches count as not landed.
+func (d *Daemon) mergedHeadsOf(ctx context.Context, wss []store.Workspace, trustPoll bool) map[string]map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, forgeAskDeadline())
+	defer cancel()
+	var mu sync.Mutex
+	out := map[string]map[string]string{}
+	sem := make(chan struct{}, forgeAskParallel)
+	var wg sync.WaitGroup
+	for _, w := range wss {
+		if !hasWorktree(w) {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			heads := d.mergedHeads(ctx, w, trustPoll)
+			mu.Lock()
+			out[w.ID] = heads
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// hasWorktree reports whether one of w's repos is a worktree of its own.
+func hasWorktree(w store.Workspace) bool {
+	return slices.ContainsFunc(w.Repos, func(r store.WorkspaceRepo) bool { return r.IsWorktree })
 }
 
 // withLanded fills Landed/LandedBy of the worktree branches of wss: four
@@ -1625,9 +1708,9 @@ const (
 	pruneMergedBranch = "branch merged into base"
 )
 
-// pruneReason says why w could go ("" if it stays) and returns, per repo,
-// the head commit of its merged pull request; trustPoll as in mergedHeads.
-func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan time.Duration, trustPoll bool) (string, map[string]string) {
+// pruneReason says why w could go ("" if it stays); heads is, per repo,
+// the head commit of its merged pull request (mergedHeads).
+func (d *Daemon) pruneReason(w store.Workspace, olderThan time.Duration, heads map[string]string) string {
 	var worktrees []store.WorkspaceRepo
 	for _, r := range w.Repos {
 		if r.IsWorktree {
@@ -1635,11 +1718,10 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 		}
 	}
 	if len(worktrees) == 0 {
-		return "", nil
+		return ""
 	}
-	heads := d.mergedHeads(ctx, w, trustPoll)
 	if len(heads) == len(worktrees) {
-		return pruneMergedPR, heads
+		return pruneMergedPR
 	}
 	merged, own := 0, 0
 	for _, r := range worktrees {
@@ -1651,7 +1733,7 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 		}
 	}
 	if own > 0 && merged == own {
-		return pruneMergedBranch, heads
+		return pruneMergedBranch
 	}
 	if own == 0 {
 		last := w.CreatedAt
@@ -1661,10 +1743,10 @@ func (d *Daemon) pruneReason(ctx context.Context, w store.Workspace, olderThan t
 			}
 		}
 		if age := time.Since(time.UnixMilli(last)); age >= olderThan {
-			return fmt.Sprintf("never committed, unused for %s", roundAge(age)), heads
+			return fmt.Sprintf("never committed, unused for %s", roundAge(age))
 		}
 	}
-	return "", heads
+	return ""
 }
 
 func roundAge(d time.Duration) string {
