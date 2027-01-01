@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/config"
@@ -114,7 +113,7 @@ func (d *Daemon) registerPolicies() {
 			for i, r := range *q.Rules {
 				cr, err := checkPolicy(r)
 				if err != nil {
-					return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("rule %d: %s", i, err.(*api.Error).Message)}
+					return nil, invalid("rule %d: %s", i, err.(*api.Error).Message)
 				}
 				rules = append(rules, cr)
 			}
@@ -235,7 +234,7 @@ func (d *Daemon) editPolicies(id string, fn func(p config.Project, blocks []stri
 func checkPolicy(p api.Policy) (config.Policy, error) {
 	r := config.Policy{Name: strings.TrimSpace(p.Name), Kind: p.Kind, Command: p.Command, Path: p.Path, Tool: strings.TrimSpace(p.Tool), Action: p.Action, AllowCompound: p.AllowCompound}
 	if err := r.Check(); err != nil {
-		return r, &api.Error{Code: acp.CodeInvalidParams, Message: err.Error()}
+		return r, invalidErr(err)
 	}
 	return r, nil
 }
@@ -246,14 +245,14 @@ func checkPolicy(p api.Policy) (config.Policy, error) {
 // client).
 func ruleAt(p config.Project, name string, idx *int, hash string) (int, error) {
 	if idx == nil {
-		return 0, &api.Error{Code: acp.CodeInvalidParams, Message: name + " is missing"}
+		return 0, invalid("%s is missing", name)
 	}
 	i := *idx
 	if i < 0 || i >= len(p.Policy) {
 		return 0, badIndex(name, i, len(p.Policy))
 	}
 	if hash != "" && p.Policy[i].Hash() != hash {
-		return 0, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("rule %d is no longer the rule you picked (config.toml changed) – list the rules again", i)}
+		return 0, invalid("rule %d is no longer the rule you picked (config.toml changed) – list the rules again", i)
 	}
 	return i, nil
 }
@@ -272,13 +271,9 @@ func leadingComments(block string) string {
 
 func badIndex(name string, i, n int) error {
 	if n == 0 {
-		return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%s %d: the project has no rules", name, i)}
+		return invalid("%s %d: the project has no rules", name, i)
 	}
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%s %d is out of range 0–%d", name, i, n-1)}
-}
-
-func noProject(id string) error {
-	return &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no project %q", id)}
+	return invalid("%s %d is out of range 0–%d", name, i, n-1)
 }
 
 // noteDeciders says on each decision entry who answered and, for a rule,

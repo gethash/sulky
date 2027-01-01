@@ -522,6 +522,22 @@ func TestMacOSThroughApp(t *testing.T) {
 	}
 }
 
+// A failed post names the topic URL without its credentials: Go's error
+// keeps the query (ntfy's ?auth=) and the user name, and it reaches the
+// log and notify.test's result.
+func TestNtfyErrorRedactsURL(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	srv.Close() // nothing listens: the post fails with a *url.Error
+	u := strings.Replace(srv.URL, "http://", "http://usersecret:pwsecret@", 1) + "/t?auth=QmFzaWNzZWNyZXQ"
+	err := (&Ntfy{URL: u}).Send(context.Background(), Notification{Title: "t", Short: "s", Priority: "default"})
+	if err == nil {
+		t.Fatal("a post to a closed server succeeded")
+	}
+	if s := err.Error(); strings.Contains(s, "secret") || strings.Contains(s, "QmFz") || !strings.Contains(s, "auth=***") {
+		t.Fatalf("error keeps credentials: %s", s)
+	}
+}
+
 // A token is sent as a bearer token and wins over user info in the URL.
 func TestNtfyBearer(t *testing.T) {
 	var got string

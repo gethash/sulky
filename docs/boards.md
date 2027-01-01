@@ -6,7 +6,7 @@ Every board on the canvas **sulky - Mac boards** has a three-digit number: the c
 - **No letter suffixes**, and a number is never reused, not even after its board is removed.
 - **Before 2026-12-22** boards had ids such as `15k` or `48h`. Each board's head still names its old id ("was 15k"), and the table below maps both ways, so older commit messages and notes stay findable. The old and the new numbers overlap: old board 113 is not board 113.
 
-The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows the gallery's screens, named by the board they follow.
+The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows the gallery's screens. The board-number rule for scene ids above is the app gallery's: the TUI gallery's scenes keep their descriptive ids (`overview-review`, `plan-pager-confirm`), and only scenes made for a board since 2026-12-22 start with its number (`930-outline-heading`).
 
 
 ## 0 · Overview
@@ -56,7 +56,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 212 | Peek and reply | 16 |
 | 213 | Triage: splits, snooze, acknowledge, rules | 17 |
 | 214 | All caught up | 18 |
-| 215 | Sidebar: + on every project, and a richer row (open idea) | 110 |
+| 215 | Sidebar: + on every project (open idea) | 110 |
 | 216 | Inbox: a planner’s started workspaces in one row | — |
 
 ## 3 · Transcript & agents
@@ -120,7 +120,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 513 | Archive, with refusals and Force | 24 |
 | 514 | Archive in one move when it is safe, the sheet when it is not | 24g |
 | 515 | Archive several workspaces at once | 24e |
-| 516 | Archive main: the folder stays, a fresh main follows | 24d |
+| 516 | Clear the folder conversation: the folder stays as it was | 24d |
 | 517 | Archived workspace: its history | 24b |
 | 518 | Restore: the branch back, a fresh agent | 24c |
 | 519 | Purge several archives at once | 24f |
@@ -187,7 +187,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 901 | Needs you, Projects and the pane | 90 |
 | 902 | The pane: chip line, step trail, subagents | 91 |
 | 903 | TUI: one view line, a project narrows | 102 |
-| 904 | TUI Board: narrowed is today’s project detail; across every project the most urgent panes | 95 |
+| 904 | TUI Board: a narrowed project’s panes, or the most urgent across every project | 95 |
 | 905 | TUI Projects: the person's order and groups | 112 |
 | 906 | ?: help over the view | 101 |
 | 907 | N: a new workspace in one small form | 92 |
@@ -197,7 +197,7 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 911 | Markdown in an agent message | 107 |
 | 912 | O: walk the calls, enter opens a call's output | 114 |
 | 913 | Command runs in the TUI: one node, enter opens it | 117 |
-| 914 | Steps in the running turn in the TUI: one dim node, a blank row between steps | 118 |
+| 914 | Steps in the running turn in the TUI: a step is one dim node, one blank row between steps | 118 |
 | 915 | v: the subagent list and one subagent | 94 |
 | 916 | Subagents beside the pane: the split, the strip line, the timeline | 94b |
 | 917 | A planning agent proposes a workspace | 97 |
@@ -216,6 +216,9 @@ The TUI boards are chapter 9; the TUI walkthrough (**sulky - TUI boards**) shows
 | 930 | T: the outline, a turn to read | — |
 | 931 | a: answer a question in a small form | — |
 | 932 | On another machine: the header, o, attachments, offline | — |
+| 933 | m: project options | — |
+| 934 | ⇧⇥: the stop switch | — |
+| 935 | H, R, s: hand off, reclaim, stop | — |
 | 936 | L: the agent’s tasks | — |
 
 Removed on 2026-12-22, because what they drafted is built: 30 (Start an agent, merged into board 501) and 113 (the bottom of the session, before and after; the result is on board 201 and the boards it lists).

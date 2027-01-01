@@ -27,6 +27,7 @@ func TestParseUtmpx(t *testing.T) {
 }
 
 func TestSystemEndsFake(t *testing.T) {
+	t.Setenv("SULKY_HOME", t.TempDir())
 	t.Setenv("SULKY_TEST_SYSTEM_ENDS", "shutdown@1000, logout@2000,boot@3000,shutdown@x")
 	want := []SystemEnd{{At: 1000, Kind: EndShutdown}, {At: 2000, Kind: EndLogout}}
 	if got := SystemEnds(context.Background()); !slices.Equal(got, want) {

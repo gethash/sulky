@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -138,35 +139,54 @@ func TestGitHub(t *testing.T) {
 	}
 }
 
-// TestGitHubChecksTruncated: per_page=100 reads only the first page of
-// check runs. A longer list must not be reported as passed; a failure
-// seen on page 1 stays a failure.
-func TestGitHubChecksTruncated(t *testing.T) {
+// TestGitHubChecksPaged: check runs come 100 to a page; Checks follows
+// the pages up to maxCheckPages, so a failure or a pending run on a later
+// page counts, a long all-green list is success, and only a list beyond
+// the cap (with no failure seen) stays pending.
+func TestGitHubChecksPaged(t *testing.T) {
 	ctx := context.Background()
 	repo := Repo{Host: "github.example", Owner: "acme", Name: "site"}
 	cases := []struct {
-		name        string
-		totalCount  int
-		failOnPage1 bool
-		want        string
+		name      string
+		total     int
+		at        int    // index of the one odd run, -1 for none
+		odd       string // its conclusion; "pending" is an unfinished run
+		want      string
+		wantPages int
 	}{
-		{"100 of 150 runs, all successful: pending", 150, false, ChecksPending},
-		{"failure on page 1 stays failure", 150, true, ChecksFailure},
-		{"complete list stays success", 100, false, ChecksSuccess},
+		{"150 runs, all successful", 150, -1, "", ChecksSuccess, 2},
+		{"failure on page 2", 150, 120, "failure", ChecksFailure, 2},
+		{"pending run on page 2", 150, 120, "pending", ChecksPending, 2},
+		{"failure on page 1 stays failure", 150, 0, "failure", ChecksFailure, 2},
+		{"exactly 100 runs is one page", 100, -1, "", ChecksSuccess, 1},
+		{"1000 runs is the cap, all read", 1000, -1, "", ChecksSuccess, maxCheckPages},
+		{"beyond the cap: pending", 1500, -1, "", ChecksPending, maxCheckPages},
+		{"beyond the cap: failure seen wins", 1500, 950, "failure", ChecksFailure, maxCheckPages},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			pages := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				switch {
 				case strings.HasSuffix(req.URL.Path, "/check-runs"):
-					runs := make([]map[string]any, 100)
-					for i := range runs {
-						runs[i] = map[string]any{"status": "completed", "conclusion": "success"}
+					page, _ := strconv.Atoi(req.URL.Query().Get("page"))
+					mu.Lock()
+					pages++
+					mu.Unlock()
+					runs := []map[string]any{}
+					for i := (page - 1) * 100; i < min(page*100, tc.total); i++ {
+						run := map[string]any{"status": "completed", "conclusion": "success"}
+						if i == tc.at {
+							if tc.odd == "pending" {
+								run = map[string]any{"status": "in_progress"}
+							} else {
+								run["conclusion"] = tc.odd
+							}
+						}
+						runs = append(runs, run)
 					}
-					if tc.failOnPage1 {
-						runs[0] = map[string]any{"status": "completed", "conclusion": "failure"}
-					}
-					json.NewEncoder(w).Encode(map[string]any{"total_count": tc.totalCount, "check_runs": runs})
+					json.NewEncoder(w).Encode(map[string]any{"total_count": tc.total, "check_runs": runs})
 				case strings.HasSuffix(req.URL.Path, "/status"):
 					json.NewEncoder(w).Encode(map[string]any{"state": "", "total_count": 0})
 				default:
@@ -178,6 +198,11 @@ func TestGitHubChecksTruncated(t *testing.T) {
 			got, err := g.Checks(ctx, repo, "c0ffee")
 			if err != nil || got != tc.want {
 				t.Fatalf("checks: %q %v, want %q", got, err, tc.want)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if pages != tc.wantPages {
+				t.Fatalf("read %d pages, want %d", pages, tc.wantPages)
 			}
 		})
 	}
@@ -197,14 +222,34 @@ func TestRestOversizedResponse(t *testing.T) {
 	}
 }
 
+// TestRedact: one rule for every URL sulky shows. A token given as the
+// user name goes as surely as a password; ssh keeps its account name; every
+// query value goes (ntfy's ?auth=); scp-like remotes and paths pass.
 func TestRedact(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://octo:ghp_secret@github.com/acme/site.git": "https://***@github.com/acme/site.git",
+		"https://ghp_secret@github.com/acme/site.git":      "https://***@github.com/acme/site.git",
+		"https://user:secret@example.org":                  "https://***@example.org",
 		"https://github.com/acme/site.git":                 "https://github.com/acme/site.git",
 		"git@github.com:acme/site.git":                     "git@github.com:acme/site.git",
+		"ssh://git@github.com/acme/site.git":               "ssh://git@github.com/acme/site.git",
+		"ssh://git:secret@host/a.git":                      "ssh://git:***@host/a.git",
+		"https://u:secret@ntfy.example/t?auth=secret&x=1":  "https://***@ntfy.example/t?auth=***&x=***",
+		"https://ntfy.sh/topic?auth=secret":                "https://ntfy.sh/topic?auth=***",
+		"https://mcp.example/sse?secret#frag":              "https://mcp.example/sse?***#frag",
+		"https://host/a@b":                                 "https://host/a@b",
+		"https://secret@host?x=1":                          "https://***@host?x=***",
+		"https://host?next=a@b":                            "https://host?next=***",
+		"  https://secret@host/a.git\n":                    "https://***@host/a.git",
+		"/srv/git/a.git":                                   "/srv/git/a.git",
+		"ntfy.example/t?auth=secret":                       "ntfy.example/t?auth=***",
+		"":                                                 "",
 	} {
 		if got := Redact(in); got != want || strings.Contains(got, "secret") {
 			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+		}
+		if got := Redact(Redact(in)); got != want {
+			t.Errorf("Redact twice (%q) = %q", in, got)
 		}
 	}
 }
@@ -222,7 +267,10 @@ func FuzzParseRemote(f *testing.F) {
 		// A URL with credentials keeps only the placeholder.
 		if in, err := url.Parse(strings.TrimSpace(remote)); err == nil && in.Scheme != "" && in.User != nil {
 			if u, err := url.Parse(Redact(remote)); err == nil && u.User != nil {
-				if _, ok := u.User.Password(); ok || u.User.Username() != "***" {
+				// ssh keeps its account name, never a password.
+				ssh := strings.Contains(strings.ToLower(u.Scheme), "ssh")
+				pw, hasPW := u.User.Password()
+				if (hasPW && (!ssh || pw != "***")) || (!ssh && u.User.Username() != "***") {
 					t.Fatalf("credentials kept in %q", Redact(remote))
 				}
 			}

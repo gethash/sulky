@@ -150,7 +150,7 @@ type CloneOptions struct {
 }
 
 // Clone runs `git clone` of opt.Remote into opt.Dir, authenticated as git
-// is on this machine (ssh agent, credential helpers; no prompt), and runs
+// is on this machine (ssh agent, credential helpers; never a prompt: remoteEnv), and runs
 // no code of the repository:
 //   - hooks are off (core.hooksPath=/dev/null, as a -c of git itself, so it
 //     is not written into the new repo's config) and the transport helper
@@ -197,7 +197,8 @@ func runClone(ctx context.Context, opt CloneOptions, parent string, filterEnv []
 		"clone", "--progress", "--", opt.Remote, opt.Dir)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	// LC_ALL=C: the progress lines are parsed, and an error is shown as is.
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), filterEnv...)
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), remoteEnv(parent)...)
+	cmd.Env = append(cmd.Env, filterEnv...)
 	// A session of its own: no controlling terminal for ssh to prompt on
 	// (a background process asking the terminal would stop for ever), and
 	// the whole group goes on cancel, ssh included.
@@ -238,7 +239,8 @@ func runClone(ctx context.Context, opt CloneOptions, parent string, filterEnv []
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
-	return fmt.Errorf("git clone failed: %s", cloneFailure(tail, err))
+	why := cloneFailure(tail, err)
+	return fmt.Errorf("git clone failed: %s%s", why, credentialHint(why, err, parent))
 }
 
 // cloneFailure is git's reason: its fatal or error lines, else what it said

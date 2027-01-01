@@ -358,7 +358,7 @@ func TestArchiveForceAndDirect(t *testing.T) {
 	pick(m, "board", "shop/cart-tax")
 	key(t, m, "w")
 	foot := ansi.Strip(m.footer())
-	if !strings.Contains(foot, "! site: uncommitted changes – archiving discards them") || !strings.Contains(foot, "archive anyway (--force)?  [y/N]") {
+	if !strings.Contains(foot, "! site: uncommitted changes – archiving discards them") || !strings.Contains(foot, "archive anyway (--force)?") || !strings.Contains(foot, "y archive --force   esc cancel · enter does not confirm") {
 		t.Fatalf("w with changes:\n%s", foot)
 	}
 	key(t, m, "y")
@@ -369,7 +369,7 @@ func TestArchiveForceAndDirect(t *testing.T) {
 	m, r = archiveModel(t, directIdleDay(), 140, 40)
 	pick(m, "board", "shop/login")
 	key(t, m, "w")
-	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "the folder and its branch stay as they are") || !strings.Contains(foot, "archive?  [y/N]") {
+	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "the folder and its branch stay as they are") || !strings.Contains(foot, "y/enter archive   esc cancel") {
 		t.Fatalf("w on a direct workspace:\n%s", foot)
 	}
 	key(t, m, "y")
@@ -383,7 +383,7 @@ func TestPurgeArchive(t *testing.T) {
 	openArchivedRow(t, m, "shop", archTaxID)
 	key(t, m, "D")
 	footer := ansi.Strip(m.footer())
-	if !strings.Contains(footer, "[y/N]") || !strings.Contains(footer, "Branches and their commits stay") {
+	if !strings.Contains(footer, "y purge   esc cancel · enter does not confirm") || !strings.Contains(footer, "Branches and their commits stay") {
 		t.Fatalf("purge confirmation: %s", footer)
 	}
 	key(t, m, "enter")

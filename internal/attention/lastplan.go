@@ -103,7 +103,7 @@ func (s *State) notePlanFile(u *acp.SessionUpdate, ts int64, r *Result) {
 		switch {
 		case isClaudePlanFile(l.Path):
 			s.planFile, s.planFileTurn = l.Path, s.TurnStartSeq
-		case isAntigravityPlanFile(l.Path) && u.Status == "completed":
+		case isAntigravityPlanFile(l.Path) && u.Status == acp.ToolCompleted:
 			text := planFileText(u)
 			if strings.TrimSpace(text) == "" {
 				continue

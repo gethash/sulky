@@ -37,7 +37,7 @@ struct CaughtUpView: View {
     /// where the plan limits are.
     private var next: [CaughtUp.Line] {
         var lines = prunable.enumerated().map { i, p in
-            CaughtUp.Line(key: shortName(p.workspace), value: String(localized: "can be pruned", comment: "Caught up: next") + (i == 0 ? " · " : ""),
+            CaughtUp.Line(key: title(p.workspace), value: String(localized: "can be pruned", comment: "Caught up: next") + (i == 0 ? " · " : ""),
                           code: i == 0 ? AppCommand.command(.archive).shortcut?.display ?? "" : "")
         }
         // “Plan limits · in the menu bar · Usage… ⌘5”.
@@ -62,15 +62,21 @@ struct CaughtUpView: View {
         if d.turns > 0 { lines.append(.init(key: String(localized: "Turns finished", comment: "Caught up"), value: "\(d.turns)")) }
         for pr in d.merged {
             let landed = repo(of: pr)?.landed == true
-            lines.append(.init(key: shortName(pr.workspace), value: String(localized: "\(ForgeKind.label(url: pr.url, pr.number)) merged", comment: "Summary: a pull request, e.g. “PR #41 merged”, “MR !12 merged”")
+            lines.append(.init(key: title(pr.workspace), value: String(localized: "\(ForgeKind.label(url: pr.url, pr.number)) merged", comment: "Summary: a pull request, e.g. “PR #41 merged”, “MR !12 merged”")
                 + (landed ? " · " + String(localized: "landed", comment: "Caught up: a merged pull request's branch is in base") : "")))
         }
         for pr in d.opened where !d.merged.contains(where: { $0.number == pr.number && $0.repo == pr.repo }) {
             let open = repo(of: pr).map { $0.prState == "open" || $0.prState == "draft" } ?? false
             let checks = open && repo(of: pr)?.prChecks == "success" ? " · " + String(localized: "checks passing", comment: "Inspector: pull request") : ""
-            lines.append(.init(key: shortName(pr.workspace), value: String(localized: "\(ForgeKind.label(url: pr.url, pr.number)) opened", comment: "Summary: a pull request, e.g. “PR #57 opened”, “MR !12 opened”") + checks))
+            lines.append(.init(key: title(pr.workspace), value: String(localized: "\(ForgeKind.label(url: pr.url, pr.number)) opened", comment: "Summary: a pull request, e.g. “PR #57 opened”, “MR !12 opened”") + checks))
         }
         return lines
+    }
+
+    /// A workspace's title, as everywhere outside the Git view; the short
+    /// name stands in when the row is gone (archived meanwhile).
+    private func title(_ ref: String) -> String {
+        model.row(for: ref)?.workspace.displayTitle ?? shortName(ref)
     }
 
     private func repo(of pr: DigestPR) -> WorkspaceRepo? {

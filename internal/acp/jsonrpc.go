@@ -18,7 +18,6 @@ const (
 	CodeMethodNotFound = -32601
 	CodeInvalidParams  = -32602
 	CodeInternalError  = -32603
-	CodeAuthRequired   = -32000
 )
 
 // Message is a raw JSON-RPC 2.0 message of any kind.
@@ -106,14 +105,7 @@ func (e *Error) Error() string {
 // ErrorKind extracts data.errorKind as emitted by claude-agent-acp
 // (e.g. "rate_limited", "quota_exhausted", "auth_required").
 func (e *Error) ErrorKind() string {
-	if e == nil || len(e.Data) == 0 {
-		return ""
-	}
-	var d struct {
-		ErrorKind string `json:"errorKind"`
-	}
-	_ = json.Unmarshal(e.Data, &d)
-	return d.ErrorKind
+	return e.data().ErrorKind
 }
 
 // Reason extracts data.reason, with which Codex's adapter says why it

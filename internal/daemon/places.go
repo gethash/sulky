@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
@@ -34,7 +33,7 @@ func (d *Daemon) registerPlaces() {
 			return nil, err
 		}
 		title := strings.TrimSpace(q.Title)
-		if err := oneLine("title", title, 200); err != nil {
+		if err := checkOneLine("title", title, 200); err != nil {
 			return nil, err
 		}
 		if err := d.store.SetWorkspaceTitle(w.ID, title); err != nil {
@@ -52,7 +51,7 @@ func (d *Daemon) registerPlaces() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		w, err := d.resolveWSHistory(q.Workspace)
+		w, err := d.resolveWSAny(q.Workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -67,12 +66,12 @@ func (d *Daemon) registerPlaces() {
 		if err := api.Decode(p, &q); err != nil {
 			return nil, err
 		}
-		t, err := d.terms.Get(q.ID)
+		t, err := d.term(q.ID)
 		if err != nil {
-			return nil, &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+			return nil, err
 		}
 		title := strings.TrimSpace(q.Title)
-		if err := oneLine("title", title, 80); err != nil {
+		if err := checkOneLine("title", title, 80); err != nil {
 			return nil, err
 		}
 		i := t.Info()
@@ -142,13 +141,14 @@ func noCommits(err error) error {
 	if !errors.As(err, &nc) {
 		return err
 	}
-	return &api.Error{Code: acp.CodeInvalidParams, Message: err.Error(), Msg: nc.Message()}
+	return invalidMsg(err.Error(), nc.Message())
 }
 
 // needCommits refuses a new worktree in the project before anything is
 // proposed or made when one of its git repos has no commit yet: an agent
 // learns it from its tool call, and a proposal accepted later gets the
-// same refusal and stays in the inbox.
+// same refusal and stays in the inbox. The agent is told only to make a
+// first commit, since it cannot start a direct workspace itself.
 func (d *Daemon) needCommits(projectID string) error {
 	repos, err := d.store.Repos(projectID)
 	if err != nil {
@@ -157,7 +157,7 @@ func (d *Daemon) needCommits(projectID string) error {
 	for _, r := range repos {
 		if r.IsGit && !workspace.HasCommits(r.Path) {
 			nc := &workspace.NoCommitsError{Repo: r.ID, Name: r.Name}
-			return &api.Error{Code: acp.CodeInvalidParams, Message: r.Name + " has no commits yet: a new workspace needs a first commit in it", Msg: nc.Message()}
+			return invalidMsg(r.Name+" has no commits yet – make a first commit", nc.Message())
 		}
 	}
 	return nil
@@ -224,7 +224,7 @@ func (d *Daemon) createOptions(q *api.WorkspaceCreateParams, p config.Project) (
 	if opt.Place == "" {
 		opt.Place = placeFor(p)
 		if opt.Place == workspace.PlaceBranch && opt.Branch == "" && d.projectHasGit(q.Project) {
-			return opt, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("project %s works on a branch picked for each workspace (branching = \"pick\"): name it (branch), or choose place new or direct", q.Project)}
+			return opt, invalid("project %s works on a branch picked for each workspace (branching = \"pick\"): name it (branch), or choose place new or direct", q.Project)
 		}
 	}
 	if q.Name == "" {
@@ -336,7 +336,7 @@ type defaultUnknown struct {
 
 func (u defaultUnknown) error() error {
 	m := u.msg
-	return &api.Error{Code: acp.CodeInvalidParams, Message: u.why, Msg: &m}
+	return invalidMsg(u.why, &m)
 }
 
 // firstUnknown is the refusal of a pull request when a repo's default
@@ -390,7 +390,7 @@ func defaultBranchRefusal(r store.WorkspaceRepo) error {
 	if r.Branch == "" {
 		what = "no branch (a detached HEAD)"
 	}
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%s: the folder has %s checked out – a pull request needs a branch of its own: check one out or create one there first", r.RepoID, what)}
+	return invalid("%s: the folder has %s checked out – a pull request needs a branch of its own: check one out or create one there first", r.RepoID, what)
 }
 
 // defaultBranchSkip says why push skips a repo on its default branch.
@@ -404,5 +404,5 @@ func (d *Daemon) forkSharedRefusal(w store.Workspace) error {
 	if err != nil || len(shared) == 0 {
 		return err
 	}
-	return &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("the folder of %s is shared with %s, whose agent works there too: its files cannot go back while that runs", w.Ref(), strings.Join(shared, ", "))}
+	return invalid("the folder of %s is shared with %s, whose agent works there too: its files cannot go back while that runs", w.Ref(), strings.Join(shared, ", "))
 }

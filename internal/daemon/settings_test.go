@@ -67,7 +67,7 @@ path = %q
 
 [[project.web.mcp]]
 name    = "tracker"
-command = ["tracker-mcp"]
+command = ["tracker-mcp", "--token", "s3cret-arg", "--api-key=s3cret-flag", "ghp_s3cretABCDEFGHIJKLMNOPQRSTUV", "--verbose"]
 env     = { TRACKER_TOKEN = "s3cret-value" }
 
 [[project.web.mcp]]
@@ -88,6 +88,9 @@ headers = { Authorization = "Bearer s3cret-header" }
 	}
 	if b, _ := json.Marshal(pc); strings.Contains(string(b), "s3cret") || !strings.Contains(pc.MCP[1].URL, "mcp.example/v1") {
 		t.Fatalf("an MCP secret reached the API: %s", b)
+	}
+	if c := pc.MCP[0].Command; len(c) != 6 || c[0] != "tracker-mcp" || c[1] != "--token" || c[5] != "--verbose" {
+		t.Fatalf("mcp command lost its shape: %q", c)
 	}
 	if err := e.call(api.MProjectConfig, api.ProjectRef{Project: "nope"}, nil); err == nil {
 		t.Fatal("config of an unknown project")
@@ -895,5 +898,51 @@ func TestMachineIDReported(t *testing.T) {
 	}
 	if v.MachineID != "" && !machineIDHex.MatchString(v.MachineID) {
 		t.Fatalf("machine id %q is not 32 lowercase hex chars", v.MachineID)
+	}
+}
+
+// forge.set_token for a new host reads the host list from the file inside
+// the edit: a host added by hand since the last reload survives, and two
+// concurrent calls for two hosts both land.
+func TestForgeSetTokenKeepsHosts(t *testing.T) {
+	e := newEnv(t)
+	e.writeConfig("[forge.gitlab]\nhosts = [\"gitlab.com\"]\n")
+	e.startDaemon()
+	hosts := func() []string {
+		c, err := config.Load(e.layout.Config())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Forge.GitLab.Hosts
+	}
+
+	// added by hand, no reload
+	b, _ := os.ReadFile(e.layout.Config())
+	hand := strings.Replace(string(b), `"gitlab.com"`, `"gitlab.com", "hand.example"`, 1)
+	if err := os.WriteFile(e.layout.Config(), []byte(hand), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.must(api.MForgeSetToken, api.ForgeTokenParams{Forge: "gitlab", Host: "third.example", Token: "t3"}, nil)
+	if got := hosts(); !slices.Equal(got, []string{"gitlab.com", "hand.example", "third.example"}) {
+		t.Fatalf("hosts after a set_token: %v", got)
+	}
+
+	// two concurrent calls
+	errs := make(chan error, 2)
+	for _, h := range []string{"x.example", "y.example"} {
+		go func() {
+			errs <- e.call(api.MForgeSetToken, api.ForgeTokenParams{Forge: "gitlab", Host: h, Token: "tk-" + h}, nil)
+		}()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := hosts()
+	for _, h := range []string{"gitlab.com", "hand.example", "third.example", "x.example", "y.example"} {
+		if !slices.Contains(got, h) {
+			t.Fatalf("host %s lost: %v", h, got)
+		}
 	}
 }

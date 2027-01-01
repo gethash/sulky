@@ -74,8 +74,8 @@ func TestPurgeMarkedConfirm(t *testing.T) {
 		"Export tax per order", "archived Dec 3", "2 runs · sulky/tax-export kept",
 		"Try a faster cart", "1 run  · sulky/spike-x deleted",
 		"Limit coupons per order", "3 runs · sulky/coupon-limits kept",
-		"removes their sessions, turn history and snapshots; branches and their commits stay",
-		"purge 3?  [y/N]",
+		"removes their conversations, turn history and snapshots; branches and their commits stay",
+		"y purge   esc cancel · enter does not confirm",
 	} {
 		if !strings.Contains(foot, want) {
 			t.Fatalf("confirm misses %q:\n%s", want, foot)

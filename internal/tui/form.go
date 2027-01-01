@@ -71,7 +71,7 @@ type newForm struct {
 
 // formPlaceholder is what the empty prompt line says: enter alone makes the
 // workspace (board 907).
-const formPlaceholder = "say what to do, or enter to start now"
+const formPlaceholder = "say what to do, or enter to start without a prompt"
 
 // placeOrder is what tab cycles through.
 var placeOrder = []string{api.PlaceNew, api.PlaceBranch, api.PlaceDirect}

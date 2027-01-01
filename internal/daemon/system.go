@@ -55,7 +55,7 @@ func (d *Daemon) registerSystem() {
 		machineID, home := hostid.Identity()
 		res := api.SystemCheckResult{Daemon: Version, API: api.Version, Owner: string(owner), Host: host, OS: osName(), Arch: runtime.GOARCH, MachineID: machineID, Home: home, KeyStore: &ks, Items: items}
 		if q.Credentials {
-			res.Credentials = d.checkCredentials(ctx)
+			res.Credentials, res.CredentialsChecked = d.checkCredentials(ctx), true
 		}
 		return res, nil
 	})
@@ -163,7 +163,7 @@ func checkNotify(goos string, cfg *config.Config) (api.CheckItem, bool) {
 	if goos == "darwin" {
 		return api.CheckItem{}, false
 	}
-	it := api.CheckItem{ID: "notify", Title: "notifications", Status: api.CheckOK, Detail: "ntfy: " + cfg.Notify.NtfyURL}
+	it := api.CheckItem{ID: "notify", Title: "notifications", Status: api.CheckOK, Detail: "ntfy: " + forge.Redact(cfg.Notify.NtfyURL)}
 	if cfg.Notify.NtfyURL == "" {
 		it.Status = api.CheckInfo
 		it.Detail = "no ntfy topic: nothing tells you when a session waits unless a client is connected"
@@ -433,7 +433,7 @@ func (d *Daemon) checkShims() api.CheckItem {
 		if s.ShimVersion != Version {
 			v := s.ShimVersion
 			if v == "" {
-				v = "before M7"
+				v = "no version recorded"
 			}
 			older = append(older, s.ID+" ("+v+")")
 		}
@@ -492,15 +492,6 @@ func harnessUsed(cfg *config.Config, name string) bool {
 		}
 	}
 	return false
-}
-
-// worse returns the more severe of two check statuses.
-func worse(a, b string) string {
-	order := []string{api.CheckOK, api.CheckInfo, api.CheckWarn, api.CheckError}
-	if slices.Index(order, a) >= slices.Index(order, b) {
-		return a
-	}
-	return b
 }
 
 func run(ctx context.Context, name string, args ...string) error {

@@ -3,12 +3,16 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gethash/sulky/internal/flight"
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // GitHub's token can also come from the GitHub CLI's login (`gh auth
@@ -40,17 +44,25 @@ type ghAnswer struct {
 	at    time.Time
 }
 
-// ghTokens caches gh's answers per host (and gh binary).
+// ghTokens caches gh's answers per host (and gh binary). gh runs outside
+// the mutex; concurrent misses for one host share one run (flights), so a
+// burst asks gh once and a slow gh for one host holds up no other.
 var ghTokens = struct {
 	sync.Mutex
-	m map[string]ghAnswer
+	m       map[string]ghAnswer
+	flights flight.Group[ghResult]
 }{m: map[string]ghAnswer{}}
+
+type ghResult struct {
+	token string
+	sure  bool
+}
 
 // ghCommand is the gh to ask, "" none. SULKY_TEST_GH is for tests only: a
 // stand-in for gh ("-": there is none), so a test never asks the person's
 // real gh.
 func ghCommand() string {
-	if fake, ok := os.LookupEnv("SULKY_TEST_GH"); ok {
+	if fake, ok := testhook.Lookup("SULKY_TEST_GH"); ok {
 		if fake == "-" {
 			return ""
 		}
@@ -64,24 +76,40 @@ func ghCommand() string {
 }
 
 // ghToken is gh's token for host, "" when gh is missing, not logged in to
-// the host or gives no answer in time.
-func ghToken(host string) string {
+// the host or gives no answer in time. sure is false when gh did not
+// answer (a timeout, a failed start): then "" is not an answer and is not
+// cached.
+func ghToken(host string) (token string, sure bool) {
 	gh := ghCommand()
 	if gh == "" || host == "" {
-		return ""
+		return "", true
 	}
 	key := gh + "\x00" + host
 	ghTokens.Lock()
-	defer ghTokens.Unlock() // one gh at a time: a burst asks it once
-	if a, ok := ghTokens.m[key]; ok && time.Since(a.at) < ghTokenTTL {
-		return a.token
+	a, ok := ghTokens.m[key]
+	ghTokens.Unlock()
+	if ok && time.Since(a.at) < ghTokenTTL {
+		return a.token, true
 	}
-	tok := runGh(gh, host)
-	ghTokens.m[key] = ghAnswer{token: tok, at: time.Now()}
-	return tok
+	r := ghTokens.flights.Do(key, func() ghResult {
+		ghTokens.Lock()
+		a, ok := ghTokens.m[key]
+		ghTokens.Unlock()
+		if ok && time.Since(a.at) < ghTokenTTL {
+			return ghResult{token: a.token, sure: true} // stored by a run that just ended
+		}
+		tok, sure := runGh(gh, host)
+		if sure {
+			ghTokens.Lock()
+			ghTokens.m[key] = ghAnswer{token: tok, at: time.Now()}
+			ghTokens.Unlock()
+		}
+		return ghResult{token: tok, sure: sure}
+	})
+	return r.token, r.sure
 }
 
-func runGh(gh, host string) string {
+func runGh(gh, host string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), ghTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gh, "auth", "token", "--hostname", host)
@@ -97,12 +125,15 @@ func runGh(gh, host string) string {
 	cmd.WaitDelay = time.Second
 	var out bytes.Buffer
 	cmd.Stdout = &out // stderr is dropped: gh says there why it has none
-	if cmd.Run() != nil {
-		return ""
+	if err := cmd.Run(); err != nil {
+		// gh's own "no" is an exit status; a timeout or a failed start
+		// says nothing about the login.
+		var ee *exec.ExitError
+		return "", ctx.Err() == nil && errors.As(err, &ee)
 	}
 	tok := strings.TrimSpace(out.String())
 	if tok == "" || strings.ContainsAny(tok, " \t\r\n") {
-		return "" // not one token: never send it anywhere
+		return "", true // not one token: never send it anywhere
 	}
-	return tok
+	return tok, true
 }

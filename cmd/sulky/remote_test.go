@@ -112,6 +112,9 @@ func TestAttachPlanSend(t *testing.T) {
 	names := map[string]string{}
 	var begun []api.UploadBeginParams
 	refuse := ""
+	srv.Handle(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		return api.VersionResult{API: api.Version, APIMin: api.MinClientVersion}, nil
+	})
 	srv.Handle(api.MUploadBegin, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
 		var q api.UploadBeginParams
 		if err := api.Decode(p, &q); err != nil {
@@ -193,5 +196,57 @@ func TestAttachPlanSend(t *testing.T) {
 	mu.Unlock()
 	if _, text, err := p.send("web/feat", "again"); err == nil || !strings.Contains(err.Error(), "upload_max") || text != "again" {
 		t.Errorf("a refused upload: %v, text %q", err, text)
+	}
+}
+
+// TestClientChecksAPI: the CLI and the TUI (which dials through client)
+// connect only to a daemon whose API range takes this sulky, and say which
+// side to update otherwise.
+func TestClientChecksAPI(t *testing.T) {
+	sock := filepath.Join(testenv.Home(t), "v.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.NewServer(bus.New(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	var mu sync.Mutex
+	var answer api.VersionResult
+	srv.Handle(api.MVersion, func(ctx context.Context, c *api.Conn, p json.RawMessage) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return answer, nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.Serve(ctx, ln)
+	old := socketFlag
+	socketFlag = sock
+	defer func() { socketFlag = old }()
+
+	for _, tc := range []struct {
+		name string
+		v    api.VersionResult
+		want string // "" accepts
+	}{
+		{"same", api.VersionResult{API: api.Version, APIMin: api.MinClientVersion}, ""},
+		{"before api_min", api.VersionResult{API: api.Version}, ""},
+		{"newer, still takes us", api.VersionResult{API: api.Version + 1, APIMin: api.Version}, ""},
+		{"newer, no longer takes us", api.VersionResult{API: api.Version + 1, APIMin: api.Version + 1}, "update this sulky"},
+		{"newer, before api_min", api.VersionResult{API: api.Version + 1}, "update this sulky"},
+		{"too old", api.VersionResult{API: api.MinDaemonVersion - 1}, "update the daemon"},
+	} {
+		mu.Lock()
+		answer = tc.v
+		mu.Unlock()
+		c, err := client()
+		if c != nil {
+			c.Close()
+		}
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: refused: %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: want %q, got %v", tc.name, tc.want, err)
+		}
 	}
 }

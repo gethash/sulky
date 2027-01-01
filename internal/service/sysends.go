@@ -4,12 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"os"
 	"os/user"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 // SystemEnd is a moment the system ended every process of the person: a
@@ -68,7 +69,7 @@ const EndsSince = 30 * 24 * time.Hour
 // lists them instead ("shutdown@<unix ms>, logout@<unix ms>"; empty for
 // none), so no test depends on the machine's own history.
 func SystemEnds(ctx context.Context) []SystemEnd {
-	if fake, ok := os.LookupEnv("SULKY_TEST_SYSTEM_ENDS"); ok {
+	if fake, ok := testhook.Lookup("SULKY_TEST_SYSTEM_ENDS"); ok {
 		return parseFakeEnds(fake)
 	}
 	name := ""

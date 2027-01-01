@@ -20,8 +20,14 @@ const (
 	// storeFlushEvery bounds a batch, so one write never holds the
 	// connection long while other sessions wait for theirs.
 	storeFlushEvery = 500
-	// storeFlushAfter is how long a deferred event waits for others.
+	// storeFlushAfter is how long a deferred event waits for others, and
+	// how long a batch the store refused waits for its next try.
 	storeFlushAfter = 50 * time.Millisecond
+	// storeKeepMax bounds the rows a batch keeps while the store refuses
+	// its writes (a full disk, a locked database). Past it the batch drops
+	// them, and no progress it writes later names a seq from the first
+	// dropped event on: the next replay writes them from the log.
+	storeKeepMax = 100 * storeFlushEvery
 )
 
 // storeBatch is what a session's read loop folded and has not written to
@@ -36,11 +42,16 @@ type storeBatch struct {
 	apply  store.Apply
 	timer  *time.Timer // a flush is due (deferred events wait)
 	closed bool        // the read loop is done: the timer and flush write nothing
-	failed bool        // the last write failed: the batch holds its rows still
+	failed bool        // the last write failed: the timer tries again, a full batch waits for it
+	// keepMax is storeKeepMax (a test lowers it).
+	keepMax int
+	// lost is the seq of the first event whose row the batch dropped, 0
+	// while it dropped none: last_event_seq stays below it.
+	lost int64
 }
 
 func newStoreBatch(l *liveSession) *storeBatch {
-	return &storeBatch{l: l, apply: store.Apply{SessionID: l.id, Closed: map[string]string{}}}
+	return &storeBatch{l: l, apply: store.Apply{SessionID: l.id, Closed: map[string]string{}}, keepMax: storeKeepMax}
 }
 
 // size counts the rows the batch would write.
@@ -62,31 +73,53 @@ func (b *storeBatch) flushLocked(progress bool) {
 		l.mu.Lock()
 		b.apply.Progress = l.progress()
 		l.mu.Unlock()
+		if b.lost > 0 {
+			b.apply.Progress.LastEventSeq = min(b.apply.Progress.LastEventSeq, b.lost-1)
+		}
 	}
 	if b.apply.Progress == nil && b.size() == 0 {
 		return
 	}
 	if err := l.sup.Store.Apply(b.apply); err != nil {
 		l.sup.Log.Error("store apply", "session", l.id, "err", err)
-		if !b.failed && !b.closed {
-			// Kept for one more try: a later write's last_event_seq
-			// would pass these rows, and recovery would not add them.
-			b.failed, b.apply.Progress = true, nil
-			b.timer = time.AfterFunc(storeFlushAfter, b.due)
-			return
+		// The rows stay for the next try, however often the store refuses
+		// them: a later write's last_event_seq would pass them, and no
+		// replay would add them. The progress goes with that write.
+		b.failed, b.apply.Progress = true, nil
+		if b.closed || b.size() > b.keepMax {
+			b.drop() // nothing tries again, or too many to keep
 		}
-	} else if len(b.apply.PlanWindows) > 0 {
+		if !b.closed {
+			b.timer = time.AfterFunc(storeFlushAfter, b.due)
+		}
+		return
+	}
+	if len(b.apply.PlanWindows) > 0 {
 		l.sup.Bus.Publish(bus.Event{Type: bus.AccountUsage, ProjectID: l.projectID, WorkspaceID: l.wsID, SessionID: l.id})
 	}
 	b.failed = false
 	b.apply = store.Apply{SessionID: l.id, Closed: map[string]string{}}
 }
 
+// drop forgets the batch's rows. Only its event rows depend on
+// last_event_seq (a replay collects approvals, decisions, files seen and
+// plan windows again whatever the store holds), so lost keeps that below
+// the first of them. Caller holds b.mu.
+func (b *storeBatch) drop() {
+	for _, e := range b.apply.Events {
+		if b.lost == 0 || e.Seq < b.lost {
+			b.lost = e.Seq
+		}
+	}
+	b.apply = store.Apply{SessionID: b.l.id, Closed: map[string]string{}}
+}
+
 // replayed decides after an envelope of the replay: a flush every
 // storeFlushEvery rows, with the progress only once the replay is past
-// what the store had. Caller holds b.mu.
+// what the store had. After a failed write the timer's retry writes it
+// (one try per envelope would hold up the replay). Caller holds b.mu.
 func (b *storeBatch) replayed() {
-	if b.size() >= storeFlushEvery {
+	if b.size() >= storeFlushEvery && !b.failed {
 		b.flushLocked(b.ahead())
 	}
 }
@@ -100,10 +133,10 @@ func (b *storeBatch) ahead() bool {
 }
 
 // added decides after a live envelope: written at once unless it can
-// wait (deferrable), then at the latest storeFlushAfter later. Caller
-// holds b.mu.
+// wait (deferrable), then at the latest storeFlushAfter later. A full
+// batch the store refused waits for the timer's retry. Caller holds b.mu.
 func (b *storeBatch) added(env eventlog.Envelope, res attention.Result) {
-	if !deferrable(env, res) || b.size() >= storeFlushEvery {
+	if !deferrable(env, res) || (b.size() >= storeFlushEvery && !b.failed) {
 		b.flushLocked(true)
 		return
 	}
@@ -119,7 +152,7 @@ func (b *storeBatch) due() {
 	if b.closed || b.size() == 0 {
 		return
 	}
-	b.flushLocked(true)
+	b.flushLocked(b.ahead()) // a retry in a replay still inside the store's state
 }
 
 // flush writes what is pending with the fold's state now (a stall the

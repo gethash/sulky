@@ -64,14 +64,16 @@ public actor SulkyClient {
     }
 
     /// Opens the connection (if needed) and checks the API version. Throws
-    /// `SulkyError.apiMismatch` and closes when the daemon speaks another
-    /// version than `SulkyAPI.version`.
+    /// `SulkyError.apiMismatch` and closes when the daemon's range does not
+    /// take this app (`APIRange.compatible`): the daemon is older than
+    /// `SulkyAPI.minDaemonVersion`, or its `api_min` is past `SulkyAPI.version`.
     @discardableResult
     public func connect() async throws -> VersionResult {
         if let version, socket != nil { return version }
         try open()
         let v = try await call(SulkyMethods.apiVersion)
-        guard v.api == SulkyAPI.version else {
+        guard APIRange.compatible(daemonAPI: v.api, daemonMin: v.apiMin, client: SulkyAPI.version,
+                                  clientMinDaemon: SulkyAPI.minDaemonVersion) else {
             close()
             throw SulkyError.apiMismatch(daemon: v.api, app: SulkyAPI.version)
         }

@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
 	"github.com/gethash/sulky/internal/ids"
 	"github.com/gethash/sulky/internal/msg"
@@ -20,12 +20,12 @@ import (
 // The history of archived workspaces: read by id (names can repeat),
 // brought back as a new workspace by workspace.restore, or purged.
 
-// resolveWSHistory finds a workspace for a read of its history
+// resolveWSAny finds a workspace for a read of its history
 // (workspace.sessions, workspace.diff, workspace.commits, the search
 // filter): an archived one too, by its id or by a ref no active workspace
 // has (the newest archived one of that name). Nothing that changes a
 // workspace or reads its working tree may use it: those use resolveWS.
-func (d *Daemon) resolveWSHistory(ref string) (store.Workspace, error) {
+func (d *Daemon) resolveWSAny(ref string) (store.Workspace, error) {
 	w, err := d.ws.ResolveAny(ref)
 	if errors.Is(err, store.ErrNotFound) {
 		return w, &api.Error{Code: api.CodeNotFound, Message: err.Error()}
@@ -49,7 +49,7 @@ func (d *Daemon) resolveRestore(ref string) (store.Workspace, error) {
 			return w, nil
 		}
 	}
-	return d.resolveWSHistory(ref)
+	return d.resolveWSAny(ref)
 }
 
 // archivedError refuses a change (or a read of the working tree) asked of
@@ -163,7 +163,7 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 		return nil, err
 	}
 	if old.ArchivedAt == 0 {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("workspace %s is not archived", old.Ref())}
+		return nil, invalid("workspace %s is not archived", old.Ref())
 	}
 	unlock, err := d.sup.LockWorkspace(ctx, old.ID)
 	if err != nil {
@@ -181,9 +181,7 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 	res := api.WorkspaceRestoreResult{Repos: []api.RestoredRepo{}}
 	if _, err := d.store.WorkspaceByName(old.ProjectID, name); err == nil {
 		res.SuggestedName, _ = d.ws.FreeName(old.ProjectID, name)
-		return res, &api.Error{Code: acp.CodeInvalidParams,
-			Message: fmt.Sprintf("workspace %s/%s exists: restore under another name (name), e.g. %s", old.ProjectID, name, res.SuggestedName),
-			Msg:     msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", res.SuggestedName)}
+		return res, invalidMsg(fmt.Sprintf("workspace %s/%s exists: restore under another name (name), e.g. %s", old.ProjectID, name, res.SuggestedName), msg.New(msg.WorkspaceNameTaken, "name", name, "suggestion", res.SuggestedName))
 	}
 	branch := strings.TrimSpace(q.Branch)
 	cq := api.WorkspaceCreateParams{Project: old.ProjectID, Name: name, Prompt: q.Prompt, Place: q.Place, Branch: branch}
@@ -238,10 +236,10 @@ func (d *Daemon) restoreWorkspace(ctx context.Context, c *api.Conn, p json.RawMe
 		var chosen interface{ ChosenBranch() bool }
 		if errors.As(err, &chosen) && chosen.ChosenBranch() {
 			res.SuggestedBranch, _ = d.ws.FreeBranch(old.ProjectID, branch)
-			return res, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v, e.g. %s", err, res.SuggestedBranch)}
+			return res, invalid("%v, e.g. %s", err, res.SuggestedBranch)
 		}
 		res.SuggestedName, _ = d.ws.FreeName(old.ProjectID, name)
-		return res, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("%v, e.g. %s", err, res.SuggestedName)}
+		return res, invalid("%v, e.g. %s", err, res.SuggestedName)
 	}
 	if q.DryRun {
 		w, err := d.ws.Preview(old.ProjectID, name, opt)
@@ -361,19 +359,19 @@ func (d *Daemon) purgeWorkspace(ctx context.Context, c *api.Conn, p json.RawMess
 	filter := q.All || q.ArchivedBefore != 0 || q.Project != ""
 	switch {
 	case q.Workspace != "" && filter:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge either one archive or by filter (all, archived_before, project), not both"}
+		return nil, invalid("purge either one archive or by filter (all, archived_before, project), not both")
 	case q.Workspace != "":
 	case q.All && q.ArchivedBefore != 0:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge all or those archived before a time, not both"}
+		return nil, invalid("purge all or those archived before a time, not both")
 	case q.ArchivedBefore < 0:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "archived_before must be a time (unix ms)"}
+		return nil, invalid("archived_before must be a time (unix ms)")
 	case q.All || q.ArchivedBefore > 0:
 		return d.purgeFiltered(ctx, q)
 	default:
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purge needs an archive, or all or archived_before"}
+		return nil, invalid("purge needs an archive, or all or archived_before")
 	}
 	if !q.Confirm {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "purging archive history requires confirmation"}
+		return nil, &api.Error{Code: api.CodeConfirm, Message: "purging archive history requires confirmation"}
 	}
 	w, err := d.resolveRestore(q.Workspace)
 	if err != nil {
@@ -390,7 +388,7 @@ func (d *Daemon) purgeFiltered(ctx context.Context, q api.WorkspacePurgeParams) 
 	// A project gone from config.toml may still have archives in the store.
 	if q.Project != "" {
 		if _, err := d.store.Project(q.Project); err != nil {
-			return res, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("unknown project %q", q.Project)}
+			return res, noProject(q.Project)
 		}
 	}
 	wss, err := d.store.ArchivedWorkspaces(q.Project, q.ArchivedBefore, 0)
@@ -435,6 +433,30 @@ func (d *Daemon) purgeFiltered(ctx context.Context, q api.WorkspacePurgeParams) 
 	return res, nil
 }
 
+// forgetGitCache drops a purged workspace's git check entries: they are
+// only read for workspaces the store still knows. d.conflicts stays as it
+// is: it is keyed by ref and holds only active workspaces, so the purged
+// ref is either absent or an active workspace's of the same name, and
+// readers encode it outside conflictMu (see its declaration).
+func (d *Daemon) forgetGitCache(w store.Workspace) {
+	d.gitCheckMu.Lock()
+	defer d.gitCheckMu.Unlock()
+	delete(d.gitDiffs, w.ID)
+	d.conflictMu.Lock()
+	delete(d.gitFacts, w.ID)
+	delete(d.gitRevisions, w.ID)
+	d.conflictMu.Unlock()
+	// the pull request poll's per-pull-request entries (prKey: "<id>/...")
+	for _, m := range []*sync.Map{&d.mergedCache, &d.prSeen} {
+		m.Range(func(k, _ any) bool {
+			if key, ok := k.(string); ok && strings.HasPrefix(key, w.ID+"/") {
+				m.Delete(k)
+			}
+			return true
+		})
+	}
+}
+
 // purgeArchive deletes only w's history. Each ref deletion and session
 // directory removal can safely be retried.
 func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.WorkspacePurgeResult, error) {
@@ -448,7 +470,7 @@ func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.Work
 		return nil, err
 	}
 	if w.ArchivedAt == 0 {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: fmt.Sprintf("workspace %s is not archived", w.Ref())}
+		return nil, invalid("workspace %s is not archived", w.Ref())
 	}
 	snap := d.snapLock(w.ID)
 	snap.Lock()
@@ -491,16 +513,7 @@ func (d *Daemon) purgeArchive(ctx context.Context, w store.Workspace) (*api.Work
 		return res, err
 	}
 	d.removeUploads(w) // a folder that stays (main, direct) keeps nothing of the purged workspace's
-	// The workspace's cache entries go with it: they are only read for
-	// workspaces the store still knows.
-	d.gitCheckMu.Lock()
-	delete(d.gitDiffs, w.ID)
-	d.conflictMu.Lock()
-	delete(d.conflicts, w.Ref())
-	delete(d.gitFacts, w.ID)
-	delete(d.gitRevisions, w.ID)
-	d.conflictMu.Unlock()
-	d.gitCheckMu.Unlock()
+	d.forgetGitCache(w)
 	d.gitKickMu.Lock()
 	delete(d.gitPending, w.ID)
 	d.gitKickMu.Unlock()

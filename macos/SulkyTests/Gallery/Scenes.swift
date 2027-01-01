@@ -1070,7 +1070,7 @@ enum Scenes {
         GalleryScene(id: "405-dictation", source: .board, title: "Dictate a prompt", width: 700) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 Caption("Listening")
-                ComposerFrame(hints: "Listening · English · ⇧⌘D stops · Esc discards", listening: true, levels: [0.2, 0.5, 0.8, 0.6, 0.9, 0.4, 0.3, 0.1]) {
+                ComposerFrame(hints: "Listening · English · ⇧⌘D stops · ↩ stops and sends · Esc discards", listening: true, levels: [0.2, 0.5, 0.8, 0.6, 0.9, 0.4, 0.3, 0.1]) {
                     EmptyView()
                 } field: {
                     TextRuns().adding("Round the tax per order and keep", Palette.ink).adding(" line items exact", Palette.dim).text

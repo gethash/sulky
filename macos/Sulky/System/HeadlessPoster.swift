@@ -49,7 +49,7 @@ enum HeadlessPoster {
         // must not keep the daemon's sender waiting.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { fail(.failed, "Notification Center did not answer") }
         Task { @MainActor in
-            let center = center()
+            let center = SystemNotificationCenter()
             switch await center.authorizationStatus() {
             case .notDetermined: exit(Exit.notAsked.rawValue)
             case .denied: exit(Exit.denied.rawValue)
@@ -65,15 +65,6 @@ enum HeadlessPoster {
             exit(Exit.posted.rawValue)
         }
         dispatchMain()
-    }
-
-    /// Notification Center, or a file of JSON lines when a test names one
-    /// (`SULKY_TEST_NOTIFY_FILE`, as in `Notifier`).
-    private static func center() -> NotificationCenterLike {
-        if let file = ProcessInfo.processInfo.environment["SULKY_TEST_NOTIFY_FILE"], !file.isEmpty {
-            return FileNotificationCenter(path: file)
-        }
-        return SystemNotificationCenter()
     }
 
     private static func fail(_ code: Exit, _ why: String) -> Never {

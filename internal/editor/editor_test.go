@@ -206,3 +206,17 @@ func TestResolve(t *testing.T) {
 		t.Error("command that does not exist")
 	}
 }
+
+// TestAppDirsHookNeedsAThrowawayHome: SULKY_TEST_EDITOR_APPS is ignored
+// under the person's own SULKY_HOME.
+func TestAppDirsHookNeedsAThrowawayHome(t *testing.T) {
+	t.Setenv("SULKY_TEST_EDITOR_APPS", "/fake/apps")
+	t.Setenv("SULKY_HOME", "/etc")
+	if got := AppDirs(); slices.Contains(got, "/fake/apps") {
+		t.Errorf("hook honoured: %v", got)
+	}
+	t.Setenv("SULKY_HOME", t.TempDir())
+	if got := AppDirs(); !slices.Equal(got, []string{"/fake/apps"}) {
+		t.Errorf("hook ignored under a throwaway home: %v", got)
+	}
+}

@@ -498,7 +498,7 @@ extension ActivityLine.Activity {
                 let t = w.template
                 return Self(what: t.text + w.agent, argument: t.subject, turnStarted: started, tools: tools, lastOutput: lastOutput)
             }
-            let parts = ToolLine.split(stripGlyph(last.text))
+            let parts = ToolLineParts.splitCall(stripGlyph(last.text))
             let what = verb(last.toolKind) ?? (parts.verb + (parts.arg.isEmpty ? "" : " %@"))
             // A command's title is the whole command (“npm test”).
             let argument = last.toolKind == "execute" ? stripGlyph(last.text) : parts.arg

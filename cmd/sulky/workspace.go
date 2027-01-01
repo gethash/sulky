@@ -19,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/msg"
 	"github.com/gethash/sulky/internal/store"
 	"github.com/gethash/sulky/internal/terminal"
@@ -897,7 +898,7 @@ func purgeFiltered(all bool, before, project string, yes bool) error {
 	case all && before != "":
 		return fmt.Errorf("--all or --archived-before, not both")
 	case before != "":
-		age, err := api.ParseAge(before)
+		age, err := config.ParseAge(before)
 		if err != nil {
 			return err
 		}

@@ -9,13 +9,14 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/msg"
 )
 
 // Y: start every open proposal of one planner. One question lists them
 // with the verdict of what the TUI already knows (an agent that is not
 // installed, a project that asks first), then one workspace.accept_proposals
 // starts the rest; the daemon judges again per proposal and says why one
-// did not start, and that proposal stays in Needs you.
+// did not start, and that proposal stays in Review.
 
 // startedManyMsg is what Y came to: the one status line.
 type startedManyMsg struct {
@@ -46,7 +47,7 @@ func (m *Model) startAllKey(it item) tea.Cmd {
 	ps := m.wsProposalsOf(it.ref)
 	switch {
 	case len(ps) == 0:
-		return flash("no workspace proposal here – Y starts every open one of a planner, selected in Needs you or on its row", true)
+		return flash("no workspace proposal here – Y starts every open one of a planner, selected in Review or on its row", true)
 	case len(ps) == 1:
 		return flash("only one proposal is open – y starts it", true)
 	}
@@ -83,7 +84,7 @@ func (m *Model) askStartAll(planner string, ps []api.InboxEntry) tea.Cmd {
 		lines = append(lines, row)
 	}
 	if len(start) == 0 {
-		return m.confirmBlock(append(lines, sDim.Render("  any key closes")), "", nil)
+		return m.confirmBlock(append(lines, sDim.Render("  any key closes")), "", "", nil)
 	}
 	question := "start " + countWord(len(start), len(ps)) + "?"
 	if skip > 0 {
@@ -93,9 +94,7 @@ func (m *Model) askStartAll(planner string, ps []api.InboxEntry) tea.Cmd {
 	for _, p := range ps {
 		named[p.Review.Proposal] = proposalName{title: cmp.Or(oneLine(p.Review.Title), "new workspace"), project: p.ProjectID}
 	}
-	cmd := m.confirmBlock(lines, question, func() tea.Cmd { return m.startAll(start, named) })
-	m.confirmFoot = sBold.Render(fmt.Sprintf("y start %d", len(start)))
-	return cmd
+	return m.confirmBlock(lines, question, fmt.Sprintf("start %d", len(start)), func() tea.Cmd { return m.startAll(start, named) })
 }
 
 // proposalWhat is a proposal's agent as a row of the question names it:
@@ -138,7 +137,7 @@ func startedText(res api.WorkspaceAcceptProposalsResult, named map[string]propos
 		}
 		why := cmp.Or(it.Error, "not started")
 		n := named[it.Proposal]
-		if strings.Contains(why, "asks before edits and commands") {
+		if it.ErrorMsg != nil && it.ErrorMsg.ID == msg.ProjectAsks {
 			why = cmp.Or(n.project, "the project") + " asks before edits and commands"
 		}
 		failed = append(failed, cmp.Or(n.title, it.Proposal)+" – "+why)

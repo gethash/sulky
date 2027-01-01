@@ -20,8 +20,6 @@ type GitLab struct {
 	Client *http.Client
 }
 
-func (g *GitLab) Name() string { return "gitlab" }
-
 func (g *GitLab) Handles(host string) bool { return strings.EqualFold(g.Host, host) }
 
 // Ref names a merge request the way GitLab links it in text.

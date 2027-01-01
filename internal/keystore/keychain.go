@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
+	"time"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/gethash/sulky/internal/testhook"
 )
 
 var runtimeGOOS = runtime.GOOS
@@ -40,28 +42,111 @@ func (k osKeychain) Delete(s, u string) error {
 	return keyring.Delete(s, u)
 }
 
+// keychainTimeout bounds one read of the macOS keychain; a write gets four
+// times as long (a person may be reading the dialog it brought up).
+// go-keyring runs /usr/bin/security without a context, and a call can wait
+// on an access dialog (after an update re-signed the binary, or a locked
+// keychain under launchd) for as long as nobody answers it: the daemon
+// must not wait with it.
+const keychainTimeout = 10 * time.Second
+
+// maxKeychainCalls bounds the keychain calls of one Manager that run at
+// once, the ones that timed out but whose `security` has not ended
+// included. A call that timed out is left to finish on its own goroutine
+// (go-keyring cannot cancel it); the bound keeps a dialog nobody answers
+// from leaving one more goroutine and process behind with every call.
+// When all are taken, a call waits for one within its timeout and then
+// fails like a call that timed out.
+const maxKeychainCalls = 4
+
+// ErrKeychainTimeout is what a keychain call answers that did not end in
+// time.
+var ErrKeychainTimeout = errors.New("the keychain did not answer in time (is a keychain dialog waiting?)")
+
+// boundedStore runs each call of s with a timeout, on a goroutine that
+// holds one of slots until the call really ends.
+type boundedStore struct {
+	s       Store
+	timeout time.Duration
+	slots   chan struct{}
+}
+
+type keychainResult struct {
+	v   string
+	err error
+}
+
+func (b boundedStore) call(timeout time.Duration, f func() (string, error)) (string, error) {
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	select {
+	case b.slots <- struct{}{}:
+	case <-t.C:
+		return "", ErrKeychainTimeout
+	}
+	done := make(chan keychainResult, 1) // buffered: a late answer never blocks
+	go func() {
+		defer func() { <-b.slots }()
+		v, err := f()
+		done <- keychainResult{v, err}
+	}()
+	select {
+	case r := <-done:
+		return r.v, r.err
+	case <-t.C:
+		return "", ErrKeychainTimeout
+	}
+}
+
+func (b boundedStore) Get(s, u string) (string, error) {
+	return b.call(b.timeout, func() (string, error) { return b.s.Get(s, u) })
+}
+
+func (b boundedStore) Set(s, u, p string) error {
+	_, err := b.call(4*b.timeout, func() (string, error) { return "", b.s.Set(s, u, p) })
+	return err
+}
+
+func (b boundedStore) Delete(s, u string) error {
+	_, err := b.call(4*b.timeout, func() (string, error) { return "", b.s.Delete(s, u) })
+	return err
+}
+
 // SystemKeychain is the macOS keychain. For tests only, SULKY_TEST_KEYFILE
 // points to a JSON file {"<account>": "<secret>"} used instead, but only
-// when the file lies under a temp dir (HookKeyFile), so a stray variable in
-// a release environment can never move secrets out of the keychain.
+// inside a throwaway SULKY_HOME (HookKeyFile), so a stray variable in a
+// release environment can never move secrets out of the keychain.
 func SystemKeychain(goos string) Store {
-	if p, ok := HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE")); ok {
+	if p, ok := HookFromEnv(); ok {
 		return jsonKeychain(p)
 	}
 	return osKeychain{goos: goos}
 }
 
-// HookKeyFile reports the key file SULKY_TEST_KEYFILE names and whether the
-// hook is active. The hook exists so tests never touch the real keychain
-// (docs/testing.md); a release binary must not honour it, so the file is
-// used only when it lies under a temp dir: os.TempDir(), where t.TempDir()
-// puts test files, or /tmp, where testenv.Home puts the test SULKY_HOMEs
-// (on macOS both are symlinks, /var → /private/var and /tmp → /private/tmp,
-// so both sides are resolved before comparing). A path anywhere else is
-// ignored and the keychain stays the only store. The value comes in as an
-// argument so the check can be tested without touching the environment.
-func HookKeyFile(v string) (string, bool) {
-	if v == "" {
+// HookFromEnv is HookKeyFile for this process: SULKY_TEST_KEYFILE inside
+// SULKY_HOME.
+func HookFromEnv() (string, bool) {
+	v, ok := testhook.Lookup("SULKY_TEST_KEYFILE")
+	if !ok {
+		return "", false
+	}
+	return HookKeyFile(v, os.Getenv("SULKY_HOME"))
+}
+
+// HookKeyFile reports the key file SULKY_TEST_KEYFILE (v) names and whether
+// the hook is active. The hook exists so tests never touch the real
+// keychain (docs/testing.md); a release binary must not honour it, so it is
+// active only for a throwaway home (testhook.Throwaway) and a key file
+// inside that home: a person's own home (~/.sulky) never passes, and
+// neither does a key file anywhere else in a /tmp that other users share.
+// Both sides are resolved before comparing. The values come in as
+// arguments so the check can be tested without touching the environment.
+func HookKeyFile(v, home string) (string, bool) {
+	if v == "" || home == "" {
+		return "", false
+	}
+	h, err := filepath.EvalSymlinks(filepath.Clean(home))
+	if err != nil {
 		return "", false
 	}
 	v = filepath.Clean(v)
@@ -77,22 +162,16 @@ func HookKeyFile(v string) (string, bool) {
 		}
 		p = filepath.Join(d, filepath.Base(v))
 	}
-	for _, r := range [2]string{os.TempDir(), "/tmp"} {
-		root, rerr := filepath.EvalSymlinks(r)
-		if rerr != nil {
-			continue
-		}
-		if rel, relErr := filepath.Rel(root, p); relErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-			return p, true
-		}
+	if !testhook.Within(h, p) || !testhook.Throwaway(h) {
+		return "", false
 	}
-	return "", false
+	return p, true
 }
 
 // HookHas reports whether the test key file holds an entry; with
 // ok false the hook is not active.
 func HookHas(name string) (has, ok bool) {
-	p, ok := HookKeyFile(os.Getenv("SULKY_TEST_KEYFILE"))
+	p, ok := HookFromEnv()
 	if !ok {
 		return false, false
 	}

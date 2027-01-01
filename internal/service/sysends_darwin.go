@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"time"
 )
@@ -13,7 +14,7 @@ func systemEnds(ctx context.Context, person string) []SystemEnd {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "/usr/bin/syslog", "-F", "raw",
-		"-k", "Facility", "com.apple.system.utmpx", "-k", "Time", "ge", "-30d").Output()
+		"-k", "Facility", "com.apple.system.utmpx", "-k", "Time", "ge", fmt.Sprintf("-%dd", int(EndsSince/(24*time.Hour)))).Output()
 	if err != nil {
 		return nil
 	}

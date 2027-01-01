@@ -106,19 +106,19 @@ func TestTurnFile(t *testing.T) {
 		t.Fatalf("next turn: %q", got)
 	}
 
-	// A shim killed in turn 4 logged no exit: its turn runs on in the next
-	// process, and the next prompt continues it.
+	// A shim killed in turn 4 logged no exit: the next process's start
+	// ends that turn as an exit would, and the next prompt is turn 5.
 	tf.close()
 	tf = newTurnFile(path, "s", logger)
 	tf.load(events, -1)
 	started()
 	prompt(5)
-	if got := turn(); got != "4\n" {
-		t.Fatalf("a turn a killed shim left: %q", got)
+	if got := turn(); got != "5\n" {
+		t.Fatalf("after a turn a killed shim left: %q", got)
 	}
 	answer(5)
 	prompt(6)
-	if got := turn(); got != "5\n" {
+	if got := turn(); got != "6\n" {
 		t.Fatalf("the turn after it: %q", got)
 	}
 }
@@ -361,12 +361,12 @@ func TestTurnFeed(t *testing.T) {
 	f := startTurnFeed(newTurnFile(path, "s", log.New(io.Discard, "", 0)), events, w.Seq())
 	f.add(appendFrame(eventlog.DirSys, string(mustJSON(eventlog.Sys{Event: eventlog.SysStarted, PID: 2}))), false)
 	<-f.add(appendFrame(eventlog.DirOut, prompt(3)), true)
-	if b, _ := os.ReadFile(path); string(b) != "2\n" {
-		t.Fatalf("the killed shim's turn goes on: %q", b)
+	if b, _ := os.ReadFile(path); string(b) != "3\n" {
+		t.Fatalf("the new process's start ends the killed shim's turn: %q", b)
 	}
 	f.add(appendFrame(eventlog.DirIn, answer(3)), false)
 	<-f.add(appendFrame(eventlog.DirOut, prompt(4)), true)
-	if b, _ := os.ReadFile(path); string(b) != "3\n" {
+	if b, _ := os.ReadFile(path); string(b) != "4\n" {
 		t.Fatalf("next turn: %q", b)
 	}
 	f.close()

@@ -10,7 +10,7 @@ import Testing
 struct R2SessionTests {
     /// A click or ↩ on a project row opens the folder: main's view in the
     /// Inbox, the selection staying on the project row; the project's Board
-    /// is Project Detail, ⌘↓ (Go › Narrow to Project).
+    /// is Narrow to Project, ⌘↓ (Go menu and the project menu).
     @Test func projectRowOpensTheFolder() async throws {
         try await withApp { d, model, api in
             model.view = .board
@@ -24,7 +24,7 @@ struct R2SessionTests {
         }
     }
 
-    /// A project picked in the sidebar narrows (Project Detail): from the
+    /// A project picked in the sidebar narrows (Narrow to Project): from the
     /// Inbox its Board shows; ⌘[ goes back to the Inbox.
     @Test func projectSelectionAndBack() async throws {
         try await withApp { d, model, api in

@@ -152,7 +152,7 @@ final class SidebarUITests: XCTestCase {
     /// and the selection stays on the project row; a fresh main has no row
     /// of its own until an agent has talked there, and Clear Folder
     /// Conversation… (its menu item, the same sheet as archive) takes it away
-    /// again. Project Detail is the project menu's, and ⌘↓.
+    /// again. Narrow to Project is the project menu's, and ⌘↓.
     @MainActor
     func testProjectRowIsTheFolder() async throws {
         let t = try await staged()
@@ -176,7 +176,7 @@ final class SidebarUITests: XCTestCase {
 
         // ⌘↓ narrows to the project: the Board, where the header is gone.
         t.app.typeKey(.downArrow, modifierFlags: .command)
-        await t.until("Project Detail replaces the folder's view") { !t.header("Your folder").exists }
+        await t.until("Narrow to Project replaces the folder's view") { !t.header("Your folder").exists }
 
         // An agent talks in the folder: its row stands first under the project.
         try await t.idle("web/main", create: false)

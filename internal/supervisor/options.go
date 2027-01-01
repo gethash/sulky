@@ -37,6 +37,10 @@ type ConfigureResult struct {
 	Warnings []string
 }
 
+// configureTimeout bounds one configure request, all the option changes in
+// it together.
+const configureTimeout = 30 * time.Second
+
 // guard returns the harness and whether the session's mode is guarded.
 func (s *Supervisor) guard(projectID, harnessName string) (config.Harness, bool) {
 	cfg := s.Config()
@@ -47,11 +51,7 @@ func (s *Supervisor) guard(projectID, harnessName string) (config.Harness, bool)
 // view builds what clients see of a live session's options. Caller holds
 // no lock.
 func (s *Supervisor) view(l *liveSession) attention.OptionsView {
-	harnessName := ""
-	if sess, err := s.Store.Session(l.id); err == nil {
-		harnessName = sess.Harness
-	}
-	h, guarded := s.guard(l.projectID, harnessName)
+	h, guarded := s.guard(l.projectID, l.harness)
 	l.mu.Lock()
 	opts := slices.Clone(l.state.Options)
 	mode, hasMode := l.state.Option("mode")
@@ -178,7 +178,7 @@ func (s *Supervisor) Configure(ctx context.Context, id string, req ConfigureRequ
 		}
 		targets[i] = o
 	}
-	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, configureTimeout)
 	defer cancel()
 	if req.Stop != "" { // first, like a mode: the options after it may move with it
 		if err := s.applyStop(cctx, l, acpID, opts, h, req.Stop); err != nil {

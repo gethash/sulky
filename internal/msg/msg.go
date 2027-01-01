@@ -119,6 +119,21 @@ const (
 	UploadQuota    = "upload_quota"
 	UploadGone     = "upload_gone"
 	UploadMismatch = "upload_mismatch"
+	// upload.begin found no folder for the workspace: workspace, path.
+	// UploadsBusy: the workspace has open (how many) uploads begun and
+	// not committed or aborted, as many as a folder takes at once.
+	UploadNoFolder = "upload_no_folder"
+	UploadsBusy    = "uploads_busy"
+	// workspace.diff does not know the scope asked for: scope. A client
+	// asking for a scope newer than the daemon falls back on it.
+	UnknownScope = "unknown_scope"
+	// A start an agent asked for (or the person accepts) in a stop that
+	// answers requests itself, in a project with approvals = "ask":
+	// project.
+	ProjectAsks = "project_asks"
+	// system.log of a daemon that writes no log file (started without
+	// --log). No args.
+	NoLogFile = "no_log_file"
 	// project.arrange refused a layout: project (the id no project has, or
 	// the one given twice); name (the group name used twice, or longer than
 	// max characters); an empty group name has no args.

@@ -691,3 +691,27 @@ func factsOf(e Entry) string {
 	}
 	return fmt.Sprintf("{command %q cwd %q exit %s started %d ended %d}", e.Command, e.Cwd, exit, e.StartedTS, e.EndedTS)
 }
+
+// TestStepsNoToolRow: Antigravity's update_steps calls become the
+// checklist, not tool rows; the turn counts no tool for them and the
+// session's summary stays on the last real call.
+func TestStepsNoToolRow(t *testing.T) {
+	b, _ := turnOf(t,
+		`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress","rawInput":{"steps":[{"status":"in_progress","title":"a"}]}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"c1","name":"update_steps","kind":"other","title":"Run update_steps","status":"completed","rawInput":{"steps":[{"status":"in_progress","title":"a"}]}}`,
+		`{"sessionUpdate":"tool_call","toolCallId":"c2","name":"write_file","kind":"edit","title":"File a.txt","status":"completed","rawInput":{}}`,
+		`{"sessionUpdate":"tool_call","toolCallId":"c3","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress","rawInput":{"steps":[{"status":"done","title":"a"}]}}`,
+	)
+	for _, e := range b.Entries {
+		if e.ToolCallID == "c1" || e.ToolCallID == "c3" || strings.Contains(e.Text, "update_steps") {
+			t.Fatalf("update_steps has a row: %+v", e)
+		}
+	}
+	entryOf(t, b, KindToolCall, "c2")
+	if got := b.state.Plan; len(got) != 1 || got[0].Content != "a" || got[0].Status != "completed" {
+		t.Fatalf("plan %+v", got)
+	}
+	if strings.Contains(b.state.Summary, "update_steps") {
+		t.Fatalf("summary %q", b.state.Summary)
+	}
+}

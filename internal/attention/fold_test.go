@@ -190,6 +190,60 @@ func TestNewEpochAndReplay(t *testing.T) {
 	}
 }
 
+// TestStartedWithoutExitStartsNewEpoch: a shim that died mid-turn (killed,
+// a crash, a power loss) logged no harness_exit. The next process's
+// started ends the dead one as an exit would: its turn ends, its approvals
+// close, its prompt is no longer open, so the reclaimed session takes a
+// prompt and no request id of the dead process is answered to the new one.
+func TestStartedWithoutExitStartsNewEpoch(t *testing.T) {
+	reclaim := []step{
+		{"sys", `{"event":"started","pid":43}`}, // no harness_exit before it
+		{"out", `{"jsonrpc":"2.0","id":"c-1","method":"initialize","params":{"protocolVersion":1}}`},
+		{"in", `{"jsonrpc":"2.0","id":"c-1","result":{"protocolVersion":1}}`},
+		{"out", `{"jsonrpc":"2.0","id":"c-2","method":"session/load","params":{"sessionId":"acp-1"}}`},
+		{"in", `{"jsonrpc":"2.0","id":"c-2","result":{}}`},
+	}
+	permit := step{"in", `{"jsonrpc":"2.0","id":0,"method":"session/request_permission","params":{"sessionId":"acp-1","toolCall":{"toolCallId":"t1","kind":"execute","title":"Run ls","rawInput":{"command":"ls"}},"options":[{"optionId":"allow-once","name":"Yes","kind":"allow_once"}]}}`}
+	question := step{"in", `{"jsonrpc":"2.0","id":1,"method":"fs/read_text_file","params":{"sessionId":"acp-1","path":"/x/a"}}`}
+	for _, c := range []struct {
+		name string
+		mid  []step
+	}{
+		{"running", nil},
+		{"needs approval", []step{permit, question}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			before := append(append(append([]step{}, handshake...), prompt3), c.mid...)
+			s, _ := run(t, before)
+			if !s.PromptOpen() || s.TurnStartedAt == 0 {
+				t.Fatalf("setup: status=%s prompt open=%v", s.Status, s.PromptOpen())
+			}
+			steps := append(append([]step{}, before...), reclaim...)
+			s, rs := run(t, steps)
+			if s.Status != AwaitingInput || s.PromptOpen() || s.Busy() || s.Ended {
+				t.Fatalf("after the reclaim: status=%s prompt open=%v busy=%v ended=%v", s.Status, s.PromptOpen(), s.Busy(), s.Ended)
+			}
+			if len(s.Approvals) != 0 || len(s.Unanswered) != 0 || len(s.Declines) != 0 || s.TurnStartedAt != 0 {
+				t.Fatalf("the dead process's requests carried over: approvals %v, unanswered %v, declines %v, turn %d",
+					s.Approvals, s.Unanswered, s.Declines, s.TurnStartedAt)
+			}
+			r := rs[len(before)]
+			if r.Turn == nil || r.Turn.StartedAt != int64(100+len(handshake)) {
+				t.Fatalf("the started did not end the dead process's turn: %+v", r.Turn)
+			}
+			if c.mid != nil {
+				approval := fmt.Sprintf("sess1:%d", len(handshake)+2)
+				if r.Closed[approval] != "cancelled" {
+					t.Fatalf("approval %s not closed by the started: %v", approval, r.Closed)
+				}
+			}
+			if s.PID != 43 {
+				t.Fatalf("pid %d", s.PID)
+			}
+		})
+	}
+}
+
 // TestResume: a session/resume reopens the session like a load; history
 // that comes despite it is replay all the same. A failed resume does not
 // fail the session: the supervisor goes on with session/load.
@@ -279,7 +333,7 @@ func TestTranscript(t *testing.T) {
 	}
 }
 
-func TestIsLimitError(t *testing.T) {
+func TestErrorIsLimit(t *testing.T) {
 	for _, c := range []struct {
 		err  string
 		want bool
@@ -300,11 +354,11 @@ func TestIsLimitError(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.err), &e); err != nil {
 			t.Fatal(err)
 		}
-		if got := IsLimitError(&e); got != c.want {
+		if got := e.IsLimit(); got != c.want {
 			t.Errorf("%s: %v, want %v", c.err, got, c.want)
 		}
 	}
-	if IsLimitError(nil) {
+	if (*acp.Error)(nil).IsLimit() {
 		t.Error("nil is no limit error")
 	}
 }
@@ -897,6 +951,20 @@ func TestFoldPlan(t *testing.T) {
 		{"subagent", []string{
 			`{"sessionUpdate":"plan_update","plan":{"type":"items","planId":"plan","entries":[{"content":"a"}]},"_meta":{"claudeCode":{"parentToolUseId":"t1"}}}`,
 		}, "", 0},
+		// Antigravity: update_steps tool calls, each with the whole list,
+		// the call and its completing update alike (agy 1.6.6).
+		{"antigravity steps", []string{
+			`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress","rawInput":{"steps":[{"status":"in_progress","title":"a"},{"status":"pending","title":"b"}]}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"c1","name":"update_steps","kind":"other","title":"Run update_steps","status":"completed","rawInput":{"steps":[{"status":"in_progress","title":"a"},{"status":"pending","title":"b"}]}}`,
+			`{"sessionUpdate":"tool_call","toolCallId":"c2","name":"update_steps","kind":"other","title":"Run update_steps","status":"in_progress","rawInput":{"steps":[{"status":"done","title":"a"},{"status":"in_progress","title":"b"}]}}`,
+		}, "a/completed b/in_progress", 2},
+		{"antigravity steps emptied", []string{
+			`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"update_steps","status":"in_progress","rawInput":{"steps":[{"status":"pending","title":"a"}]}}`,
+			`{"sessionUpdate":"tool_call","toolCallId":"c2","name":"update_steps","status":"in_progress","rawInput":{"steps":[]}}`,
+		}, "", 2},
+		{"another tool with steps", []string{
+			`{"sessionUpdate":"tool_call","toolCallId":"c1","name":"write_file","status":"in_progress","rawInput":{"steps":[{"status":"pending","title":"a"}]}}`,
+		}, "", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1215,5 +1283,32 @@ func TestQuestionLifecycle(t *testing.T) {
 	s, _ = run(t, append(append([]step{}, handshake...), status("active")))
 	if s.Busy() || s.Status != AwaitingInput {
 		t.Fatalf("threadStatus without an answer: %s busy %v", s.Status, s.Busy())
+	}
+}
+
+// TestHarnessExitClosesApprovalsInOrder: several subagents wait on a
+// request when the harness exits; their updates come out in the order the
+// requests were made, not in map order.
+func TestHarnessExitClosesApprovalsInOrder(t *testing.T) {
+	for n := 0; n < 20; n++ {
+		s, _ := run(t, handshake)
+		var want []string
+		for i := 0; i < 8; i++ {
+			id := fmt.Sprintf("a%d", i)
+			a := s.newAgent(id, eventlog.Envelope{Seq: int64(10 + i), TS: 1}, nil)
+			key := fmt.Sprintf("sess1:%d", i)
+			// the request sequence runs against the key order
+			s.Approvals[key] = &OpenApproval{ID: key, RequestSeq: int64(100 - i), SubagentID: id}
+			a.Status, a.Waiting = SubagentWaits, key
+			want = append([]string{id}, want...)
+		}
+		r := s.Fold(eventlog.Envelope{Seq: 99, TS: 200, Dir: "sys", Frame: json.RawMessage(`{"event":"harness_exit","code":1}`)})
+		var got []string
+		for _, a := range r.Agents {
+			got = append(got, a.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("round %d: agents %v, want %v", n, got, want)
+		}
 	}
 }

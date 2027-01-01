@@ -7,6 +7,9 @@
 //
 //	client → shim:  {"op":"hello","from_seq":N,"protocol":P} | {"op":"send","frame":{…}} | {"op":"terminate"}
 //	                | {"op":"close"} (client has seen harness_exit: stop lingering)
+//	                | {"op":"start_warnings","warnings":[…]} | {"op":"prompt_follows"} | {"op":"prompt_dropped"}
+//	                (send may carry "logged", what the log gets instead of the frame;
+//	                Protocol below says which protocol added each op)
 //	shim → client:  {"type":"event","env":{seq,ts,dir,frame}} | {"type":"live"}
 //
 // After hello, the shim replays all envelopes with seq ≥ from_seq from the
@@ -91,7 +94,10 @@ var MaxFrame = 64 << 20
 
 // clientWriteTimeout is how long one write to the client may take before
 // the client is dropped (it then reattaches and replays from its offset).
-// The harness never waits on it: writes run on the client's own goroutine.
+// It bounds each write, in a replay as in the live queue, never a whole
+// replay: a client that folds a long log slowly but steadily stays, as the
+// daemon's Supervisor.ReplayIdle waits for a replay that moves on. The
+// harness never waits on it: writes run on the client's own goroutine.
 var clientWriteTimeout = 30 * time.Second
 
 // clientQueueMax bounds the frame bytes queued for a client that reads
@@ -109,7 +115,7 @@ var KillGrace = 5 * time.Second
 var harnessStarting func()
 
 // clientStalled, when set (tests), runs when a client is dropped for a full
-// queue or a failed write.
+// queue, a failed write or a failed replay.
 var clientStalled func()
 
 // attachStep, when set (tests), runs after step 1 and after step 2 of
@@ -447,6 +453,13 @@ func (s *shim) serve(conn net.Conn) {
 	defer s.dropClient(c)
 	if err := s.attach(c, hello.FromSeq); err != nil {
 		s.log.Printf("attach: %v", err)
+		select {
+		case <-c.done: // a newer client took over
+		default:
+			if s.stalled != nil {
+				s.stalled()
+			}
+		}
 		return
 	}
 	go s.writeLoop(c)
@@ -498,8 +511,10 @@ func (s *shim) serve(conn net.Conn) {
 // The replay ends at upto and the queue starts after it, so the client
 // sees every envelope once and in order. The queue is written only once
 // attach returned; until then it fills, bounded by clientQueueMax.
+//
+// Each replayed envelope is written with its own deadline (c.write), so
+// the replay may take as long as the client keeps reading.
 func (s *shim) attach(c *client, fromSeq int64) error {
-	_ = c.conn.SetWriteDeadline(time.Now().Add(60 * time.Second))
 	last := fromSeq - 1
 	var upto int64 = -1 // < 0: no bound (step 1)
 	replay := func(e eventlog.Envelope) error {
@@ -507,7 +522,7 @@ func (s *shim) attach(c *client, fromSeq int64) error {
 			return errReplayDone
 		}
 		last = e.Seq
-		return c.enc.Encode(ServerMsg{Type: "event", Env: &e})
+		return c.write(ServerMsg{Type: "event", Env: &e})
 	}
 	path := s.layout.Events(s.id)
 	off, err := eventlog.ReadOffset(path, 0, last, replay)
@@ -537,7 +552,7 @@ func (s *shim) attach(c *client, fromSeq int64) error {
 	if last < upto { // the queue starts after upto: a gap
 		return fmt.Errorf("replay stopped at seq %d of %d", last, upto)
 	}
-	return c.enc.Encode(ServerMsg{Type: "live"})
+	return c.write(ServerMsg{Type: "live"})
 }
 
 // errReplayDone stops attach's catch-up at the first queued envelope.

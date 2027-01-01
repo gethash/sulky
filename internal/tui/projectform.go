@@ -63,7 +63,7 @@ func maxAgentWorkspacesHint(v, agentWorkspaces string) string {
 	if v == "" {
 		return "an agent starts as many workspaces at once as it likes"
 	}
-	return "an agent starts at most " + v + " at once; the next waits in Needs you until one is archived or you start it"
+	return "an agent starts at most " + v + " at once; the next waits in Review until one is archived or you start it"
 }
 
 // openProjectForm loads the project's config, then opens its options.
@@ -112,7 +112,7 @@ func agentWorkspacesHint(v string, cfg api.ProjectConfig) (text string, warn boo
 	case "off":
 		return "agents get no tools to start workspaces or to prompt the ones they started", false
 	}
-	return "a workspace an agent proposes waits in Needs you until you start it (y) or decline it (x)", false
+	return "a workspace an agent proposes waits in Review until you start it (y) or decline it (x)", false
 }
 
 // applyProject writes the changed rows with one project.update; a change
@@ -148,7 +148,7 @@ func (m *Model) applyProject() tea.Cmd {
 			var pc api.ProjectConfig
 			err := m.call(api.MProjectUpdate, params, &pc)
 			if why, ok := isConfirm(err); ok && !confirm {
-				return confirmMsg{label: why + " – go ahead?", fn: func() tea.Cmd { return send(true) }}
+				return confirmMsg{label: why + " – go ahead?", verb: "save", fn: func() tea.Cmd { return send(true) }}
 			}
 			if err != nil {
 				return flashMsg{err.Error(), true}

@@ -255,7 +255,9 @@ struct R4aSettingsTests {
     }
 
     /// The GitHub token: from the keychain after Set Token…, gone after
-    /// Sign Out; from GH_TOKEN in the daemon's environment otherwise.
+    /// Sign Out; from the daemon's environment otherwise. The fixture's
+    /// fake GitHub is another api_url than api.github.com, so GH_TOKEN does
+    /// not go there, only the enterprise variables do.
     @Test func forgeTokenSourcesKeychainAndEnv() async throws {
         var o = DaemonFixture.Options()
         o.forge = true
@@ -268,10 +270,10 @@ struct R4aSettingsTests {
             st = try await api.call(SulkyMethods.forgeLogout, ForgeTokenParams(forge: "github"))
             #expect(st.user.isEmpty && st.tokenSource.isEmpty)
         }
-        o.env["GH_TOKEN"] = FakeGH.token
+        o.env["GH_ENTERPRISE_TOKEN"] = FakeGH.token
         try await withApp(o) { d, model, api in
             let st = try await api.call(SulkyMethods.forgeStatus, ForgeStatusParams())
-            #expect(st.user == FakeGH.user && st.tokenSource == "GH_TOKEN")
+            #expect(st.user == FakeGH.user && st.tokenSource == "GH_ENTERPRISE_TOKEN")
         }
     }
 

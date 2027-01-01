@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/gethash/sulky/internal/acp"
 	"github.com/gethash/sulky/internal/api"
+	"github.com/gethash/sulky/internal/msg"
 )
 
 // Limits of system.log. The first answer and every notification stay
@@ -60,7 +60,7 @@ func (d *Daemon) systemLog(ctx context.Context, c *api.Conn, p json.RawMessage) 
 		return nil, err
 	}
 	if q.Lines < 0 {
-		return nil, &api.Error{Code: acp.CodeInvalidParams, Message: "lines must not be negative"}
+		return nil, invalid("lines must not be negative")
 	}
 	n := q.Lines
 	if n == 0 {
@@ -69,7 +69,7 @@ func (d *Daemon) systemLog(ctx context.Context, c *api.Conn, p json.RawMessage) 
 	n = min(n, logMaxLines)
 	path := d.opts.LogFile
 	if path == "" {
-		return nil, &api.Error{Code: api.CodeApp, Message: errNoLogFile}
+		return nil, &api.Error{Code: api.CodeApp, Message: errNoLogFile, Msg: msg.New(msg.NoLogFile)}
 	}
 	f, err := os.Open(path)
 	if err != nil {

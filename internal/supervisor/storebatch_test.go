@@ -10,9 +10,11 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gethash/sulky/internal/attention"
 	"github.com/gethash/sulky/internal/bus"
 	"github.com/gethash/sulky/internal/config"
 	"github.com/gethash/sulky/internal/eventlog"
@@ -199,5 +201,185 @@ func TestReattachWritesRowsPastTheStore(t *testing.T) {
 	}
 	if sess, _ := st.Session("s1"); sess.LastEventSeq != 101 || sess.EndedAt == 0 {
 		t.Fatalf("session after the reattach: last_event_seq %d, ended %d", sess.LastEventSeq, sess.EndedAt)
+	}
+}
+
+// A replay inside what the store had writes no earlier model, mode or stop
+// to the row, nor to the Assisted-by file an agent commit reads: only the
+// fold's last state, once, when the replay ends.
+func TestReplayWritesOnlyTheLastOptions(t *testing.T) {
+	st, path := newTestStore(t)
+	s, _, f := fakeShimOn(t, st)
+	s.GitHooks = t.TempDir()
+	opts := func(model string) []byte {
+		frame := `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"a1","update":{"sessionUpdate":"config_option_update","configOptions":[` +
+			`{"id":"model","category":"model","type":"select","currentValue":"` + model + `","options":[{"value":"haiku","name":"Haiku"},{"value":"sonnet","name":"Sonnet"}]}]}}}`
+		return []byte(frame)
+	}
+	ts := time.Now().UnixMilli()
+	for seq, frame := range [][]byte{opts("haiku"), opts("sonnet")} {
+		b, _ := json.Marshal(shim.ServerMsg{Type: "event", Env: &eventlog.Envelope{Seq: int64(seq + 1), TS: ts, Dir: eventlog.DirIn, Frame: frame}})
+		f.replay = append(append(f.replay, b...), '\n')
+	}
+	code := 0
+	exit, _ := json.Marshal(eventlog.Sys{Event: eventlog.SysHarnessExit, Code: &code})
+	b, _ := json.Marshal(shim.ServerMsg{Type: "event", Env: &eventlog.Envelope{Seq: 3, TS: ts, Dir: eventlog.DirSys, Frame: exit}})
+	f.replay = append(append(f.replay, b...), '\n')
+	// The store holds the whole log already, with its last model.
+	if err := st.SetSessionOptions("s1", "sonnet", "Sonnet", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Apply(store.Apply{SessionID: "s1", Progress: &store.SessionProgress{State: attention.Stopped, StateSince: ts, LastEventSeq: 3, Ended: true}}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`CREATE TABLE seen(model TEXT)`,
+		`CREATE TRIGGER record_model AFTER UPDATE OF model ON session BEGIN INSERT INTO seen VALUES(NEW.model); END`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	attachOnce(t, s, st)
+	var written []string
+	rows, err := db.Query(`SELECT model FROM seen`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, m)
+	}
+	rows.Close()
+	if slices.Contains(written, "haiku") || !slices.Contains(written, "sonnet") {
+		t.Fatalf("models written in the replay: %v, want sonnet only", written)
+	}
+	got, err := os.ReadFile(s.Layout.AssistedFile("s1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "Sonnet") {
+		t.Fatalf("assisted-by file %q", got)
+	}
+}
+
+// refuseEvents makes the store refuse every event row until the returned
+// func lets them through again (a full disk, a locked database).
+func refuseEvents(t *testing.T, path string) (open func()) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	for _, q := range []string{
+		`CREATE TABLE gate(x)`,
+		`INSERT INTO gate VALUES(1)`,
+		`CREATE TRIGGER no_event BEFORE INSERT ON event WHEN EXISTS(SELECT 1 FROM gate) BEGIN SELECT RAISE(ABORT, 'store refuses'); END`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+		if _, err := db.Exec(`DELETE FROM gate`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// batchOver is a live session s1 with its store batch, whose events the
+// test adds by hand: add folds seq (as far as the progress sees it) and
+// puts its row into the batch.
+func batchOver(st *store.Store) (b *storeBatch, add func(seq int64)) {
+	s := &Supervisor{Store: st, Bus: bus.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	l := &liveSession{sup: s, id: "s1", live: true, state: attention.New("s1", time.Now().UnixMilli())}
+	b = newStoreBatch(l)
+	return b, func(seq int64) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		l.mu.Lock()
+		l.state.LastSeq = seq
+		l.mu.Unlock()
+		b.apply.Events = append(b.apply.Events, store.Event{SessionID: "s1", Seq: seq, TS: time.Now().UnixMilli(), Direction: eventlog.DirIn, Kind: attention.KindMessage})
+	}
+}
+
+func eventSeqs(t *testing.T, st *store.Store) []int64 {
+	t.Helper()
+	evs, err := st.Events("s1", 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []int64
+	for _, e := range evs {
+		out = append(out, e.Seq)
+	}
+	return out
+}
+
+// However often the store refuses a batch, its rows wait for the next
+// write that works, and no progress passes them in the meantime: a
+// last_event_seq past a row never written would keep every replay from
+// adding it.
+func TestStoreBatchKeepsRowsAcrossFailures(t *testing.T) {
+	st, path := newTestStore(t)
+	open := refuseEvents(t, path)
+	b, add := batchOver(st)
+	defer b.close()
+	add(1)
+	b.flush()
+	add(2)
+	b.flush()
+	add(3)
+	b.flush()
+	if got := eventSeqs(t, st); len(got) != 0 {
+		t.Fatalf("rows while the store refuses: %v", got)
+	}
+	if sess, _ := st.Session("s1"); sess.LastEventSeq != 0 {
+		t.Fatalf("last_event_seq %d while the store refuses", sess.LastEventSeq)
+	}
+	open()
+	add(4)
+	b.flush()
+	if got := eventSeqs(t, st); !slices.Equal(got, []int64{1, 2, 3, 4}) {
+		t.Fatalf("rows %v, want 1–4", got)
+	}
+	if sess, _ := st.Session("s1"); sess.LastEventSeq != 4 {
+		t.Fatalf("last_event_seq %d, want 4", sess.LastEventSeq)
+	}
+}
+
+// A batch that outgrows what it may keep drops its rows, and from then on
+// last_event_seq stays below the first of them, so the next replay writes
+// them from the log.
+func TestStoreBatchDropsPastItsBoundBelowProgress(t *testing.T) {
+	st, path := newTestStore(t)
+	open := refuseEvents(t, path)
+	b, add := batchOver(st)
+	defer b.close()
+	b.mu.Lock()
+	b.keepMax = 1
+	b.mu.Unlock()
+	add(1)
+	b.flush()
+	add(2)
+	b.flush() // two rows: dropped
+	open()
+	add(3)
+	b.flush()
+	if got := eventSeqs(t, st); !slices.Equal(got, []int64{3}) {
+		t.Fatalf("rows %v, want 3", got)
+	}
+	if sess, _ := st.Session("s1"); sess.LastEventSeq != 0 {
+		t.Fatalf("last_event_seq %d, want 0 (below the dropped row 1)", sess.LastEventSeq)
 	}
 }
