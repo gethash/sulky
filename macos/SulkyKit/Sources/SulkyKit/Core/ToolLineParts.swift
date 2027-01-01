@@ -9,6 +9,14 @@ public enum ToolLineParts {
         if let r = s.range(of: " · ", options: .backwards) {
             return (String(s[..<r.upperBound]).trimmingCharacters(in: .whitespaces), String(s[r.upperBound...]), "", "")
         }
+        return splitCall(s)
+    }
+
+    /// A tool call's own title, never a decision: the first word and the
+    /// rest. A “ · ” inside a command or a search pattern
+    /// (`git grep "help · "`) stays in the argument, so the verb stays one
+    /// word.
+    public static func splitCall(_ s: String) -> (verb: String, arg: String, added: String, deleted: String) {
         let counts = ToolCounts.split(s)
         let words = counts.rest.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
         let added = counts.added.map { "+\($0)" } ?? "", deleted = counts.deleted.map { "−\($0)" } ?? ""

@@ -24,4 +24,11 @@ struct ToolLinePartsTests {
         #expect(ToolLineParts.split("Allowed by policy “lint” · npm run lint")
                 == ("Allowed by policy “lint” ·", "npm run lint", "", ""))
     }
+
+    /// A call's own title knows no decision: a “ · ” inside the command
+    /// stays in the argument, the verb one word.
+    @Test func aCallKeepsItsDotInTheArgument() {
+        #expect(ToolLineParts.splitCall(#"git grep -n "help · " macos"#) == ("git", #"grep -n "help · " macos"#, "", ""))
+        #expect(ToolLineParts.splitCall("Edit src/cart/tax.ts +12 −3") == ("Edit", "src/cart/tax.ts", "+12", "−3"))
+    }
 }
