@@ -65,13 +65,14 @@ Tested with "Use a subagent (your Agent/Task tool) to …" (haiku, mode `default
 - **Work after the turn** (Probe with "start a background subagent that runs `sleep 25; ls` and do not wait": The response to `session/prompt` returned with `end_turn`, while the subagent was still running. Around 20 seconds later, additional tool calls from the subagent appeared without being explicitly requested (with `parentToolUseId`), followed by a new agent response ("The background agent finished …") – without `session/prompt`. Claude initiates a new run on its own after receiving a background notification.)
   - Each run ends with a `usage_update`, whose `_meta["_claude/origin"]` indicates who triggered it: `{kind: "human"}` for a prompt, `{kind: "task-notification", producer: "session-task", runId}` for a self-launched run. Other `usage_update` entries within a run have no `_claude/origin`.
   - A self-launched run can also submit permissions (to a subagent).
+  - Superseded: the later probe found the adapter holds the response to `session/prompt` while a background subagent runs — see [Subagents (Adapter 0.113.0 and 0.115.1)](#subagents-adapter-01130-and-01151).
 - **Consequence for sulky:** Grants, rules, and grant protection remain unchanged. Two things are missing: (1) visualization – the call history and TUI display tool calls flatly, "Task" exists only as an idea; (2) the state after a turn: the session then shows as "waiting," and a grant within this run would keep it permanently on "running" (then "hanging"). Work without an open prompt must mean "running" until the `usage_update` with `_claude/origin` closes the run.
 
 ## Subagents (Adapter 0.113.0 and 0.115.1)
 
 Adapter 0.113.0 (attached) and 0.115.1 (the latest version at the time), Claude Code 2.1.332, haiku, mode `default`, temporary directory `/tmp/sk-subprobe`. Tested: subagent in foreground, in background (`sleep 15; ls`), nested (A starts B), and with a permission request in the subagent, both with and without `clientCapabilities.subagents`. Both versions behaved identically.
 
-**Without capability (as sulky says today):**
+**Without capability (sulky announces it today; these findings are for a client without it):**
 
 - Start as before: `tool_call` of type `think`, title "Task", `name`/`toolName` "Agent". The `tool_call_update`s fill `rawInput` incrementally: `description` (used for the title), `prompt`, `subagent_type`, `run_in_background`. The task and type are thus available.
 - **Foreground:** The task invocation remains open until the subagent is complete. Before `completed`, an update is issued with `_meta.claudeCode.toolResponse`:
@@ -118,7 +119,7 @@ Tested with `spike/m0 -attach … -link …` (haiku, mode `default`):
 
 - **Attachments in the prompt:** A prompt consisting of text, an `image` block (PNG, base64, with `uri`), an `resource` block (embedded text file with `uri`, `mimeType`, `text`), and a `resource_link` (containing only `uri` and `name`) was fully understood: the color of the image, the password of the embedded file, the password of the linked file. The linked file was read by Claude himself using his Read tool (without follow-up, it was located in the workspace). `promptCapabilities` reports `image` and `embeddedContext`.
 - **Slash-Commands:** They function as regular prompt text: `/context` returns the context table as a normal response. `available_commands_update` lists 74 entries (Slash-Commands and Skills, each with `name`, `description`, and optionally `input.hint`).
-- **AskUserQuestion** is not available via the adapter: Claude searched for the tool (ToolSearch), could not find it, and submitted the question as text. In sulky, this appears as regular “waiting“. The adapter disallows the tool for a client without `clientCapabilities.elicitation.form`; see [Questions with choices](#questions-with-choices-adapter-01170-and-01201).
+- **AskUserQuestion** is not available via the adapter: Claude searched for the tool (ToolSearch), could not find it, and submitted the question as text. In sulky, this appeared as regular “waiting“. The adapter disallows the tool for a client without `clientCapabilities.elicitation.form`; sulky announces it today, see [Questions with choices](#questions-with-choices-adapter-01170-and-01201).
 - **TodoWrite** is also not available; Claude wrote the list as text. A `plan` update did not come.
 
 ## Permission requests
@@ -295,9 +296,9 @@ Side note: `sleep 30; ls` no longer allows Claude code (“blocked by the harnes
 
 **Sulky Run Instructions:**
 
-- To pause a single subagent with Claude (using the protocol): `session/cancel` with the child session, as long as the latest `subagent_update` carries `capabilities.cancel` (it becomes `null` at the end). For this, an API method is required that the supervisor translates into `session/cancel {sessionId: <child>}`, and in the folding process sets a field "reclaimable" at the subagent. `idle`/`cancelled` is already folded by sulky into `cancelled`.
-- Folding ends today for every outgoing `session/cancel` by terminating a self-launched run (`attention/fold.go`, `MethodSessionCancel && s.selfRun`). This should only apply to the own session; otherwise, the cancellation of a child run terminates the parent's run, even though Claude still responds afterward.
-- Open permissions can only be canceled by terminating the own session (`Supervisor.cancel`); when terminating a child, at most the child's permissions (`sessionId` = child) are released.
+- To pause a single subagent with Claude (using the protocol): `session/cancel` with the child session, as long as the latest `subagent_update` carries `capabilities.cancel` (it becomes `null` at the end). **Implemented:** the API method `session.cancel_subagent` (`Supervisor.CancelSubagent`) sends `session/cancel {sessionId: <child>}`; the fold marks the subagent `cancellable` (`Subagent.Cancellable`). `idle`/`cancelled` is already folded by sulky into `cancelled`.
+- Folding ends a self-launched run only for a `session/cancel` on the own session (`attention/fold.go`); a cancel naming a child session leaves the parent's run open, because the agent answers that itself and goes on.
+- Open permissions are released when the subagent that asked is cancelled: `Supervisor.CancelSubagent` releases its own requests and those of the subagents it started; terminating the own session (`Supervisor.cancel`) cancels everything.
 
 ## MCP tool duration (Adapter 0.113.0, Claude Code 2.1.331)
 
@@ -333,7 +334,7 @@ Neither with `CLAUDE_CODE_ARTIFACT=1` nor with `claude-vscode` did the `mcp__ide
 - **About ACP.** `CLAUDE_CODE_ARTIFACT=1 go run ./spike/m0 -agent "npx -y @agentclientprotocol/claude-agent-acp@0.117.0" -model haiku -approve allow_once`: The invocation of `list_artifacts` was processed as a `tool_call` `"claude-artifacts: list_artifacts"`, without a permission request for reading, and the response named the title of an artifact.
 - **Via sulky** (Disposable `SULKY_HOME`, `[harness.claude] env = { CLAUDE_CODE_ARTIFACT = "1" }`, Adapter 0.117.0, Mode `auto`): In `events.jsonl` the call `mcp__claude-artifacts__list_artifacts`, the response, and `stopReason: end_turn` are present. During the Claude Code execution, `CLAUDE_CODE_ARTIFACT=1`, the built-in `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_ENABLE_TASKS=1` were set, and the entrypoint remained `sdk-ts`. `sulky project check` did not object.
 - **Not tested:** Writing (`publish_*`, `edit_version`): whether it arrives in the Inbox as a permission request under `approvals = "ask"`.
-- **Sulky run instructions:** The built-in `[harness.claude]` sets `CLAUDE_CODE_ARTIFACT=1` and attaches adapter version 0.117.0. The risk is accepted: an update may rename or remove the switch, in which case only the tools will be missing. It is not necessary to appear as `claude-vscode`.
+- **Sulky run instructions:** The built-in `[harness.claude]` sets `CLAUDE_CODE_ARTIFACT=1` and pins adapter 0.120.1 (see [Update to adapter 0.120.1](#update-to-adapter-01201)). The risk is accepted: an update may rename or remove the switch, in which case only the tools will be missing. It is not necessary to appear as `claude-vscode`.
 - **Adapter 0.113.0 → 0.117.0** (Release notes reviewed): The protection against a second writer (0.116, `data.reason` `thread_active_writer`) applies only to clients that authenticate with `sessionWriterGuard`; sulky does not do this, so `in_use_reason` remains empty. "Steer at the next tool boundary" (0.117) affects prompts mid-turn that sulky holds back. In `auto` mode, Claude can now request permission when it cannot verify an action (0.117); such requests land in the Inbox like all other permission requests. Version 0.114 denies startup if Claude encounters an invalid settings file that it has skipped.
 
 ## Samples (Adapter 0.117.0, Claude Code 2.1.341, Haiku)
@@ -415,7 +416,7 @@ Probed 2026-12-29 with `spike/m0 -resume`, Haiku: one turn ("remember the word k
 
 ## Update to adapter 0.120.1
 
-Probed 2026-12-30 with `claude-agent-acp@0.120.1`, Haiku, `spike/m0`; sulky pins it since that day (0.117.0 before). The rest of this file was found with earlier versions and has not been probed again (`make live` not run on 0.120.1).
+Probed 2026-12-30 with `claude-agent-acp@0.120.1`, Haiku, `spike/m0`; sulky pins it since that day (0.117.0 before). The rest of this file was found with earlier versions and has not been probed again; `make live HARNESS=claude` passed on 2026-12-30.
 
 - **`initialize`:** the same `sessionCapabilities` (additionalDirectories, close, delete, fork, list, options, resume, status, systemPrompt, title) and the same other capabilities as 0.117.0.
 - **Options:** model, effort, `ultracode`, mode; the `fast` option of 0.117.0 is gone, and a new session starts at effort `medium` (0.117.0: `high`).

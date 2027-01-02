@@ -16,7 +16,7 @@ Where sulky keeps its files, and what to check when something does not work.
   logs/sulky.log              daemon log (launchd or systemd user service)
 ```
 
-`SULKY_HOME` moves all of it. Keep that path short: macOS limits socket paths to 104 bytes, and the daemon refuses to start if the shim sockets would not fit.
+`SULKY_HOME` moves all of it. Keep that path short: macOS limits socket paths to 103 bytes, and the daemon refuses to start if the shim sockets would not fit.
 
 ## What to check
 

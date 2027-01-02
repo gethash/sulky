@@ -11,7 +11,7 @@ These rules apply to people and agents alike; `CLAUDE.md` only includes this fil
 - [docs/PROJECT.md](docs/PROJECT.md): the current product specification.
 - [Harness and forge findings](docs/spikes/README.md) record observed adapter behavior, versions and probe conditions. Read the relevant findings before changing an integration.
 
-**Status:** M0–M6 done; M7, the macOS app, is published (v0.2.0). What is left: [docs/open-points.md](docs/open-points.md).
+**Status:** M0–M6 done; M7, the macOS app, is published (v0.4.0). What is left: [docs/open-points.md](docs/open-points.md).
 
 ## Change workflow
 
@@ -66,7 +66,7 @@ Every target's comment in the [Makefile](Makefile) says more; releasing and the 
 
 ```bash
 make build                         # → bin/sulky
-make check                         # gofmt, go vet, staticcheck, all Go tests (~40 s)
+make check                         # gofmt, go vet, staticcheck, all Go tests and the app's design tokens (~40 s)
 make race | make flaky             # -race for the concurrent packages; process tests five times
 make live [HARNESS=claude]         # the real harnesses with your logins; spends a little (cap LIVE_MAX_USD)
 make linux-systemd [LINUX_BASE=…]  # the Linux items and the app's host setup in a systemd container (needs Docker; bookworm: LINUX_BASE=debian:bookworm-slim)

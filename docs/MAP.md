@@ -583,9 +583,7 @@ Where: `internal/live/`
 - `doc.go`
 - `env_test.go` – a daemon against the real harnesses with the person's logins, the cost cap
 - `claude_test.go`, `codex_test.go`, `opencode_test.go`, `antigravity_test.go` (`-tags live`)
-- `long_test.go` – the helpers of the tests that wait many minutes:
-  - `LIVE_LONG`
-  - `TestClaudeLongWait`, `TestCodexLongWait`
+- `long_test.go` – the helpers of the tests that wait many minutes (`needLong`, the `LIVE_LONG` gate, the config of a long wait); `TestClaudeLongWait` and `TestCodexLongWait` are in `claude_test.go` and `codex_test.go`
 - `opencode_variants_test.go` – a hyphenated server name, a long wait, an older binary, `opencode service`
 - `antigravity_reclaim_test.go` – a reclaim while the person's own `agy` has the conversation open
 - `questions_test.go` – every harness: a question answered and one skipped; a reclaim with `session/resume` after `kill -9`; Claude with mcpecho as MCP server "echo": its form, its yes/no and its link (`elicitation/complete`)

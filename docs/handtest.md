@@ -34,6 +34,12 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] First start (fresh bundle id or reset defaults): the welcome window links the CLI (it needs an administrator password; `/usr/local/bin` does not exist in the VM) and asks for notifications (no system prompt appears in the VM) (the rest is automated: `HandLaunchdUITests.test1_FirstStartWelcomeWindow`)
 - [ ] Light and dark mode and the sidebar icon size Small: no clipped rows, the composer in both looks. The shots exist (`make vm-uitest SUITE=HandLookUITests`, in `/tmp/sulky-handlook` in the VM; no clipped row found mechanically), so only the look is left (open-points)
 - [ ] ⌃⌘S shows the left sidebar while the files sidebar is open (the UI test clicks the button; ⌘/, `?` and the menu are automated: `testKeyOverlayByCommandSlash`) (guide/app.md)
+- [ ] Header chips: the capsule fill only while live or asking, the hairline between groups, hover.
+- [ ] Launch mark: the wordmark with a blinking `_` while connecting, 10 s grace before "not reachable".
+- [ ] A repository without commits: New and Branch dimmed; the CLI prints project.check warnings.
+- [ ] Empty start: ↩ with nothing typed creates a workspace with a word name; the branch is renamed at the first prompt (app and TUI).
+- [ ] Scope pop-up ("All Projects ⌄" / "shop ⌄", Go › Project, Esc or All Projects widens), including its hover filling the glass.
+- [ ] Inbox planner group row: fold and unfold, ↩/→ opens, German counts ("2 Freigabe"), TUI `n`.
 
 - [ ] Prune and purge against a throwaway daemon with a few archives of different ages: Workspace › Prune… at 1 day, the purge section on, the alert's two lines, Cancel as default; Prune and Purge leaves the newer archives and the branches; narrowed to a project the title names it. In `sulky ui` the same with `W` (Inbox and Git view), `enter` not confirming with purge on, `y` doing both; `sulky ws purge --archived-before 1m` lists, `--yes` purges (guide/app.md, guide/tui.md, issue #6)
 
@@ -50,6 +56,9 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] "N landed · Archive N": the all-clean path with one Undo, and the fallback to the Archive N sheet when one warns; a refused Undo (name taken) shows the daemon's words until the next archive
 - [ ] Project settings › Clean up writes `archive_landed`; a custom `36h` shows as is; with "Right away" a merged branch's workspace whose agent only waits disappears within about two minutes, its agent stopped, and its archived row says "archived automatically"
 - [ ] TUI in a real terminal: a stale row is dim; a direct workspace beside a live folder agent reads "direct · shares folder with your folder's agent"
+- [ ] Done today: archived entries dim, a click opens the history, Hide / Clear Done today.
+- [ ] Multi-select archived rows → "Purge N Histories…" sheet (Cancel is the default), TUI `M`/`D`.
+- [ ] A folder-only project shows no "1 idle" count.
 
 ## App: chat, composer, transcript
 
@@ -69,6 +78,17 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] The peek on a question (board 318): `1`–`3` pick, ↩ sends and moves on, ⌘↩ sends and opens the workspace, `x` skips; typing a digit into its Other field types it (guide/app.md)
 - [ ] Who asks (board 319, #86), with `internal/acp/acptest/mcpecho` as a project MCP server and Claude `--model haiku` ("call ask flat", "ask empty", "ask url", "ask nested"): the card says “echo asks · MCP server”; the yes/no has Decline and Continue; the link card shows the host and the whole link, Open in Browser opens it and answers, the transcript waits for the page and then says it is done; the nested form is a dim note naming echo; the same in the TUI (board 937: `a`, `o`); on a daemon over SSH the link card says where the page reports back (guide/sessions.md)
 - [ ] A notification from an MCP server (board 319): “echo asks: …”; the yes/no has Continue; a page to open has no button and a click opens its card (guide/sessions.md)
+- [ ] Copy Link: right-click a link in agent prose → Copy Link → paste.
+- [ ] Markdown tables and code: hover Copy; a wide table scrolls sideways.
+- [ ] Compact from the composer ring (one click) with a real Claude and a real Codex session.
+- [ ] Steps fold in a real busy running turn; command-run folds and the IN/OUT card in a real session.
+- [ ] A Claude plan-mode MCP approval reads in words; the approve-plan card shows a real Claude plan as text, not JSON.
+- [ ] Stalled card: Nudge…, then ↩ stops the turn and sends (board 410).
+- [ ] The plan window (⌘O) with a real plan file.
+
+## App: terminal drawer
+
+- [ ] A held trackpad scroll and the edge auto-scroll extend the selection; output keeps the selection; vim/htop mouse; caret after a resize.
 
 ## App: files sidebar and Diff window
 
@@ -78,11 +98,14 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] Changes lens: Open in <editor> (a real VS Code and Zed: ⌘O opens at the file and line; none installed: the item is disabled and the buttons are gone); Commit… and Push against a real forge (guide/app.md)
 - [ ] Fetch against a real forge with a token: "origin/main moved · 3 new commits" in the Git view's section head (one line per base), "branch moved · 2 new" in State after a review suggestion is committed on the forge, the forge note's "checked … ago" in the foot, History's hint and its Fetch button, the Push sheet's "fetch first" row, Workspace › Fetch's enabled state in Inbox, Board, Git and Activity; the section-head button at narrow and wide windows; the Changes head's Fetch after Push (and after Archive… on a landed branch), dimmed while fetching, gone without an origin; VoiceOver and the German texts; TUI `f` in Git and History (guide/app.md, guide/tui.md)
 - [ ] Diff window: view options, header metrics and word marks look right on a real, large diff. The shots exist (`make vm-uitest SUITE=HandLookUITests`, `testDiffWindowLargeDiff`), so only the look is left (git log: "Diff window view options")
+- [ ] The eye on edited-only files and the toolbar order in the real window.
 
 ## App: subagents
 
 - [ ] A real Claude run: the lane, the strip and the Subagents chip look right with Claude's own subagents (the fake agent's are in `SubagentUITests`)
 - [ ] A planner workspace: the tree guide and `↳` in real terminals look right. The shots exist (`make vm-uitest SUITE=HandLookUITests`, `testTUIInTerminal`, in Terminal.app; `↳` is small and thin there but clear), so only the look is left (open-points: agent workspaces)
+- [ ] start_workspace with a stop (the planner chooses `plan`); the sulky MCP is offered in a workspace without git.
+- [ ] A live subagent running a command containing " · " (e.g. `git grep "help · "`) keeps its strip tile in its frame.
 
 ## App: settings, menu bar, Usage, notifications
 
@@ -98,6 +121,8 @@ These items moved out of the hand test; the test named after each checks them. L
 - [ ] Menu bar item: the tile's dots stay legible on a real menu bar (light, dark, a selected item); the count and the cursor's five dots (one per full 20 %) follow the tightest account; ↑↓ ↩ `a` `x` answer from the menu; ⌥ shows Quit and Stop Daemon for the app's own daemon. The shots exist for the tile and the menu (`make vm-uitest SUITE=HandLookUITests`, `testMenuBarItem`), but not on the Mac's own light and dark menu bar (open-points)
 - [ ] The ambient panel takes the keyboard on its hotkey (it is key window; that it is drawn over another app and stays on top is automated: `testAmbientPanelStaysOnTopAndTakesTheKeyboardOnItsHotkey`)
 - [ ] Changing the sidebar icon size in System Settings resizes the sidebar's rows live (guide/app.md)
+- [ ] A real notification banner has three lines: title = workspace, subtitle = state · project, body = what; proposals notify too.
+- [ ] The Usage window's measured row for an OpenCode account: tokens, tok/s, context peak, and "0 $" shown in ink.
 
 ## Real harnesses: Codex
 
@@ -115,6 +140,7 @@ These items moved out of the hand test; the test named after each checks them. L
 
 - [ ] A rate limit: the fold's `rate_limited` catches it (open-points)
 - [ ] The TUI footer and the app's Usage show the weekly window per model group; a higher tier with several groups (open-points)
+- [ ] agy's `update_steps` checklist shows as the Tasks chip in the app and the TUI.
 
 ## System: restart, shutdown, launchd, systemd
 

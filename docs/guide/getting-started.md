@@ -172,7 +172,7 @@ The TUI and the app show how full the context window is, as the agent reports it
 
 ### Not available through ACP
 
-Claude's questions with choices (it asks in plain text, so the session waits as usual) and rewinding in place (sulky's [rewind](workspaces.md#rewinding-a-session) forks instead). For those, hand the session off to the native CLI (`H`) and reclaim it later (`R`).
+Rewinding in place (sulky's [rewind](workspaces.md#rewinding-a-session) forks instead). For that, hand the session off to the native CLI (`H`) and reclaim it later (`R`).
 
 ## Update and uninstall
 
@@ -205,30 +205,7 @@ A planner can also propose another workspace, with its own files and agent. The 
 
 ## How it works
 
-```text
- sulky CLI · sulky ui · sulky.app
-          │  JSON-RPC over a Unix socket
-          ▼
- ┌──────────────────────────────┐
- │ sulky daemon (launchd agent) │──────▶ notifications (macOS, ntfy)
- └─┬──────────────────────────┬─┘
-   │ one socket per session   │
-   ▼                          ▼
- ┌──────┐                 ┌──────┐
- │ shim │                 │ shim │
- └─┬──┬─┘                 └─┬──┬─┘
-   │  └▶ events.jsonl       │  └▶ events.jsonl
-   │ ACP over stdio         │ ACP over stdio
-   ▼                        ▼
- Claude Code              OpenCode
- (claude-agent-acp)       (opencode acp)
-```
-
-- **Daemon.** It holds projects, workspaces, terminals and the state in SQLite, and serves the API on `~/.sulky/run/sulky.sock`. There is no TCP port.
-- **Shims.** Each session runs in its own small process that owns the agent's stdio and logs every message, so killing or upgrading the daemon never ends a session: the new daemon reattaches and rebuilds the state from the log.
-- **Clients.** The CLI, the terminal UI and the app all use the same API, and only that.
-
-[ARCHITECTURE.md](../../ARCHITECTURE.md) explains the inside: processes, the event log, recovery, the API and the design decisions.
+The [README](../../README.md#how-it-works) has the picture and the three parts in brief. [ARCHITECTURE.md](../../ARCHITECTURE.md) explains the inside: processes, the event log, recovery, the API and the design decisions.
 
 ## Where to go next
 

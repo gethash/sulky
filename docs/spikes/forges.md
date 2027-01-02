@@ -19,7 +19,7 @@ Verified with `codeberg.org/forgejo/forgejo:11` (reports `11.0.16+gitea-1.22.0`)
 Disposable Daemon, project with `approvals = "ask"` and `model = "haiku"`, local repo without Forge; a few tokens of the subscription.
 
 - Claude finds the tools without further indication. On "Open a pull request for this change titled …" it uses `sulky: pull_request`, not `gh`.
-- In `default` mode, Claude prompts for a permission request before each invocation: title `sulky: commit` or `sulky: pull_request`, kind `other`, with arguments passed as rawInput. sulky's policies currently cannot target these requests specifically (they know the kind, command, and path, but not the title).
+- In `default` mode, Claude prompts for a permission request before each invocation: title `sulky: commit` or `sulky: pull_request`, kind `other`, with arguments passed as rawInput. sulky's policies do not match the title, but a rule can name the tool: `tool = "sulky.commit"` (or `sulky.pull_request`, `sulky.pr_status`) targets only that tool.
 - `commit` creates the commit with `Assisted-by: Claude Haiku 5.5`. The agent's response mentions the sha and number of modified files.
 - `pull_request`: The agent then states itself that the proposal is waiting in sulky's Inbox. Claude appends its own line `🤖 Generated with [Claude Code](…)` to the PR text; sulky takes over the text as it is received. Decided: This remains unchanged; anyone who prefers otherwise should specify it in the project's instructions (`AGENTS.md`), which the agent follows.
 
@@ -40,7 +40,7 @@ Disposable Repo (public), fine-grained token only for that purpose (pull request
 - `ws pr --draft` opens `#1` as a Draft (`mergeable_state: clean`) despite being a Draft: sulky treats Drafts itself as non-mergeable. "Ready for review" can only be set via GraphQL; after that, the PR is marked as READY.
 - Immediately after creation: `mergeable: null`, `mergeable_state: unknown` (sulky: unknown).
 - Agent suggestion → `#2`, foreign PR `#3` accepted, Squash merge → `merged`, `ws prune` refers to "pull request merged".
-- **Permissions:** Without "Commit statuses: write", the test could not simulate a check (403), but reading checks still worked in a public repository. In a private repository, sulky requires "Checks: read" and "Commit statuses: read"; without these, the entire PR query failed, and sulky missed the merge status. Now only the checks remain unknown (the PR is not marked "ready"), and sulky still receives the pull request and merge state. Use `sulky forge login github` and refer to the README for these two permissions.
+- **Permissions:** Without "Commit statuses: write", the test could not simulate a check (403), but reading checks still worked in a public repository. In a private repository, sulky requires "Checks: read" and "Commit statuses: read"; without these, the entire PR query failed, and sulky missed the merge status. Now only the checks remain unknown (the PR is not marked "ready"), and sulky still receives the pull request and merge state. Use `sulky forge login github` and refer to the workspace guide for these two permissions.
 
 ## Public forges: branch names with a slash, compare (2026-12-15)
 

@@ -128,7 +128,7 @@ command = ["opencode", "acp"]
 auth    = "provider"
 ```
 
-Durations use Go syntax (`90s`, `10m`, `1h30m`). A `[daemon]` or `[notify]` value the daemon could not use (a duration that does not parse, `port_range` outside 1024–65535 or smaller than one block, `port_block` outside 1–1000, an `ntfy_url` that is no http(s) URL) is an error when the file loads, not a silent default.
+Durations use Go syntax (`90s`, `10m`, `1h30m`). A `[daemon]` or `[notify]` value the daemon could not use (a duration that does not parse, `port_range` outside 1024–65535, reversed, or smaller than one block, `port_block` outside 0–1000, an `ntfy_url` that is no http(s) URL) is an error when the file loads, not a silent default.
 
 ## `[daemon]`
 
@@ -237,7 +237,7 @@ At least one per project.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `name` | required | short name, same rules as the project id; also the directory name inside a workspace |
+| `name` | required | short name: `[a-z0-9][a-z0-9._-]*`, at most 63 characters (a dot is allowed, unlike a project id); also the directory name inside a workspace |
 | `path` | required | the main checkout (`~` is expanded) |
 | `default_branch` | `origin/HEAD`'s branch, else the current branch | base of new worktrees |
 
@@ -247,7 +247,7 @@ If you remove a repo from a project, it is archived in sulky's database. Older w
 
 | Key | Meaning |
 |---|---|
-| `name` | required. `sulky` is taken by sulky's own server: a project server of that name replaces it in workspaces with a git repo, so sulky's tools are off there and the server's calls may be read as sulky's; a start warning and `project check` say so |
+| `name` | required. `sulky` is taken by sulky's own server: a project server of that name replaces it, so sulky's tools are off in the project's sessions and the server's calls may be read as sulky's; a start warning and `project check` say so |
 | `type` | empty for a local server (stdio), or `"http"` / `"sse"` |
 | `command`, `env` | stdio: the command (`~` is expanded) and its environment |
 | `url`, `headers` | http/sse: the endpoint and request headers |
@@ -282,9 +282,9 @@ See [Approvals and policies](../guide/sessions.md#approvals-and-policies) for ho
 | `skip_ends_turn` | – / `true` / – | declining one of the agent's [questions](../guide/sessions.md#questions-with-choices) ends its turn (OpenCode ends it cancelled), so the app and TUI say so beside Skip |
 | `in_use_reason` | – / – / – (Codex: `thread_active_writer`) | the `data.reason` with which `session/resume` or `session/load` refuses a session another client of the harness still holds; a reclaim that meets it fails with a clear message (`session_in_use`) instead of the agent's error |
 | `in_use_fix` | – / – / – (Codex: `codex app-server daemon stop`) | the command that frees such a session, named in that message; sulky never runs it |
-| `ask_modes` | `default`, `plan` / – / `ask_mode` (Antigravity: `default`, `plan`) | modes in which the agent still asks before edits and commands; with `approvals = "ask"`, leaving them needs a confirmation |
+| `ask_modes` | `default`, `plan` / – / `ask_mode` (Codex: `read-only`, Antigravity: `default`, `plan`) | modes in which the agent still asks before edits and commands; with `approvals = "ask"`, leaving them needs a confirmation |
 | `env` | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, `CLAUDE_CODE_ENABLE_TASKS=1` (the checklist as plan entries), `CLAUDE_CODE_ARTIFACT=1` (the claude.ai artifact tools) / – / – | extra environment for the harness (your keys win over the built-in ones); values are expanded with the daemon's environment, except that with `auth = "subscription"` a variable that looks like a secret (`ANTHROPIC_*`, `*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`) expands to nothing, with a warning |
-| `login` | Claude Code's keychain item and `~/.claude/.credentials.json` / `~/.local/share/opencode/auth.json` / – (Antigravity: `keychain:gemini`, `file:~/.gemini/antigravity-cli/antigravity-oauth-token`) | where the harness keeps its own login, for `sulky doctor`: `keychain:<service>` or `file:<path>`; any one found counts |
+| `login` | Claude Code's keychain item and `~/.claude/.credentials.json` / `~/.local/share/opencode/auth.json` / – (Codex: `file:~/.codex/auth.json`, Antigravity: `keychain:gemini`, `file:~/.gemini/antigravity-cli/antigravity-oauth-token`) | where the harness keeps its own login, for `sulky doctor`: `keychain:<service>` or `file:<path>`; any one found counts |
 | `login_provider` | `Claude` / – / – (Codex: `ChatGPT`, Antigravity: `Google`) | whom that login belongs to, shown with it (`harness.list`); empty for a login that holds keys of several providers |
 | `login_command` | `claude /login` / `opencode auth login` / – (Codex: `codex login`; Antigravity: `agy acp --login`) | the command that logs the harness in, run in a terminal on the daemon's machine; shown in `harness.list` (`login_command`) so a client can offer "Log in on <host>" (`ssh -t host <command>`) for a daemon on another machine. Antigravity's is headless (a Google link, a code pasted back), so it works over `ssh -t` |
 | `login_fix` | how to log in with `claude` / – / – (Antigravity: `agy acp --login`) | what `sulky doctor` tells you to do when it finds no login; empty: a generic hint |
