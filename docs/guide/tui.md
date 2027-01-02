@@ -640,7 +640,7 @@ An OpenCode subagent's approval names the agent's session, not its own; sulky st
 
 ## Help
 
-`?` shows every key in a frame over the view it was opened from, which stays behind it in dim, the current view's keys first; at 160 columns the sheet has two columns, narrower one. Below 80 columns help takes the screen. When the keys do not fit, `j`/`k`, `space`/`b` and `g`/`G` scroll; `?`, `esc` and any other key close it, and no key reaches the view behind. The same list is in [docs/reference/tui-keys.md](../reference/tui-keys.md), generated from the key table the TUI uses.
+`?` shows every key in a frame over the view it was opened from, which stays behind it in dim, the current view's keys first; from 128 columns the sheet has two columns, narrower one. Below 80 columns help takes the screen. When the keys do not fit, `j`/`k`, `space`/`b` and `g`/`G` scroll; `?`, `esc` and any other key close it, and no key reaches the view behind. The same list is in [docs/reference/tui-keys.md](../reference/tui-keys.md), generated from the key table the TUI uses.
 
 ## Colors
 
