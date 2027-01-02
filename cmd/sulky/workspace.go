@@ -153,8 +153,8 @@ func wsTermCmd() *cobra.Command {
 		Long: long("The daemon holds the terminals, so they outlive it; Ctrl-] detaches. <terminal> is shell (the "+
 			"default, a login shell), run, setup or teardown for the project's scripts (only while their terminal "+
 			"exists), or any other name for a login shell of that name.",
-			"For the main workspace of a project named rename, write rename/main: `sulky ws term rename` is "+
-				"the command below."),
+			"`sulky ws term rename` is the rename command below; to attach to a workspace named rename (such as "+
+				"the main workspace of a project named rename), write it as project/workspace: rename/main."),
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := "shell"

@@ -9,8 +9,9 @@ import (
 	"strings"
 )
 
-// MaxSocketPath is the limit for a Unix socket path (sun_path without the
-// NUL): 104 bytes on macOS and the BSDs, 108 on Linux.
+// MaxSocketPath is the longest Unix socket path that binds: sun_path holds
+// 104 bytes on macOS and the BSDs and 108 on Linux, the closing NUL included,
+// so 103 and 107 bytes of path.
 var MaxSocketPath = map[bool]int{true: 107, false: 103}[runtime.GOOS == "linux"]
 
 // Layout resolves all sulky paths relative to Home.

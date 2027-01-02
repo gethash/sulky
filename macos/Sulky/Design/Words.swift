@@ -1,11 +1,12 @@
 import SulkyKit
 import SwiftUI
 
-/// Counts in the foundation's order (what waits first), formatted per
-/// locale with plural variations: “1 approval · 1 waiting · 3 running”.
+/// Counts in the inbox's order (the daemon's attention.Priority: what waits
+/// first), formatted per locale with plural variations: “1 approval · 1
+/// waiting · 3 running”.
 enum Counts {
     static let order = [
-        SessionState.setupFailed, SessionState.needsApproval, SessionState.error, SessionState.rateLimited,
+        SessionState.needsApproval, SessionState.error, SessionState.setupFailed, SessionState.rateLimited,
         SessionState.stalled, SessionState.awaitingInput, SessionState.running, SessionState.starting,
         SessionState.external, SessionState.stopped,
     ]
