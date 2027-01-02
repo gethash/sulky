@@ -237,7 +237,7 @@ At least one per project.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `name` | required | short name, same rules as the project id; also the directory name inside a workspace |
+| `name` | required | short name: `[a-z0-9][a-z0-9._-]*`, at most 63 characters (a dot is allowed, unlike a project id); also the directory name inside a workspace |
 | `path` | required | the main checkout (`~` is expanded) |
 | `default_branch` | `origin/HEAD`'s branch, else the current branch | base of new worktrees |
 
