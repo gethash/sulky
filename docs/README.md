@@ -46,3 +46,9 @@ Every document of the repository, by who reads it. Each topic lives in one place
 |---|---|
 | [Product specification](PROJECT.md) | Current concepts, behavior and interfaces |
 | [Harness and forge findings](spikes/README.md) | Versioned observations from real adapters and forge APIs |
+| [spikes/claude-code.md](spikes/claude-code.md) | Claude Code over ACP: session loading and resume, permissions, questions with choices, subagents, plan limits and artifacts |
+| [spikes/opencode.md](spikes/opencode.md) | OpenCode over ACP: workspace context, Code Mode tools, child sessions, permission rules, questions with choices and resume |
+| [spikes/codex.md](spikes/codex.md) | Codex over ACP: modes, model selection, handoff, MCP approvals, account limits, questions with choices and resume |
+| [spikes/antigravity.md](spikes/antigravity.md) | Antigravity CLI over ACP: session loading and resume, tool calls, timeouts, model-group limits and questions with choices |
+| [spikes/forges.md](spikes/forges.md) | GitHub, GitLab and Forgejo: repository discovery, credentials and pull or merge requests |
+| [spikes/macos-notifications.md](spikes/macos-notifications.md) | macOS Notification Center: who a notification is credited to |
