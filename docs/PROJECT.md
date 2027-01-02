@@ -60,13 +60,13 @@ The board shows the highest-priority state and counts for each project. Approval
 
 ### 7.3 Inbox
 
-Items of equal urgency are ordered by waiting time, oldest first. A failed workspace setup or a failed held start can need attention before a session exists. The inbox also includes proposed workspaces, pull requests and finished work for review. A child workspace awaiting input stays out of the inbox while its planner waits for it and for the rest of that planner turn. In the clients, two or more child workspaces of one planner that need the person stand under one folded group row, drawn like a project row with the most urgent state and the counts by state; this is display only, each child is answered in its own workspace and every count still counts each child. The person can open, answer, snooze or acknowledge an item using its stable ID.
+Items of equal urgency are ordered by waiting time, oldest first. A failed workspace setup or a failed held start can need attention before a session exists. The inbox also includes proposed workspaces, pull requests and finished work for review. A child workspace awaiting input stays out of the inbox while its planner waits for it and for the rest of that planner turn. In the clients, two or more child workspaces of one planner that need the person stand under one folded group row, drawn like a project row with the most urgent state and the counts by state; this is display only, each child is answered in its own workspace and every count still counts each child. The person can open, answer, snooze or acknowledge an item using its stable ID, and send a proposal whose pull request failed to open back to its agent with the reason (`inbox.send_back`).
 
 ## 8. Harness integration
 
 ### 8.1 Registry
 
-The built-in registry and `[harness.*]` configuration describe how to start each agent, select its authentication environment, enforce permission requests and resume its conversations. The project selects a default harness. A session can select another. Project model and mode defaults apply to the project's default harness. See the [harness guide](guide/harnesses.md) and [versioned adapter findings](spikes/README.md).
+The built-in registry and `[harness.*]` configuration describe how to start each agent, select its authentication environment, enforce permission requests and resume its conversations. The project selects a default harness. A session can select another. Project model, mode and effort defaults apply to the project's default harness. See the [harness guide](guide/harnesses.md) and [versioned adapter findings](spikes/README.md).
 
 ### 8.2 Session lifecycle
 
