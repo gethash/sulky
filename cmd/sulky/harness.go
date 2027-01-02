@@ -224,7 +224,7 @@ func doctorCmd() *cobra.Command {
 			"also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something "+
 			"it needs.",
 			"--credentials also asks each project's origin, with `git ls-remote` and every prompt off, whether a push "+
-				"would find its credentials: ok, missing, passphrase (an ssh key no agent holds) or unreachable. It talks "+
+				"would find its credentials: ok, missing, passphrase (an ssh key no agent holds), unreachable or no_origin (the repo has no origin). It talks "+
 				"to the network, so it runs only when asked; it never changes anything."),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

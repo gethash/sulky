@@ -94,7 +94,7 @@ func (b Bins) TakeRaceReports() string {
 }
 
 // Home creates a short SULKY_HOME under /tmp (macOS limits socket paths to
-// 104 bytes) and removes it when the test ends. Cleanups run last-in
+// 103 bytes) and removes it when the test ends. Cleanups run last-in
 // first-out, so a daemon stopped by a later-registered cleanup is gone
 // before the directory is removed.
 func Home(t testing.TB) string {

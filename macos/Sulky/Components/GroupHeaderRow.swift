@@ -86,7 +86,7 @@ struct GroupHeaderRow: View {
 
 /// A group's name open in place: the text selected, ↩ keeps what was typed,
 /// Esc keeps the name it had, a click elsewhere keeps what was typed (board
-/// 10c). `commit` gets the text; the model ignores an empty or unchanged
+/// 204). `commit` gets the text; the model ignores an empty or unchanged
 /// one.
 struct GroupNameField: View {
     let name: String

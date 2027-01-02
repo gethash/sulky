@@ -23,7 +23,7 @@ func wsGetCmd() *cobra.Command {
 		Use:   "get <workspace> <path>",
 		Short: "Download a file of a workspace, byte for byte",
 		Long: long("Copies a file from the workspace, which may be on another machine: in chunks of up to 4 MiB, the hash of the whole file checked at the end, written to a temporary file that replaces the target only once it is whole. The target is the file's name in the current directory, or -o; `-o -` writes to standard output. An existing target is not replaced without --force.",
-			"Only what `sulky ws cat` may read: a file of a repo of the workspace or of its .sulky/uploads folder, never the repo's .git folder, a link or a file with other names. With --commit, or in an archived workspace, the file comes from that tree as it is stored."),
+			"A file of a repo of the workspace, as `sulky ws cat` reads it, or of the workspace's .sulky/uploads folder, which ws cat does not read; never the repo's .git folder, a link or a file with other names. With --commit, or in an archived workspace, the file comes from that tree as it is stored."),
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			q.Workspace, q.Path = args[0], args[1]

@@ -393,7 +393,7 @@ sulky ws get <workspace> <path> [flags]
 
 Copies a file from the workspace, which may be on another machine: in chunks of up to 4 MiB, the hash of the whole file checked at the end, written to a temporary file that replaces the target only once it is whole. The target is the file's name in the current directory, or -o; `-o -` writes to standard output. An existing target is not replaced without --force.
 
-Only what `sulky ws cat` may read: a file of a repo of the workspace or of its .sulky/uploads folder, never the repo's .git folder, a link or a file with other names. With --commit, or in an archived workspace, the file comes from that tree as it is stored.
+A file of a repo of the workspace, as `sulky ws cat` reads it, or of the workspace's .sulky/uploads folder, which ws cat does not read; never the repo's .git folder, a link or a file with other names. With --commit, or in an archived workspace, the file comes from that tree as it is stored.
 
 Flags:
 
@@ -669,7 +669,7 @@ sulky ws term <workspace> [<terminal>]
 
 The daemon holds the terminals, so they outlive it; Ctrl-] detaches. &lt;terminal&gt; is shell (the default, a login shell), run, setup or teardown for the project's scripts (only while their terminal exists), or any other name for a login shell of that name.
 
-For the main workspace of a project named rename, write rename/main: `sulky ws term rename` is the command below.
+`sulky ws term rename` is the rename command below; to attach to a workspace named rename (such as the main workspace of a project named rename), write it as project/workspace: rename/main.
 
 Commands:
 
@@ -1649,7 +1649,7 @@ sulky doctor [flags]
 
 Where the daemon runs and who started it, its PATH, git, Node.js, each harness (installed, logged in, API key), where API keys and forge tokens are kept, the sulky command, sessions still on an older version and sessions of projects no longer in config.toml (with the stop that ends them); on Linux also linger (running after logout) and the ntfy topic. Exits 1 if a configured project lacks something it needs.
 
---credentials also asks each project's origin, with `git ls-remote` and every prompt off, whether a push would find its credentials: ok, missing, passphrase (an ssh key no agent holds) or unreachable. It talks to the network, so it runs only when asked; it never changes anything.
+--credentials also asks each project's origin, with `git ls-remote` and every prompt off, whether a push would find its credentials: ok, missing, passphrase (an ssh key no agent holds), unreachable or no\_origin (the repo has no origin). It talks to the network, so it runs only when asked; it never changes anything.
 
 Flags:
 
