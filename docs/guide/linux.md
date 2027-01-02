@@ -178,7 +178,7 @@ What the host needs:
 - sshd with key login and your key in `~/.ssh/authorized_keys`.
 - Socket forwarding allowed: `AllowStreamLocalForwarding` (yes by default) and `DisableForwarding` off; `sudo sshd -T | grep -i -e streamlocal -e disableforwarding` shows both.
 - The daemon running (`sulky install`, with linger) with its socket at the path you entered.
-- An app and a daemon of the same API version. The app never takes over a daemon on another machine: it names both versions and offers Update sulky on <host>…; Copy Update Steps copies the same commands for you to run there.
+- An app and a daemon whose API versions are compatible: each works with the other's API. The app never takes over a daemon on another machine: when they are not it names both versions and offers Update sulky on <host>…; Copy Update Steps copies the same commands for you to run there.
 
 #### Set up or update sulky on the host from the app
 
