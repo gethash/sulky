@@ -81,14 +81,13 @@ An agent's proposal sends one as well, under the workspace of the agent that pro
 
 - Agents run with your user's rights; there is no sandbox yet. Use `approvals = "ask"` and policies for projects where that matters.
 - **Environment.** Each agent gets an explicit environment (a whitelist), not the daemon's.
-  - The whitelist is `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TMPDIR`, `TERM` and `SSH_AUTH_SOCK`, plus the workspace variables and what the harness configuration adds.
+  - The whitelist is `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TMPDIR`, `TERM`, `SSH_AUTH_SOCK` and `__CF_USER_TEXT_ENCODING`, plus the workspace variables and what the harness configuration adds.
   - Setup, run and teardown scripts and workspace shells start from the same whitelist; your login profile still applies to them.
 - **Background reads.** sulky reads worktrees in the background (conflict check, diff, prune) without running anything a repository's config could add: fsmonitor, external diff, textconv, signature checks and clean/smudge filters are off for these reads.
   - Files that need a filter to compare, such as Git LFS files, may therefore show as changed.
   - sulky does not look inside submodules. A worktree with a checked-out submodule counts as changed, so `ws archive` needs `--force` for it.
   - `ws new`, `ws commit` and `ws push` run your repository's hooks and filters like plain git would.
-- **No silent API billing.** `ANTHROPIC_API_KEY` is never passed to a subscription session, and sulky warns if it is set. Without that rule, usage could be billed to the API without you noticing.
-- Claude models in OpenCode need an API key; sulky warns otherwise.
+- **No silent API billing.** A subscription session never gets an API key ([Billing (`auth`)](#billing-auth)); without that rule, usage could be billed to the API without you noticing.
 - **Secrets.** API keys and forge tokens live only in the OS key store: the macOS keychain, or on Linux systemd-creds or a 0600 file ([sulky on Linux](linux.md#api-keys-and-forge-tokens)).
   - The values of an MCP server's `env` and `headers` (tokens) are replaced with `[redacted]` in the session's `events.jsonl` (`acp.RedactSecrets`, applied by the supervisor to `session/new`, `session/load`, `session/resume` and `session/fork` before the frame goes to the shim); the harness still gets the real values. Names stay, and so does everything else in the frame. A shim from before protocol 2 that is still running logs the frame as sent, so its log keeps the tokens in plain text; the log is readable only by your user.
   - `[harness.*] env` values are expanded with the daemon's environment, so do not copy secrets through them.
