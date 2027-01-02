@@ -103,9 +103,11 @@ var stateWords = map[string]string{
 	attention.SetupFailed: "setup failed", stateIdle: "idle", stateSettingUp: "setting up",
 }
 
-// stateOrder is how states rank in a project's line, most urgent first.
-var stateOrder = []string{attention.NeedsApproval, attention.Error, attention.SetupFailed, attention.AwaitingInput, attention.RateLimited,
-	attention.Stalled, attention.Running, attention.Starting, stateSettingUp, attention.External, stateIdle}
+// stateOrder is how states rank in a project's line and in Activity, most
+// urgent first: the inbox's order (attention.Priority), with the TUI's own
+// states setting up and idle in their places (TestStateOrderFollowsInbox).
+var stateOrder = []string{attention.NeedsApproval, attention.Error, attention.SetupFailed, attention.RateLimited,
+	attention.Stalled, attention.AwaitingInput, attention.Running, attention.Starting, stateSettingUp, attention.External, stateIdle}
 
 // inboxLabelW fits the longest inbox label, SETUP FAILED.
 const inboxLabelW = 12

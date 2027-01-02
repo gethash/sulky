@@ -474,3 +474,22 @@ func TestActivityTurnNodesEarlierCall(t *testing.T) {
 		t.Errorf("trail %q, want %q", got, want)
 	}
 }
+
+// Activity's lanes and a project's line rank states as the inbox does: the
+// states attention.Priority knows keep its order in stateOrder.
+func TestStateOrderFollowsInbox(t *testing.T) {
+	var known []string
+	for _, st := range stateOrder {
+		if _, ok := attention.Priority[st]; ok {
+			known = append(known, st)
+		}
+	}
+	if !slices.IsSortedFunc(known, func(a, b string) int { return attention.Priority[a] - attention.Priority[b] }) {
+		t.Fatalf("stateOrder %v is not in attention.Priority's order", known)
+	}
+	for st := range attention.Priority {
+		if st != attention.Stopped && !slices.Contains(stateOrder, st) {
+			t.Errorf("stateOrder lacks %s", st)
+		}
+	}
+}
