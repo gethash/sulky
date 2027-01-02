@@ -392,7 +392,7 @@ The eye marks files in the agent’s context, including files the agent only edi
 
 ### Keyboard
 
-Changes and Agent are one keyboard list: ↑↓ move, ↩ or a click opens a preview tab, a double click keeps it, ⌥↩ adds the file to the prompt, Space shows the file in Quick Look (Space again closes it; with a daemon on another machine Quick Look, Reveal in Finder and dragging files out are off, since the files are there), Esc returns to Chat. In the tree, folders that hold nothing else but one folder share a row (`src/cart`); a folder offers Show Ignored Files, Copy Path (⌥⌘C) and Reveal in Finder.
+Changes and Agent are one keyboard list: ↑↓ move, ↩ or a click opens a preview tab, a double click keeps it, ⌥↩ adds the file to the prompt, Space shows the file in Quick Look (Space again closes it; with a daemon on another machine Quick Look, Reveal in Finder and dragging files out are off, since the files are there), Esc returns to Chat. In the tree, folders that hold nothing else but one folder share a row (`src/cart`); a folder offers Show Ignored Folders, Copy Path (⌥⌘C) and Reveal in Finder.
 
 ### A stale file
 
@@ -410,7 +410,7 @@ The Diff window (⌘D) lists the turns above the files and compares by Last turn
 
 Comments on lines (⌥↩) go to the agent as one prompt (⌘↩); a focused comment takes ↩ to edit it and ⌫ to delete it after asking. Unified | Split (⌥⌘U, ⌥⌘S) is remembered for every Diff window; Split needs 900 pt of diff, below that the window shows Unified and the Split segment says why, and Split returns once the window is wide enough.
 
-Inside a removed line and the added line beside it the words that changed are marked deeper. The view menu beside Unified | Split (also View › Diff) holds Wrap Lines (⌥⌘L, `w` in the window; on by default: off, the code scrolls sideways as one block while numbers, signs and hunk heads stay; Split always wraps), Hide Whitespace (⌃⌘W: the patch leaves out lines that differ only in spaces and the file list and the header count without them, the summary ends “· whitespace hidden” and a file that changed only in whitespace keeps its row, shows no counts and says so, with Show Whitespace), More Context (⌥⌘X, `e`: the file shown again with 23, then 63 lines around each change, then whole; rows above and between hunks name the unchanged lines and offer it too) and Default Context (back to 3 lines, as another file or scope does).
+Inside a removed line and the added line beside it the words that changed are marked deeper. The view menu beside Unified | Split (also View › Diff) holds Wrap Lines (⌥⌘L, `w` in the window; on by default; when off, the code scrolls sideways as one block while numbers, signs and hunk heads stay; Split always wraps), Hide Whitespace (⌃⌘W: the patch leaves out lines that differ only in spaces and the file list and the header count without them, the summary ends “· whitespace hidden” and a file that changed only in whitespace keeps its row, shows no counts and says so, with Show Whitespace), More Context (⌥⌘X, `e`: the file shown again with 23, then 63 lines around each change, then whole; rows above and between hunks name the unchanged lines and offer it too) and Default Context (back to 3 lines, as another file or scope does).
 
 Wrap Lines and Hide Whitespace are remembered with the layout; selection and comments stay on their lines through every change, and a comment on a line that drops out says “line changed since”. Its commands are under View › Diff.
 
