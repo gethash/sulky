@@ -31,7 +31,7 @@ Tested with `@agentclientprotocol/codex-acp@2.13.0` via `npx` (sulky pins 2.18.0
 
 ## Sulky integration
 
-- Built-in Harness `codex`: `npx -y @agentclientprotocol/codex-acp@2.18.0` (2.13.0 until 2026-12-30), `auth = "subscription"` (ChatGPT), `key_env = "OPENAI_API_KEY"` for `auth = "api_key"`, `ask_mode = "read-only"`, `resume = "cd {cwd} && codex resume {id}"` (with `--disable daemon_auto_start`, see "Handoff and Locking"), authentication file `file:~/.codex/auth.json`, `process_dir = "session"`. `sulky harness update codex` releases the attachment as in the case of Claude.
+- Built-in Harness `codex`: `npx -y @agentclientprotocol/codex-acp@2.18.0` (2.13.0 until 2026-12-30), `auth = "subscription"` (ChatGPT), `key_env = "OPENAI_API_KEY"` for `auth = "api_key"`, `ask_mode = "read-only"`, `resume = "cd {cwd} && codex resume --disable daemon_auto_start {id}"` (see "Handoff and Locking"), authentication file `file:~/.codex/auth.json`, `process_dir = "session"`. `sulky harness update codex` releases the attachment as in the case of Claude.
 - For subscription sessions, `harness.BuildEnv` now also removes the `key_env` of the Harness from the environment (here `OPENAI_API_KEY`), not just `ANTHROPIC_*`.
 - Codex did not send plan limits over ACP in this probe. sulky now queries the app-server for them. At the time of this observation, edits in `workspace-write` and MCP tools under `read-only` had not been tested. See the later per-mode probes below.
 
@@ -99,7 +99,7 @@ Under `read-only`, Codex queries the MCP tool beforehand. **The request itself d
 - In the `toolCall` of the request, the fields `title`, `name`, `rawInput`, and `_meta` are missing; the type is `execute`, as with a shell command. The only indicator is `_meta.is_mcp_tool_approval` at the parameter level (not within the `toolCall`).
 - The server and the tool are referenced by the previous `tool_call` (same `toolCallId`, `rawInput {server, tool, arguments}`, title "<Server>: <Tool>", `_meta.is_mcp_tool_call`). It occurred before the request; between the two, only a `session_info_update` was present (`threadStatus.activeFlags: ["waitingOnApproval"]`).
 - Two `allow_always` options (Session and forever); `acp.PickOption` takes the first one, sulky automatically defaults to `allow_once` anyway.
-- Unchecked: whether Codex also queries under `workspace-write` or `agent` prior to MCP tools.
+- Unchecked: whether Codex also queries under `workspace-write` or `agent` prior to MCP tools. Superseded by [MCP Permission Requests per Mode](#mcp-permission-requests-per-mode-codex-acp-2130) below.
 
 **Sulky Run Instructions:**
 
