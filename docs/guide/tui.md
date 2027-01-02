@@ -46,7 +46,7 @@ A workspace row says, in this order, the first of these that applies, with the a
 
 - the state word of a workspace whose agent waits, runs or failed, with how long it has held it;
 - `overlaps N`, with a yellow `⚠` before the title (the workspace changes files that another one changes too);
-- the open pull request as `#44` with its checks as a word: `#44 ok`, `#45 failing`, `#46 pending`;
+- the open pull request as `#44` with its checks as a word: `#44 ok`, `#45 failing`, `#46 pending`, a draft one `#44 draft`;
 - `landed`;
 - the size of the change, `+212 −40`;
 - the age alone.
@@ -99,7 +99,7 @@ An agent's message is drawn as Markdown, in the terminal's own colours: text sta
 - an image is a dim `image <path> · <alt>`;
 - `code` keeps its backticks, dimmed.
 
-A bare `http://` or `https://` address in a message, a thought or a tool's output is a link too: underlined, and clickable where the terminal draws OSC 8; the full stop or bracket that ends the sentence is not part of it. A link is clickable (OSC 8) in iTerm2, Ghostty, WezTerm, kitty, Windows Terminal, VS Code and other VTE-based terminals; anywhere else (also inside tmux and screen) its host follows the text in dim ink (`VAT rounding rules (example.org)`).
+A bare `http://` or `https://` address in a message, a thought or a tool's output is a link too: underlined, and clickable where the terminal draws OSC 8; the full stop or bracket that ends the sentence is not part of it. A link is clickable (OSC 8) in iTerm2, Ghostty, WezTerm, kitty, Windows Terminal, VS Code, alacritty, foot, Hyper, rio, Tabby and other VTE-based terminals; anywhere else (also inside tmux and screen) its host follows the text in dim ink (`VAT rounding rules (example.org)`).
 
 With `NO_COLOR` the dim ink goes but the glyphs, bold, italic and underline stay. Your own prompts stay plain; a thought is dim italic, and its own Markdown is drawn too (`**Starting check**` is bold without the asterisks), on at most three rows while it streams. Once it ended it is one line, `thought · <first words>…`, cut at the pane's edge; `O` opens it whole.
 
@@ -145,7 +145,7 @@ At the footer's right are the plan windows the harnesses report, when there is r
 
 ### Board
 
-Up to four panes side by side, the most urgent first (as the inbox orders them: approval, error, setup failed, rate limit, stalled, waiting, running, then the idle ones); `←`/`→` (`h`/`l`) move the focus (`▶`), and every key of the Inbox works on the focused pane.
+Up to four panes side by side, the most urgent first (as the inbox orders them: approval, error, setup failed, rate limit, stalled, waiting, running, starting, handed off, then the idle ones); `←`/`→` (`h`/`l`) move the focus (`▶`), and every key of the Inbox works on the focused pane.
 
 - Narrowed to a project, they are its workspaces, and a rule under them says how many more it has (`+1 more workspace – in the Inbox under shop`).
 - Across every project the panes come from all projects at once, each chip line starting with its project, and the rule says where the rest are and what `]` narrows to (`+6 more workspaces in shop, blog and infra – ] narrows to shop`).
