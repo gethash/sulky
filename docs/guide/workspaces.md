@@ -250,7 +250,7 @@ sulky s reclaim shop/header     # later: same session, full context
 
 ### Rewinding a session
 
-`session.fork` (API; the app's rewind sheet; `z` in `sulky ui`; `sulky s fork <workspace> --turn <seq>|--before-first [--files] [--yes]`) goes back to an earlier turn, named by the seq that ended it (`sulky s turns`):
+`session.fork` (API; the app's rewind sheet; `z` in `sulky ui`; `sulky s fork <workspace> --turn <seq>|--before-first [--files|--files-only] [--yes]`) goes back to an earlier turn, named by the seq that ended it (`sulky s turns`):
 
 - **Conversation.** The session is stopped and kept; a new session (`forked_from` names the old one) becomes the workspace's current one. Claude and Codex fork the agent's session at the point before the next turn (ACP `session/fork` with the session cursor sulky recorded) and keep model, mode and effort. OpenCode forks only whole sessions: the fork then has every turn, and the result says so. An agent that cannot fork gets a new session whose first prompt carries the transcript up to the turn. The new session's transcript starts with the old one's turns up to there.
 - **Files** (`files`, needs `confirm`). The worktree goes back to the snapshot taken when that turn ended. What it held before stays in a new workspace `<name>-before-rewind`: a worktree on a new branch at the current HEAD with the current files uncommitted, to compare or archive. Commits stay on the branch; ignored files and `copy_files` are left alone. `files_only` restores the files and leaves the conversation.
