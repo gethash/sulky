@@ -194,7 +194,7 @@ The keys follow the selection:
 - `p write · t terminals · d diff · e rename` on an idle workspace;
 - `p write · R reclaim · s dismiss` after a crash;
 - `u rerun setup · t terminals · d diff` after a failed setup;
-- `space fold · enter narrow · N new workspace` on a project line;
+- `J/K move · G group · m options` on a project line;
 - `d diff · R restore · D purge` on an archived workspace;
 - `w clean up` leads on a landed workspace;
 - `Z compact` follows while the agent idles and offers `/compact` (it sends that command, see [Composer](#composer));
