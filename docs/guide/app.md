@@ -593,4 +593,4 @@ The first start opens a welcome window that registers the daemon, saves your she
 
 ## Keys
 
-Every menu item, shortcut and single key comes from one register (`macos/Sulky/Commands/`); ⌘/ (or `?`) shows the most used ones over the window, grouped as the register groups them. Single keys work when a list, a card or the transcript has focus, never in a text field; Settings › Keyboard turns them off. Every key, by group, is in [docs/reference/app-keys.md](../reference/app-keys.md); a test checks it against the register.
+Every menu item, shortcut and single key comes from one register (`macos/Sulky/Commands/`); ⌘/ (or `?`) shows the most used ones over the window, grouped as the register groups them. Single keys work when a list, a card, the transcript or the peek has focus, never in a text field; Settings › Keyboard turns them off. Every key, by group, is in [docs/reference/app-keys.md](../reference/app-keys.md); a test checks it against the register.
