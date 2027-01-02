@@ -116,7 +116,7 @@ In a project configured to ask, switching to a mode or stop that answers request
 
 ## 13. Notifications
 
-The daemon waits for an inbox state to settle before notifying. The app can claim delivery of macOS notifications and present actions for the pending request. While the app is closed, the daemon posts through the app's executable, so the notification shows as sulky. The daemon handles ntfy delivery. Remote notifications include workspace and state by default. Including message text or commands requires `ntfy_details`. Project notification settings also apply to ntfy. See [notifications](guide/harnesses.md#notifications).
+The daemon waits for an inbox state to settle before notifying. The app can claim delivery of macOS notifications and present actions for the pending request. While the app is closed, the daemon posts through the app's executable, so the notification shows as sulky. The daemon handles ntfy delivery. Remote notifications include workspace and state by default. Including message text or commands requires `ntfy_details`. Project notification settings also apply to ntfy. The daemon's `digest` sums up what happened without the person since a time; the app posts it as a summary notification on the hour or when it comes back. See [notifications](guide/harnesses.md#notifications).
 
 ## 14. API and CLI
 
