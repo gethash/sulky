@@ -247,7 +247,7 @@ If you remove a repo from a project, it is archived in sulky's database. Older w
 
 | Key | Meaning |
 |---|---|
-| `name` | required. `sulky` is taken by sulky's own server: a project server of that name replaces it in workspaces with a git repo, so sulky's tools are off there and the server's calls may be read as sulky's; a start warning and `project check` say so |
+| `name` | required. `sulky` is taken by sulky's own server: a project server of that name replaces it, so sulky's tools are off in the project's sessions and the server's calls may be read as sulky's; a start warning and `project check` say so |
 | `type` | empty for a local server (stdio), or `"http"` / `"sse"` |
 | `command`, `env` | stdio: the command (`~` is expanded) and its environment |
 | `url`, `headers` | http/sse: the endpoint and request headers |
